@@ -4,8 +4,9 @@ name: release-desktop
 # of the four platforms, each bundling the static LGPL ffmpeg and ffprobe built by the `ffmpeg`
 # job, and smoke-tests both on their own OS (docs/ai/plans/m8.md). Every leg uploads only its two
 # files, as they are (no archive): the executables, except the macOS GUI, which is
-# `Transcribe-UI.app` (ffmpeg and ffprobe inside it) in a disk image (A23). Nothing is published
-# yet: the release job comes with M8.5.
+# `Transcribe-UI.app` (ffmpeg and ffprobe inside it) in a disk image (A23). `release-check` (every
+# run, read-only) checks the eight files and renders the release notes; on `main` only, `publish`
+# makes them a GitHub Release with the FFmpeg source tarball (A25). A pull request publishes nothing.
 on:
   pull_request:
     paths: &paths
@@ -25,7 +26,7 @@ on:
       - scripts/build_platform.py
       - scripts/build_ffmpeg*.py
       - scripts/smoke_desktop_*.py
-      - scripts/release_desktop.py
+      - scripts/release_desktop*.py
       - .github/workflows/release-desktop.yml
   push:
     branches: [main]
@@ -297,3 +298,65 @@ jobs:
           archive: false
           retention-days: 7
           if-no-files-found: error
+
+  release-check:
+    # Read-only, on every run: the eight files of the build legs (exactly those, none empty), the
+    # pinned FFmpeg source tarball (its first URL, checked against its SHA-256), the release notes
+    # in the job summary, and what `publish` would do on GitHub (a read; the read-only token sees
+    # no drafts). Needs every build leg, so a release has all eight files or none.
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+      - name: Download the eight files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: transcribe-ui-*
+          path: build/release/assets
+          merge-multiple: true
+      - name: Check the files and render the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=0
+          uv run --no-project scripts/release_desktop.py publish --dry-run --assets build/release/assets --repo "$GITHUB_REPOSITORY" || status=$?
+          if [ -f build/release/notes.md ]; then
+            { echo "# Release notes"; echo; cat build/release/notes.md; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
+
+  publish:
+    # On main only (a push, or a dispatch on main): the release of the commit, tag
+    # `desktop-<YYYYMMDD>-<short sha>`, the eight files and the FFmpeg source tarball, as a
+    # pre-release while scripts/release_desktop.py says so. A re-run converges: a published
+    # release with exactly these files ends the job unchanged, a draft left by a failed upload is
+    # deleted and the release created again, anything else fails without a change (a human looks).
+    # The only job with `contents: write`; the `desktop-release` environment allows only main.
+    needs: release-check
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: desktop-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+      - name: Download the eight files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: transcribe-ui-*
+          path: build/release/assets
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --no-project scripts/release_desktop.py publish --assets build/release/assets --repo "$GITHUB_REPOSITORY"

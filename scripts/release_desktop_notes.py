@@ -1,0 +1,149 @@
+"""The release notes of a desktop release (docs/ai/plans/m8.md §1 "Release", M8.5).
+
+Used by `scripts/release_desktop.py`: the template `apps/desktop/packaging/release-notes.md`
+filled in with the version and commit, the SHA-256 of every file, the system libraries of the
+Linux files (`apps/desktop/packaging/linux-packages.txt`, the list `linux-floor` installs) and
+the FFmpeg source with each platform's configure line (`build_ffmpeg_pins.py`). The template's
+placeholders are `string.Template` ones (`${name}`); a missing value fails the rendering.
+Standard library only.
+"""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from string import Template
+from types import MappingProxyType
+
+from build_desktop import REPO_ROOT, SHORT_SHA_LENGTH, Variant
+from build_ffmpeg_pins import Platform, Source, system_of, uses_bundled_zlib
+
+# The template of the release notes.
+NOTES_TEMPLATE = REPO_ROOT / "apps" / "desktop" / "packaging" / "release-notes.md"
+# How the notes name each platform.
+PLATFORM_LABELS: Mapping[Platform, str] = MappingProxyType(
+    {
+        "windows-x64": "Windows x64",
+        "macos-arm64": "macOS, Apple silicon",
+        "macos-x64": "macOS, Intel",
+        "linux-x64": "Linux x64",
+    },
+)
+# How the notes name each OS (`system_of` of a platform).
+SYSTEM_LABELS: Mapping[str, str] = MappingProxyType({"windows": "Windows", "macos": "macOS", "linux": "Linux"})
+# How the notes name each variant.
+VARIANT_LABELS: Mapping[Variant, str] = MappingProxyType({"gui": "app", "cli": "command line"})
+# The paragraph at the top of a pre-release's notes (a blank line after it).
+PRERELEASE_NOTE = (
+    "> **Pre-release.** The transcription in the cloud (Runpod) has not yet had a full run with the\n"
+    "> real services, so this build is marked as a pre-release.\n\n"
+)
+# The header of the table of downloads.
+DOWNLOADS_HEADER = "| File | For | SHA-256 |\n|---|---|---|"
+
+
+@dataclass(frozen=True)
+class Download:
+    """A file of the release: one of the executables, or the FFmpeg source (no platform)."""
+
+    name: str
+    sha256: str
+    platform: Platform | None = None
+    variant: Variant | None = None
+
+    @property
+    def label(self) -> str:
+        """Return what the file is for, as the table of downloads says it."""
+        if self.platform is None or self.variant is None:
+            return "FFmpeg source (see below)"
+        label = f"{PLATFORM_LABELS[self.platform]}: {VARIANT_LABELS[self.variant]}"
+        if self.name.endswith(".dmg"):
+            return f"{label} (disk image)"
+        return label
+
+
+@dataclass(frozen=True)
+class NotesFacts:
+    """What the release notes state."""
+
+    version: str
+    commit: str
+    # The repository's web address (`https://github.com/<owner>/<name>`).
+    repository: str
+    downloads: tuple[Download, ...]
+    linux_packages: tuple[str, ...]
+    ffmpeg: Source
+    zlib: Source
+    # The configure arguments of each platform's FFmpeg build, in the release's platform order.
+    configure: Mapping[Platform, Sequence[str]]
+    prerelease: bool
+
+
+def _download_row(download: Download) -> str:
+    return f"| `{download.name}` | {download.label} | `{download.sha256}` |"
+
+
+def downloads_table(downloads: Sequence[Download]) -> str:
+    """Return the Markdown table of the files with their SHA-256."""
+    rows = [_download_row(download) for download in downloads]
+    return "\n".join((DOWNLOADS_HEADER, *rows))
+
+
+def _configure_block(target: Platform, arguments: Sequence[str]) -> str:
+    command = " ".join(arguments)
+    return f"# {PLATFORM_LABELS[target]}\n./configure {command}"
+
+
+def configure_lines(configure: Mapping[Platform, Sequence[str]]) -> str:
+    """Return each platform's configure command, under a comment naming the platform."""
+    blocks = [_configure_block(target, arguments) for target, arguments in configure.items()]
+    return "\n".join(blocks)
+
+
+def _systems(platforms: Sequence[Platform]) -> str:
+    """Return the OS names of the platforms, each once, in their order (`Windows and Linux`)."""
+    systems = [system_of(target) for target in platforms]
+    names = [SYSTEM_LABELS[system] for system in dict.fromkeys(systems)]
+    if len(names) == 1:
+        return names[0]
+    *leading, last = names
+    return f"{', '.join(leading)} and {last}"
+
+
+def zlib_note(zlib: Source, platforms: Sequence[Platform]) -> str:
+    """Return the paragraph on the zlib that ffmpeg and ffprobe use: built in, or the OS's."""
+    bundled = [target for target in platforms if uses_bundled_zlib(target)]
+    system = [target for target in platforms if not uses_bundled_zlib(target)]
+    parts = []
+    if bundled:
+        parts.append(
+            f"In the {_systems(bundled)} files, zlib {zlib.version} is linked statically into ffmpeg and ffprobe, "
+            f"built from {zlib.urls[0]} (SHA-256 `{zlib.sha256}`)."
+        )
+    if system:
+        parts.append(f"On {_systems(system)}, ffmpeg and ffprobe use the zlib of the OS.")
+    return " ".join(parts)
+
+
+def render_notes(facts: NotesFacts, template: str) -> str:
+    """Return the release notes: the template filled in with the facts.
+
+    Raises:
+        KeyError: The template names a value the facts do not give.
+        ValueError: The template has a malformed placeholder.
+    """
+    placeholders = {
+        "version": facts.version,
+        "commit": facts.commit,
+        "short_commit": facts.commit[:SHORT_SHA_LENGTH],
+        "commit_url": f"{facts.repository}/commit/{facts.commit}",
+        "repository": facts.repository,
+        "prerelease_note": PRERELEASE_NOTE if facts.prerelease else "",
+        "downloads": downloads_table(facts.downloads),
+        "linux_packages": " ".join(facts.linux_packages),
+        "ffmpeg_version": facts.ffmpeg.version,
+        "ffmpeg_archive": facts.ffmpeg.archive,
+        "ffmpeg_url": facts.ffmpeg.urls[0],
+        "ffmpeg_sha256": facts.ffmpeg.sha256,
+        "configure_lines": configure_lines(facts.configure),
+        "zlib_note": zlib_note(facts.zlib, list(facts.configure)),
+    }
+    return Template(template).substitute(placeholders)

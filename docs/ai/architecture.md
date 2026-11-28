@@ -3182,8 +3182,23 @@ Few unit tests; mostly regression and flow tests:
   uploads only its two files (`actions/upload-artifact` with `archive: false`, 7 days; names
   `transcribe-ui-<os>-<arch>-<variant>[.exe]`, the macOS GUI
   `transcribe-ui-macos-<arch>-gui.dmg`). Pull requests build and smoke-test the eight
-  files and publish nothing; there is no release job yet (M8.5 adds it: a GitHub Release of
-  the eight files on `main`, only when every leg passed). Builds are unsigned (macOS users
+  files and publish nothing. `release-check` (every run, read-only, after every build leg
+  passed) checks that the legs delivered exactly the eight files, downloads the pinned FFmpeg
+  source tarball from the pin's first URL and checks its SHA-256, renders the release notes into
+  the job summary and reads what a publication would do. On `main` only (a push or a dispatch),
+  `publish` (the `desktop-release` environment, `main` only; the only job with
+  `contents: write`) makes the GitHub Release of the commit: tag
+  `desktop-<YYYYMMDD>-<short sha>`, title `Transcribe-UI <version>`, the eight files and
+  `ffmpeg-<version>.tar.xz` (A25: the LGPL source of the bundled ffmpeg, which every
+  executable's notices point to; the notes say why it is there, and the notices themselves stay
+  inside the app), notes from `apps/desktop/packaging/release-notes.md` (each file's SHA-256,
+  the minimum OS versions, the first start per OS, the Linux system libraries, the known
+  limits, the licences with the FFmpeg configure lines). Releases are pre-releases until M7 is
+  built (GitHub's `/releases/latest/download/` links skip them, so the README links to the
+  releases page). A re-run converges (`tooling.md` "Desktop release"): a published release
+  with exactly the nine files is left as it is, drafts with its tag (an upload that was killed)
+  are deleted and the release is created again, and anything else fails without a change.
+  Builds are unsigned (macOS users
   confirm the first start once with "Open Anyway" in System Settings, or clear the quarantine
   flag of the CLI; Windows SmartScreen may warn).
 - `release-worker.yml` on pull requests and pushes to `main` when worker/contracts code
@@ -3241,8 +3256,9 @@ next step are in `docs/ai/status.md`.
 - **M7**: End-to-end run from the desktop app, with the architect present.
 - **M8** (planned in `plans/m8.md`): Desktop release: `release-desktop.yml` builds the GUI
   and the CLI for each of the four platforms, eight files (§8: one-file executables, the
-  macOS GUI an `.app` in a `.dmg` per A23; built and smoke-tested since M8.1, not yet
-  published), each bundling the static LGPL ffmpeg and ffprobe (M8.2 **(built)**) and its
+  macOS GUI an `.app` in a `.dmg` per A23; built and smoke-tested since M8.1, published as a
+  GitHub pre-release with the FFmpeg source on every relevant push to `main` since M8.5
+  **(built)**), each bundling the static LGPL ffmpeg and ffprobe (M8.2 **(built)**) and its
   third-party notices, with the app icon (M8.3 **(built)**); both builds are smoke-tested
   (CLI `--version`, GUI offscreen start and quit, and on Linux the CLI's `--help` with
   `LANGUAGE=hu` showing an app help text in Hungarian) and bundle the `.mo` catalogs (§3.1

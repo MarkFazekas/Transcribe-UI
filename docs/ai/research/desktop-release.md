@@ -116,8 +116,23 @@ Facts for M8 (`plans/m8.md`) that outlive the plan. Legend: [V] verified from th
   default branch's caches are available to other branches (https://github.com/actions/cache).
 - [V] `actions/upload-artifact` v7 `archive: false` uploads one file as is (see
   `desktop-packaging.md` §8).
-- [I] `gh release create <tag> <files>` creates a draft, uploads the files, then publishes, so
-  a failed upload leaves a draft and no tag.
+- [V] `actions/download-artifact` v8 saves an artifact uploaded with `archive: false` as the raw
+  file, named by the upload (it unzips only a zip content type); with `pattern` and
+  `merge-multiple: true` every matching artifact lands in the one `path` folder
+  (https://github.com/actions/download-artifact, v8.0.0 release notes;
+  `@actions/artifact` `download-artifact.ts` `streamExtractExternal`).
+- [V] `gh release create <tag> <files>` creates a draft, uploads the files (each retried up to
+  three times on a transport error or a retryable status), then publishes it, which creates the
+  tag on `--target`. When an upload or the publication fails, gh deletes its draft; a gh that is
+  killed (a timeout, a cancelled job) leaves the draft. A publication that succeeded on GitHub
+  but reported an error is deleted the same way, leaving the tag without a release
+  (https://github.com/cli/cli `pkg/cmd/release/create/create.go` `cleanupDraftRelease`,
+  `pkg/cmd/release/shared/upload.go`).
+- [V] Draft releases have no tag and are listed only to tokens with push access
+  (`GET /repos/{owner}/{repo}/releases`); `GET /releases/tags/{tag}` finds only published
+  ones, so drafts with a tag name are found by listing. `GET /git/matching-refs/tags/<tag>`
+  answers a list (empty when the tag is missing; a prefix match), not a 404
+  (https://docs.github.com/en/rest/releases/releases, https://docs.github.com/en/rest/git/refs).
 
 ## FFmpeg
 

@@ -15,6 +15,29 @@ Batch subtitle generation for local video and audio libraries.
 > [`docs/ai/questions-for-product.md`](docs/ai/questions-for-product.md) and
 > [`docs/ai/questions-for-architect.md`](docs/ai/questions-for-architect.md).
 
+## Download
+
+The desktop app is published on the
+[releases page](https://github.com/MarkFazekas/Transcribe-UI/releases): each release has two
+files per system (Windows x64, macOS on Apple silicon and Intel, Linux x64), the app with its
+window (GUI) and the command line (CLI). Releases are marked as pre-releases until the cloud
+transcription has had its full run with the real services, so take the newest release on that
+page. Its notes list each file with its SHA-256, the system requirements and the licences.
+
+## First start
+
+The files are not signed:
+
+- **Windows**: if SmartScreen shows "Windows protected your PC", choose **More info**, then
+  **Run anyway**.
+- **macOS**: open the `.dmg` and drag Transcribe-UI to Applications. macOS blocks the first
+  start: open the app once, then choose **Open Anyway** in **System Settings > Privacy &
+  Security**. For the command line, run `xattr -d com.apple.quarantine <file>` and
+  `chmod +x <file>`.
+- **Linux**: `chmod +x` the files. The app's window needs some system libraries that most
+  desktop installations have; the release notes list them with the `apt` command to install
+  any that are missing.
+
 ## Development
 
 Requirements: [uv](https://docs.astral.sh/uv/), git, ffmpeg (for tests).
