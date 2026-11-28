@@ -66,5 +66,6 @@ def test_a_platform_palette_change_rebuilds_once() -> None:
     )
     assert probe.returncode == 0, probe.stderr
     report = json.loads(probe.stdout.strip().splitlines()[-1])
+    # Exact counts: Qt (pinned 6.12) sends no ApplicationPaletteChange when a palette equal to the current is set.
     # The test's own receiver is connected after `before` and stays; the appearance's goes with the stack.
     assert report == {"type": "GuiApplication", "before": 0, "during": 2, "after": 1, "fired": 2, "rebuilt": 1}

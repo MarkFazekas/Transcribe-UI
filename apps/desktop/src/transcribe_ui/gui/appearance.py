@@ -157,7 +157,9 @@ class Appearance:
     It follows the OS: a change of its colour scheme (`colorSchemeChanged`), of its contrast
     preference, and of the application palette the platform gives (`platform_changed`, called
     by `gui/application.py` on `ApplicationPaletteChange`, such as a new accent colour). Its own
-    palette changes are ignored there, so a rebuild never starts another.
+    palette changes are ignored there while it rebuilds. That holds because Qt delivers them
+    synchronously (6.12: `sendEvent` in `handlePaletteChanged`), so a rebuild starts no other; a
+    Qt that posted them would make rebuilds loop, which `test_gui_appearance_wiring.py` would catch.
     """
 
     def __init__(
@@ -197,8 +199,9 @@ class Appearance:
 
         The scheme is requested again each time, so a rebuild after high contrast turned off brings
         it back whichever signal the OS sends first. What the request and the rebuild change
-        themselves does not queue another rebuild.
+        themselves is ignored while they run (Qt delivers it synchronously; see the class).
         """
+        # An `ExitStack` callback, not try/finally: the style checks refuse `finally` without `except`.
         with ExitStack() as stack:
             self._refreshing = True
             stack.callback(self._refreshed)

@@ -323,10 +323,13 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   switched while the setting is `system`), a change of the OS's contrast preference, and an
   `ApplicationPaletteChange` that `refresh` did not cause itself (`GuiApplication` in
   `gui/application.py` reports it; for example a new accent colour of the OS while the app
-  runs); changes before that pass share one rebuild, and each rebuild requests the scheme
-  again (so it returns after high contrast whichever signal the OS sends first). High contrast (`QAccessibilityHints`
-  `contrastPreference`, which Qt's Windows theme reports whatever scheme the app requested, and
-  on Windows also the scheme `Unknown`) is left alone: no scheme request, no palette, and the
+  runs); changes before that pass share one rebuild. A rebuild's own palette changes start no
+  other only because Qt 6.12 delivers them synchronously (`sendEvent`); a Qt that posted them
+  would make rebuilds loop, and `test_gui_appearance_wiring.py` (exactly one rebuild per
+  platform change) would fail on that upgrade. Each rebuild requests the scheme again (so it
+  returns after high contrast whichever signal the OS sends first). High contrast
+  (`QAccessibilityHints` `contrastPreference`, which Qt's Windows theme reports whatever scheme
+  the app requested, and on Windows also the scheme `Unknown`) is left alone: no scheme request, no palette, and the
   two accent details below paint natively; turning it off applies the setting again.
   - Primary buttons (`PrimaryButton`): the one action that completes the task of its page,
     wizard step or dialog is filled with the accent: Create job (New job), Upload (review),

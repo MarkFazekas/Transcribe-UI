@@ -5,6 +5,7 @@ emitted by the tests and high contrast is injected.
 """
 
 from collections.abc import Iterator
+from contextlib import closing
 
 import pytest
 from PySide6.QtCore import QEvent, QObject, Qt
@@ -12,7 +13,7 @@ from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
-from transcribe_ui.gui.appearance import Appearance, active, rgb, scheme_of
+from transcribe_ui.gui.appearance import Appearance, ContrastSource, active, high_contrast, rgb, scheme_of
 from transcribe_ui.gui.application import application
 from transcribe_ui.gui.colours import mix
 from transcribe_ui.gui.constants import DARK, LIGHT, WINDOW_TINT
@@ -92,6 +93,33 @@ def appearance(app: QApplication) -> Iterator[Appearance]:
     painted.close()
 
 
+class Appearances:
+    """Makes appearances over the test application and closes them all at the end."""
+
+    def __init__(self, app: QApplication) -> None:
+        """Make them over `app`."""
+        self._app = app
+        self._made: list[Appearance] = []
+
+    def make(self, contrast: ContrastSource = high_contrast) -> Appearance:
+        """Return a new appearance with the teal accent and `contrast`."""
+        painted = Appearance(self._app, _teal, contrast=contrast)
+        self._made.append(painted)
+        return painted
+
+    def close(self) -> None:
+        """Close every appearance made (closing twice does nothing)."""
+        for painted in self._made:
+            painted.close()
+
+
+@pytest.fixture
+def appearances(app: QApplication) -> Iterator[Appearances]:
+    """Return a maker of appearances; each is closed afterwards, also when the test fails."""
+    with closing(Appearances(app)) as maker:
+        yield maker
+
+
 def _window() -> QColor:
     return active(QApplication.palette(), WINDOW)
 
@@ -140,39 +168,36 @@ def test_its_own_palette_changes_start_no_rebuild(
     assert counted.calls == TWO_REBUILDS
 
 
-def test_high_contrast_keeps_the_platforms_colours(app: QApplication) -> None:
+def test_high_contrast_keeps_the_platforms_colours(app: QApplication, appearances: Appearances) -> None:
     """Under high contrast, Dark changes neither the scheme nor the palette."""
     platform = _window()
-    painted = Appearance(app, _teal, contrast=_high_contrast)
-    painted.apply(DARK)
-    window, accent = _window(), active(QApplication.palette(), QPalette.ColorRole.Accent)
-    painted.close()
-    assert (window, accent != TEAL_DARK) == (platform, True)
+    appearances.make(contrast=_high_contrast).apply(DARK)
+    accent = active(QApplication.palette(), QPalette.ColorRole.Accent)
+    assert (_window(), accent != TEAL_DARK) == (platform, True)
     assert app.styleHints().colorScheme() != Qt.ColorScheme.Dark
 
 
-def test_close_twice_and_a_new_appearance(app: QApplication) -> None:
+def test_close_twice_and_a_new_appearance(appearances: Appearances) -> None:
     """`close` may run twice; a new appearance after it works as the first."""
     platform = _window()
-    first = Appearance(app, _teal)
+    first = appearances.make()
     first.apply(DARK)
     first.close()
     first.close()
     first.apply(DARK)
     assert _window() == platform
-    second = Appearance(app, _teal)
+    second = appearances.make()
     second.apply(DARK)
     assert scheme_of(_window()) == DARK
     second.close()
     assert _window() == platform
 
 
-def test_high_contrast_turned_on_and_off_at_runtime(app: QApplication, qtbot: QtBot) -> None:
+def test_high_contrast_turned_on_and_off_at_runtime(app: QApplication, appearances: Appearances, qtbot: QtBot) -> None:
     """On: the platform's palette (no scheme, no tint); off again: the dark scheme and the tint are back."""
     platform = _window()
     switch = ContrastSwitch()
-    painted = Appearance(app, _teal, contrast=switch)
-    painted.apply(DARK)
+    appearances.make(contrast=switch).apply(DARK)
     dark = _window()
     signal = app.styleHints().accessibility().contrastPreferenceChanged
     switch.on = True
@@ -181,5 +206,4 @@ def test_high_contrast_turned_on_and_off_at_runtime(app: QApplication, qtbot: Qt
     switch.on = False
     signal.emit(Qt.ContrastPreference.NoPreference)
     qtbot.waitUntil(lambda: _window() == dark, timeout=WAIT_MS)
-    painted.close()
     assert scheme_of(dark) == DARK
