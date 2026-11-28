@@ -75,6 +75,22 @@ def binary_folders(platform: str = sys.platform, environment: Environment = os.e
     return tuple(folders)
 
 
+def windows_build_path(environment: Environment = os.environ) -> str:
+    r"""Return the `PATH` PyInstaller runs with on Windows: the build environment, the interpreter, the OS.
+
+    PyInstaller resolves a DLL a binary imports through `PATH`; the runner's `PATH` holds tool
+    folders (Git for Windows, a JDK) with their own copies of OpenSSL and the Universal C
+    Runtime, which must never be bundled. With only these folders the C runtime resolves to
+    `%SystemRoot%\System32`.
+    """
+    interpreter = Path(sys.base_prefix)
+    folders = [Path(sys.executable).parent, interpreter, interpreter / "DLLs"]
+    system_root = environment.get("SystemRoot")
+    if system_root:
+        folders.extend((Path(system_root) / "System32", Path(system_root)))
+    return ";".join(str(folder) for folder in folders)
+
+
 def build_facts(config: Mapping[str, object]) -> BuildFacts:
     """Return the facts of this build from the notices configuration `scripts/build_desktop.py` wrote."""
     by_file, by_name = distribution_index(distributions())

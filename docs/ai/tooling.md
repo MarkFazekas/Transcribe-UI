@@ -258,7 +258,15 @@ PyInstaller notes (`scripts/build_desktop.py`, `apps/desktop/packaging/`):
   - A collected binary must come from the build environment, the interpreter, the ffmpeg
     build, the app's own folders or the OS's library folders (Linux `/lib`, `/lib64`,
     `/usr/lib`, `/usr/lib64`; Windows `%SystemRoot%\System32`); one from anywhere else (a tool
-    folder on `PATH`, such as Git for Windows' OpenSSL) fails the build.
+    folder on `PATH`, such as Git for Windows' OpenSSL or a JDK's Universal C Runtime) fails
+    the build. On Windows `build_desktop.py` runs PyInstaller with only the build
+    environment's, the interpreter's (and its `DLLs`) and the OS's folders on `PATH`
+    (`build_desktop_facts.windows_build_path`), since PyInstaller resolves the DLLs a binary
+    imports through `PATH`. PyInstaller 6 always collects the Universal C Runtime
+    (`ucrtbase.dll`, `api-ms-win-core-*`, `api-ms-win-crt-*`) and the VC++ runtime DLLs it
+    finds (its `_win_includes` list, even from `System32`; Windows prefers its own copy at run
+    time anyway), so with that `PATH` they come from `System32` and get the Microsoft runtime
+    entry.
   - Attribution, in order: the ffmpeg build (FFmpeg and its zlib, from `ffmpeg-build.json`:
     version, `urls[0]`, SHA-256, `served_from`, configure line, the licence files the build
     copied; the FFmpeg entry also says that the exact tarball is an asset of the release, M8.5);
@@ -277,21 +285,40 @@ PyInstaller notes (`scripts/build_desktop.py`, `apps/desktop/packaging/`):
     neither CPython's own (`CPYTHON_MODULES`) nor in the library table (it may carry Tcl/Tk or
     gdbm); a DLL of the interpreter not in the table; a binary of the Qt wheels that is neither
     Qt's own (Qt libraries, the bindings, Shiboken, any plugin) nor a listed vendored library;
-    Qt wheels of another Qt minor version than `qt-third-party.txt` was made from; an entry
-    without a licence expression or text; an unreadable licence file.
-  - Licence policy: an entry whose expression is the GPL or AGPL in every alternative (an LGPL
-    is not the GPL; `OR` and the `or` of rpm and Debian separate alternatives) fails the build,
-    unless its name is in `POLICY_EXEMPTIONS` (PyInstaller's bootloader exception and the GCC
-    runtime library exception; the one table of exemptions).
+    Qt wheels of another Qt minor version than `qt-third-party.txt` was made from; a Qt-vendored
+    ICU of another major than `icu.txt` (ICU 73); an entry without a licence expression or text;
+    an unreadable licence file. A library counts as vendored only when it is a file of a Qt
+    wheel; the same library from the OS keeps its OS package's entry.
+  - Licence policy (`build_desktop_policy.py`): an entry fails the build unless at least one
+    alternative of its expression contains no GPL or AGPL licence, or its name is in
+    `POLICY_EXEMPTIONS` (PyInstaller's bootloader exception and the GCC runtime library
+    exception; the one table of exemptions). The expression is parsed: parentheses group, AND
+    (and a comma) binds tighter than OR, WITH stays with its licence, and "or later" / "or any
+    later version" belongs to the licence name; the GPL is recognised by abbreviation (`GPL`,
+    `AGPL`, never `LGPL`) and by its spelled-out name (but not the Lesser or Library General
+    Public License); an expression that cannot be parsed passes only without any GPL name. A
+    Debian package whose copyright file states its licence only in free form fails unless
+    `PACKAGE_LICENCES` names it; many Ubuntu packages of the GUI's libraries (cairo,
+    fontconfig, krb5, libx11, libxcb, ...) are such, so a local GUI build on Debian or Ubuntu
+    fails there until they are added (the CLI builds; the release builds on AlmaLinux).
   - OS packages: rpm in the manylinux container (version, `%{LICENSE}`, the `rpm -qL` files,
-    else the licence-like `rpm -qd` documentation files that exist, else the committed standard
-    texts of the licences `%{LICENSE}` names, `apps/desktop/packaging/licences/spdx/`, said so
-    in the entry; the source RPM with its AlmaLinux vault URL, the repository from `dnf
+    else those of an installed package built from the same source RPM (`%{SOURCERPM}`; libX11
+    leaves its COPYING to libX11-common), the entry naming that package, else the licence-like
+    `rpm -qd` documentation files that exist; the build step first
+    reinstalls the packages of the image's shared libraries without `tsflags=nodocs`, so those
+    files are on disk; the source RPM with its AlmaLinux vault URL, the repository from `dnf
     repoquery` where it answers, else the vault folders it is in); dpkg on a local
-    Debian/Ubuntu build (the `Files: *` licence of the copyright file, the source package).
-    `PACKAGE_LICENCES` corrects a library subpackage whose `%{LICENSE}` is its source
-    package's (lz4-libs, keyutils-libs, dbus-libs, libzstd), and the entry says so. A failed
-    package query's exit status and error output are part of the problem.
+    Debian/Ubuntu build (the `Files: *` licence of the copyright file, the source package). A
+    package that installs no licence file gets its committed upstream licence
+    (`apps/desktop/packaging/licences/packages/<package>.txt`: libX11, libX11-xcb, libXau,
+    libXext, libxcb, pcre2, lz4-libs), else the committed standard texts of its licences when
+    all are GPL-family texts without a project's notice (`licences/spdx/`: GPL-2.0, LGPL-2.1),
+    said so in the entry; an MIT, BSD or zlib package without either fails the build, naming
+    it, since its notice names its project. `PACKAGE_LICENCES` corrects a library package
+    whose licence field is its source package's (rpm: lz4-libs, keyutils-libs, dbus-libs,
+    libzstd; Debian: libblkid1, libmount1, libkeyutils1, libcom-err2, libuuid1, liblz4-1), and
+    the entry says so. A failed package query's exit status and error output are part of the
+    problem.
   - The committed texts are in `apps/desktop/packaging/licences/`. `qt-third-party.txt` is made
     by `scripts/build_qt_attributions.py <version> <qtbase> <qtsvg> <qtimageformats>` from the
     `qt_attribution.json` files of Qt's unpacked source packages (build-system, test, Android,

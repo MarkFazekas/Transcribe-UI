@@ -347,6 +347,10 @@ def build_variant(variant: Variant, version: str, paths: BuildPaths) -> Path:
     arguments = pyinstaller_arguments(variant, tag, paths)
     command = [sys.executable, str(PYINSTALLER_RUNNER), *arguments]
     environment = {**os.environ, VARIANT_VARIABLE: variant, NOTICES_VARIABLE: str(paths.notices_config)}
+    if is_windows(tag):
+        # Only the build environment, the interpreter and the OS: a tool folder on the runner's
+        # PATH must never supply a DLL (build_desktop_facts.windows_build_path).
+        environment["PATH"] = build_desktop_facts.windows_build_path(os.environ)
     sys.stdout.write(f"Building the {variant} executable {name} ({version})\n")
     sys.stdout.flush()
     completed = subprocess.run(command, cwd=REPO_ROOT, env=environment, check=False)

@@ -1,6 +1,7 @@
 """The third-party notices over a fake list of collected files (docs/ai/plans/m8.md, M8.3 tests)."""
 
 import json
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from importlib.metadata import distribution
@@ -9,7 +10,7 @@ from types import MappingProxyType
 
 import pytest
 from build_desktop_distributions import describe_distribution, licence_expression
-from build_desktop_facts import notices_entry, write_config
+from build_desktop_facts import binary_folders, notices_entry, windows_build_path, write_config
 from build_desktop_interpreter import interpreter
 from build_desktop_licences import (
     BUNDLED_LIBRARIES,
@@ -21,7 +22,14 @@ from build_desktop_licences import (
 )
 from build_desktop_notices import BINARY, EXTENSION, CollectedEntry, NoticesError, file_key, generate
 from build_desktop_notices_classes import BuildFacts, DistributionInfo, FfmpegBuild, Interpreter
-from build_desktop_packages import DpkgPackages, QueryFailedError, RpmPackages, SystemPackage, debian_licences
+from build_desktop_packages import (
+    RPM_NAME_AND_SOURCE,
+    DpkgPackages,
+    QueryFailedError,
+    RpmPackages,
+    SystemPackage,
+    debian_licences,
+)
 
 # The kind of a collected Python module.
 MODULE_KIND = "PYMODULE"
@@ -366,7 +374,12 @@ def test_os_packages_of_linux_libraries(tmp_path: Path, facts: BuildFacts, cli_f
     notices = generate(collected, packaged)
     assert "glib2 2.68.4-16.el9" in _entries(notices)
     assert "Shared libraries of the build system's package glib2: libglib-2.0.so.0." in notices
-    assert _problems([*collected, (dbus.name, str(dbus), BINARY)], packaged) == ("dbus-libs: no licence file",)
+    problems = _problems([*collected, (dbus.name, str(dbus), BINARY)], packaged)
+    expected = (
+        "dbus-libs: the package installs no licence file, and its licence (AFL-2.1 OR GPL-2.0-or-later) has no "
+        "standard text without the project's own notice (commit its upstream licence as licences/packages/dbus-libs.txt)"
+    )
+    assert problems == (expected,)
 
 
 def test_every_committed_licence_exists() -> None:
@@ -431,33 +444,39 @@ def test_rpm_falls_back_to_licence_documents(tmp_path: Path) -> None:
     assert described.licences == (notice,)
 
 
-def test_os_package_without_licence_files(facts: BuildFacts, cli_files: list[CollectedEntry]) -> None:
-    """An OS package with no licence file gets the standard text of its licence; one the table cannot name fails.
+def _unlicensed_packages(facts: BuildFacts, expressions: Mapping[str, str]) -> tuple[BuildFacts, list[CollectedEntry]]:
+    """Return the facts with OS packages of these licences that install no licence file, and their libraries."""
+    paths = {name: Path(f"/usr/lib64/{name}.so.1") for name in expressions}
+    owners = {str(path): name for name, path in paths.items()}
+    described = {name: SystemPackage(name, "1.0-1.el9", licence, ()) for name, licence in expressions.items()}
+    entries: list[CollectedEntry] = [(path.name, str(path), BINARY) for path in paths.values()]
+    return replace(facts, system=FakePackages(owners, described)), entries
 
-    A library whose package states its source package's licence gets the library's own.
+
+def test_os_package_without_licence_files(facts: BuildFacts, cli_files: list[CollectedEntry]) -> None:
+    """An OS package with no licence file: its committed upstream licence, else a GPL-family standard text.
+
+    An MIT or BSD package without either fails (its notice names the project), as does an unknown
+    licence. A library whose package states its source package's licence gets the library's own.
     """
-    libx11, lz4, odd = Path("/usr/lib64/libX11.so.6"), Path("/usr/lib64/liblz4.so.1"), Path("/usr/lib64/libodd.so.1")
-    system = FakePackages(
-        {str(libx11): "libX11", str(lz4): "lz4-libs", str(odd): "odd"},
-        {
-            "libX11": SystemPackage("libX11", "1.7.0-9.el9", "MIT", ()),
-            "lz4-libs": SystemPackage("lz4-libs", "1.9.3-5.el9", "GPLv2+ and BSD", ()),
-            "odd": SystemPackage("odd", "1.0", "Odd License", ()),
-        },
-    )
-    packaged = replace(facts, system=system)
-    collected = [*cli_files, *((path.name, str(path), BINARY) for path in (libx11, lz4))]
+    expressions = {"libX11": "MIT", "lz4-libs": "GPLv2+ and BSD", "libblkid": "LGPLv2+", "libfoo": "MIT", "odd": "Odd"}
+    packaged, entries = _unlicensed_packages(facts, expressions)
+    collected = [*cli_files, *entries[:3]]
     notices = generate(collected, packaged)
     assert all(
         text in notices
         for text in (
             "Licence: BSD-2-Clause",
             "The package states GPLv2+ and BSD; liblz4 is BSD-2-Clause; the GPL covers lz4's command-line tools.",
-            "The package ships no licence file: the standard text of its licence follows.",
-            "----- MIT.txt -----",
+            "----- libX11.txt -----",
+            "The package installs no licence file: its upstream licence follows.",
+            "The package installs no licence file: the standard text of its licence follows.\n",
+            "----- LGPL-2.1-or-later.txt -----",
         )
     )
-    assert _problems([*collected, (odd.name, str(odd), BINARY)], packaged) == ("odd: no licence file",)
+    problems = _problems([*collected, *entries[3:]], packaged)
+    assert [problem.split(":", 1)[0] for problem in problems] == ["libfoo", "odd"]
+    assert all("the package installs no licence file, and its licence" in problem for problem in problems)
 
 
 @dataclass(frozen=True)
@@ -532,20 +551,33 @@ def test_qt_wheel_rules(layout: Layout, facts: BuildFacts) -> None:
         ("GPL-3.0-or-later", True),
         ("LGPL-2.1+ and GPL-2+", True),
         ("(GPLv2+ or AFL) and GPLv2+", True),
+        ("GNU General Public License v3 or later (GPLv3+)", True),
+        ("GNU General Public License v2 or later (GPLv2+)", True),
+        ("GNU Affero General Public License v3 or later (AGPLv3+)", True),
+        ("GPLv2 or later", True),
+        ("GPLv2 or any later version", True),
+        ("GNU Affero General Public License v3", True),
+        ("GNU General Public License version 3", True),
+        ("GPL-2.0-only AND (MIT OR BSD-3-Clause)", True),
+        ("GPLv2+ and (MIT or BSD)", True),
         ("GPL-2.0-or-later OR Apache-2.0", False),
         ("LGPL-2.1-or-later", False),
+        ("GNU Lesser General Public License v2 or later (LGPLv2+)", False),
+        ("GNU Library General Public License v2", False),
         ("MIT AND (GPL-2.0-only OR BSD-3-Clause)", False),
+        ("GPL-2+ or AFL-2.1, and Expat and Tcl-BSDish", False),
+        ("GPL-2.0-or-later WITH Classpath-exception-2.0 OR MIT", False),
     ],
 )
 def test_the_licence_policy(
     layout: Layout, facts: BuildFacts, cli_files: list[CollectedEntry], expression: str, *, fails: bool
 ) -> None:
-    """The GPL or AGPL without an LGPL alternative fails the build; PyInstaller is exempt by name; a missing licence file fails."""
+    """A licence that is the GPL or AGPL in every alternative fails the build; a missing declared licence file fails."""
     dist = replace(_distribution(layout, "component", expression), missing_licences=("NOTICE",))
     distributions = {**facts.distributions, file_key(layout.site / "component.py"): dist}
     collected = [*cli_files, ("component", str(layout.site / "component.py"), MODULE_KIND)]
     problems = _problems(collected, replace(facts, distributions=MappingProxyType(distributions)))
-    policy = f"component: its licence ({expression}) is the GPL without an LGPL alternative or a listed exemption"
+    policy = f"component: its licence ({expression}) has no alternative without the GPL or AGPL"
     assert problems[0] == "component: the declared licence file NOTICE is missing"
     assert any(problem.startswith(policy) for problem in problems) is fails
 
@@ -574,3 +606,97 @@ def test_notices_entry_writes_the_configured_file(
     entry = notices_entry(config, cli_files)
     assert entry == ("transcribe_ui/THIRD_PARTY_NOTICES.txt", str(output))
     assert output.read_text(encoding=ENCODING).startswith(f"THIRD-PARTY SOFTWARE NOTICES\n{facts.title}\n")
+
+
+def test_a_free_form_debian_licence_fails(facts: BuildFacts, cli_files: list[CollectedEntry], tmp_path: Path) -> None:
+    """A Debian package whose copyright file names no licence in machine-readable form needs a `PACKAGE_LICENCES` entry."""
+    library = Path("/usr/lib64/libfree.so.1")
+    copyright_file = _write(tmp_path / "copyright", "Free-form text")
+    system = FakePackages(
+        {str(library): "libfree1"},
+        {"libfree1": SystemPackage("libfree1", "1.0", "see the copyright file", (copyright_file,))},
+    )
+    problems = _problems([*cli_files, (library.name, str(library), BINARY)], replace(facts, system=system))
+    assert problems == ("libfree1: its licence is stated only in free form (add it to PACKAGE_LICENCES)",)
+
+
+def test_a_system_icu_keeps_its_package(facts: BuildFacts, cli_files: list[CollectedEntry], tmp_path: Path) -> None:
+    """ICU from the OS is no Qt-vendored copy: it gets its OS package's entry, not the ICU 73 text."""
+    icu = Path("/usr/lib64/libicuuc.so.67")
+    licence = _write(tmp_path / "LICENSE", "ICU 67 licence")
+    system = FakePackages(
+        {str(icu): "libicu"}, {"libicu": SystemPackage("libicu", "67.1-9.el9", "MIT AND UCD", (licence,))}
+    )
+    entries = _entries(generate([*cli_files, (icu.name, str(icu), BINARY)], replace(facts, system=system)))
+    assert "libicu 67.1-9.el9" in entries
+    assert not any(entry.startswith("ICU ") for entry in entries)
+
+
+def test_another_icu_major_fails(layout: Layout, facts: BuildFacts) -> None:
+    """The committed ICU text is ICU 73's: a Qt wheel with another ICU major fails the build."""
+    newer_icu = "PySide6/Qt/lib/libicuuc.so.74"
+    pyside = facts.distributions[file_key(layout.site / QT_CORE)]
+    distributions = {**facts.distributions, file_key(layout.site / newer_icu): pyside}
+    collected = [*_gui_files(layout), (newer_icu, str(layout.site / newer_icu), BINARY)]
+    problems = _problems(collected, replace(facts, distributions=MappingProxyType(distributions)))
+    assert problems == ("ICU 73, 74: the committed licence text is of ICU 73",)
+
+
+@pytest.mark.parametrize(
+    ("platform", "environment", "extra"),
+    [
+        ("linux", {}, ("/lib", "/lib64", "/usr/lib", "/usr/lib64")),
+        ("win32", {"SystemRoot": r"C:\Windows"}, (r"C:\Windows/System32",)),
+        ("darwin", {"SystemRoot": "ignored"}, ()),
+    ],
+)
+def test_binary_folders(platform: str, environment: dict[str, str], extra: tuple[str, ...]) -> None:
+    """The build environment everywhere; Linux adds the OS's library folders, Windows its System32, macOS nothing."""
+    folders = binary_folders(platform, environment)
+    assert folders[0] == Path(sys.prefix)
+    assert folders[1:] == tuple(Path(folder) for folder in extra)
+
+
+def test_windows_build_path_holds_no_tool_folder() -> None:
+    """On Windows PyInstaller sees only the build environment, the interpreter and the OS's folders."""
+    folders = windows_build_path({"SystemRoot": r"C:\Windows", "PATH": r"C:\Program Files\Git\ucrt64\bin"}).split(";")
+    assert folders[:3] == [
+        str(Path(sys.executable).parent),
+        str(Path(sys.base_prefix)),
+        str(Path(sys.base_prefix) / "DLLs"),
+    ]
+    assert folders[3:] == [str(Path(r"C:\Windows") / "System32"), str(Path(r"C:\Windows"))]
+
+
+@dataclass(frozen=True)
+class SiblingRpm:
+    """An rpm database where libX11-xcb has no licence file and its sibling libX11-common has one."""
+
+    licence: Path
+
+    def __call__(self, argv: Sequence[str]) -> str:
+        """Answer one query by its flag and package."""
+        answers = {
+            ("-q", "libX11-xcb"): "1.7.0-9.el9\nMIT\nlibX11-1.7.0-9.el9.src.rpm\n",
+            ("-qL", "libX11-xcb"): "(contains no files)\n",
+            (
+                "-qa",
+                RPM_NAME_AND_SOURCE,
+            ): "libX11-xcb\tlibX11-1.7.0-9.el9.src.rpm\nlibX11-common\tlibX11-1.7.0-9.el9.src.rpm\n",
+            ("-qL", "libX11-common"): f"{self.licence}\n",
+        }
+        answer = answers.get((argv[1], argv[-1]))
+        if answer is None:
+            raise QueryFailedError(" ".join(argv))
+        return answer
+
+
+def test_rpm_takes_a_sibling_packages_licence(tmp_path: Path) -> None:
+    """A package without licence files takes those of an installed package from the same source RPM, and says so."""
+    licence = _write(tmp_path / "COPYING", "libX11 licence")
+    described = RpmPackages("rpm", SiblingRpm(licence)).describe("libX11-xcb")
+    assert described is not None
+    assert described.licences == (licence,)
+    assert described.licence_origin == (
+        "Its licence files come from the package libX11-common, built from the same libX11-1.7.0-9.el9.src.rpm."
+    )

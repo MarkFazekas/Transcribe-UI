@@ -2995,9 +2995,10 @@ Few unit tests; mostly regression and flow tests:
   PyInstaller's bootloader licence is always included. The build fails on a file or entry
   without a licence, on an unknown built-in or extension module of the interpreter, on a binary
   from outside the build environment, the interpreter, the ffmpeg build and the OS's library
-  folders (a tool folder on `PATH`), and on a GPL or AGPL licence without an LGPL alternative or
-  a listed exemption (`tooling.md` "CI/CD"). The GUI leaves out Qt Network (the app makes no
-  connection through Qt), so no TLS plugin brings in an OpenSSL of the build machine. The Windows executables carry the app icon (Q36);
+  folders (a tool folder on `PATH`), and on a licence with no alternative free of the GPL and
+  AGPL that is not a listed exemption (`tooling.md` "CI/CD"). The GUI leaves out Qt Network
+  (the app makes no connection through Qt), so no TLS plugin brings in an OpenSSL of the build
+  machine. The Windows executables carry the app icon (Q36);
   the macOS `.app` (M8.4) takes its `.icns`. The smoke test's `cli-probe` (also in the `ubuntu:22.04`
   container) reviews a WAV with only the OS's folders on `PATH`, so it passes only through the
   bundled ffprobe, and the bundle checks require both programs and the notices (and, in the GUI only, the window icon). Each leg uploads only its two

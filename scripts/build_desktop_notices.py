@@ -143,8 +143,14 @@ def _system_file(path: Path, facts: BuildFacts, found: Attribution) -> None:
     found.packages.setdefault(owner, []).append(path.name)
 
 
-def _vendored(path: Path, found: Attribution) -> bool:
-    """Record a library a wheel vendors besides its own code; return whether the file is one."""
+def _vendored(path: Path, dist: DistributionInfo | None, found: Attribution) -> bool:
+    """Record a library a Qt wheel vendors besides Qt; return whether the file is one.
+
+    Only a file of a Qt wheel counts: the same library from the OS (a system ICU) keeps its
+    OS package's entry.
+    """
+    if dist is None or dist.key not in QT_WHEELS:
+        return False
     for library in VENDORED_LIBRARIES:
         if library.files.fullmatch(path.name):
             found.vendored.setdefault(library.name, []).append(path.name)
@@ -185,9 +191,9 @@ def _attribute_file(path: Path, kind: str | None, facts: BuildFacts, found: Attr
     if MICROSOFT_RUNTIME_FILES.fullmatch(path.name):
         found.microsoft = True
         return
-    if _vendored(path, found):
-        return
     dist = _distribution_of(path, facts)
+    if _vendored(path, dist, found):
+        return
     if dist is not None:
         _distribution_file(path, kind, dist, found)
         return

@@ -250,6 +250,8 @@ class VendoredLibrary:
     files: re.Pattern[str]
     # What the entry says about it.
     note: str
+    # The major version the committed licence text is of ("": any); another fails the build.
+    major: str = ""
 
 
 # Libraries the Qt wheels vendor besides Qt, checked before the wheel's own licence applies.
@@ -260,6 +262,9 @@ VENDORED_LIBRARIES = (
         ("icu.txt",),
         re.compile(r"libicu(data|i18n|uc|io|tu)\.so\.\d+(\.[\d.]+)?"),
         "Shipped by the Linux build of Qt for Python (libicudata, libicui18n, libicuuc).",
+        # icu.txt is the LICENSE of ICU 73 (Unicode-DFS-2016 and the ICU licence; ICU 74 and
+        # later are under Unicode-3.0).
+        major="73",
     ),
     VendoredLibrary(
         "Mesa llvmpipe (opengl32sw.dll)",
@@ -269,10 +274,6 @@ VENDORED_LIBRARIES = (
         "The software OpenGL renderer shipped by the Windows build of Qt for Python.",
     ),
 )
-# Licences that are a GPL (or AGPL) in an expression; an LGPL is not one.
-GPL_LICENCE = re.compile(r"\bA?GPL", re.IGNORECASE)
-# Separators of alternatives in an expression (SPDX `OR`, and the lower-case `or` of rpm and Debian).
-ALTERNATIVES = re.compile(r"\s+or\s+", re.IGNORECASE)
 # The exception of the GCC runtime libraries.
 GCC_EXCEPTION = "GCC runtime library exception"
 # Entries (by name) whose GPL licence comes with an exception that keeps its terms off the rest of
@@ -288,18 +289,19 @@ POLICY_EXEMPTIONS: Mapping[str, str] = MappingProxyType(
         "libgfortran": GCC_EXCEPTION,
     },
 )
+# Folder (in `LICENCES_DIR`) of the upstream licence files of OS packages that install none in
+# the build container (`packages/<package>.txt`).
+PACKAGE_TEXTS_FOLDER = "packages"
 # Folder (in `LICENCES_DIR`) of the standard licence texts by SPDX identifier, for an OS package
-# that ships no licence file of its own.
+# without a licence file of its own. Only licences whose text carries no project's copyright
+# notice (the GPL family) are here: an MIT, BSD or zlib licence needs the project's own notice,
+# so such a package needs its upstream text in `PACKAGE_TEXTS_FOLDER` instead.
 SPDX_FOLDER = "spdx"
 # The LGPL 2.1 or later, by its SPDX identifier.
 LESSER_GPL_LATER = "LGPL-2.1-or-later"
-# The SPDX identifier of each licence name an rpm `%{LICENSE}` field may use (old Fedora names).
+# The SPDX identifier of each GPL-family licence name an rpm `%{LICENSE}` field may use (old Fedora names).
 SPDX_NAMES: Mapping[str, str] = MappingProxyType(
     {
-        "MIT": "MIT",
-        "BSD": "BSD-3-Clause",
-        "BSD-2-Clause": "BSD-2-Clause",
-        "BSD-3-Clause": "BSD-3-Clause",
         "LGPLv2+": LESSER_GPL_LATER,
         "LGPLv2.1+": LESSER_GPL_LATER,
         LESSER_GPL_LATER: LESSER_GPL_LATER,
@@ -307,8 +309,6 @@ SPDX_NAMES: Mapping[str, str] = MappingProxyType(
         "GPL-2.0-or-later": "GPL-2.0-or-later",
         "GPLv2": "GPL-2.0-only",
         "GPL-2.0-only": "GPL-2.0-only",
-        "zlib": "Zlib",
-        "Zlib": "Zlib",
     },
 )
 # Separators of the licence names in an expression.
@@ -351,6 +351,8 @@ PACKAGE_LICENCES: Mapping[str, PackageLicence] = MappingProxyType(
             "libkeyutils is LGPL-2.1-or-later; the GPL covers keyutils' tools",
         ),
         "libcom-err2": PackageLicence("MIT", "e2fsprogs' com_err library is under an MIT-style licence"),
+        "libuuid1": PackageLicence("BSD-3-Clause", "util-linux's libuuid is BSD-3-Clause"),
+        "liblz4-1": PackageLicence("BSD-2-Clause", "liblz4 is BSD-2-Clause; the GPL covers lz4's command-line tools"),
     },
 )
 # The committed text of the licence of zlib (the notice of the macOS system copy ffmpeg links).

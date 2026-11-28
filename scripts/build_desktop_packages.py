@@ -13,12 +13,15 @@ import itertools
 import re
 import shutil
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from types import MappingProxyType
 from typing import Protocol
 
+from build_desktop_almalinux import os_release, vault_source
+
+# Licence files and where they come from ("": the package's own).
+type Licences = tuple[tuple[Path, ...], str]
 # Runs a query command; returns its standard output (raises `QueryFailedError` when it failed).
 type Query = Callable[[Sequence[str]], str]
 
@@ -36,16 +39,12 @@ LICENCE_DOCUMENT = re.compile(r"(COPYING|LICEN[CS]E|NOTICE|COPYRIGHT)([._-].*)?"
 USR = ("usr",)
 # What `rpm -qf` prints for a package: its name.
 RPM_NAME = r"%{NAME}\n"
+# What `rpm -qa` prints for every installed package: its name and source RPM, tab-separated.
+RPM_NAME_AND_SOURCE = r"%{NAME}\t%{SOURCERPM}\n"
 # What `rpm -q` prints for a package: version and release, the licence, the source RPM.
 RPM_FIELDS = r"%{VERSION}-%{RELEASE}\n%{LICENSE}\n%{SOURCERPM}\n"
 # What `dpkg-query --show` prints for a package: version, then the source package and its version.
 DPKG_FIELDS = "${Version}\n${source:Package} ${source:Version}\n"
-# The OS release file (ID and VERSION_ID name the AlmaLinux release of the build container).
-OS_RELEASE = Path("/etc/os-release")
-# Where AlmaLinux keeps the source RPMs of each release (`<vault>/<release>/<repository>/Source/Packages/`).
-ALMALINUX_VAULT = "https://vault.almalinux.org"
-# The AlmaLinux repositories by dnf's repository ids, as the vault names their folders.
-ALMALINUX_REPOSITORIES = MappingProxyType({"baseos": "BaseOS", "appstream": "AppStream", "crb": "CRB"})
 # What `dnf repoquery` prints for an installed package: the repository it was installed from.
 DNF_FROM_REPO = "%{from_repo}"
 # The fields `dpkg-query --search` prints before a path; a diversion line names no owner.
@@ -68,6 +67,8 @@ class SystemPackage:
     licences: tuple[Path, ...]
     # Its source package and where to get it ("" when unknown).
     source: str = ""
+    # Where its licence files come from when not from the package itself ("": its own).
+    licence_origin: str = ""
 
 
 class SystemPackages(Protocol):
@@ -136,11 +137,6 @@ class Database:
             return None
 
 
-def _unquoted(field: str) -> str:
-    """Return an OS release field without its surrounding space and quotes."""
-    return field.strip().strip('"')
-
-
 def _first_line(output: str) -> str:
     """Return the first line of a query's output, stripped."""
     return output.splitlines()[0].strip()
@@ -175,25 +171,19 @@ def _listed_files(listing: str) -> tuple[Path, ...]:
     return tuple(map(Path, named))
 
 
-def os_release(path: Path = OS_RELEASE) -> dict[str, str]:
-    """Return the fields of the OS release file (empty when it cannot be read)."""
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return {}
-    assignments = (line for line in text.splitlines() if "=" in line)
-    pairs = (line.split("=", 1) for line in assignments)
-    return {key.strip(): _unquoted(field) for key, field in pairs}
+def _built_from(installed: str, srpm: str) -> list[str]:
+    """Return the packages an `rpm -qa` listing of names and source RPMs says were built from `srpm`, sorted."""
+    built = []
+    for line in installed.splitlines():
+        name, _, source = line.partition("\t")
+        if source.strip() == srpm:
+            built.append(name)
+    return sorted(built)
 
 
-def vault_source(srpm: str, release: str, repository: str | None) -> str:
-    """Return where the source RPM of an AlmaLinux package is: its vault URL, or the folders it is in."""
-    folder = ALMALINUX_REPOSITORIES.get(repository or "")
-    if folder is not None:
-        packages = f"{ALMALINUX_VAULT}/{release}/{folder}/Source/Packages"
-        return f"Source: {srpm}, {packages}/{srpm}"
-    folders = ", ".join(ALMALINUX_REPOSITORIES.values())
-    return f"Source: {srpm}, in {ALMALINUX_VAULT}/{release}/<{folders}>/Source/Packages/"
+def _existing(paths: Iterable[Path]) -> tuple[Path, ...]:
+    """Return the paths that are files."""
+    return tuple(path for path in paths if path.is_file())
 
 
 class RpmPackages(Database):
@@ -231,13 +221,36 @@ class RpmPackages(Database):
         if fields is None or listed is None:
             return None
         version, expression, srpm = _padded_lines(fields, 3)
-        paths = _listed_files(listed)
-        if not paths:
-            documents = self.ask([self._rpm, "-qd", package]) or ""
-            listed_documents = _listed_files(documents)
-            paths = tuple(path for path in listed_documents if LICENCE_DOCUMENT.fullmatch(path.name))
-        present = tuple(path for path in paths if path.is_file())
-        return SystemPackage(package, version, expression, present, self._source(package, srpm))
+        present, origin = _existing(_listed_files(listed)), ""
+        if not present:
+            present, origin = self._sibling_licences(package, srpm)
+        if not present:
+            present = self._licence_documents(package)
+        source = self._source(package, srpm)
+        return SystemPackage(package, version, expression, present, source, origin)
+
+    def _sibling_licences(self, package: str, srpm: str) -> Licences:
+        """Return the `%license` files of an installed package built from the same source RPM, and which one.
+
+        A library subpackage (libX11-xcb) may leave its licence to a sibling (libX11-common).
+        """
+        if not srpm:
+            return (), ""
+        installed = self.ask([self._rpm, "-qa", "--queryformat", RPM_NAME_AND_SOURCE]) or ""
+        for sibling in _built_from(installed, srpm):
+            if sibling == package:
+                continue
+            listed = self.ask([self._rpm, "-qL", sibling]) or ""
+            present = _existing(_listed_files(listed))
+            if present:
+                return present, f"Its licence files come from the package {sibling}, built from the same {srpm}."
+        return (), ""
+
+    def _licence_documents(self, package: str) -> tuple[Path, ...]:
+        """Return the package's licence-like documentation files that exist."""
+        listing = self.ask([self._rpm, "-qd", package]) or ""
+        documents = _listed_files(listing)
+        return _existing(path for path in documents if LICENCE_DOCUMENT.fullmatch(path.name))
 
     def _source(self, package: str, srpm: str) -> str:
         if not srpm or not self._release:

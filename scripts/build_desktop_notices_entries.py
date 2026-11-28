@@ -14,12 +14,11 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from build_desktop_licences import (
-    ALTERNATIVES,
     BUNDLED_LIBRARIES,
-    GPL_LICENCE,
     LICENCE_OVERRIDES,
     LICENCE_SEPARATORS,
     PACKAGE_LICENCES,
+    PACKAGE_TEXTS_FOLDER,
     POLICY_EXEMPTIONS,
     PYTHON_EXPRESSION,
     PYTHON_LICENCES,
@@ -40,6 +39,8 @@ from build_desktop_notices_classes import (
     normalised,
 )
 from build_desktop_notices_ffmpeg import ffmpeg_notices, microsoft_notice
+from build_desktop_packages import DPKG_FREE_FORM
+from build_desktop_policy import has_gpl_free_alternative
 
 # The names of the bundled files that belong to one library or package.
 type Bundled = Sequence[str]
@@ -118,12 +119,35 @@ def _package_notice(name: str, bundled: Bundled, facts: BuildFacts, problems: Pr
     if corrected is not None:
         lines.append(f"The package states {expression}; {corrected.reason}.")
         expression = corrected.expression
-    licences = package.licences or _standard_texts(expression, facts.licence_dir)
-    if licences and not package.licences:
-        lines.append("The package ships no licence file: the standard text of its licence follows.")
-    lines.extend(line for line in (package.source,) if line)
+    licences, origin = _package_licences(name, package.licences, expression, facts.licence_dir)
+    if not licences:
+        problems.append(
+            f"{name}: the package installs no licence file, and its licence ({expression}) has no standard text "
+            f"without the project's own notice (commit its upstream licence as licences/packages/{name}.txt)",
+        )
+        return None
+    lines.extend(filter(None, (package.licence_origin, origin, package.source)))
     note = "\n".join(lines)
     return make_notice(Draft(name, package.version, expression, licences, note), problems)
+
+
+def _package_licences(
+    name: str, installed: Sequence[Path], expression: str, licence_dir: Path
+) -> tuple[tuple[Path, ...], str]:
+    """Return an OS package's licence files and where they come from ("" for the package's own).
+
+    The package's own files first; else its committed upstream licence; else the standard texts of
+    its licences when all of them are GPL-family texts without a project's notice; else none.
+    """
+    if installed:
+        return tuple(installed), ""
+    committed = licence_dir / PACKAGE_TEXTS_FOLDER / f"{name}.txt"
+    if committed.is_file():
+        return (committed,), "The package installs no licence file: its upstream licence follows."
+    standard = _standard_texts(expression, licence_dir)
+    if standard:
+        return standard, "The package installs no licence file: the standard text of its licence follows."
+    return (), ""
 
 
 def package_notices(packages: Packages, facts: BuildFacts, problems: Problems) -> list[Notice]:
@@ -157,6 +181,10 @@ def vendored_notices(vendored: Packages, facts: BuildFacts, problems: Problems) 
             matches = (LIBRARY_VERSION.search(name) for name in bundled)
             versions = {match.group(1) for match in matches if match}
             version = ", ".join(sorted(versions)) or "as shipped with Qt for Python"
+            if library.major and versions != {library.major}:
+                problems.append(
+                    f"{library.name} {version}: the committed licence text is of {library.name} {library.major}",
+                )
             files = tuple(facts.licence_dir / name for name in library.licences)
             note = f"{library.note} Files: {', '.join(bundled)}."
             draft = Draft(library.name, version, library.expression, files, note)
@@ -165,16 +193,21 @@ def vendored_notices(vendored: Packages, facts: BuildFacts, problems: Problems) 
 
 
 def policy_problems(notices: Sequence[Notice]) -> list[str]:
-    """Return the entries whose licence is the GPL or AGPL with neither an LGPL alternative nor a listed exemption."""
+    """Return the entries whose licence is the GPL or AGPL in every alternative and not a listed exemption.
+
+    A Debian package whose copyright file names its licence only in free form fails too,
+    unless `PACKAGE_LICENCES` states it.
+    """
     problems = []
     for notice in notices:
         if normalised(notice.name) in POLICY_EXEMPTIONS:
             continue
-        alternatives = ALTERNATIVES.split(notice.expression)
-        if all(GPL_LICENCE.search(alternative) for alternative in alternatives):
+        if notice.expression == DPKG_FREE_FORM:
+            problems.append(f"{notice.name}: its licence is stated only in free form (add it to PACKAGE_LICENCES)")
+        elif not has_gpl_free_alternative(notice.expression):
             problems.append(
-                f"{notice.name}: its licence ({notice.expression}) is the GPL without an LGPL alternative or a listed "
-                "exemption (build_desktop_licences.POLICY_EXEMPTIONS)",
+                f"{notice.name}: its licence ({notice.expression}) has no alternative without the GPL or AGPL and is "
+                "not a listed exemption (build_desktop_licences.POLICY_EXEMPTIONS)",
             )
     return problems
 

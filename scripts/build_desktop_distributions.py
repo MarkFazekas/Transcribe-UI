@@ -55,7 +55,8 @@ def licence_expression(metadata: Mapping[str, object], classifiers: list[str]) -
         return field
     licences = [name for name in classifiers if name.startswith(LICENCE_CLASSIFIER)]
     parts = (name.rsplit(CLASSIFIER_SEPARATOR, 1) for name in licences)
-    return ", ".join(part[-1] for part in parts)
+    # Several licence classifiers offer a choice (dual licensing).
+    return " OR ".join(part[-1] for part in parts)
 
 
 def _in_metadata_folder(path: PackagePath) -> bool:
