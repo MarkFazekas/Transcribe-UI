@@ -20,7 +20,7 @@ so). Research behind the decisions: `docs/ai/research/`.
  Runpod pod (RTX A5000, public Docker Hub image) ─────────────────────────┘
    supervisor (PID 1) ─► worker process: discover ready batches → transcribe → upload
    watchdog + always-terminate; backup copy of results on the Global Volume
- * MCP: not built now; the boundary is designed for it.
+ * MCP: out of scope unless the architect asks; the boundary is designed for it.
 ```
 
 ## 2. Repository layout (uv workspace)
@@ -147,8 +147,9 @@ docs/human/, docs/ai/     see CLAUDE.md
       before the second run.
   - **GUI** (PySide6, `transcribe_ui/gui/`): view-models translate widget state into the same
     request models; see "GUI" below.
-  - **MCP (later)**: one FastMCP tool per request type; the tool signature is the request
-    model, so no new business logic is needed.
+  - **MCP (out of scope unless the architect explicitly asks)**: the boundary allows one
+    FastMCP tool per request type; the tool signature would be the request model, so no new
+    business logic would be needed.
 - Determinism: clock, local time zone, ULID generator, filesystem root and external clients
   (R2, Runpod, ffmpeg) are injected ports. Given the same request and the same port fakes, the backend
   returns byte-identical JSON regardless of frontend. Flow tests assert this directly
@@ -163,7 +164,7 @@ docs/human/, docs/ai/     see CLAUDE.md
     transcribe_ui.po`, the compiled `.mo` next to them and the template `transcribe_ui.pot`
     (package data of the `transcribe_ui` package; `locale` is a plain folder, not a package),
     read with the standard library's `gettext` (`i18n/catalog.py`; no Qt, so the GUI, the CLI
-    and later MCP share one catalog; not Qt's `.ts`/`.qm`). The msgids are the English texts;
+    and a possible MCP share one catalog; not Qt's `.ts`/`.qm`). The msgids are the English texts;
     `en.po` leaves every msgstr empty (the msgid is shown) and exists so wording can change
     without a code change. Code marks texts with `tr()` and `ntr()` (plural forms), not `_`,
     which the linters reserve for unused names. A frontend activates its language once at
@@ -2213,7 +2214,7 @@ directories, the settings store, the locks and the lazily opened database.
 
 - **Directories**: `platformdirs` with app name `Transcribe-UI` (no author folder): data
   (`state.sqlite3`, `state.lock`), config (`settings.json`), cache (temp audio) and log (one
-  file per frontend: `transcribe-ui-cli.log`, `transcribe-ui-gui.log`, later one for MCP).
+  file per frontend: `transcribe-ui-cli.log`, `transcribe-ui-gui.log`, one for a possible MCP).
   Tests and other injected roots use `<root>/{data,config,cache,log}`.
 - **Schema**: every table lives in `state/models.py` (`batches`, `items`, `jobs`,
   `audio_objects`, `extracted_subtitles`, `probe_cache`, `runs`, `placements`): indexed status
@@ -3084,12 +3085,17 @@ next step are in `docs/ai/status.md`.
 - **M6** (planned in `plans/m6.md`): Desktop frontends: GUI and CLI over the same requests
   (§3.1), and several installations on one bucket (§3.9).
 - **M7**: End-to-end run from the desktop app, with the architect present.
-- **M8** (planned in `plans/m8.md`): Desktop release: `release-desktop.yml` builds the GUI and the CLI for each of the four
-  platforms, eight files (§8: one-file executables, the macOS GUI an `.app` in a `.dmg` per A23; built and smoke-tested since M8.1, not yet published), each bundling the static LGPL
-  ffmpeg and ffprobe (M8.2 **(built)**); both builds are smoke-tested (CLI `--version`, GUI offscreen start and quit, and on Linux
-  the CLI's `--help` with `LANGUAGE=hu` showing an app help text in Hungarian) and bundle the `.mo`
-  catalogs (§3.1 "Language of the texts").
-- **M8.6** (planned in `plans/m8.md`, after M8): README for users (with `docs/cli.md`) and screenshots
-  from a script that renders the GUI offscreen; after M8.5 (which marks M8 built), after M7 if
-  M7 is done by then, before MCP.
-- **Later**: MCP frontend over the same requests.
+- **M8** (planned in `plans/m8.md`): Desktop release: `release-desktop.yml` builds the GUI
+  and the CLI for each of the four platforms, eight files (§8: one-file executables, the
+  macOS GUI an `.app` in a `.dmg` per A23; built and smoke-tested since M8.1, not yet
+  published), each bundling the static LGPL ffmpeg and ffprobe (M8.2 **(built)**); both
+  builds are smoke-tested (CLI `--version`, GUI offscreen start and quit, and on Linux the
+  CLI's `--help` with `LANGUAGE=hu` showing an app help text in Hungarian) and bundle the
+  `.mo` catalogs (§3.1 "Language of the texts"). M8.5 publishes the first pre-release; M8 is
+  marked **(built)** only after the architect's Windows acceptance (A24) of its files, which
+  follows M8.6.
+- **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5): README for users (with `docs/cli.md`) and screenshots
+  from a script that renders the GUI offscreen; after M8.5; the architect's Windows
+  acceptance (A24) of the latest release's files follows it and marks M8 built.
+- **Out of scope**: MCP (only on the architect's explicit request); the requests would be
+  reused.

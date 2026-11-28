@@ -1,8 +1,9 @@
 # CLAUDE.md
 
-Transcribe-UI: a desktop app (GUI + CLI, later MCP) that selects local audio/video files,
-uploads their audio to Cloudflare R2 in resumable batches and starts a Runpod GPU worker that
-transcribes them with Whisper into subtitles; the app then places the subtitles locally.
+Transcribe-UI: a desktop app (GUI + CLI; MCP is out of scope unless the architect asks) that
+selects local audio/video files, uploads their audio to Cloudflare R2 in resumable batches
+and starts a Runpod GPU worker that transcribes them with Whisper into subtitles; the app
+then places the subtitles locally.
 
 ## Read first
 
@@ -52,9 +53,10 @@ transcribes them with Whisper into subtitles; the app then places the subtitles 
 
 - uv workspace, Python 3.13: `packages/contracts` (shared Pydantic models),
   `apps/desktop` (backend + frontends), `apps/worker` (Runpod worker).
-- Business logic lives only in the backend. Frontends (GUI, CLI, future MCP) build Pydantic
-  requests and render responses; the same request must produce the same response from every
-  frontend. Clock, ID generation and external clients are injected so this stays testable.
+- Business logic lives only in the backend. Frontends (GUI, CLI, any future frontend) build
+  Pydantic requests and render responses; the same request must produce the same response from
+  every frontend. Clock, ID generation and external clients are injected so this stays
+  testable.
 - Layout (Django-like): per app/sub-package `constants.py` (each constant with a one-line
   comment; no `_CONSTANT`s at the top of other modules), `classes.py` for Pydantic models,
   `models.py` for SQLAlchemy models, Alembic migrations in `migrations/`.
