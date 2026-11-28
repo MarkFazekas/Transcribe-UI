@@ -46,6 +46,7 @@ def _press_strength(button: QPushButton) -> float:
 
 def primary_palette(button: QPushButton) -> QPalette | None:
     """Return the palette a primary button is painted with: the accent fill and readable text; None: native."""
+    # The OS's own answer; only `Appearance` takes an injected one (for its tests), painters have none.
     if not button.isEnabled() or high_contrast():
         return None
     palette = QPalette(button.palette())

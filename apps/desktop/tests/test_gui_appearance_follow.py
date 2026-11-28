@@ -35,6 +35,18 @@ def _high_contrast() -> bool:
     return True
 
 
+class ContrastSwitch:
+    """A contrast source the test turns on and off (as the OS's accessibility setting)."""
+
+    def __init__(self) -> None:
+        """Start without high contrast."""
+        self.on = False
+
+    def __call__(self) -> bool:
+        """Return whether high contrast is on."""
+        return self.on
+
+
 class Counted:
     """Counts the rebuilds of an appearance (wraps its `refresh`)."""
 
@@ -153,3 +165,21 @@ def test_close_twice_and_a_new_appearance(app: QApplication) -> None:
     assert scheme_of(_window()) == DARK
     second.close()
     assert _window() == platform
+
+
+def test_high_contrast_turned_on_and_off_at_runtime(app: QApplication, qtbot: QtBot) -> None:
+    """On: the platform's palette (no scheme, no tint); off again: the dark scheme and the tint are back."""
+    platform = _window()
+    switch = ContrastSwitch()
+    painted = Appearance(app, _teal, contrast=switch)
+    painted.apply(DARK)
+    dark = _window()
+    signal = app.styleHints().accessibility().contrastPreferenceChanged
+    switch.on = True
+    signal.emit(Qt.ContrastPreference.HighContrast)
+    qtbot.waitUntil(lambda: _window() == platform, timeout=WAIT_MS)
+    switch.on = False
+    signal.emit(Qt.ContrastPreference.NoPreference)
+    qtbot.waitUntil(lambda: _window() == dark, timeout=WAIT_MS)
+    painted.close()
+    assert scheme_of(dark) == DARK

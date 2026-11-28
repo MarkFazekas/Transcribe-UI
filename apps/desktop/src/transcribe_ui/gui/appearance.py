@@ -183,25 +183,30 @@ class Appearance:
         hints = app.styleHints()
         # Qt rebuilds its own palette after this signal; `platform_changed` waits for that.
         hints.colorSchemeChanged.connect(self.platform_changed)
-        hints.accessibility().contrastPreferenceChanged.connect(self._contrast_changed)
+        hints.accessibility().contrastPreferenceChanged.connect(self.platform_changed)
 
     def apply(self, setting: AppearanceSetting) -> None:
         """Paint in the scheme of `setting` from now on (nothing happens when it is applied already)."""
         if setting == self.setting or not self._open:
             return
         self.setting = setting
-        self._request_scheme()
         self.refresh()
 
     def refresh(self) -> None:
-        """Build the palette again from the platform's (after a change of the setting or of the OS's colours)."""
+        """Request the scheme and build the palette again (after a change of the setting or of the OS's colours).
+
+        The scheme is requested again each time, so a rebuild after high contrast turned off brings
+        it back whichever signal the OS sends first. What the request and the rebuild change
+        themselves does not queue another rebuild.
+        """
         with ExitStack() as stack:
             self._refreshing = True
             stack.callback(self._refreshed)
+            self._request_scheme()
             self._rebuild()
 
     def platform_changed(self) -> None:
-        """Rebuild the palette in the next event loop pass: the platform's palette or scheme changed.
+        """Rebuild the palette in the next event loop pass: the platform's palette, scheme or contrast changed.
 
         A change `refresh` makes itself is ignored, and changes before the rebuild share it.
         """
@@ -217,7 +222,7 @@ class Appearance:
         self._open = False
         hints = self._app.styleHints()
         hints.colorSchemeChanged.disconnect(self.platform_changed)
-        hints.accessibility().contrastPreferenceChanged.disconnect(self._contrast_changed)
+        hints.accessibility().contrastPreferenceChanged.disconnect(self.platform_changed)
         self.setting = None
         hints.unsetColorScheme()
         self._app.setPalette(QPalette())
@@ -258,7 +263,3 @@ class Appearance:
         self._queued = False
         if self._open:
             self.refresh()
-
-    def _contrast_changed(self, _preference: Qt.ContrastPreference) -> None:
-        self._request_scheme()
-        self.platform_changed()

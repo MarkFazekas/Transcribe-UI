@@ -323,7 +323,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   switched while the setting is `system`), a change of the OS's contrast preference, and an
   `ApplicationPaletteChange` that `refresh` did not cause itself (`GuiApplication` in
   `gui/application.py` reports it; for example a new accent colour of the OS while the app
-  runs); changes before that pass share one rebuild. High contrast (`QAccessibilityHints`
+  runs); changes before that pass share one rebuild, and each rebuild requests the scheme
+  again (so it returns after high contrast whichever signal the OS sends first). High contrast (`QAccessibilityHints`
   `contrastPreference`, which Qt's Windows theme reports whatever scheme the app requested, and
   on Windows also the scheme `Unknown`) is left alone: no scheme request, no palette, and the
   two accent details below paint natively; turning it off applies the setting again.

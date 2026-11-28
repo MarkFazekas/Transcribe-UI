@@ -360,9 +360,9 @@ Naming and conflicts:
 
 After trying the build of `main` on Windows *(architect, 2026-11-28)*:
 
-- He asked whether a theme selector or colours can be added, then: "Actually, for the light
-  theme I would like some colour instead of grey, for example light blue or some 'colour'."
-- On the options he was shown (`docs/ai/plans/m8.md`, M8.7): "Does B contain A?" and "Maybe
+- "Can we add some theme selector or colours to the app?" Then: "Actually, for the light theme
+  I would like some colour instead of grey, for example light blue or some 'colour'."
+- On the options shown (`docs/ai/plans/m8.md`, M8.7): "Does B contain A?" and "Maybe
   the icon + A will be enough."
 - Later: "Look at option B too." and "The grey background may not be so good."
 - "In Settings, on General, can we move the language selector to the bottom?" Asked which
