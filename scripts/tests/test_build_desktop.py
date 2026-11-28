@@ -8,6 +8,7 @@ import pytest
 from build_desktop import (
     HOOKS_DIR,
     PACKAGING_DIR,
+    WINDOWS_ICON,
     BuildPaths,
     Commit,
     asset_name,
@@ -17,6 +18,7 @@ from build_desktop import (
     stamped_version,
     windows_version_resource,
 )
+from build_desktop_app import APP_ICON
 from build_platform import platform_tag
 
 # A commit hash.
@@ -116,18 +118,27 @@ def test_cli_arguments_leave_qt_out() -> None:
 
 
 def test_gui_arguments_per_platform() -> None:
-    """The GUI is windowed with a version resource on Windows and a console-mode binary on Linux."""
+    """The GUI is windowed with a version resource and the app icon on Windows and a console-mode binary on Linux."""
     windows = pyinstaller_arguments("gui", "windows-x64", _paths())
     linux = pyinstaller_arguments("gui", "linux-x64", _paths())
-    assert windows[-5:] == [
-        "PySide6.QtTest",
+    assert windows[-7:] == [
+        "PySide6.QtNetwork",
         "--windowed",
         "--version-file",
         "/out/work/cli/version-resource.txt",
+        "--icon",
+        str(WINDOWS_ICON),
         str(PACKAGING_DIR / "entry_gui.py"),
     ]
-    assert linux[-4:] == ["--exclude-module", "PySide6.QtTest", "--console", str(PACKAGING_DIR / "entry_gui.py")]
-    assert "--version-file" not in linux
+    assert linux[-6:] == [
+        "--exclude-module",
+        "PySide6.QtTest",
+        "--exclude-module",
+        "PySide6.QtNetwork",
+        "--console",
+        str(PACKAGING_DIR / "entry_gui.py"),
+    ]
+    assert not {"--version-file", "--icon"} & set(linux)
     assert all("--onefile" in arguments for arguments in (windows, linux))
     assert "/out/ffmpeg/ffprobe.exe:." in windows
 
@@ -135,7 +146,7 @@ def test_gui_arguments_per_platform() -> None:
 def test_macos_gui_is_a_onedir_app() -> None:
     """On macOS the GUI is a windowed onedir build named `Transcribe-UI` (the `.app`), written to the work folder.
 
-    The disk image made from it goes to `dist`; PyInstaller's default icon stays until the project has one.
+    The disk image made from it goes to `dist`; the app's icon is the committed `.icns` (Q36).
     """
     arguments = pyinstaller_arguments("gui", "macos-arm64", _paths())
     assert arguments[:8] == [
@@ -148,8 +159,9 @@ def test_macos_gui_is_a_onedir_app() -> None:
         "--distpath",
         "/out/work/cli/app",
     ]
-    assert arguments[-2:] == ["--windowed", str(PACKAGING_DIR / "entry_gui.py")]
-    assert not {"--icon", "--version-file"} & set(arguments)
+    assert arguments[-4:] == ["--windowed", "--icon", str(APP_ICON), str(PACKAGING_DIR / "entry_gui.py")]
+    assert "--version-file" not in arguments
+    assert all(icon.is_file() for icon in (APP_ICON, WINDOWS_ICON))
     # ffmpeg and ffprobe go to the bundle's root, which in the app is `Contents/Frameworks`.
     pairs = list(pairwise(arguments))
     assert {("--add-binary", "/out/ffmpeg/ffmpeg:."), ("--add-binary", "/out/ffmpeg/ffprobe:.")} <= set(pairs)

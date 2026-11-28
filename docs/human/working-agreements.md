@@ -72,6 +72,8 @@ translated to English.
   two per platform (GUI and CLI; architect decision A20), with no extra zip or other files.
   Exception: the two macOS GUI files are disk images (`.dmg`, one per architecture, each
   holding `Transcribe-UI.app`) instead of executables (architect, A23: "default", 2026-11-28).
+  Exception: each release also carries the FFmpeg source tarball, with a note on why it is
+  there (architect, A25: "Put in a tarball, with a note on why it is there.", 2026-11-28).
 - Local lint, typecheck and tests run in parallel (UI app and deployed app at the same time),
   but no parallelism without real gain (e.g. no pytest-xdist).
 - Finished fixes are not thrown away even if the experiment they belonged to is dropped.

@@ -224,12 +224,17 @@ jobs:
         env:
           VERSION: ${{ steps.stamp.outputs.version }}
           MANYLINUX_IMAGE: ${{ steps.ffmpeg.outputs.image }}
-        # As the runner's user, so every file it writes stays the runner's (the uv cache too); uv's
-        # CPython is downloaded into /tmp/uv-python, which that user can write.
+        # First, as root: the image installs packages without their documentation (tsflags=nodocs),
+        # where some packages keep their licence files, so the packages of its shared libraries are
+        # reinstalled with it and the notices quote each library's own licence (one the repositories
+        # no longer have keeps its state; the notices then use its committed upstream text or fail,
+        # naming it). Then the build runs as the runner's user (setpriv), so every file it writes
+        # stays the runner's (the uv cache too); uv's CPython is downloaded into /tmp/uv-python.
         # PyInstaller needs ldd, objdump and objcopy, which the image has.
         run: |
           docker run --rm \
-            --user "$(id -u):$(id -g)" \
+            --env OWNER_UID="$(id -u)" \
+            --env OWNER_GID="$(id -g)" \
             --env HOME=/tmp/home \
             --env UV_CACHE_DIR=/uv-cache \
             --env UV_PROJECT_ENVIRONMENT=/tmp/build-venv \
@@ -244,11 +249,25 @@ jobs:
             --workdir /work \
             "$MANYLINUX_IMAGE" \
             bash -euo pipefail -c '
-              for tool in ldd objdump objcopy; do
+              for tool in ldd objdump objcopy setpriv; do
                 command -v "$tool" >/dev/null || { echo "::error::$tool is missing in $MANYLINUX_IMAGE"; exit 1; }
               done
-              uv sync --locked --no-dev --no-editable --package transcribe-ui --group packaging
-              uv run --no-sync python scripts/build_desktop.py build --version "$VERSION" --ffmpeg-dir "$FFMPEG_DIR"
+              packages=$({ rpm -qf --queryformat "%{NAME}\n" /usr/lib64/lib*.so.* || true; } | awk "NF == 1" | sort -u)
+              # The regular repositories (with CRB) and the vault of the AlmaLinux release of the image, so the
+              # installed versions are found also after AlmaLinux moved on (scripts/build_desktop_almalinux.py
+              # prints the vault options: each checked with the signing key, and skipped while the vault has
+              # no folder for the current minor release of the image). A reinstall takes only the exact installed
+              # version, so the extra source cannot change a version.
+              options=$(/opt/python/cp313-cp313/bin/python -B scripts/build_desktop_almalinux.py dnf-vault)
+              vault=()
+              [ -z "$options" ] || mapfile -t vault <<< "$options"
+              # Word splitting on purpose: one package per word.
+              dnf reinstall -y -q --enablerepo=crb "${vault[@]}" --setopt=tsflags= $packages \
+                || echo "::warning::not every library package could be reinstalled with its documentation"
+              mkdir -p "$HOME" && chown "$OWNER_UID:$OWNER_GID" "$HOME"
+              as_runner=(setpriv --reuid="$OWNER_UID" --regid="$OWNER_GID" --clear-groups)
+              "${as_runner[@]}" uv sync --locked --no-dev --no-editable --package transcribe-ui --group packaging
+              "${as_runner[@]}" uv run --no-sync python scripts/build_desktop.py build --version "$VERSION" --ffmpeg-dir "$FFMPEG_DIR"
             '
       - name: System libraries and Xvfb for the smoke test (Linux)
         if: runner.os == 'Linux'

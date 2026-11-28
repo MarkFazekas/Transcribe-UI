@@ -123,8 +123,9 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
 - The desktop's runtime dependencies for all of M5 (pydantic, sqlalchemy, alembic,
   platformdirs, keyring, httpx, boto3) were added at once by M5.1, so parallel parts do not
   conflict on `uv.lock`. `keyring` and `platformdirs` ship their own types.
-- The release build's tools are the desktop app's `packaging` dependency group (PyInstaller;
-  Pillow for the icon, M8.3), installed only into the build environment
+- The release build's tools are the desktop app's `packaging` dependency group (PyInstaller
+  only: the icon's `.ico` and `.icns` are committed, made by `scripts/build_icon.py` with Qt),
+  installed only into the build environment
   (`uv sync --locked --no-dev --no-editable --package transcribe-ui --group packaging`), never
   with the dev tools, so no dev tool can reach a bundle. The dev group has only
   `types-pyinstaller` for the packaging files' types.
@@ -212,7 +213,7 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
 
 | Workflow | Trigger | Jobs |
 |---|---|---|
-| `ci.yml` | every pull request and push to `main` (no workflow-level path filter) | `changes` (dorny/paths-filter; a shared-config change selects every target; a `jq` step turns the changed targets into matrix legs) → `check` matrix running `scripts/check.py <target>`, every target on `ubuntu-24.04` and the desktop target also on `windows-2025`; `gitlint` on PR commits; aggregate `ci-ok` (fails unless every needed job succeeded or was skipped) = the only required check (it covers `gitlint`) |
+| `ci.yml` | every pull request and push to `main` (no workflow-level path filter) | `changes` (dorny/paths-filter; a shared-config change selects every target; a `jq` step turns the changed targets into matrix legs) → `check` matrix running `scripts/check.py <target>`, every target on `ubuntu-24.04` and the desktop target also on `windows-2025` (the Linux desktop and tooling legs install the libraries Qt loads offscreen: the GUI tests and the icon script's tests); `gitlint` on PR commits; aggregate `ci-ok` (fails unless every needed job succeeded or was skipped) = the only required check (it covers `gitlint`) |
 | `release-desktop.yml` | pull requests and pushes to `main` touching `apps/desktop/**` (not `apps/desktop/tests/**`, except `test_media_ffmpeg.py`, `test_batches_ffprobe.py`, `support/media.py`, `conftest.py`, `fixtures/zlib_subtitles.mkv`), `packages/contracts/**`, `uv.lock`, `pyproject.toml`, `.python-version`, `scripts/build_desktop*.py`, `scripts/build_platform.py`, `scripts/build_ffmpeg*.py`, `scripts/smoke_desktop_*.py`, `scripts/release_desktop.py` or the workflow; manual dispatch | `ffmpeg` matrix, one leg per platform (fail-fast off, 60 minutes, checkout without persisted credentials; Windows cross-built on `ubuntu-24.04` with Ubuntu's `gcc-mingw-w64-x86-64-win32` and `nasm`, macOS on `macos-15`/`macos-15-intel` with Homebrew's `nasm` on Intel, Linux in the manylinux container as root with `nasm` from CRB and `pkgconf-pkg-config`, run by the image's CPython 3.13 without writing bytecode, the files handed back to the runner's user): `build_ffmpeg.py pins` (the cache key, the build image and the packages to install, all pinned in `build_ffmpeg_pins.py`), `actions/cache/restore@v6` with `lookup-only` (`enableCrossOsArchive` for Windows), and only on a miss `build_ffmpeg.py build` (into `build/ffmpeg/dist`) and `actions/cache/save@v6`. Then the `build` matrix (`needs: ffmpeg`: a failed ffmpeg build of one platform skips all four build legs, accepted as a release gate, since a release needs all eight files anyway), one leg per platform (fail-fast off, 75 minutes, `contents: read`): Windows x64 (`windows-2025`), macOS arm64 (`macos-15`), macOS x86_64 (`macos-15-intel`), Linux x64 (`ubuntu-24.04`, the build inside `quay.io/pypa/manylinux_2_34_x86_64` pinned by digest in `build_ffmpeg_pins.py` and read through `build_ffmpeg.py pins`, run as the runner's user with the runner's uv binary and cache). `UV_PYTHON_PREFERENCE=only-managed` for every leg and the container, so only uv's own CPython builds (a Homebrew Python built for a newer macOS, or the manylinux image's static ones, would be found otherwise); checkout without persisted credentials, actions pinned by SHA. Each leg: the ffmpeg entry restored (`fail-on-cache-miss`), `build_ffmpeg.py verify --first-on-path` (`-buildconf`, `-L`, the built programs first on `PATH`), `test_media_ffmpeg.py` and `test_batches_ffprobe.py` with the built programs first on `PATH` in a second environment with the dev group (`UV_PROJECT_ENVIRONMENT` in the runner's temp folder, `-p no:pytest-qt`), `build_desktop.py stamp` (version and tag from the commit), the build environment (`uv sync --locked --no-dev --no-editable --package transcribe-ui --group packaging`), `build_desktop.py build --ffmpeg-dir build/ffmpeg/dist` (both files into `dist/`, each bundling ffmpeg and ffprobe, the macOS GUI as `Transcribe-UI.app` packed into `transcribe-ui-macos-<arch>-gui.dmg` with `hdiutil`; it prints the build interpreter, and on macOS checks the floor of 14, a regression guard rather than a support claim (for the app every Mach-O file inside it, and its written `Info.plist`): a wheel's binaries by the wheel's `macosx` tag (from its `WHEEL` file, the binary found through the wheels' `RECORD` files), every other binary (the bundled ffmpeg and ffprobe among them) and the built executable itself (the bootloader) by its `minos` from `otool -arch all -l`; one line per wheel shows its tags and highest `minos`), on Linux the libraries of `apps/desktop/packaging/linux-packages.txt` plus Xvfb, `smoke_desktop_build.py` (the checks of architecture §8; on Linux also `linux-floor` in `ubuntu:22.04` pinned by digest, on macOS also `gui-signature`; a summary with sizes and the CLI's cold start in the job summary), then the two files with `actions/upload-artifact@v7` `archive: false` (7 days; the macOS legs' GUI file is the `.dmg`, matrix key `gui-suffix`; on macOS the smoke test attaches it read-only and runs the app inside it). uv's cache through `setup-uv` per OS. No release job yet (M8.5: `release-check`, then `publish` in the `desktop-release` environment) |
 | `release-worker.yml` | pull requests and pushes to `main` touching `apps/worker/**`, `packages/contracts/**`, `uv.lock`, `pyproject.toml`, `.python-version`, `.dockerignore`, `scripts/smoke_worker_*.py`, `scripts/smoke_fixtures.py` or the workflow; manual dispatch | `build`: free runner disk, `docker buildx build -f apps/worker/Dockerfile`, `scripts/smoke_worker_image.py` (moto S3 in Docker, fake Runpod API on localhost, the image run as a pod with `TRANSCRIBE_ENGINE=fake`: result, `_done.json`, finished status, pod deleted, exit 0; then, inside the image, the CUDA libraries load and, with `--network none`, the GPU stack imports, the Whisper model resolves with `local_files_only` as the engine loads it, the baked hu/en aligners load, and WhisperX's Silero VAD is built from the baked copy and run on silence). On `main` only: the image is saved (`docker save` + zstd) as a one-day artifact (the repository is public, so artifact storage is free), and a separate `push` job in `environment: dockerhub` loads it and pushes `sha-<short>`, `schema-<major>` and `latest` to `markfazekasgh/transcribe-ui-worker`. The job holding the token never runs the image. |
 | `reaper.yml` | schedule (`*/15 * * * *`); manual dispatch with a `dry-run` input | `reap` in `environment: runpod-reaper`: without the secret only a `::warning::` and success; otherwise uv pinned to 0.11.8, `uv sync --locked --no-dev --package transcribe-worker` (no `engine` extra, no uv cache) and `transcribe-worker-reaper [--dry-run]`; concurrency groups `reaper-live` / `reaper-dry` (never cancelled; a dry run cannot replace a pending live pass), 15-minute timeout; checkout pinned by SHA |
@@ -243,12 +244,15 @@ PyInstaller notes (`scripts/build_desktop.py`, `apps/desktop/packaging/`):
   (the archive's root, where `media/tools.py` `bundle_dir` looks). The CLI excludes `PySide6`, `shiboken6` and `transcribe_ui.gui`;
   the GUI excludes `PySide6.QtTest` and is `--windowed` on Windows (with a generated
   `--version-file`: product name, file description, numeric file version, the stamp as product
-  version, original file name). PyInstaller writes its spec into the work folder (`build/desktop/`).
+  version, original file name). Both Windows executables get the app icon
+  (`--icon apps/desktop/packaging/icon/transcribe-ui.ico`); the macOS `.app` takes
+  `transcribe-ui.icns` (`build_desktop_app.py` `APP_ICON`); the Linux and macOS one-file
+  binaries carry none. PyInstaller writes its spec into the work folder (`build/desktop/`).
 - The macOS GUI (A23) is the exception to `--onefile`: `--onedir --windowed --name
   Transcribe-UI` into `<work>/gui/app/`, giving `Transcribe-UI.app` (ad hoc signed by
   PyInstaller, which only warns when the deep signature fails unless
   `PYINSTALLER_STRICT_BUNDLE_CODESIGN_ERROR=1`; the build sets it and
-  `PYINSTALLER_VERIFY_BUNDLE_SIGNATURE=1`; `--icon` once M8.3 sets `APP_ICON` in
+  `PYINSTALLER_VERIFY_BUNDLE_SIGNATURE=1`; `--icon` with the app icon's `.icns`, `APP_ICON` in
   `scripts/build_desktop_app.py`). The
   `Info.plist` entries PyInstaller's command line cannot set go through a plist file named by
   `TRANSCRIBE_UI_INFO_PLIST`: `packaging/pyinstaller_main.py` passes them to the spec's
@@ -260,6 +264,112 @@ PyInstaller notes (`scripts/build_desktop.py`, `apps/desktop/packaging/`):
   detach -force` detaches it, best effort; an image attached before the try is never touched;
   the build log gives each try's duration) into `dist/`.
   The floor check of the app reads `BUNDLE-00.toc`, the one-file builds' `PKG-00.toc`.
+- Third-party notices (`build_desktop_notices*.py`, `build_desktop_facts.py`,
+  `build_desktop_distributions.py`, `build_desktop_interpreter.py`, `build_desktop_licences.py`,
+  `build_desktop_packages.py`): `build_desktop.py` writes a
+  configuration (`<work>/notices.json`) and names it in `TRANSCRIBE_UI_NOTICES_CONFIG`;
+  `packaging/pyinstaller_main.py` then replaces PyInstaller's `Analysis` with a subclass that,
+  once the analysis is done, attributes every collected file (its scripts, modules, binaries
+  and data) and bundles `transcribe_ui/THIRD_PARTY_NOTICES.txt`. The build prints the
+  interpreter's built-in modules before PyInstaller runs, so a failing leg still shows them.
+  - A collected binary must come from the build environment, the interpreter, the ffmpeg
+    build, the app's own folders or the OS's library folders (Linux `/lib`, `/lib64`,
+    `/usr/lib`, `/usr/lib64`; Windows `%SystemRoot%\System32`); one from anywhere else (a tool
+    folder on `PATH`, such as Git for Windows' OpenSSL or a JDK's Universal C Runtime) fails
+    the build. On Windows `build_desktop.py` runs PyInstaller with only the build
+    environment's, the interpreter's (and its `DLLs`) and the OS's folders on `PATH`
+    (`build_desktop_facts.windows_build_path`), since PyInstaller resolves the DLLs a binary
+    imports through `PATH`. PyInstaller 6 always collects the Universal C Runtime
+    (`ucrtbase.dll`, `api-ms-win-core-*`, `api-ms-win-crt-*`) and the VC++ runtime DLLs it
+    finds (its `_win_includes` list, even from `System32`; Windows prefers its own copy at run
+    time anyway), so with that `PATH` they come from `System32` and get the Microsoft runtime
+    entry.
+  - Attribution, in order: the ffmpeg build (FFmpeg and its zlib, from `ffmpeg-build.json`:
+    version, `urls[0]`, SHA-256, `served_from`, configure line, the licence files the build
+    copied; the FFmpeg entry also says that the exact tarball is an asset of the release, M8.5);
+    Microsoft's runtime DLLs by name; the libraries the Qt wheels vendor besides Qt, by name
+    (ICU on Linux, Mesa's llvmpipe `opengl32sw.dll` on Windows, with committed texts); an
+    installed distribution by its `RECORD` (name, version, `License-Expression`, else a one-line
+    `License` that is not `UNKNOWN`, else the licence classifiers; the `License-File` texts, and
+    each declared one that is missing is a problem; overrides for PySide6/Shiboken6, which ship
+    no licence file: Qt's notice, the LGPL-3.0 and GPL-3.0, and the attributions of the
+    third-party code inside Qt); the interpreter (Python's `LICENSE.txt` plus the licences of
+    the software CPython incorporates, from the 3.13 documentation with HACL* added, and the
+    libraries python-build-standalone links in: by built-in module of libpython, by extension
+    module and by DLL name, versions where the interpreter reports them); the app's own build
+    files; and on Linux the OS package of a library from the build system.
+  - The build fails, naming each: a built-in or extension module of the interpreter that is
+    neither CPython's own (`CPYTHON_MODULES`) nor in the library table (it may carry Tcl/Tk or
+    gdbm); a DLL of the interpreter not in the table; a binary of the Qt wheels that is neither
+    Qt's own (Qt libraries, the bindings, Shiboken, any plugin) nor a listed vendored library;
+    Qt wheels of another Qt minor version than `qt-third-party.txt` was made from; a Qt-vendored
+    ICU of another major than `icu.txt` (ICU 73); an entry without a licence expression or text;
+    an unreadable licence file. A library counts as vendored only when it is a file of a Qt
+    wheel; the same library from the OS keeps its OS package's entry.
+  - Licence policy (`build_desktop_policy.py`): an entry fails the build unless at least one
+    alternative of its expression contains no GPL or AGPL licence, or its name is in
+    `POLICY_EXEMPTIONS` (PyInstaller's bootloader exception and the GCC runtime library
+    exception; the one table of exemptions). The expression is parsed: parentheses group, AND
+    (and a bare comma) binds tighter than OR, Debian's ", and" / ", or" bind loosest (DEP-5: "A,
+    and B or C" is "A and (B or C)"), WITH stays with its licence, "or later" and its variants
+    ("or any later version", "or higher", "or greater", "or above", ...) belong to the licence
+    name, and so does a version after a comma ("Apache License, Version 2.0"); the GPL is
+    recognised by abbreviation (`GPL`, `AGPL`, never `LGPL`) and by its spelled-out name (also
+    "GNU Public License"; but not the Lesser or Library General Public License); an alternative
+    that names no free licence is never GPL-free (a bare version, as in "GPL v2 or v3" or "GPL
+    v2 or version 3 of the License"; a commercial or proprietary licence); an expression that
+    cannot be parsed passes only without any GPL, commercial or proprietary name. Several licence classifiers of a distribution are taken
+    as all applying (AND; a bare "OSI Approved" names none), so a dual licence needs a
+    `LICENCE_OVERRIDES` entry (python-dateutil: Apache-2.0 AND BSD-3-Clause). A
+    Debian package whose copyright file states its licence only in free form fails unless
+    `PACKAGE_LICENCES` names it; many Ubuntu packages of the GUI's libraries (cairo,
+    fontconfig, krb5, libx11, libxcb, ...) are such, so a local GUI build on Debian or Ubuntu
+    fails there until they are added (the CLI builds; the release builds on AlmaLinux).
+  - OS packages: rpm in the manylinux container (version, `%{LICENSE}`, the `rpm -qL` files,
+    else the licence-like `rpm -qd` documentation files that exist, else the `%license` files of
+    an installed package built from the same source RPM (`%{SOURCERPM}`), the entry naming
+    that package. The build step first reinstalls,
+    as root, the packages of the image's shared libraries without `tsflags=nodocs`, so those
+    files are on disk; it takes them from the regular repositories (CRB enabled) and the vault
+    repositories of the image's own AlmaLinux release (the `--repofrompath` options that
+    `scripts/build_desktop_almalinux.py dnf-vault` prints from `/etc/os-release`, checked with
+    AlmaLinux's signing key and skipped while the vault has no folder for that release yet), so
+    the reinstall still finds the installed versions after AlmaLinux has moved to its next
+    minor release (a reinstall takes only the exact installed version); a failed reinstall only
+    warns. Each entry names the source RPM with its AlmaLinux
+    vault URL (the repository from `dnf repoquery` where it answers, a regular or a vault one,
+    else the vault folders it is in). dpkg on a local Debian/Ubuntu build: the
+    `Files: *` licence of the copyright file, the source package. A package that installs no
+    licence file gets its committed upstream licence
+    (`apps/desktop/packaging/licences/packages/<package>.txt`: libX11, libX11-xcb, libXau,
+    libXext, libxcb, pcre2, lz4-libs, each of the upstream version `PACKAGE_TEXT_VERSIONS`
+    records; a package of another version fails the build; libX11's COPYING is only a
+    documentation file of libX11-common, which owns no library and is not reinstalled), else the committed standard texts
+    of its licences when all are GPL-family texts without a project's notice (`licences/spdx/`:
+    GPL-2.0, LGPL-2.1),
+    said so in the entry; an MIT, BSD or zlib package without either fails the build, naming
+    it, since its notice names its project. `PACKAGE_LICENCES` corrects a library package
+    whose licence field is its source package's (rpm: lz4-libs, keyutils-libs, dbus-libs,
+    libzstd; Debian: libblkid1, libmount1, libkeyutils1, libcom-err2, libuuid1, liblz4-1), and
+    the entry says so. A failed package query's exit status and error output are part of the
+    problem.
+  - The committed texts are in `apps/desktop/packaging/licences/`. `qt-third-party.txt` is made
+    by `scripts/build_qt_attributions.py <version> <qtbase> <qtsvg> <qtimageformats>` from the
+    `qt_attribution.json` files of Qt's unpacked source packages (build-system, test, Android,
+    WebAssembly and SQL components left out); run it again on a Qt minor upgrade and change
+    `QT_ATTRIBUTIONS_VERSION`. A repeated licence text is printed once and referred to.
+  - The GUI leaves out Qt Network (`--exclude-module PySide6.QtNetwork`): the app makes no
+    connection through Qt, and its TLS plugins' OpenSSL backend made PyInstaller bundle
+    whatever libssl the build machine had (on Windows Git for Windows' copy from `PATH`).
+    `gui-bundle` fails on Qt Network's bindings or a TLS plugin (Qt's own Network library may stay:
+  the VNC and TUIO platform plugins link it).
+- The app icon: `apps/desktop/packaging/icon/transcribe-ui.svg` is the source (Q36);
+  `uv run scripts/build_icon.py` renders it with Qt (`QSvgRenderer`) into the window icon's PNGs
+  (`transcribe_ui/gui/icons/`, GUI package data, which only the GUI bundles) and writes the
+  `.ico` and `.icns` (PNG entries; the `.icns` without the small `icp4`/`icp5` types) next to
+  the SVG; `--check` exits 1 naming each committed file that differs from a fresh render (the
+  images compared by their decoded pixels, at most 2 of 255 per channel apart, so a Qt upgrade
+  that re-encodes the same pixels passes). Regenerate and commit them with every SVG change.
 - `hook-transcribe_ui.py` collects every submodule of `transcribe_ui` (the GUI entry imports
   `gui.app` through `importlib`; the Alembic environment and revisions are analysed for their
   imports), leaving `transcribe_ui.gui` out of the CLI (`TRANSCRIBE_UI_BUNDLE_VARIANT`, set by
@@ -330,7 +440,9 @@ manylinux image's bare CPython):
   every URL failed does the build fail, naming each URL with the hash, size and first bytes it
   served or why it failed (curl also logs each download's HTTP status, content type and size).
   A verified tarball already in `build/ffmpeg/work/downloads` is reused, with the URL recorded
-  next to it; one with another SHA-256 is downloaded afresh. It builds out of
+  next to it when that record names one of the pin's URLs (a record that cannot be read or
+  names another URL leaves `served_from` unknown); one with another SHA-256 is downloaded
+  afresh, its old record deleted first. It builds out of
   tree in `build/ffmpeg/work`, and points `PKG_CONFIG_LIBDIR` at the static zlib (an empty
   folder on macOS), so no library of the build machine is picked up. It fails on any configure
   result or linked library outside the allow-list; a check program that runs longer than 60 s

@@ -598,6 +598,7 @@ msgstr ""
 #: src/transcribe_ui/gui/download/results.py
 #: src/transcribe_ui/gui/review/table.py
 #: src/transcribe_ui/gui/review/widgets.py
+#: src/transcribe_ui/gui/settings/about_view.py
 #: src/transcribe_ui/gui/settings/cloud_view.py
 msgid "Details"
 msgstr ""
@@ -1006,6 +1007,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/settings/preferences_view.py
 msgid "Loading the settings..."
+msgstr ""
+
+#: src/transcribe_ui/gui/settings/about.py
+msgid "Loading the third-party licences…"
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/about_view.py
@@ -2362,6 +2367,10 @@ msgid ""
 "replace it."
 msgstr ""
 
+#: src/transcribe_ui/gui/settings/about.py
+msgid "The third-party licences are included only in release builds."
+msgstr ""
+
 #: src/transcribe_ui/i18n/error_texts.py
 msgid "The track or stream number must not be negative."
 msgstr ""
@@ -2394,6 +2403,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/download/panels.py
 msgid "These folder levels, counted from the scanned folder:"
+msgstr ""
+
+#: src/transcribe_ui/gui/settings/about_view.py
+msgid "Third-party licences"
 msgstr ""
 
 #: src/transcribe_ui/gui/cleanup/display.py

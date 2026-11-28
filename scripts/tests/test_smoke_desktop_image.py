@@ -7,7 +7,7 @@ from xml.parsers.expat import ExpatError
 
 import pytest
 from smoke_desktop_build import main
-from smoke_desktop_bundle import REQUIRED_DATA, app_of, gui_problems, list_app, list_bundle
+from smoke_desktop_bundle import GUI_DATA, REQUIRED_DATA, app_of, gui_problems, list_app, list_bundle
 from smoke_desktop_checks import Smoke
 from smoke_desktop_image import (
     ImageError,
@@ -48,7 +48,7 @@ def _app(root: Path) -> Path:
     _write(contents_dir / "Info.plist", plistlib.dumps({"CFBundleExecutable": "Transcribe-UI"}))
     _write(app / EXECUTABLE)
     revisions = (f"transcribe_ui/state/migrations/versions/{name}" for name in REVISIONS)
-    names = (*REQUIRED_DATA, *revisions, "PySide6/Qt/translations/qtbase_hu.qm")
+    names = (*REQUIRED_DATA, *GUI_DATA, *revisions, "PySide6/Qt/translations/qtbase_hu.qm")
     for name in names:
         _write(contents_dir / "Resources" / name)
     _write_binaries(contents_dir)

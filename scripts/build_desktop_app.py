@@ -45,8 +45,12 @@ APP_BUNDLE = f"{MACOS_APP_NAME}.app"
 # The app's bundle identifier. The keychain does not go by it: an ad hoc signed app's access to an
 # entry follows its code hash, so each new build may ask for keychain access again.
 BUNDLE_IDENTIFIER = "io.github.markfazekas.transcribe-ui"
-# Icon of the app (`.icns`); None keeps PyInstaller's default icon. The icon part (M8.3) sets the project's icon here.
-APP_ICON: Path | None = None
+# Root of the repository.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+# Folder of the app icon's source and the files made from it (`scripts/build_icon.py`).
+ICON_DIR = REPO_ROOT / "apps" / "desktop" / "packaging" / "icon"
+# Icon of the app: the `.icns` made from the app icon's source.
+APP_ICON = ICON_DIR / "transcribe-ui.icns"
 # Environment variable naming the plist file whose entries PyInstaller writes into the app's `Info.plist`.
 INFO_PLIST_VARIABLE = "TRANSCRIBE_UI_INFO_PLIST"
 # PyInstaller's variables that make a failed signature of the app fail the build and verify the signed app.
