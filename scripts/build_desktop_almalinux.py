@@ -24,7 +24,7 @@ OS_RELEASE = Path("/etc/os-release")
 ALMALINUX_VAULT = "https://vault.almalinux.org"
 # The AlmaLinux repositories by dnf's repository ids, as the vault names their folders.
 ALMALINUX_REPOSITORIES = MappingProxyType({"baseos": "BaseOS", "appstream": "AppStream", "crb": "CRB"})
-# Prefix of the dnf ids of the vault repositories.
+# Prefix of the dnf ids of the vault repositories, before the regular repository id.
 VAULT_REPOSITORY_PREFIX = "almalinux-vault-"
 # AlmaLinux's package signing key of a major release (`<prefix><major>`).
 SIGNING_KEY_PREFIX = "file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux-"
@@ -49,8 +49,12 @@ def os_release(path: Path = OS_RELEASE) -> dict[str, str]:
 
 
 def vault_source(srpm: str, release: str, repository: str | None) -> str:
-    """Return where the source RPM of an AlmaLinux package is: its vault URL, or the folders it is in."""
-    folder = ALMALINUX_REPOSITORIES.get(repository or "")
+    """Return where the source RPM of an AlmaLinux package is: its vault URL, or the folders it is in.
+
+    `repository` is dnf's id of the repository the package came from, a regular one (`baseos`) or a
+    vault one (`almalinux-vault-baseos`) alike.
+    """
+    folder = ALMALINUX_REPOSITORIES.get((repository or "").removeprefix(VAULT_REPOSITORY_PREFIX))
     if folder is not None:
         packages = f"{ALMALINUX_VAULT}/{release}/{folder}/Source/Packages"
         return f"Source: {srpm}, {packages}/{srpm}"

@@ -401,11 +401,13 @@ class FakeRpm:
     # What `rpm -qL` and `rpm -q` documents list (None: the `RPM_ANSWERS` licence).
     licences: str | None = None
     documents: str = "(contains no files)\n"
+    # What `dnf repoquery` names as the repository the package came from.
+    repository: str = DNF_REPOSITORY
 
     def __call__(self, argv: Sequence[str]) -> str:
         """Answer one query."""
         if argv[0] == "dnf":
-            return DNF_REPOSITORY
+            return self.repository
         answers = {**RPM_ANSWERS, "-qd": self.documents}
         if self.licences is not None:
             answers["-qL"] = self.licences
@@ -425,6 +427,16 @@ def test_rpm_packages_read_the_database(tmp_path: Path) -> None:
     assert described is not None
     assert (described.version, described.expression) == ("2.68.4-16.el9", "LGPLv2+")
     assert described.licences == (licence,)
+    vault = "https://vault.almalinux.org/9.6/BaseOS/Source/Packages/glib2-2.68.4-16.el9.src.rpm"
+    assert described.source == f"Source: glib2-2.68.4-16.el9.src.rpm, {vault}"
+
+
+def test_the_vault_url_also_for_a_vault_repository(tmp_path: Path) -> None:
+    """A package reinstalled from the vault (dnf's `almalinux-vault-baseos`) keeps its exact source RPM URL."""
+    licence = _write(tmp_path / "COPYING", "GNU LGPL 2.1")
+    rpm = RpmPackages("rpm", FakeRpm(licence, repository="almalinux-vault-baseos\n"), release="9.6", dnf="dnf")
+    described = rpm.describe(GLIB)
+    assert described is not None
     vault = "https://vault.almalinux.org/9.6/BaseOS/Source/Packages/glib2-2.68.4-16.el9.src.rpm"
     assert described.source == f"Source: glib2-2.68.4-16.el9.src.rpm, {vault}"
 
@@ -576,6 +588,16 @@ def test_qt_wheel_rules(layout: Layout, facts: BuildFacts) -> None:
         ("GPLv3 or commercial", True),
         ("GPL-3.0-only OR Other/Proprietary License", True),
         ("GNU Affero General Public License v3 AND MIT License", True),
+        ("GPLv2 or higher", True),
+        ("GPL version 2 or above", True),
+        ("GPLv2 or greater", True),
+        ("GPL v2 or version 3 of the License", True),
+        ("GPLv2 or v3 or later", True),
+        ("GNU Public License v2", True),
+        ("GPL, version 2", True),
+        ("Commercial (see LICENSE)", True),
+        ("Apache License, Version 2.0", False),
+        ("LGPL, version 2.1", False),
     ],
 )
 def test_the_licence_policy(

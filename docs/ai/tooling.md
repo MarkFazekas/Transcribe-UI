@@ -310,12 +310,14 @@ PyInstaller notes (`scripts/build_desktop.py`, `apps/desktop/packaging/`):
     `POLICY_EXEMPTIONS` (PyInstaller's bootloader exception and the GCC runtime library
     exception; the one table of exemptions). The expression is parsed: parentheses group, AND
     (and a bare comma) binds tighter than OR, Debian's ", and" / ", or" bind loosest (DEP-5: "A,
-    and B or C" is "A and (B or C)"), WITH stays with its licence, and "or later" / "or any later
-    version" belongs to the licence name; the GPL is recognised by abbreviation (`GPL`, `AGPL`,
-    never `LGPL`) and by its spelled-out name (but not the Lesser or Library General Public
-    License); an alternative that names no free licence is never GPL-free (a bare version, as in
-    "GPL v2 or v3"; a commercial or proprietary licence); an expression that cannot be parsed
-    passes only without any GPL name. Several licence classifiers of a distribution are taken
+    and B or C" is "A and (B or C)"), WITH stays with its licence, "or later" and its variants
+    ("or any later version", "or higher", "or greater", "or above", ...) belong to the licence
+    name, and so does a version after a comma ("Apache License, Version 2.0"); the GPL is
+    recognised by abbreviation (`GPL`, `AGPL`, never `LGPL`) and by its spelled-out name (also
+    "GNU Public License"; but not the Lesser or Library General Public License); an alternative
+    that names no free licence is never GPL-free (a bare version, as in "GPL v2 or v3" or "GPL
+    v2 or version 3 of the License"; a commercial or proprietary licence); an expression that
+    cannot be parsed passes only without any GPL, commercial or proprietary name. Several licence classifiers of a distribution are taken
     as all applying (AND; a bare "OSI Approved" names none), so a dual licence needs a
     `LICENCE_OVERRIDES` entry (python-dateutil: Apache-2.0 AND BSD-3-Clause). A
     Debian package whose copyright file states its licence only in free form fails unless
@@ -327,13 +329,14 @@ PyInstaller notes (`scripts/build_desktop.py`, `apps/desktop/packaging/`):
     an installed package built from the same source RPM (`%{SOURCERPM}`; libX11 leaves its
     COPYING to libX11-common), the entry naming that package. The build step first reinstalls,
     as root, the packages of the image's shared libraries without `tsflags=nodocs`, so those
-    files are on disk; it takes them only from the vault repositories of the image's own
-    AlmaLinux release (`--disablerepo='*'` plus the `--repofrompath` options that
+    files are on disk; it takes them from the regular repositories (CRB enabled) and the vault
+    repositories of the image's own AlmaLinux release (the `--repofrompath` options that
     `scripts/build_desktop_almalinux.py dnf-vault` prints from `/etc/os-release`, checked with
     AlmaLinux's signing key), so the reinstall still finds the installed versions after
-    AlmaLinux has moved to its next minor release; a failed reinstall only warns. Each entry
-    names the source RPM with its AlmaLinux vault URL (the repository from `dnf repoquery` where
-    it answers, else the vault folders it is in). dpkg on a local Debian/Ubuntu build: the
+    AlmaLinux has moved to its next minor release (a reinstall takes only the exact installed
+    version); a failed reinstall only warns. Each entry names the source RPM with its AlmaLinux
+    vault URL (the repository from `dnf repoquery` where it answers, a regular or a vault one,
+    else the vault folders it is in). dpkg on a local Debian/Ubuntu build: the
     `Files: *` licence of the copyright file, the source package. A package that installs no
     licence file gets its committed upstream licence
     (`apps/desktop/packaging/licences/packages/<package>.txt`: libX11, libX11-xcb, libXau,

@@ -253,11 +253,15 @@ jobs:
                 command -v "$tool" >/dev/null || { echo "::error::$tool is missing in $MANYLINUX_IMAGE"; exit 1; }
               done
               packages=$({ rpm -qf --queryformat "%{NAME}\n" /usr/lib64/lib*.so.* || true; } | awk "NF == 1" | sort -u)
-              # Only from the vault of the AlmaLinux release of the image, so the installed versions are
-              # found after AlmaLinux moved on (scripts/build_desktop_almalinux.py prints the options).
-              mapfile -t vault < <(/opt/python/cp313-cp313/bin/python -B scripts/build_desktop_almalinux.py dnf-vault)
+              # The regular repositories (with CRB) and the vault of the AlmaLinux release of the image, so the
+              # installed versions are found also after AlmaLinux moved on (scripts/build_desktop_almalinux.py
+              # prints the vault options, each checked with the signing key). A reinstall takes only the exact
+              # installed version, so the extra source cannot change a version.
+              options=$(/opt/python/cp313-cp313/bin/python -B scripts/build_desktop_almalinux.py dnf-vault)
+              vault=()
+              [ -z "$options" ] || mapfile -t vault <<< "$options"
               # Word splitting on purpose: one package per word.
-              dnf reinstall -y -q --disablerepo="*" "${vault[@]}" --setopt=tsflags= $packages \
+              dnf reinstall -y -q --enablerepo=crb "${vault[@]}" --setopt=tsflags= $packages \
                 || echo "::warning::not every library package could be reinstalled with its documentation"
               mkdir -p "$HOME" && chown "$OWNER_UID:$OWNER_GID" "$HOME"
               as_runner=(setpriv --reuid="$OWNER_UID" --regid="$OWNER_GID" --clear-groups)

@@ -7,12 +7,14 @@ parentheses grouping, AND binding tighter than OR and WITH staying with its lice
 Licence names as rpm, Debian and package metadata write them are understood: SPDX identifiers
 and old Fedora names (`GPLv2+`), the lower-case `and`/`or` of rpm and Debian, a bare comma as
 AND, Debian's comma before an operator as that operator at the lowest precedence (DEP-5: "A, and
-B or C" is "A and (B or C)"), "or later" (`GNU General Public License v3 or later (GPLv3+)`,
-`GPLv2 or any later version`) as part of the licence's name, and the spelled-out names (`GNU
-Affero General Public License v3`). The LGPL (the Lesser or Library General Public License) is
-not the GPL. An alternative that is no free licence is never GPL-free: a bare version (`GPL v2
-or v3`), a commercial or proprietary licence. An expression that cannot be parsed passes only
-when no GPL licence appears in it at all. Standard library only.
+B or C" is "A and (B or C)"), "or later" and its variants (`GNU General Public License v3 or
+later (GPLv3+)`, `GPLv2 or any later version`, `GPLv2 or higher`) and a version after a comma
+(`Apache License, Version 2.0`) as part of the licence's name, and the spelled-out names (`GNU
+Affero General Public License v3`, `GNU Public License v2`). The LGPL (the Lesser or Library
+General Public License) is not the GPL. An alternative that is no free licence is never
+GPL-free: a bare version (`GPL v2 or v3`, `version 3 of the License`), a commercial or
+proprietary licence. An expression that cannot be parsed passes only when no GPL, commercial or
+proprietary licence appears in it at all. Standard library only.
 """
 
 import re
@@ -21,18 +23,23 @@ from dataclasses import dataclass
 
 # "or later" and its variants, which belong to the licence before them rather than separating alternatives.
 OR_LATER = re.compile(
-    r"\s+or\s+(?:\(at\s+your\s+option\)\s+)?(?:any\s+)?(?:later|newer)(?:\s+version)?\b", re.IGNORECASE
+    r"\s+or\s+(?:\(at\s+your\s+option\)\s+)?(?:any\s+)?(?:later|newer|higher|greater|above)(?:\s+version)?\b",
+    re.IGNORECASE,
 )
+# A comma before a version ("Apache License, Version 2.0"), which joins the version to the name before it.
+COMMA_VERSION = re.compile(r",\s*(?=v(?:ersion)?\s*[\d.])", re.IGNORECASE)
 # A comma before an operator (Debian's "GPL-2+ or Academic, and Expat"): that operator at the lowest precedence.
 COMMA_OPERATOR = re.compile(r",\s*(and|or)\b", re.IGNORECASE)
-# A name that is only a version (the "v3" of "GPL v2 or v3"), which names no licence of its own.
-VERSION_ONLY = re.compile(r"(v(ersion)?\s*)?[\d.]+\+?", re.IGNORECASE)
+# A name that is only a version (the "v3" of "GPL v2 or v3", "version 3 of the License"), which names no licence.
+VERSION_ONLY = re.compile(r"(v(ersion)?\s*)?[\d.]+\+?(-or-later)?(\s+of\s+the\s+licen[cs]e)?", re.IGNORECASE)
 # Licences that are not free software licences: an alternative under one is never GPL-free.
 NOT_FREE = re.compile(r"\b(commercial|proprietary)\b", re.IGNORECASE)
 # A GPL or AGPL licence by abbreviation (`GPL-2.0-only`, `GPL-2+`, `AGPL-3.0`; never `LGPL`).
 GPL_ABBREVIATION = re.compile(r"\bA?GPL", re.IGNORECASE)
-# A GPL or AGPL licence by its spelled-out name (the Lesser and Library GPL are the LGPL).
-GPL_NAME = re.compile(r"(?<!lesser )(?<!library )general\s+public\s+licen[cs]e", re.IGNORECASE)
+# A GPL or AGPL licence by its spelled-out name, also the loose "GNU Public License" (the Lesser and Library GPL are the LGPL).
+GPL_NAME = re.compile(
+    r"(?<!lesser )(?<!library )general\s+public\s+licen[cs]e|GNU\s+Public\s+Licen[cs]e", re.IGNORECASE
+)
 # The tokens of an expression: Debian's comma operators, parentheses, a bare comma, and the words of a licence name.
 TOKENS = re.compile(r",AND|,OR|\(|\)|,|[^\s(),]+")
 # The operators by their upper-case spelling.
@@ -147,12 +154,12 @@ def _comma_operator(match: re.Match[str]) -> str:
 
 def has_gpl_free_alternative(expression: str) -> bool:
     """Return whether at least one alternative of the expression contains no GPL or AGPL licence."""
-    named = OR_LATER.sub("-or-later", expression)
+    named = COMMA_VERSION.sub(" ", OR_LATER.sub("-or-later", expression))
     joined = COMMA_OPERATOR.sub(_comma_operator, named)
     parser = Parser(TOKENS.findall(joined))
     try:
         free = parser.comma_free()
         parser.finish()
     except (ExpressionError, IndexError):
-        return not is_gpl(joined)
+        return not (is_gpl(joined) or NOT_FREE.search(joined))
     return free
