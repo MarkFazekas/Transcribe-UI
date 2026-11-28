@@ -64,7 +64,9 @@ the status change on the current branch. On a merge conflict in this file, re-de
    c43bf73) and M8.2 (#56, c63861e) are merged, M8.3 and M8.4 are on their branches, and M8
    does not wait for M7. M8.5 takes the FFmpeg and zlib sources, licences and configure lines
    from `scripts/build_ffmpeg_pins.py` (`build_info`) or `ffmpeg-build.json` of the build, and
-   summarises the notices (M8.3: `transcribe_ui/THIRD_PARTY_NOTICES.txt` of each build). M8.6
+   summarises the notices (M8.3: `transcribe_ui/THIRD_PARTY_NOTICES.txt` of each build, shown
+   in the app, not a release asset) and attaches the exact FFmpeg source tarball with a note on
+   why (A25). Windows is the focus platform; macOS work stays minimal (architect). M8.6
    (README for users, screenshots script, `docs/cli.md`) follows M8.5 (which marks M8 built),
    and M7 if M7 is done by then, and comes before MCP (architect).
 4. From now on every database schema change, including any change of a stored payload's

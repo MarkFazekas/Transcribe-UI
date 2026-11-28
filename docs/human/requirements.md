@@ -311,6 +311,13 @@ Naming and conflicts:
   Python 3.13 everywhere.
 - Desktop stack *(accepted proposal)*: PySide6, PyInstaller one-file, static LGPL ffmpeg
   bundled, unsigned builds for four platforms.
+- Platform focus *(architect, 2026-11-28)*: "macOS is not a focus platform. Windows is the
+  focus platform. It is fine if it works on macOS, but we should not spend a huge amount of
+  time on it."
+- Release assets beyond the executables *(A25, architect, 2026-11-28)*. The question was whether
+  each release may also carry the FFmpeg source tarball (the LGPL corresponding source) and a
+  THIRD_PARTY_NOTICES.txt per executable. The answer: "Put in a tarball, with a note on why it
+  is there."
 - Two executables per platform *(A20, architect decision)*: a GUI executable (windowed, GUI
   subsystem, contains Qt, opens the GUI) and a CLI executable (console, without Qt; serves `run`,
   `schema`, `--version` and `credentials`). The release has eight files, two per platform.
@@ -336,6 +343,8 @@ Naming and conflicts:
   link to the download of the latest version, a description, a feature list, a CLI
   description, a setup guide, what is needed before use, etc. It should be a complete
   software experience.
+- There can be several pictures of the app; it does not have to be one (architect,
+  2026-11-28).
 
 ## Documentation
 
