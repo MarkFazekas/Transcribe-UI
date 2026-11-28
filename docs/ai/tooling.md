@@ -345,8 +345,9 @@ changes nothing for a onedir build; it does not go through `open`, so the new pr
 the environment (credentials from environment variables, a test's state folders).
 
 M8 manual acceptance (A24, architect): the architect runs the checklist of `plans/m8.md` §1
-"Manual acceptance" on Windows only, and M8 is marked built after it. Part of it: change the
-language in Settings, choose Restart now, and the new window opens in the new language and
+"Manual acceptance" on Windows only, after M8.6, with the files of the latest release
+(downloaded through a browser from the releases page), and M8 is marked built after it.
+Part of it: change the language in Settings, choose Restart now, and the new window opens in the new language and
 comes to the foreground (Windows may only flash it in the task bar, since the starting process
 has exited). Linux is not tested by hand (no VM installed), and macOS is not tested by hand; the
 release notes' known limits say so. What CI cannot click there and stays untested:

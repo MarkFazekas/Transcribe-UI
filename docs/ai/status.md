@@ -35,8 +35,8 @@ the status change on the current branch. On a merge conflict in this file, re-de
 ## Waiting on humans
 
 - Questions: Q36 (product, the app icon) for M8.3; it does not block anything else. The
-  architect runs the M8 manual acceptance on Windows after the first release (A24); M8 is
-  marked built after it. M5 and M6 are built.
+  architect runs the M8 manual acceptance on Windows (A24) after M8.6, with the files of the
+  latest release; M8 is marked built after it. M5 and M6 are built.
 
 ## Next
 
@@ -52,11 +52,13 @@ the status change on the current branch. On a merge conflict in this file, re-de
    architect present and their go.
 3. M8 (desktop release) is planned in `docs/ai/plans/m8.md` (merged, #51); M8.1 is merged
    (#53, c43bf73), M8.2 (bundled ffmpeg) is merged (#56, c63861e), M8.4 (macOS app) is merged
-   (#57, 2e80fbe), and M8 does not wait for M7. M8.3 and M8.5 take the FFmpeg and zlib
-   sources, licences and configure lines from
-   `scripts/build_ffmpeg_pins.py` (`build_info`) or `ffmpeg-build.json` of the build. M8.6
-   (README for users, screenshots script, `docs/cli.md`) follows M8.5 (which marks M8 built),
-   and M7 if M7 is done by then, and comes before MCP (architect).
+   (#57, 2e80fbe), and M8 does not wait for M7. The order is: M8.3 (notices; Q36 default
+   icon), then M8.5 (the release job; the first pre-release), M8.6 (README for users,
+   screenshots script, `docs/cli.md`; after M6.13, does not wait for M7), the architect's
+   Windows acceptance (A24) of the latest release's files, and then M8 is marked built
+   (architecture §10). M8.3 and M8.5 take the FFmpeg and zlib sources, licences and
+   configure lines from `scripts/build_ffmpeg_pins.py` (`build_info`) or `ffmpeg-build.json`
+   of the build.
 4. From now on every database schema change, including any change of a stored payload's
    shape (an added field too), is a new Alembic revision (architecture §3.8); the initial
    revision is no longer edited.
