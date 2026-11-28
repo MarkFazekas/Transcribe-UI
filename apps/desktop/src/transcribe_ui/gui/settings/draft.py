@@ -9,7 +9,7 @@ from dataclasses import dataclass, fields, replace
 
 from pydantic import JsonValue
 
-from transcribe_ui.api.classes import ErrorResponse, LanguageSetting, Request, Settings
+from transcribe_ui.api.classes import AppearanceSetting, ErrorResponse, LanguageSetting, Request, Settings
 from transcribe_ui.gui.settings.constants import (
     ERROR_FIELDS,
     EXTENSION_JOIN,
@@ -40,6 +40,7 @@ class SettingsDraft:
     folder_count: int
     overwrite: bool
     language: LanguageSetting
+    appearance: AppearanceSetting
 
     def with_language(self, code: str, *, enabled: bool) -> "SettingsDraft":
         """Return the draft with a language turned on (added last) or off."""
@@ -62,6 +63,7 @@ def draft_of(settings: Settings) -> SettingsDraft:
         folder_count=placement.folder_count,
         overwrite=placement.overwrite,
         language=settings.language,
+        appearance=settings.appearance,
     )
 
 
@@ -91,6 +93,7 @@ def settings_document(draft: SettingsDraft) -> dict[str, JsonValue]:
             "overwrite": draft.overwrite,
         },
         "language": draft.language,
+        "appearance": draft.appearance,
     }
     return {"action": "update_settings", "settings": settings}
 

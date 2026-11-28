@@ -47,6 +47,8 @@ from transcribe_ui.upload.responses import RunUploadResponse
 type MediaExtensions = Annotated[tuple[FileExtension, ...], AfterValidator(check_distinct)]
 # Language of the frontends' texts: the OS user interface language decides (`system`), or a fixed one.
 type LanguageSetting = Literal["system", "en", "hu"]
+# Colour scheme of the GUI: the OS decides (`system`), or always light or dark.
+type AppearanceSetting = Literal["system", "light", "dark"]
 
 
 # Requests
@@ -97,6 +99,8 @@ class Settings(FrozenModel):
     placement: PlacementDefaults
     # Language of the GUI's texts and the CLI's help; each frontend reads it once at start-up.
     language: LanguageSetting
+    # Colour scheme of the GUI (the CLI has none); the GUI applies it at start-up and after a save.
+    appearance: AppearanceSetting
 
     @model_validator(mode="after")
     def _check_extensions(self) -> "Settings":

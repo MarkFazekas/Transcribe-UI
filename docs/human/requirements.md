@@ -356,6 +356,20 @@ Naming and conflicts:
 - A Claude hook runs a code review in a sub-agent before the session returns with code or any
   other change.
 
+## Appearance
+
+- Theme and colours *(architect, 2026-11-28, after trying the build of `main` on Windows)*: he
+  asked whether a theme selector or colours can be added; then: "Actually, for the light theme
+  I would like some colour instead of grey, for example light blue or some 'colour'."
+- The options offered: A) the native Windows 11 style, with the system accent colour in more
+  places (the selected navigation item, primary buttons), the backgrounds staying grey; B) A
+  plus a light background tint computed from the accent colour; C) a fixed palette of our own;
+  each with an "Appearance" selector System / Light / Dark in Settings. The architect asked
+  whether B contains A (yes) and said: "Maybe the icon + A will be enough." Then: "Look at
+  option B too", and: "The grey background may not be so good."
+- "In Settings, on General, can we move the language selector to the bottom?" (confirmed to
+  mean the transcription languages: to the very bottom, below the language of the app).
+
 ## README
 
 - Before MCP, once we are done, a README update should be planned too (architect,

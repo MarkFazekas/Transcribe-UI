@@ -5,7 +5,7 @@
     "action": null,
     "error": {
       "code": "invalid_request",
-      "message": "The request is not valid (7 problem(s)).",
+      "message": "The request is not valid (8 problem(s)).",
       "details": {
         "problems": [
           {
@@ -67,6 +67,15 @@
               "update_settings",
               "settings",
               "language"
+            ],
+            "message": "Field required",
+            "type": "missing"
+          },
+          {
+            "location": [
+              "update_settings",
+              "settings",
+              "appearance"
             ],
             "message": "Field required",
             "type": "missing"

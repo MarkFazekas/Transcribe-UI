@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 
+from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.feedback import ErrorView
 from transcribe_ui.gui.settings.cloud_setup import CloudObjectRow, CloudSetupViewModel
@@ -54,7 +55,7 @@ def _controls(parent: QWidget) -> CloudControls:
         error_label=wrapped_label("", parent),
         details_button=QPushButton(tr("Details"), parent),
         check_button=QPushButton(tr("Check"), parent),
-        setup_button=QPushButton(tr("Set up"), parent),
+        setup_button=PrimaryButton(tr("Set up"), parent),
     )
 
 

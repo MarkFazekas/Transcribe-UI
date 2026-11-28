@@ -2,7 +2,8 @@
 
 It is read by `get_settings`/`update_settings`, by the GUI (to fill request fields), by
 the media tool lookup (the ffmpeg/ffprobe override, `tool_paths`, read when a tool is run) and
-by both frontends at start-up (`language`, through `Backend.language_setting`).
+by the frontends at start-up (`language` through `Backend.language_setting`, and the GUI's
+`appearance` through `Backend.appearance_setting`).
 Other request handling never reads it: machine-dependent inputs are request fields (plan m5
 §1). Several processes may write it; the last writer wins.
 
@@ -22,10 +23,12 @@ from pathlib import Path
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from transcribe_contracts.constants import DEFAULT_LANGUAGES
-from transcribe_ui.api.classes import LanguageSetting, PlacementDefaults, Settings
+from transcribe_ui.api.classes import AppearanceSetting, LanguageSetting, PlacementDefaults, Settings
 from transcribe_ui.discovery.constants import DEFAULT_AUDIO_EXTENSIONS, DEFAULT_VIDEO_EXTENSIONS
 from transcribe_ui.state.classes import ToolPaths
 from transcribe_ui.state.constants import (
+    APPEARANCE_FIELD,
+    DEFAULT_APPEARANCE_SETTING,
     DEFAULT_LANGUAGE_SETTING,
     DEFAULT_PLACEMENT_FOLDER_COUNT,
     DEFAULT_PLACEMENT_STRATEGY,
@@ -56,6 +59,7 @@ def default_settings() -> Settings:
             overwrite=False,
         ),
         language=DEFAULT_LANGUAGE_SETTING,
+        appearance=DEFAULT_APPEARANCE_SETTING,
     )
 
 
@@ -117,17 +121,16 @@ class SettingsStore:
         The frontends read it once at start-up, before anything else: a broken settings file must
         not keep the app from starting, and a broken field elsewhere must not change the language.
         """
-        try:
-            stored = self._read_object()
-        except SettingsInvalidError:
-            return DEFAULT_LANGUAGE_SETTING
-        if stored is None or LANGUAGE_FIELD not in stored:
-            return DEFAULT_LANGUAGE_SETTING
-        try:
-            return TypeAdapter[LanguageSetting](LanguageSetting).validate_python(stored[LANGUAGE_FIELD])
-        except ValidationError as error:
-            self._invalid(error)
-            return DEFAULT_LANGUAGE_SETTING
+        adapter = TypeAdapter[LanguageSetting](LanguageSetting)
+        return self._start_field(LANGUAGE_FIELD, adapter, DEFAULT_LANGUAGE_SETTING)
+
+    def appearance(self) -> AppearanceSetting:
+        """Return the appearance setting; `system` when it cannot be read (other fields are not checked).
+
+        The GUI reads it at start-up, before its window shows, under the same rule as `language`.
+        """
+        adapter = TypeAdapter[AppearanceSetting](AppearanceSetting)
+        return self._start_field(APPEARANCE_FIELD, adapter, DEFAULT_APPEARANCE_SETTING)
 
     def save(self, settings: Settings) -> None:
         """Replace the file with these settings; readers see either the old or the new file.
@@ -141,6 +144,20 @@ class SettingsStore:
         except OSError as error:
             logger.exception("Cannot write the settings file %s", self._path)
             raise SettingsUnwritableError from error
+
+    def _start_field[Field](self, field: str, adapter: TypeAdapter[Field], default: Field) -> Field:
+        """Return one field read on its own at start-up; `default` when the file or the field is not valid."""
+        try:
+            stored = self._read_object()
+        except SettingsInvalidError:
+            return default
+        if stored is None or field not in stored:
+            return default
+        try:
+            return adapter.validate_python(stored[field])
+        except ValidationError as error:
+            self._invalid(error)
+            return default
 
     def _read_object(self) -> JsonObject | None:
         """Return the file's JSON object, or None when there is no file.

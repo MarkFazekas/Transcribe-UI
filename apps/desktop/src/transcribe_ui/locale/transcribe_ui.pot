@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-28 17:44+0100\n"
+"POT-Creation-Date: 2026-11-28 22:29+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -16,6 +16,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/settings/form.py
 msgid "A change applies after a restart."
+msgstr ""
+
+#: src/transcribe_ui/gui/settings/form.py
+msgid "A change applies as soon as it is saved."
 msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
@@ -138,6 +142,14 @@ msgstr[1] ""
 msgid "Advanced"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Afrikaans"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Albanian"
+msgstr ""
+
 #: src/transcribe_ui/gui/review/folders.py
 msgid "All folders"
 msgstr ""
@@ -169,6 +181,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/download/panels.py
 msgid "Also place empty subtitles (no speech was found)"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Amharic"
 msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
@@ -209,12 +225,28 @@ msgstr ""
 msgid "Another task is working on this job; try again when it has finished."
 msgstr ""
 
+#: src/transcribe_ui/gui/settings/form.py
+msgid "Appearance"
+msgstr ""
+
 #: src/transcribe_ui/gui/review/view.py
 msgid "Apply choices"
 msgstr ""
 
 #: src/transcribe_ui/gui/review/status.py
 msgid "Apply or discard your changes before changing the filters or uploading."
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Arabic"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Armenian"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Assamese"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/start_view.py
@@ -244,6 +276,10 @@ msgstr ""
 msgid "Audio tracks ({count})"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Azerbaijani"
+msgstr ""
+
 #: src/transcribe_ui/gui/settings/wizard.py src/transcribe_ui/gui/steps/view.py
 msgid "Back"
 msgstr ""
@@ -256,8 +292,36 @@ msgstr ""
 msgid "Backup volume"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Bashkir"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Basque"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Belarusian"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Bengali"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Bosnian"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Breton"
+msgstr ""
+
 #: src/transcribe_ui/gui/settings/widgets.py
 msgid "Browse..."
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Bulgarian"
 msgstr ""
 
 #: src/transcribe_ui/gui/activity_view.py
@@ -267,6 +331,14 @@ msgstr ""
 
 #: src/transcribe_ui/gui/review/widgets.py
 msgid "Cancel upload"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Cantonese"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Catalan"
 msgstr ""
 
 #: src/transcribe_ui/gui/review/display.py
@@ -321,6 +393,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid "Checking what is waiting for transcription..."
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Chinese"
 msgstr ""
 
 #: src/transcribe_ui/gui/review/table.py
@@ -469,6 +545,10 @@ msgstr ""
 msgid "Code: {code}"
 msgstr ""
 
+#: src/transcribe_ui/gui/settings/form.py
+msgid "Colour scheme"
+msgstr ""
+
 #: src/transcribe_ui/gui/dialogs.py
 msgid "Confirm"
 msgstr ""
@@ -509,6 +589,10 @@ msgid ""
 "was created."
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Croatian"
+msgstr ""
+
 #: src/transcribe_ui/gui/review/status.py
 #, python-brace-format
 msgid "Current file: {sent} of {size} sent"
@@ -520,6 +604,18 @@ msgstr ""
 
 #: src/transcribe_ui/gui/download/display.py
 msgid "Custom plan (a JSON file you edit)"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Czech"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Danish"
+msgstr ""
+
+#: src/transcribe_ui/gui/settings/texts.py
+msgid "Dark"
 msgstr ""
 
 #: src/transcribe_ui/gui/jobs/display.py
@@ -658,6 +754,10 @@ msgstr ""
 msgid "Duplicated"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Dutch"
+msgstr ""
+
 #: src/transcribe_ui/gui/jobs/display.py
 msgid "Edit selection"
 msgstr ""
@@ -681,6 +781,10 @@ msgstr ""
 msgid "Embedded subtitles ({count})"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "English"
+msgstr ""
+
 #: src/transcribe_ui/gui/settings/texts.py
 msgid "Enter a whole number of at least 1."
 msgstr ""
@@ -696,6 +800,10 @@ msgstr ""
 #: src/transcribe_ui/gui/cloud/plan_display.py
 #, python-brace-format
 msgid "Estimated cost: {low} to {high} ({price} per hour)."
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Estonian"
 msgstr ""
 
 #: src/transcribe_ui/gui/download/panels.py
@@ -726,6 +834,10 @@ msgstr ""
 #: src/transcribe_ui/gui/settings/account_texts.py
 #: src/transcribe_ui/gui/texts.py src/transcribe_ui/i18n/state_texts.py
 msgid "Failed"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Faroese"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/run_panel.py
@@ -796,6 +908,10 @@ msgstr ""
 msgid "Finishing the current step..."
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Finnish"
+msgstr ""
+
 #: src/transcribe_ui/gui/settings/accounts.py
 #: src/transcribe_ui/gui/settings/viewmodel.py
 msgid "Fix the marked fields, then save again."
@@ -833,6 +949,10 @@ msgid_plural "Found {count} media files ({video} video, {audio} audio)."
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "French"
+msgstr ""
+
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid "From"
 msgstr ""
@@ -842,6 +962,42 @@ msgstr ""
 msgid "From the environment variable {variable}"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Galician"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Georgian"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "German"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Greek"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Gujarati"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Haitian Creole"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Hausa"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Hawaiian"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Hebrew"
+msgstr ""
+
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Hidden"
 msgstr ""
@@ -849,6 +1005,18 @@ msgstr ""
 #: src/transcribe_ui/gui/jobs/display.py
 #: src/transcribe_ui/gui/settings/notice_view.py
 msgid "Hide"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Hindi"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Hungarian"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Icelandic"
 msgstr ""
 
 #: src/transcribe_ui/gui/download/panels.py
@@ -876,6 +1044,10 @@ msgstr ""
 msgid "Include hidden and system files and folders"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Indonesian"
+msgstr ""
+
 #: src/transcribe_ui/gui/download/display.py
 msgid "Into a folder, keeping the folder structure"
 msgstr ""
@@ -888,8 +1060,20 @@ msgstr ""
 msgid "Into one folder, with folder names in the file names"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Italian"
+msgstr ""
+
 #: src/transcribe_ui/gui/download/chooser.py
 msgid "JSON files (*.json)"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Japanese"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Javanese"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/run_panel.py
@@ -930,9 +1114,25 @@ msgid ""
 "adds one to this computer's jobs and downloads its subtitles here."
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Kannada"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Kazakh"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Khmer"
+msgstr ""
+
 #: src/transcribe_ui/gui/cloud/sections.py src/transcribe_ui/gui/jobs/view.py
 #: src/transcribe_ui/gui/selection/models.py
 msgid "Kind"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Korean"
 msgstr ""
 
 #: src/transcribe_ui/gui/download/results.py src/transcribe_ui/gui/jobs/view.py
@@ -959,6 +1159,10 @@ msgstr ""
 msgid "Languages:"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Lao"
+msgstr ""
+
 #: src/transcribe_ui/gui/cloud/run_panel.py
 msgid "Last check"
 msgstr ""
@@ -975,6 +1179,14 @@ msgstr ""
 
 #: src/transcribe_ui/gui/settings/notice_view.py
 msgid "Later"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Latin"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Latvian"
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/form.py
@@ -995,8 +1207,20 @@ msgstr ""
 msgid "Level {level}: {names} and {more} more"
 msgstr ""
 
+#: src/transcribe_ui/gui/settings/texts.py
+msgid "Light"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Lingala"
+msgstr ""
+
 #: src/transcribe_ui/i18n/code_texts.py
 msgid "Links are not followed."
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Lithuanian"
 msgstr ""
 
 #: src/transcribe_ui/i18n/state_texts.py
@@ -1024,12 +1248,52 @@ msgstr ""
 msgid "Looking in the cloud..."
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Luxembourgish"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Macedonian"
+msgstr ""
+
 #: src/transcribe_ui/gui/cloud/plan_display.py
 msgid "Machine"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Malagasy"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Malay"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Malayalam"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Maltese"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Maori"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Marathi"
+msgstr ""
+
 #: src/transcribe_ui/gui/settings/account_texts.py
 msgid "Missing"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Mongolian"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Myanmar"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/sections.py
@@ -1046,6 +1310,10 @@ msgstr ""
 #: src/transcribe_ui/gui/review/display.py
 #, python-brace-format
 msgid "Needs attention ({count})"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Nepali"
 msgstr ""
 
 #: src/transcribe_ui/gui/selection/view.py src/transcribe_ui/gui/texts.py
@@ -1098,6 +1366,10 @@ msgstr ""
 msgid ""
 "No transcription has run yet. Start transcription sends every uploaded "
 "job to a cloud machine."
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Norwegian"
 msgstr ""
 
 #: src/transcribe_ui/gui/shell.py
@@ -1160,12 +1432,20 @@ msgid ""
 " need it."
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Nynorsk"
+msgstr ""
+
 #: src/transcribe_ui/gui/settings/account_texts.py
 msgid "OK"
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/cloud_view.py
 msgid "Object"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Occitan"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/start_view.py
@@ -1225,9 +1505,17 @@ msgstr ""
 msgid "Output folder:"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Pashto"
+msgstr ""
+
 #: src/transcribe_ui/gui/jobs/view.py
 #: src/transcribe_ui/gui/selection/widgets.py
 msgid "Path"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Persian"
 msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
@@ -1248,6 +1536,14 @@ msgstr ""
 msgid "Please confirm"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Polish"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Portuguese"
+msgstr ""
+
 #: src/transcribe_ui/gui/settings/texts.py
 msgid "Preferences"
 msgstr ""
@@ -1266,6 +1562,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cloud/run_panel.py
 msgid "Progress"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Punjabi"
 msgstr ""
 
 #: src/transcribe_ui/gui/dialogs.py
@@ -1432,6 +1732,10 @@ msgstr ""
 msgid "Role"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Romanian"
+msgstr ""
+
 #: src/transcribe_ui/gui/cloud/run_panel.py
 #: src/transcribe_ui/gui/cloud/sections.py
 msgid "Run"
@@ -1503,8 +1807,20 @@ msgid ""
 " setup again in a minute."
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Russian"
+msgstr ""
+
 #: src/transcribe_ui/gui/selection/widgets.py
 msgid "Same as the job"
+msgstr ""
+
+#: src/transcribe_ui/gui/settings/texts.py
+msgid "Same as the system"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Sanskrit"
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/accounts_view.py
@@ -1574,6 +1890,10 @@ msgstr ""
 msgid "Selecting files"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Serbian"
+msgstr ""
+
 #: src/transcribe_ui/gui/settings/cloud_view.py
 msgid "Set up"
 msgstr ""
@@ -1590,6 +1910,10 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Shona"
+msgstr ""
+
 #: src/transcribe_ui/gui/jobs/display.py
 msgid "Show"
 msgstr ""
@@ -1600,6 +1924,14 @@ msgstr ""
 
 #: src/transcribe_ui/gui/jobs/view.py
 msgid "Show hidden jobs"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Sindhi"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Sinhala"
 msgstr ""
 
 #: src/transcribe_ui/gui/selection/models.py
@@ -1620,6 +1952,18 @@ msgstr ""
 
 #: src/transcribe_ui/gui/download/display.py
 msgid "Skipped: the transcription failed"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Slovak"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Slovenian"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Somali"
 msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
@@ -1657,6 +2001,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/dialogs.py
 msgid "Something went wrong"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Spanish"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/start_view.py
@@ -1832,8 +2180,40 @@ msgstr ""
 msgid "Subtitles: {languages}"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Sundanese"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Swahili"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Swedish"
+msgstr ""
+
 #: src/transcribe_ui/gui/settings/texts.py
 msgid "System language"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Tagalog"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Tajik"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Tamil"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Tatar"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Telugu"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/plan_display.py
@@ -1861,6 +2241,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/settings/accounts_view.py
 msgid "Testing the accounts..."
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Thai"
 msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
@@ -2479,6 +2863,10 @@ msgstr ""
 msgid "This value is not valid."
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Tibetan"
+msgstr ""
+
 #: src/transcribe_ui/gui/review/view.py
 msgid "Tick the files to remove in the tables above."
 msgstr ""
@@ -2548,6 +2936,14 @@ msgstr ""
 msgid "Transcriptions done"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Turkish"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Turkmen"
+msgstr ""
+
 #: src/transcribe_ui/gui/settings/texts.py
 msgid "Turn on at least one language."
 msgstr ""
@@ -2560,6 +2956,10 @@ msgstr ""
 msgid ""
 "Type each credential and press Enter; the keys and the secret are not "
 "shown as you type."
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Ukrainian"
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/preferences_view.py
@@ -2625,10 +3025,18 @@ msgstr ""
 msgid "Uploading files"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Urdu"
+msgstr ""
+
 #: src/transcribe_ui/gui/settings/texts.py
 msgid ""
 "Use lower-case letters and digits without the dot, each extension only "
 "once."
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Uzbek"
 msgstr ""
 
 #: src/transcribe_ui/gui/dialogs.py
@@ -2650,6 +3058,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/selection/widgets.py
 msgid "Video only"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Vietnamese"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/start_view.py
@@ -2699,6 +3111,10 @@ msgstr ""
 msgid "Warnings ({count})"
 msgstr ""
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Welsh"
+msgstr ""
+
 #: src/transcribe_ui/gui/download/results.py
 msgid "What happens"
 msgstr ""
@@ -2741,6 +3157,14 @@ msgstr ""
 
 #: src/transcribe_ui/gui/settings/account_texts.py
 msgid "Worker template"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Yiddish"
+msgstr ""
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Yoruba"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/start.py

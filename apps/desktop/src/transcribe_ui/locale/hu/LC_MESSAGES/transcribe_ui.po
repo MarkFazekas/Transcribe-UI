@@ -19,6 +19,10 @@ msgstr ""
 msgid "A change applies after a restart."
 msgstr "A változás újraindítás után lép életbe."
 
+#: src/transcribe_ui/gui/settings/form.py
+msgid "A change applies as soon as it is saved."
+msgstr "A módosítás a mentéskor azonnal érvénybe lép."
+
 #: src/transcribe_ui/i18n/error_texts.py
 msgid "A choice does not fit its file."
 msgstr "Egy választás nem illik a fájljához."
@@ -168,6 +172,14 @@ msgstr[1] ""
 msgid "Advanced"
 msgstr "Speciális"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Afrikaans"
+msgstr "Afrikaans"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Albanian"
+msgstr "Albán"
+
 #: src/transcribe_ui/gui/review/folders.py
 msgid "All folders"
 msgstr "Minden mappa"
@@ -205,6 +217,10 @@ msgstr ""
 #: src/transcribe_ui/gui/download/panels.py
 msgid "Also place empty subtitles (no speech was found)"
 msgstr "Az üres feliratokat is elhelyezi (ahol nem volt beszéd)"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Amharic"
+msgstr "Amhara"
 
 #: src/transcribe_ui/i18n/error_texts.py
 msgid "An audio file is uploaded as it is; it takes no track choice."
@@ -254,6 +270,10 @@ msgstr ""
 msgid "Another task is working on this job; try again when it has finished."
 msgstr "Egy másik művelet ezen a feladaton dolgozik; próbálja újra, ha végzett."
 
+#: src/transcribe_ui/gui/settings/form.py
+msgid "Appearance"
+msgstr "Megjelenés"
+
 #: src/transcribe_ui/gui/review/view.py
 msgid "Apply choices"
 msgstr "Választások alkalmazása"
@@ -263,6 +283,18 @@ msgid "Apply or discard your changes before changing the filters or uploading."
 msgstr ""
 "A szűrők módosítása vagy a feltöltés előtt alkalmazza vagy vesse el a "
 "módosításait."
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Arabic"
+msgstr "Arab"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Armenian"
+msgstr "Örmény"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Assamese"
+msgstr "Asszámi"
 
 #: src/transcribe_ui/gui/cloud/start_view.py
 #: src/transcribe_ui/gui/download/others_table.py
@@ -291,6 +323,10 @@ msgstr "Csak hang"
 msgid "Audio tracks ({count})"
 msgstr "Hangsávok ({count})"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Azerbaijani"
+msgstr "Azerbajdzsáni"
+
 #: src/transcribe_ui/gui/settings/wizard.py src/transcribe_ui/gui/steps/view.py
 msgid "Back"
 msgstr "Vissza"
@@ -303,9 +339,37 @@ msgstr "Vissza a feladathoz"
 msgid "Backup volume"
 msgstr "Mentési kötet"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Bashkir"
+msgstr "Baskír"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Basque"
+msgstr "Baszk"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Belarusian"
+msgstr "Belarusz"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Bengali"
+msgstr "Bangla"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Bosnian"
+msgstr "Bosnyák"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Breton"
+msgstr "Breton"
+
 #: src/transcribe_ui/gui/settings/widgets.py
 msgid "Browse..."
 msgstr "Tallózás..."
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Bulgarian"
+msgstr "Bolgár"
 
 #: src/transcribe_ui/gui/activity_view.py
 #: src/transcribe_ui/gui/download/results.py
@@ -315,6 +379,14 @@ msgstr "Megszakítás"
 #: src/transcribe_ui/gui/review/widgets.py
 msgid "Cancel upload"
 msgstr "Feltöltés megszakítása"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Cantonese"
+msgstr "Kantoni"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Catalan"
+msgstr "Katalán"
 
 #: src/transcribe_ui/gui/review/display.py
 msgid "Changed; not applied yet"
@@ -372,6 +444,10 @@ msgstr "A fájlok ellenőrzése…"
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid "Checking what is waiting for transcription..."
 msgstr "Annak ellenőrzése, mi vár átírásra..."
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Chinese"
+msgstr "Kínai"
 
 #: src/transcribe_ui/gui/review/table.py
 msgid "Choice"
@@ -525,6 +601,10 @@ msgstr "Kód"
 msgid "Code: {code}"
 msgstr "Kód: {code}"
 
+#: src/transcribe_ui/gui/settings/form.py
+msgid "Colour scheme"
+msgstr "Színséma"
+
 #: src/transcribe_ui/gui/dialogs.py
 msgid "Confirm"
 msgstr "Megerősítés"
@@ -568,6 +648,10 @@ msgstr ""
 "lehet, hogy már létezik. Egy perc múlva futtassa újra a felhőbeállítást; "
 "az átveszi, ami létrejött."
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Croatian"
+msgstr "Horvát"
+
 #: src/transcribe_ui/gui/review/status.py
 #, python-brace-format
 msgid "Current file: {sent} of {size} sent"
@@ -580,6 +664,18 @@ msgstr "Jelenlegi futás"
 #: src/transcribe_ui/gui/download/display.py
 msgid "Custom plan (a JSON file you edit)"
 msgstr "Egyéni terv (egy Ön által szerkesztett JSON-fájl)"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Czech"
+msgstr "Cseh"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Danish"
+msgstr "Dán"
+
+#: src/transcribe_ui/gui/settings/texts.py
+msgid "Dark"
+msgstr "Sötét"
 
 #: src/transcribe_ui/gui/jobs/display.py
 msgid "Delete"
@@ -719,6 +815,10 @@ msgstr "Feliratok letöltése"
 msgid "Duplicated"
 msgstr "Többször szerepel"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Dutch"
+msgstr "Holland"
+
 #: src/transcribe_ui/gui/jobs/display.py
 msgid "Edit selection"
 msgstr "Kijelölés szerkesztése"
@@ -742,6 +842,10 @@ msgstr "Beágyazott felirat"
 msgid "Embedded subtitles ({count})"
 msgstr "Beágyazott feliratok ({count})"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "English"
+msgstr "Angol"
+
 #: src/transcribe_ui/gui/settings/texts.py
 msgid "Enter a whole number of at least 1."
 msgstr "Adjon meg egy legalább 1 értékű egész számot."
@@ -758,6 +862,10 @@ msgstr "Adja meg az értéket"
 #, python-brace-format
 msgid "Estimated cost: {low} to {high} ({price} per hour)."
 msgstr "Becsült költség: {low}–{high} (óránként {price})."
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Estonian"
+msgstr "Észt"
 
 #: src/transcribe_ui/gui/download/panels.py
 msgid "Export plan…"
@@ -790,6 +898,10 @@ msgstr "Kinyerve"
 #: src/transcribe_ui/gui/texts.py src/transcribe_ui/i18n/state_texts.py
 msgid "Failed"
 msgstr "Sikertelen"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Faroese"
+msgstr "Feröeri"
 
 #: src/transcribe_ui/gui/cloud/run_panel.py
 #: src/transcribe_ui/gui/download/results.py src/transcribe_ui/gui/jobs/view.py
@@ -865,6 +977,10 @@ msgstr "Befejeződik"
 msgid "Finishing the current step..."
 msgstr "Az aktuális lépés befejezése..."
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Finnish"
+msgstr "Finn"
+
 #: src/transcribe_ui/gui/settings/accounts.py
 #: src/transcribe_ui/gui/settings/viewmodel.py
 msgid "Fix the marked fields, then save again."
@@ -904,6 +1020,10 @@ msgid_plural "Found {count} media files ({video} video, {audio} audio)."
 msgstr[0] "{count} médiafájl található ({video} videó, {audio} hang)."
 msgstr[1] "{count} médiafájl található ({video} videó, {audio} hang)."
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "French"
+msgstr "Francia"
+
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid "From"
 msgstr "Honnan"
@@ -913,6 +1033,42 @@ msgstr "Honnan"
 msgid "From the environment variable {variable}"
 msgstr "Környezeti változóból: {variable}"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Galician"
+msgstr "Gallego"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Georgian"
+msgstr "Grúz"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "German"
+msgstr "Német"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Greek"
+msgstr "Görög"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Gujarati"
+msgstr "Gudzsaráti"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Haitian Creole"
+msgstr "Haiti kreol"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Hausa"
+msgstr "Hausza"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Hawaiian"
+msgstr "Hawaii"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Hebrew"
+msgstr "Héber"
+
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Hidden"
 msgstr "Elrejtve"
@@ -921,6 +1077,18 @@ msgstr "Elrejtve"
 #: src/transcribe_ui/gui/settings/notice_view.py
 msgid "Hide"
 msgstr "Elrejtés"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Hindi"
+msgstr "Hindi"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Hungarian"
+msgstr "Magyar"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Icelandic"
+msgstr "Izlandi"
 
 #: src/transcribe_ui/gui/download/panels.py
 msgid "Import plan…"
@@ -947,6 +1115,10 @@ msgstr "Ellenőrzés alatt"
 msgid "Include hidden and system files and folders"
 msgstr "A rejtett fájlok és mappák, valamint a rendszerfájlok bevonása"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Indonesian"
+msgstr "Indonéz"
+
 #: src/transcribe_ui/gui/download/display.py
 msgid "Into a folder, keeping the folder structure"
 msgstr "Egy mappába, a mappaszerkezet megtartásával"
@@ -959,9 +1131,21 @@ msgstr "Egyetlen mappába"
 msgid "Into one folder, with folder names in the file names"
 msgstr "Egyetlen mappába, mappanevekkel a fájlnevekben"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Italian"
+msgstr "Olasz"
+
 #: src/transcribe_ui/gui/download/chooser.py
 msgid "JSON files (*.json)"
 msgstr "JSON-fájlok (*.json)"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Japanese"
+msgstr "Japán"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Javanese"
+msgstr "Jávai"
 
 #: src/transcribe_ui/gui/cloud/run_panel.py
 #: src/transcribe_ui/gui/cloud/start_view.py
@@ -1004,10 +1188,26 @@ msgstr ""
 "A Letöltés hozzáadja a feladatot ennek a számítógépnek a feladataihoz, és"
 " ide tölti le a feliratait."
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Kannada"
+msgstr "Kannada"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Kazakh"
+msgstr "Kazah"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Khmer"
+msgstr "Khmer"
+
 #: src/transcribe_ui/gui/cloud/sections.py src/transcribe_ui/gui/jobs/view.py
 #: src/transcribe_ui/gui/selection/models.py
 msgid "Kind"
 msgstr "Típus"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Korean"
+msgstr "Koreai"
 
 #: src/transcribe_ui/gui/download/results.py src/transcribe_ui/gui/jobs/view.py
 #: src/transcribe_ui/gui/review/table.py src/transcribe_ui/gui/settings/form.py
@@ -1033,6 +1233,10 @@ msgstr "{name} nyelvei:"
 msgid "Languages:"
 msgstr "Nyelvek:"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Lao"
+msgstr "Lao"
+
 #: src/transcribe_ui/gui/cloud/run_panel.py
 msgid "Last check"
 msgstr "Utolsó ellenőrzés"
@@ -1050,6 +1254,14 @@ msgstr "Utoljára frissítve: {time}; a következő ellenőrzés újra megprób�
 #: src/transcribe_ui/gui/settings/notice_view.py
 msgid "Later"
 msgstr "Később"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Latin"
+msgstr "Latin"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Latvian"
+msgstr "Lett"
 
 #: src/transcribe_ui/gui/settings/form.py
 msgid "Leave a field empty to use the bundled program."
@@ -1069,9 +1281,21 @@ msgstr "{level}. szint: {names}"
 msgid "Level {level}: {names} and {more} more"
 msgstr "{level}. szint: {names} és még {more}"
 
+#: src/transcribe_ui/gui/settings/texts.py
+msgid "Light"
+msgstr "Világos"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Lingala"
+msgstr "Lingala"
+
 #: src/transcribe_ui/i18n/code_texts.py
 msgid "Links are not followed."
 msgstr "Az alkalmazás a hivatkozásokat nem követi."
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Lithuanian"
+msgstr "Litván"
 
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Loading"
@@ -1098,13 +1322,53 @@ msgstr "Keresés a felhőben"
 msgid "Looking in the cloud..."
 msgstr "Keresés a felhőben..."
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Luxembourgish"
+msgstr "Luxemburgi"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Macedonian"
+msgstr "Macedón"
+
 #: src/transcribe_ui/gui/cloud/plan_display.py
 msgid "Machine"
 msgstr "Gép"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Malagasy"
+msgstr "Malgas"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Malay"
+msgstr "Maláj"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Malayalam"
+msgstr "Malajálam"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Maltese"
+msgstr "Máltai"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Maori"
+msgstr "Maori"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Marathi"
+msgstr "Maráthi"
+
 #: src/transcribe_ui/gui/settings/account_texts.py
 msgid "Missing"
 msgstr "Hiányzik"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Mongolian"
+msgstr "Mongol"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Myanmar"
+msgstr "Burmai"
 
 #: src/transcribe_ui/gui/cloud/sections.py
 #: src/transcribe_ui/gui/selection/models.py
@@ -1121,6 +1385,10 @@ msgstr "Ehhez Runpod API-kulcs kell ezen a számítógépen."
 #, python-brace-format
 msgid "Needs attention ({count})"
 msgstr "Figyelmet igényel ({count})"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Nepali"
+msgstr "Nepáli"
 
 #: src/transcribe_ui/gui/selection/view.py src/transcribe_ui/gui/texts.py
 msgid "New job"
@@ -1177,6 +1445,10 @@ msgid ""
 msgstr ""
 "Még nem futott átírás. Az átírás indítása minden feltöltött feladatot egy"
 " felhőgépre küld."
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Norwegian"
+msgstr "Norvég"
 
 #: src/transcribe_ui/gui/shell.py
 msgid "Not available yet."
@@ -1242,6 +1514,10 @@ msgstr ""
 "A {batch_id} feladatból semmi sem törlődött; ha szükséges, indítsa újra a"
 " takarítást."
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Nynorsk"
+msgstr "Norvég (nynorsk)"
+
 #: src/transcribe_ui/gui/settings/account_texts.py
 msgid "OK"
 msgstr "Rendben"
@@ -1249,6 +1525,10 @@ msgstr "Rendben"
 #: src/transcribe_ui/gui/settings/cloud_view.py
 msgid "Object"
 msgstr "Objektum"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Occitan"
+msgstr "Okszitán"
 
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid ""
@@ -1309,10 +1589,18 @@ msgstr "Kimeneti mappa"
 msgid "Output folder:"
 msgstr "Kimeneti mappa:"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Pashto"
+msgstr "Pastu"
+
 #: src/transcribe_ui/gui/jobs/view.py
 #: src/transcribe_ui/gui/selection/widgets.py
 msgid "Path"
 msgstr "Elérési út"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Persian"
+msgstr "Perzsa"
 
 #: src/transcribe_ui/i18n/error_texts.py
 msgid ""
@@ -1331,6 +1619,14 @@ msgstr "A feliratok helye:"
 #: src/transcribe_ui/gui/dialogs.py
 msgid "Please confirm"
 msgstr "Megerősítés szükséges"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Polish"
+msgstr "Lengyel"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Portuguese"
+msgstr "Portugál"
 
 #: src/transcribe_ui/gui/settings/texts.py
 msgid "Preferences"
@@ -1351,6 +1647,10 @@ msgstr "Probléma"
 #: src/transcribe_ui/gui/cloud/run_panel.py
 msgid "Progress"
 msgstr "Haladás"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Punjabi"
+msgstr "Pandzsábi"
 
 #: src/transcribe_ui/gui/dialogs.py
 msgid "Quit now"
@@ -1522,6 +1822,10 @@ msgstr "Ellenőrizve"
 msgid "Role"
 msgstr "Szerep"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Romanian"
+msgstr "Román"
+
 #: src/transcribe_ui/gui/cloud/run_panel.py
 #: src/transcribe_ui/gui/cloud/sections.py
 msgid "Run"
@@ -1605,9 +1909,21 @@ msgstr ""
 "A Runpod szerint {name} létezik, de még nem szerepel a listájában. Egy "
 "perc múlva futtassa újra a felhőbeállítást."
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Russian"
+msgstr "Orosz"
+
 #: src/transcribe_ui/gui/selection/widgets.py
 msgid "Same as the job"
 msgstr "A feladatéval azonos"
+
+#: src/transcribe_ui/gui/settings/texts.py
+msgid "Same as the system"
+msgstr "A rendszerrel azonos"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Sanskrit"
+msgstr "Szanszkrit"
 
 #: src/transcribe_ui/gui/settings/accounts_view.py
 #: src/transcribe_ui/gui/settings/preferences_view.py
@@ -1676,6 +1992,10 @@ msgstr "Kijelölve"
 msgid "Selecting files"
 msgstr "Fájlok kijelölése"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Serbian"
+msgstr "Szerb"
+
 #: src/transcribe_ui/gui/settings/cloud_view.py
 msgid "Set up"
 msgstr "Beállítás"
@@ -1692,6 +2012,10 @@ msgstr "Beállítás később"
 msgid "Settings"
 msgstr "Beállítások"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Shona"
+msgstr "Sona"
+
 #: src/transcribe_ui/gui/jobs/display.py
 msgid "Show"
 msgstr "Megjelenítés"
@@ -1703,6 +2027,14 @@ msgstr "Felhőgépek megjelenítése"
 #: src/transcribe_ui/gui/jobs/view.py
 msgid "Show hidden jobs"
 msgstr "Rejtett feladatok megjelenítése"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Sindhi"
+msgstr "Szindhi"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Sinhala"
+msgstr "Szingaléz"
 
 #: src/transcribe_ui/gui/selection/models.py
 msgid "Size"
@@ -1723,6 +2055,18 @@ msgstr "Kihagyva: az eredeti mappa nem található"
 #: src/transcribe_ui/gui/download/display.py
 msgid "Skipped: the transcription failed"
 msgstr "Kihagyva: az átírás sikertelen volt"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Slovak"
+msgstr "Szlovák"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Slovenian"
+msgstr "Szlovén"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Somali"
+msgstr "Szomáli"
 
 #: src/transcribe_ui/i18n/error_texts.py
 #, python-brace-format
@@ -1766,6 +2110,10 @@ msgstr "Váratlan hiba történt; a részletek a naplóban olvashatók."
 #: src/transcribe_ui/gui/dialogs.py
 msgid "Something went wrong"
 msgstr "Hiba történt"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Spanish"
+msgstr "Spanyol"
 
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid "Start"
@@ -1957,9 +2305,41 @@ msgstr "Felirat: mindegy"
 msgid "Subtitles: {languages}"
 msgstr "Felirat: {languages}"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Sundanese"
+msgstr "Szundanéz"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Swahili"
+msgstr "Szuahéli"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Swedish"
+msgstr "Svéd"
+
 #: src/transcribe_ui/gui/settings/texts.py
 msgid "System language"
 msgstr "A rendszer nyelve"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Tagalog"
+msgstr "Tagalog"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Tajik"
+msgstr "Tadzsik"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Tamil"
+msgstr "Tamil"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Tatar"
+msgstr "Tatár"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Telugu"
+msgstr "Telugu"
 
 #: src/transcribe_ui/gui/cloud/plan_display.py
 msgid "Terminate"
@@ -1989,6 +2369,10 @@ msgstr "Tesztmód: 2 órás korlát, és a gép addig bekapcsolva marad SSH-hoz"
 #: src/transcribe_ui/gui/settings/accounts_view.py
 msgid "Testing the accounts..."
 msgstr "A fiókok kipróbálása..."
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Thai"
+msgstr "Thai"
 
 #: src/transcribe_ui/i18n/error_texts.py
 msgid "The R2 bucket does not exist; check the bucket name and the endpoint URL."
@@ -2714,6 +3098,10 @@ msgstr ""
 msgid "This value is not valid."
 msgstr "Ez az érték nem érvényes."
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Tibetan"
+msgstr "Tibeti"
+
 #: src/transcribe_ui/gui/review/view.py
 msgid "Tick the files to remove in the tables above."
 msgstr "Jelölje be az eltávolítandó fájlokat a fenti táblázatokban."
@@ -2785,6 +3173,14 @@ msgstr "Átírások"
 msgid "Transcriptions done"
 msgstr "Kész átírások"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Turkish"
+msgstr "Török"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Turkmen"
+msgstr "Türkmén"
+
 #: src/transcribe_ui/gui/settings/texts.py
 msgid "Turn on at least one language."
 msgstr "Kapcsoljon be legalább egy nyelvet."
@@ -2800,6 +3196,10 @@ msgid ""
 msgstr ""
 "Írja be egyenként a hozzáférési adatokat, és nyomjon Entert; a kulcsok és"
 " a titkos kulcs gépelés közben nem jelennek meg."
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Ukrainian"
+msgstr "Ukrán"
 
 #: src/transcribe_ui/gui/settings/preferences_view.py
 msgid "Undo changes"
@@ -2864,6 +3264,10 @@ msgstr "Feltöltés"
 msgid "Uploading files"
 msgstr "Fájlok feltöltése"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Urdu"
+msgstr "Urdu"
+
 #: src/transcribe_ui/gui/settings/texts.py
 msgid ""
 "Use lower-case letters and digits without the dot, each extension only "
@@ -2871,6 +3275,10 @@ msgid ""
 msgstr ""
 "Kisbetűket és számjegyeket használjon, pont nélkül, és minden "
 "kiterjesztést csak egyszer adjon meg."
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Uzbek"
+msgstr "Üzbég"
 
 #: src/transcribe_ui/gui/dialogs.py
 msgid "Value"
@@ -2892,6 +3300,10 @@ msgstr "Videófájlok"
 #: src/transcribe_ui/gui/selection/widgets.py
 msgid "Video only"
 msgstr "Csak videó"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Vietnamese"
+msgstr "Vietnámi"
 
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid "Wait for a free cloud machine at most"
@@ -2942,6 +3354,10 @@ msgstr "Figyelmeztetés"
 msgid "Warnings ({count})"
 msgstr "Figyelmeztetések ({count})"
 
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Welsh"
+msgstr "Walesi"
+
 #: src/transcribe_ui/gui/download/results.py
 msgid "What happens"
 msgstr "Mi történik vele"
@@ -2990,6 +3406,14 @@ msgstr "Napló"
 #: src/transcribe_ui/gui/settings/account_texts.py
 msgid "Worker template"
 msgstr "Feldolgozó sablon"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Yiddish"
+msgstr "Jiddis"
+
+#: src/transcribe_ui/i18n/language_names.py
+msgid "Yoruba"
+msgstr "Joruba"
 
 #: src/transcribe_ui/gui/cloud/start.py
 msgid "Your earlier Start is still being sent."

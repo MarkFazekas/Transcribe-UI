@@ -22,6 +22,7 @@
       "folder_count": 1,
       "overwrite": false
     },
-    "language": "system"
+    "language": "system",
+    "appearance": "system"
   }
 }

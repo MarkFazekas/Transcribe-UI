@@ -11,12 +11,14 @@ from typing import Any
 
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
+from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.settings.constants import FORM_FIELD
 from transcribe_ui.gui.settings.draft import SettingsDraft
 from transcribe_ui.gui.settings.form import (
     ErrorLines,
     PreferenceFields,
+    appearance_group,
     files_group,
     language_group,
     languages_group,
@@ -50,7 +52,7 @@ def _controls(view: QWidget) -> FormControls:
         defaults_button=QPushButton(tr("Restore defaults"), view),
         message_label=wrapped_label("", view),
         revert_button=QPushButton(tr("Undo changes"), view),
-        save_button=QPushButton(tr("Save"), view),
+        save_button=PrimaryButton(tr("Save"), view),
     )
 
 
@@ -59,11 +61,13 @@ def _scroll_area(fields: PreferenceFields, errors: ErrorLines, parent: QWidget) 
     area.setWidgetResizable(True)
     inner = QWidget(area)
     groups = QVBoxLayout(inner)
-    groups.addWidget(languages_group(fields, errors, inner))
     groups.addWidget(files_group(fields, errors, inner))
     groups.addWidget(tools_group(fields, errors, inner))
     groups.addWidget(placement_group(fields, errors, inner))
+    groups.addWidget(appearance_group(fields, inner))
     groups.addWidget(language_group(fields, inner))
+    # Last (architect, 2026-11-28): the long list of transcription languages.
+    groups.addWidget(languages_group(fields, errors, inner))
     area.setWidget(inner)
     return area
 
@@ -132,6 +136,7 @@ class PreferencesView(QWidget):
             signal.connect(partial(self._set, name))
         fields.strategy.currentIndexChanged.connect(partial(self._set_choice, "strategy", fields.strategy))
         fields.language.currentIndexChanged.connect(partial(self._set_choice, "language", fields.language))
+        fields.appearance.currentIndexChanged.connect(partial(self._set_choice, "appearance", fields.appearance))
         self._connect_controls()
 
     def _connect_controls(self) -> None:
@@ -195,3 +200,4 @@ def _paint_choices(fields: PreferenceFields, draft: SettingsDraft) -> None:
     fields.folder_count.setValue(draft.folder_count)
     fields.overwrite.setChecked(draft.overwrite)
     fields.language.setCurrentIndex(fields.language.findData(draft.language))
+    fields.appearance.setCurrentIndex(fields.appearance.findData(draft.appearance))

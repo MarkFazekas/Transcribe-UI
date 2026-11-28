@@ -3,7 +3,7 @@
 import logging
 from pathlib import Path
 
-from transcribe_ui.api.classes import ErrorBody, ErrorResponse, LanguageSetting, Request, Response
+from transcribe_ui.api.classes import AppearanceSetting, ErrorBody, ErrorResponse, LanguageSetting, Request, Response
 from transcribe_ui.api.constants import ERROR_INTERNAL, INTERNAL_ERROR_MESSAGE
 from transcribe_ui.api.errors import DomainError
 from transcribe_ui.api.ports import CancelFlag, CancelToken, DiscardProgress, Ports, ProgressSink, RequestContext
@@ -33,6 +33,13 @@ class Backend:
         first text (the CLI's `--help` included), and it never fails.
         """
         return self._ports.state.settings.language()
+
+    def appearance_setting(self) -> AppearanceSetting:
+        """Return the appearance setting the GUI starts with (`system` when the file cannot be read).
+
+        Read like `language_setting`, so the window shows in its colour scheme from its first paint.
+        """
+        return self._ports.state.settings.appearance()
 
     def close(self) -> None:
         """Close the database and give the writer lock up (the GUI, when its window closes)."""

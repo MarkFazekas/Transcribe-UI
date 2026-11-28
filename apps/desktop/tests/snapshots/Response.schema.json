@@ -28,6 +28,14 @@
       "title": "AdoptCloudBatchResponse",
       "type": "object"
     },
+    "AppearanceSetting": {
+      "enum": [
+        "system",
+        "light",
+        "dark"
+      ],
+      "type": "string"
+    },
     "AudioTrack": {
       "additionalProperties": false,
       "description": "One audio stream of a media file.",
@@ -4162,6 +4170,9 @@
       "additionalProperties": false,
       "description": "The user's settings (all fields required; see `state.settings.default_settings`).",
       "properties": {
+        "appearance": {
+          "$ref": "#/$defs/AppearanceSetting"
+        },
         "audio_extensions": {
           "$ref": "#/$defs/MediaExtensions"
         },
@@ -4215,7 +4226,8 @@
         "ffmpeg_path",
         "ffprobe_path",
         "placement",
-        "language"
+        "language",
+        "appearance"
       ],
       "title": "Settings",
       "type": "object"

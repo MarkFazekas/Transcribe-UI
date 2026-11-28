@@ -245,7 +245,9 @@ docs/human/, docs/ai/     see CLAUDE.md
     Hungarian `1 234,5` with a no-break space, `2026. 11. 27.`; both 24-hour time; durations
     `1 h 5 min` / `1 ó 5 p`).
   - Not translated: subtitle content and its language codes, Whisper language names in
-    requests and responses, file and folder names, log records, the worker's error texts, and
+    requests and responses (the GUI shows each language by its code in the language of the
+    texts, `i18n/language_names.py`: Whisper's English names, Hungarian from Unicode CLDR,
+    capitalised as list entries), file and folder names, log records, the worker's error texts, and
     the GUI entry's `display_unavailable` answer (written before Qt starts, like the CLI's
     JSON).
 
@@ -298,15 +300,52 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   reaches the window's deleted views. A view deleted while its window lives must call the
   function its view-model's `subscribe` returned (none is today: pages and the set-up wizard
   live as long as the window).
+- **Appearance** (M8.7, `gui/appearance.py`, `gui/accent.py`, Qt-free `gui/colours.py`;
+  facts in `research/qt-appearance.md`). The platform's style stays (`windows11` on Windows,
+  the native one on macOS, Qt's default elsewhere); no style sheet, no proxy style. The
+  `appearance` setting (`system`, `light`, `dark`) is read at start-up like the language
+  (`Backend.appearance_setting`, `system` when unreadable) and applied before the window is
+  built (`application.use_appearance`), then after every load and save of the settings
+  (`AreaHooks.on_appearance`, `GuiContext.apply_appearance`), live: `QStyleHints.setColorScheme`
+  (`unsetColorScheme` for `system`). `Appearance.refresh` resets the application palette to the
+  platform's, and when the platform did not switch to the requested scheme (the palette's
+  window colour says which it shows; the offscreen platform and some Linux desktops) it uses
+  `FALLBACK_PALETTES` (Windows 11's colours). It sets `Accent` to the accent colour (the
+  platform's `Accent`, else its `Highlight`, else the icon's blue `FALLBACK_ACCENT`), and the
+  selection (`Highlight`, `HighlightedText`) to it when the accent is not the platform's own;
+  with `ACCENT_TINTED_BACKGROUNDS` (option B) it mixes the accent into `Window` (10 %) and
+  `Base` (3 % light, 6 % dark), weakened step by step until the text on them keeps 7:1 (WCAG
+  AAA). Buttons and fields keep the style's own fills (an application palette never counts as
+  their own). It runs again on `colorSchemeChanged` (the OS switched while the setting is
+  `system`); an accent changed in the OS while the app runs shows after the next scheme change
+  or start. Windows' high contrast mode (colour scheme `Unknown` on the `windows` platform) is
+  left alone: no palette, and the two accent details below paint natively.
+  - Primary buttons (`PrimaryButton`): the one action that completes the task of its page,
+    wizard step or dialog is filled with the accent: Create job (New job), Upload (review),
+    Start transcription (Cloud page), Start (start dialog), Download (download dialog), Save
+    (Settings: preferences, accounts), Set up (Settings: cloud setup), Next / Finish (set-up
+    wizard; its accounts page's Save is not primary there, Next stores), Restart now (language
+    restart). Destructive actions (delete, clean up, stop) and secondary ones (Back, Cancel,
+    Retry, Test, Browse, Details) are never primary. The button is painted by the style with its
+    own palette's `Button`/`ButtonText`: the accent, mixed over the window colour at 90 % while
+    hovered and 80 % while pressed (WinUI's steps), and the text white in light and black in
+    dark (Windows' convention) while that keeps 4.5:1, else the better of black and white. A
+    disabled primary button looks like any disabled button; macOS's native style ignores the
+    fill.
+  - Left navigation (`NavigationDelegate`): the selected page is drawn by the style as an
+    unselected item with a background of `Base` tinted with the accent (22 % light, 35 % dark,
+    weakened to keep 7:1 for the text) and a 3 px accent mark at its leading edge; the windows11
+    style's own selection fill is a fixed grey.
 - **Package**: Qt-free modules `executor.py` (the `Executor` port, call handles, channels,
   `SyncExecutor`), `viewmodel.py` (the view-model base: an injected `Executor` and change
   listeners), `activity.py` (the activity panel's view-model), `feedback.py` (error and
   confirmation display data), `writer_lock.py` (the lock notice's view-model), `display.py`,
   `main.py`, `constants.py`, `texts.py` (texts several modules show: page titles, fix labels,
-  activity states); Qt modules `bridge.py` (`QtExecutor`), `signals.py` (the bus and
+  activity states), `colours.py`; Qt modules `bridge.py` (`QtExecutor`), `signals.py` (the bus and
   the start-up hooks), `shell.py` (main window, wiring), `pages.py` (navigation, pages, lock
   notice), `closing.py` (Q30), `dialogs.py`, `activity_view.py`, `messages.py`, `context.py`,
-  `language.py`, `smoke.py` (the smoke mode), `app.py`. A test imports the Qt-free modules in a subprocess and checks that PySide6 stays
+  `language.py`, `smoke.py` (the smoke mode), `appearance.py`, `accent.py`, `application.py`,
+  `app.py`. A test imports the Qt-free modules in a subprocess and checks that PySide6 stays
   unloaded; another parses every module outside `gui/` and refuses any import of `PySide6`,
   `shiboken6` or `transcribe_ui.gui` at any nesting level. Areas (`settings/`, `selection/`, `jobs/`, `review/`, `cloud/`, `download/`,
   `cleanup/`) each get `viewmodel.py` and `view.py` in their part, and an install function that
@@ -807,13 +846,16 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   Preferences, Accounts, Cloud setup, About; `open_settings(section)` selects one), its section
   views, `wizard.py`, `notice_view.py`, `install.py` (`install_settings(window)`, one line in
   `gui/areas.py`).
-  - Preferences: one form over the whole `Settings` (languages with on/off and a word timing
-    mark, the stored order kept and a newly enabled language added last; video and audio
-    extensions typed on one line, split at spaces, commas and semicolons, sent as typed;
-    hidden entries; ffmpeg/ffprobe and the output folder as text fields with Browse (native
-    dialogs, the OS's separators; empty or blank means none); the placement defaults, all
-    fields always editable; the language: System language, English, Magyar, the last two in
-    their own language). Save sends `update_settings` with the whole document; Undo changes
+  - Preferences (the tab "General" in Hungarian, "Általános"): one form over the whole
+    `Settings`, in this order: video and audio extensions typed on one line, split at spaces,
+    commas and semicolons, sent as typed; hidden entries; ffmpeg/ffprobe and the output folder
+    as text fields with Browse (native dialogs, the OS's separators; empty or blank means none;
+    each at least as wide as its placeholder); the placement defaults, all fields always
+    editable; the appearance (Same as the system, Light, Dark; applied when saved); the
+    language: System language, English, Magyar, the last two in their own language; last the
+    transcription languages with on/off and a word timing mark (names in the language of the
+    texts; the filter also finds Whisper's English name and the code), the stored order kept
+    and a newly enabled language added last. Save sends `update_settings` with the whole document; Undo changes
     restores the stored settings. The form's document is validated as the backend validates
     a request document (`api.schema.parse_request`), so a refused one gets exactly the
     `invalid_request` the backend and the CLI give for it, without a round trip; each refused
@@ -2380,8 +2422,9 @@ directories, the settings store, the locks and the lazily opened database.
   video and audio extensions (defaults and rules shared with the scan, §3.2), include hidden
   entries, the ffmpeg/ffprobe path override (absolute in the Windows or the POSIX sense, so the
   rule does not depend on the machine; the tool lookup also checks it on this computer),
-  placement defaults (strategy, output folder, folder count, overwrite) and the language of the
-  texts (`system`, `en`, `hu`; §3.1). `update_settings`
+  placement defaults (strategy, output folder, folder count, overwrite), the language of the
+  texts (`system`, `en`, `hu`; §3.1) and the GUI's appearance (`system`, `light`, `dark`; §3.1
+  "Appearance"; the CLI only stores it). `update_settings`
   replaces the whole document: every field is required, so a partial document is refused with
   `invalid_request` instead of resetting the missing fields. `reset_settings` stores the
   defaults (also over a file that cannot be read; the GUI's Restore defaults, M6.3). Every
@@ -2397,7 +2440,8 @@ directories, the settings store, the locks and the lazily opened database.
   unreadable or invalid file gives `settings_invalid` until settings are saved again; a failed
   write gives `settings_unwritable`. Readers: `get_settings`/`update_settings`, the GUI (to
   fill request fields), the media tool lookup (only the ffmpeg/ffprobe paths, §3.4) and each
-  frontend's language choice at start-up (only `language`, §3.1). Other
+  frontend's language choice at start-up (only `language`, §3.1) and the GUI's appearance at
+  start-up (only `appearance`). Other
   request handling never reads it: machine-dependent inputs (scan options, placement options,
   test mode) are request fields.
 - **Logging**: a frontend wraps its run in `log_to_file(<its log file>)`: a human-readable
@@ -3248,7 +3292,10 @@ next step are in `docs/ai/status.md`.
   `LANGUAGE=hu` showing an app help text in Hungarian) and bundle the `.mo` catalogs (§3.1
   "Language of the texts"). M8.5 publishes the first pre-release; M8 is marked **(built)**
   only after the architect's Windows acceptance (A24) of its files, which follows M8.6.
-- **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5): README for users (with `docs/cli.md`) and screenshots
+- **M8.7** (part of M8, `plans/m8.md`; **(built)**): appearance from the architect's Windows
+  trial: the accent colour on primary buttons and the selected navigation item, accent-tinted
+  backgrounds, the `appearance` setting applied live (§3.1 "GUI", "Appearance").
+- **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5 and M8.7): README for users (with `docs/cli.md`) and screenshots
   from a script that renders the GUI offscreen; after M8.5; the architect's Windows
   acceptance (A24) of the latest release's files follows it and marks M8 built.
 - **Out of scope**: MCP (only on the architect's explicit request); the requests would be

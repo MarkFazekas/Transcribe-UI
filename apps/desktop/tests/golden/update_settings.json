@@ -26,7 +26,8 @@
         "folder_count": 2,
         "overwrite": true
       },
-      "language": "hu"
+      "language": "hu",
+      "appearance": "dark"
     },
     "languages": [
       {

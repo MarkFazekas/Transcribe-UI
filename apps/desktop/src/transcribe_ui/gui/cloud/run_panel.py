@@ -14,6 +14,7 @@ from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFormLayout, QGroupBox, QHBoxLayout, QLabel, QProgressBar, QPushButton, QWidget
 
+from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.cloud.area import CloudModels
 from transcribe_ui.gui.cloud.constants import COUNTDOWN_TICK_MS, PROGRESS_SCALE
 from transcribe_ui.gui.cloud.display import RunView, countdown_text, run_view
@@ -37,9 +38,9 @@ def _call(action: Action, *_qt_arguments: object) -> None:
     action()
 
 
-def push_button(text: str, on_click: Action, parent: QWidget) -> QPushButton:
-    """Return a button that calls `on_click` (without Qt's `checked` argument)."""
-    button = QPushButton(text, parent)
+def push_button(text: str, on_click: Action, parent: QWidget, *, primary: bool = False) -> QPushButton:
+    """Return a button that calls `on_click` (without Qt's `checked` argument; `primary`: in the accent colour)."""
+    button = PrimaryButton(text, parent) if primary else QPushButton(text, parent)
     button.clicked.connect(partial(_call, on_click))
     return button
 
@@ -105,7 +106,7 @@ class RunButtons(QWidget):
         self._models = models
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.start_button = push_button(tr("Start transcription..."), on_start, self)
+        self.start_button = push_button(tr("Start transcription..."), on_start, self, primary=True)
         self.stop_button = push_button(tr("Stop"), models.actions.stop, self)
         self.refresh_button = push_button(tr("Refresh now"), models.poll.refresh_now, self)
         for button in (self.start_button, self.stop_button, self.refresh_button):

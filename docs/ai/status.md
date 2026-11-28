@@ -39,6 +39,9 @@ the status change on the current branch. On a merge conflict in this file, re-de
   take what it reports. Main's M8.1 GUI build ships Git for Windows' OpenSSL until this merges.
   With M8.4 merged, the macOS `.app` gets the app icon (`APP_ICON`).
 
+- M8.7 (appearance) on `feat/m8.7-appearance`: built; the architect checks the look on the
+  pull request's Windows build artifact.
+
 ## Waiting on humans
 
 - No open question. The architect runs the M8 manual acceptance on Windows (A24) after M8.6,
@@ -59,9 +62,11 @@ the status change on the current branch. On a merge conflict in this file, re-de
 3. M8 (desktop release) is planned in `docs/ai/plans/m8.md` (merged, #51); M8.1 (#53,
    c43bf73), M8.2 (#56, c63861e) and M8.4 (#57, 2e80fbe) are merged, M8.3 is in PR #58, and M8
    does not wait for M7. The order is: M8.3 (notices and the app icon), then M8.5 (the release
-   job; the first pre-release), M8.6 (README for users, screenshots script, `docs/cli.md`;
-   after M6.13, does not wait for M7), the architect's Windows acceptance (A24) of the latest
-   release's files, and then M8 is marked built (architecture §10). M8.5 takes the FFmpeg and
+   job; the first pre-release) and M8.7 (appearance: accent colour, tinted backgrounds, the
+   Appearance setting; from the architect's Windows trial) in parallel, then M8.6 (README for
+   users, screenshots script, `docs/cli.md`; after M6.13, does not wait for M7), the
+   architect's Windows acceptance (A24) of the latest release's files, and then M8 is marked
+   built (architecture §10). M8.5 takes the FFmpeg and
    zlib sources, licences and configure lines from `scripts/build_ffmpeg_pins.py`
    (`build_info`) or `ffmpeg-build.json` of the build, and summarises the notices (M8.3:
    `transcribe_ui/THIRD_PARTY_NOTICES.txt` of each build, shown in the app, not a release

@@ -10,11 +10,17 @@ from functools import partial
 from PySide6.QtWidgets import QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from transcribe_ui.credentials.constants import CREDENTIAL_ORDER, R2_CREDENTIALS
+from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.dialogs import wrapped_label
-from transcribe_ui.gui.settings.account_texts import credential_label, keyring_note, runpod_optional_note
+from transcribe_ui.gui.settings.account_texts import (
+    credential_label,
+    credential_placeholders,
+    keyring_note,
+    runpod_optional_note,
+)
 from transcribe_ui.gui.settings.accounts import AccountRow, AccountsState, AccountsViewModel, CheckRow
 from transcribe_ui.gui.settings.constants import FORM_FIELD, OPTIONAL_CREDENTIAL
-from transcribe_ui.gui.settings.widgets import error_line, show_text
+from transcribe_ui.gui.settings.widgets import error_line, fit_texts, show_text
 from transcribe_ui.i18n.catalog import tr
 
 
@@ -46,6 +52,7 @@ class AccountControls:
 def _field(parent: QWidget) -> CredentialField:
     edit = QLineEdit(parent)
     edit.setEchoMode(QLineEdit.EchoMode.Password)
+    fit_texts(edit, credential_placeholders())
     return CredentialField(edit, wrapped_label("", parent), error_line(parent))
 
 
@@ -60,13 +67,14 @@ def _group(title: str, names: tuple[str, ...], fields: Fields) -> QGroupBox:
     return group
 
 
-def _controls(parent: QWidget) -> AccountControls:
+def _controls(parent: QWidget, *, primary_save: bool) -> AccountControls:
+    save = tr("Save")
     return AccountControls(
         keyring_label=wrapped_label("", parent),
         load_label=wrapped_label("", parent),
         message_label=wrapped_label("", parent),
         test_button=QPushButton(tr("Test"), parent),
-        save_button=QPushButton(tr("Save"), parent),
+        save_button=PrimaryButton(save, parent) if primary_save else QPushButton(save, parent),
         checks_label=wrapped_label("", parent),
     )
 
@@ -109,12 +117,12 @@ def _paint_field(field: CredentialField, row: AccountRow, *, saving: bool) -> No
 class AccountsView(QWidget):
     """The credentials, bound to an `AccountsViewModel`; also the wizard's first step."""
 
-    def __init__(self, model: AccountsViewModel, parent: QWidget | None = None) -> None:
-        """Build the fields and follow `model`."""
+    def __init__(self, model: AccountsViewModel, parent: QWidget | None = None, *, primary_save: bool = True) -> None:
+        """Build the fields and follow `model`; `primary_save`: Save is the page's primary button (not in the wizard)."""
         super().__init__(parent)
         self._model = model
         self.fields: Fields = {name: _field(self) for name in CREDENTIAL_ORDER}
-        self.controls = _controls(self)
+        self.controls = _controls(self, primary_save=primary_save)
         self._lay_out()
         for name, field in self.fields.items():
             field.edit.textEdited.connect(partial(model.type_value, name))

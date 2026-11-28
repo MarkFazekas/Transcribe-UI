@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Final, Literal
 
-from transcribe_ui.api.classes import LanguageSetting
+from transcribe_ui.api.classes import AppearanceSetting, LanguageSetting
 from transcribe_ui.credentials.classes import CredentialName
 from transcribe_ui.gui.constants import SECTION_ACCOUNTS, SECTION_CLOUD_SETUP
 from transcribe_ui.placement.classes import PlacementStrategy
@@ -20,7 +20,7 @@ type NoticeKind = Literal["accounts", "cloud_setup", "cloud_error"]
 # A page of the first-start set-up wizard.
 type WizardStep = Literal["accounts", "cloud_setup"]
 
-# Settings section of the preferences (languages, file types, ffmpeg, placement, language).
+# Settings section of the preferences (file types, ffmpeg, placement, appearance, language, languages).
 SECTION_PREFERENCES: Final = "preferences"
 # Settings section of the app's version, log folder and third-party licences.
 SECTION_ABOUT: Final = "about"
@@ -29,6 +29,8 @@ SECTIONS: Final = (SECTION_PREFERENCES, SECTION_ACCOUNTS, SECTION_CLOUD_SETUP, S
 
 # Choices of the language of the texts, in the order the settings page lists them.
 LANGUAGE_CHOICES: Final[tuple[LanguageSetting, ...]] = ("system", "en", "hu")
+# Choices of the appearance (colour scheme), in the order the settings page lists them.
+APPEARANCE_CHOICES: Final[tuple[AppearanceSetting, ...]] = ("system", "light", "dark")
 # Names of the fixed languages in their own language (never translated).
 LANGUAGE_NATIVE_NAMES: Final[Mapping[LanguageSetting, str]] = MappingProxyType({"en": "English", "hu": "Magyar"})
 # Placement strategies the defaults offer, in the order the settings page lists them.
@@ -49,6 +51,10 @@ LANGUAGE_TABLE_HEIGHT: Final = 300
 NOTICES_DIALOG_SIZE: Final = (760, 560)
 # Number of columns of the cloud setup's object list (object, name, state).
 CLOUD_COLUMNS: Final = 3
+# Space QLineEdit keeps between its frame and its text on each side, in pixels (Qt's `horizontalMargin`).
+LINE_EDIT_TEXT_MARGIN: Final = 2
+# Space a field keeps for the text cursor and the clear button's gap after its widest text, in pixels.
+LINE_EDIT_SLACK: Final = 8
 # Separators between the extensions typed into one field (spaces, commas, semicolons).
 EXTENSION_SEPARATORS: Final = re.compile(r"[\s,;]+")
 # Separator the settings page shows the extensions with.

@@ -13,10 +13,10 @@ from PySide6.QtCore import QTimer
 
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.wiring import build_backend
-from transcribe_ui.gui.application import application
+from transcribe_ui.gui.application import application, use_appearance
 from transcribe_ui.gui.closing import QuitNow
 from transcribe_ui.gui.constants import SHUTDOWN_WAIT_MS
-from transcribe_ui.gui.context import build_context
+from transcribe_ui.gui.context import ApplyAppearance, build_context
 from transcribe_ui.gui.language import StartLanguages, use_language
 from transcribe_ui.gui.messages import exceptions_to_log, qt_messages_to_log
 from transcribe_ui.gui.shell import MainWindow, build_shell
@@ -43,9 +43,10 @@ def _run_window(
     quit_now: QuitNow | None,
     on_window: WindowHook | None,
     languages: StartLanguages,
+    apply_appearance: ApplyAppearance,
 ) -> WindowRun:
     app = application()
-    context = build_context(backend, quit_now, languages.system)
+    context = build_context(backend, quit_now, languages.system, apply_appearance)
     window = build_shell(context)
     window.show()
     QTimer.singleShot(0, context.hooks.run)
@@ -78,7 +79,8 @@ def run_gui(
 
     The language of the texts is resolved first (the `language` setting, with `system` the OS
     language; `os_language` replaces the OS's in tests), so every text is shown in it. The
-    start-up hooks run once the window shows. On a normal close the local state of the backend
+    start-up hooks run once the window shows; the window is painted in the scheme of the
+    `appearance` setting from its first paint (`gui/appearance.py`). On a normal close the local state of the backend
     is closed last. When the user chose to restart (a language change, Q32), the GUI is started
     again after that, so the new process can take the writer lock (`relaunch` replaces the start
     in tests). With `TRANSCRIBE_UI_SMOKE_TEST=1` and no `on_window` of its own, the smoke mode
@@ -87,12 +89,13 @@ def run_gui(
     smoke: SmokeTest | None = None
     with qt_messages_to_log(), exceptions_to_log(), closing(make_backend()) as backend, ExitStack() as stack:
         languages = use_language(backend.language_setting(), application(), stack, os_language)
+        appearance = use_appearance(backend.appearance_setting(), stack)
         if on_window is None and smoke_test_requested():
             smoke = SmokeTest(languages)
             # Stops watching the log however the run ends; `exit_code` does it too.
             stack.callback(smoke.detach)
             on_window = smoke.attach
-        code, after_close = _run_window(backend, quit_now, on_window, languages)
+        code, after_close = _run_window(backend, quit_now, on_window, languages, appearance.apply)
     if smoke is not None:
         code = smoke.exit_code(code)
     if after_close is not None:

@@ -1,4 +1,4 @@
-"""The widgets of the preferences form and their groups (languages, file types, ffmpeg, downloads, language)."""
+"""The widgets of the preferences form and their groups (file types, ffmpeg, downloads, appearance, language, languages)."""
 
 from dataclasses import dataclass
 from functools import partial
@@ -6,9 +6,15 @@ from functools import partial
 from PySide6.QtWidgets import QCheckBox, QComboBox, QFormLayout, QGroupBox, QLabel, QLineEdit, QSpinBox, QWidget
 
 from transcribe_ui.gui.dialogs import wrapped_label
-from transcribe_ui.gui.settings.constants import ERROR_FIELDS, LANGUAGE_CHOICES, MAX_FOLDER_COUNT, PLACEMENT_STRATEGIES
+from transcribe_ui.gui.settings.constants import (
+    APPEARANCE_CHOICES,
+    ERROR_FIELDS,
+    LANGUAGE_CHOICES,
+    MAX_FOLDER_COUNT,
+    PLACEMENT_STRATEGIES,
+)
 from transcribe_ui.gui.settings.languages_view import LanguageTable, Toggle
-from transcribe_ui.gui.settings.texts import language_choice, strategy_label
+from transcribe_ui.gui.settings.texts import appearance_choice, language_choice, strategy_label
 from transcribe_ui.gui.settings.widgets import PathField, choose_folder, choose_program, error_line
 from transcribe_ui.i18n.catalog import tr
 
@@ -31,6 +37,7 @@ class PreferenceFields:
     folder_count: QSpinBox
     overwrite: QCheckBox
     language: QComboBox
+    appearance: QComboBox
 
 
 def _strategy_box(parent: QWidget) -> QComboBox:
@@ -44,6 +51,13 @@ def _language_box(parent: QWidget) -> QComboBox:
     box = QComboBox(parent)
     for choice in LANGUAGE_CHOICES:
         box.addItem(language_choice(choice), choice)
+    return box
+
+
+def _appearance_box(parent: QWidget) -> QComboBox:
+    box = QComboBox(parent)
+    for choice in APPEARANCE_CHOICES:
+        box.addItem(appearance_choice(choice), choice)
     return box
 
 
@@ -72,6 +86,7 @@ def make_fields(parent: QWidget, on_toggle: Toggle) -> PreferenceFields:
         folder_count=_count_box(parent),
         overwrite=QCheckBox(tr("Replace existing subtitle files"), parent),
         language=_language_box(parent),
+        appearance=_appearance_box(parent),
     )
 
 
@@ -135,4 +150,11 @@ def language_group(fields: PreferenceFields, parent: QWidget) -> QGroupBox:
     """Return the group of the language of the texts."""
     group, rows = _group(tr("Language of the app"), tr("A change applies after a restart."), parent)
     rows.addRow(tr("Language"), fields.language)
+    return group
+
+
+def appearance_group(fields: PreferenceFields, parent: QWidget) -> QGroupBox:
+    """Return the group of the colour scheme."""
+    group, rows = _group(tr("Appearance"), tr("A change applies as soon as it is saved."), parent)
+    rows.addRow(tr("Colour scheme"), fields.appearance)
     return group

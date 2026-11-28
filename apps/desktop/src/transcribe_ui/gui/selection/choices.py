@@ -17,6 +17,7 @@ from transcribe_ui.gui.executor import Executor, LatestChannel
 from transcribe_ui.gui.feedback import ErrorView, error_view
 from transcribe_ui.gui.selection.constants import SETTINGS_KEY
 from transcribe_ui.i18n.catalog import tr
+from transcribe_ui.i18n.language_names import language_name
 
 # Called once a start-up step's request answered.
 type Proceed = Callable[[], None]
@@ -40,7 +41,7 @@ class SettingsSource:
         self.settings: Settings | None = None
         # The error of the last load, or None.
         self.error: ErrorView | None = None
-        # Whisper's name of each language, by code.
+        # Whisper's (English) name of each language, by code: shown for a code the app has no name of.
         self._names: Mapping[str, str] = MappingProxyType({})
         self._waiting: list[Proceed] = []
 
@@ -72,7 +73,8 @@ class SettingsSource:
         name = self._names.get(code)
         if name is None:
             return LanguageChoice(code, code)
-        label = tr("{name} ({code})").format(name=name.title(), code=code)
+        shown = language_name(code, name)
+        label = tr("{name} ({code})").format(name=shown, code=code)
         return LanguageChoice(code, label)
 
     def _loaded(self, response: Response) -> None:

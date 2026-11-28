@@ -43,6 +43,11 @@ def credential_placeholder(credential: CredentialStatus) -> str:
     return tr("Type a new value to replace it")
 
 
+def credential_placeholders() -> tuple[str, ...]:
+    """Return every hint a credential's empty field can show (its width fits the widest)."""
+    return tr("Enter the value"), tr("Type a new value to replace it")
+
+
 def keyring_note(keyring: KeyringState) -> str:
     """Return what the accounts page says about the keyring ("" when it is usable)."""
     if keyring == "unavailable":

@@ -28,6 +28,14 @@
       "title": "AdoptCloudBatchRequest",
       "type": "object"
     },
+    "AppearanceSetting": {
+      "enum": [
+        "system",
+        "light",
+        "dark"
+      ],
+      "type": "string"
+    },
     "BatchId": {
       "pattern": "^batch_[0-9]{8}_[0-9]{6}(?:_[2-9]|_[1-9][0-9]+)?$",
       "type": "string"
@@ -1436,6 +1444,9 @@
       "additionalProperties": false,
       "description": "The user's settings (all fields required; see `state.settings.default_settings`).",
       "properties": {
+        "appearance": {
+          "$ref": "#/$defs/AppearanceSetting"
+        },
         "audio_extensions": {
           "$ref": "#/$defs/MediaExtensions"
         },
@@ -1489,7 +1500,8 @@
         "ffmpeg_path",
         "ffprobe_path",
         "placement",
-        "language"
+        "language",
+        "appearance"
       ],
       "title": "Settings",
       "type": "object"
