@@ -358,17 +358,15 @@ Naming and conflicts:
 
 ## Appearance
 
-- Theme and colours *(architect, 2026-11-28, after trying the build of `main` on Windows)*: he
-  asked whether a theme selector or colours can be added; then: "Actually, for the light theme
-  I would like some colour instead of grey, for example light blue or some 'colour'."
-- The options offered: A) the native Windows 11 style, with the system accent colour in more
-  places (the selected navigation item, primary buttons), the backgrounds staying grey; B) A
-  plus a light background tint computed from the accent colour; C) a fixed palette of our own;
-  each with an "Appearance" selector System / Light / Dark in Settings. The architect asked
-  whether B contains A (yes) and said: "Maybe the icon + A will be enough." Then: "Look at
-  option B too", and: "The grey background may not be so good."
-- "In Settings, on General, can we move the language selector to the bottom?" (confirmed to
-  mean the transcription languages: to the very bottom, below the language of the app).
+After trying the build of `main` on Windows *(architect, 2026-11-28)*:
+
+- He asked whether a theme selector or colours can be added, then: "Actually, for the light
+  theme I would like some colour instead of grey, for example light blue or some 'colour'."
+- On the options he was shown (`docs/ai/plans/m8.md`, M8.7): "Does B contain A?" and "Maybe
+  the icon + A will be enough."
+- Later: "Look at option B too." and "The grey background may not be so good."
+- "In Settings, on General, can we move the language selector to the bottom?" Asked which
+  selector was meant: "You understand it right."
 
 ## README
 

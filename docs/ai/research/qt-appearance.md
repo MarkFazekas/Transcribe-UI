@@ -24,7 +24,17 @@ palette, the accent colour and the colour scheme. Legend: [V] verified from the 
   title bars (theme). High contrast mode reports `Qt::ColorScheme::Unknown` (theme
   `effectiveColorScheme`; style `polish(QPalette&)`: `highContrastTheme = colorScheme() ==
   Unknown`).
-- [V] The Windows accent changes only the palette; Qt sends no `colorSchemeChanged` for it.
+- [V] `QWindowsTheme::effectiveColorScheme` returns `Unknown` in high contrast before it looks
+  at a requested scheme, and `contrastPreference` returns `HighContrast` from the same query
+  (theme). `QStyleHints::accessibility()` (`QAccessibilityHints`, Qt 6.10) carries
+  `contrastPreference` and `contrastPreferenceChanged`, updated with every theme change
+  (`src/gui/kernel/qstylehints.cpp` `QStyleHintsPrivate::update`).
+- [V] The Windows accent changes only the palette; Qt sends no `colorSchemeChanged` for it. A
+  theme change runs `QGuiApplicationPrivate::handleThemeChanged`: the style hints first
+  (`colorSchemeChanged`), then `updatePalette`, which resolves the application's palette over
+  the new theme palette and, only when the result differs, sends `ApplicationPaletteChange`
+  synchronously to the application object (and to the widgets); `paletteChanged` is deprecated
+  since 6.0 (`src/gui/kernel/qguiapplication.cpp`, `src/widgets/kernel/qapplication.cpp`).
 
 ## How the windows11 style paints (what a palette can change)
 

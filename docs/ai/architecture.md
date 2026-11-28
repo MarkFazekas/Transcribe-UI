@@ -314,12 +314,19 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   platform's `Accent`, else its `Highlight`, else the icon's blue `FALLBACK_ACCENT`), and the
   selection (`Highlight`, `HighlightedText`) to it when the accent is not the platform's own;
   with `ACCENT_TINTED_BACKGROUNDS` (option B) it mixes the accent into `Window` (10 %) and
-  `Base` (3 % light, 6 % dark), weakened step by step until the text on them keeps 7:1 (WCAG
-  AAA). Buttons and fields keep the style's own fills (an application palette never counts as
-  their own). It runs again on `colorSchemeChanged` (the OS switched while the setting is
-  `system`); an accent changed in the OS while the app runs shows after the next scheme change
-  or start. Windows' high contrast mode (colour scheme `Unknown` on the `windows` platform) is
-  left alone: no palette, and the two accent details below paint natively.
+  `Base` (3 % light, 6 % dark), weakened step by step until, on each, its text keeps 7:1 (WCAG
+  AAA) and placeholder and link text keep 4.5:1 (AA) (`gui/colours.py` `readable_tint`; the
+  texts' transparency is taken into account; a text the platform itself shows below that, Qt's
+  half-transparent placeholder at 4:1 on white, keeps 95 % of its own contrast). Buttons and
+  fields keep the style's own fills (an application palette never counts as their own). The
+  palette is built again in the next event loop pass after `colorSchemeChanged` (the OS
+  switched while the setting is `system`), a change of the OS's contrast preference, and an
+  `ApplicationPaletteChange` that `refresh` did not cause itself (`GuiApplication` in
+  `gui/application.py` reports it; for example a new accent colour of the OS while the app
+  runs); changes before that pass share one rebuild. High contrast (`QAccessibilityHints`
+  `contrastPreference`, which Qt's Windows theme reports whatever scheme the app requested, and
+  on Windows also the scheme `Unknown`) is left alone: no scheme request, no palette, and the
+  two accent details below paint natively; turning it off applies the setting again.
   - Primary buttons (`PrimaryButton`): the one action that completes the task of its page,
     wizard step or dialog is filled with the accent: Create job (New job), Upload (review),
     Start transcription (Cloud page), Start (start dialog), Download (download dialog), Save

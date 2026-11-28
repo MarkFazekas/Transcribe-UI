@@ -21,7 +21,15 @@ from PySide6.QtWidgets import (
 )
 
 from transcribe_ui.gui import constants
-from transcribe_ui.gui.appearance import active, high_contrast, on_accent_preferred, qt_colour, rgb, scheme_of
+from transcribe_ui.gui.appearance import (
+    active,
+    high_contrast,
+    on_accent_preferred,
+    qt_colour,
+    rgb,
+    scheme_of,
+    text_need,
+)
 from transcribe_ui.gui.colours import is_dark, mix, readable_tint, text_on
 
 # A model index as a delegate receives it.
@@ -86,9 +94,9 @@ def selected_item_colour(palette: QPalette) -> QColor:
     """Return the background of the selected navigation item: the list's background tinted with the accent."""
     base = active(palette, QPalette.ColorRole.Base)
     accent = rgb(active(palette, QPalette.ColorRole.Accent))
-    text = rgb(active(palette, QPalette.ColorRole.Text))
+    need = text_need(palette, QPalette.ColorRole.Text, constants.SURFACE_TEXT_CONTRAST)
     strength = constants.SELECTED_TINT[scheme_of(base)]
-    return qt_colour(readable_tint(rgb(base), accent, text, strength))
+    return qt_colour(readable_tint(rgb(base), accent, strength, (need,)))
 
 
 def _mark_rect(row: QStyleOptionViewItem) -> QRectF:

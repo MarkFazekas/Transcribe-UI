@@ -1,0 +1,155 @@
+"""The appearance follows the OS (plan m8 M8.7): scheme and palette changes, high contrast, close.
+
+Offscreen, Qt's platform cannot switch schemes or report high contrast, so the signals are
+emitted by the tests and high contrast is injected.
+"""
+
+from collections.abc import Iterator
+
+import pytest
+from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtGui import QColor, QPalette
+from PySide6.QtWidgets import QApplication
+from pytestqt.qtbot import QtBot
+
+from transcribe_ui.gui.appearance import Appearance, active, rgb, scheme_of
+from transcribe_ui.gui.application import application
+from transcribe_ui.gui.colours import mix
+from transcribe_ui.gui.constants import DARK, LIGHT, WINDOW_TINT
+
+TEAL_DARK = QColor("#0099A3")
+WINDOW = QPalette.ColorRole.Window
+# How long a test waits for a rebuild in the next event loop pass, in milliseconds.
+WAIT_MS = 2000
+# How long a test lets further event loop passes run after a rebuild, in milliseconds.
+SETTLE_MS = 50
+# The rebuilds of `apply` and of one platform change.
+TWO_REBUILDS = 2
+
+
+def _teal(_platform: QPalette) -> QColor:
+    return TEAL_DARK
+
+
+def _high_contrast() -> bool:
+    return True
+
+
+class Counted:
+    """Counts the rebuilds of an appearance (wraps its `refresh`)."""
+
+    def __init__(self, appearance: Appearance, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Wrap `appearance.refresh`."""
+        self.calls = 0
+        self._refresh = appearance.refresh
+        monkeypatch.setattr(appearance, "refresh", self)
+
+    def __call__(self) -> None:
+        """Count, then rebuild."""
+        self.calls += 1
+        self._refresh()
+
+
+class PaletteHook(QObject):
+    """Calls `platform_changed` on every `ApplicationPaletteChange`, as `GuiApplication` makes the GUI do."""
+
+    def __init__(self, appearance: Appearance) -> None:
+        """Hook `appearance`."""
+        super().__init__()
+        self._appearance = appearance
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 -- Qt's virtual method.
+        """Pass palette changes of the application on."""
+        if watched is QApplication.instance() and event.type() == QEvent.Type.ApplicationPaletteChange:
+            self._appearance.platform_changed()
+        return False
+
+
+@pytest.fixture
+def app(qtbot: QtBot) -> QApplication:
+    """Return the test application (pytest-qt's)."""
+    assert qtbot is not None
+    return application()
+
+
+@pytest.fixture
+def appearance(app: QApplication) -> Iterator[Appearance]:
+    """Return an appearance with a teal accent (the platform's palette back afterwards)."""
+    painted = Appearance(app, _teal)
+    yield painted
+    painted.close()
+
+
+def _window() -> QColor:
+    return active(QApplication.palette(), WINDOW)
+
+
+def test_apply_is_idempotent(appearance: Appearance, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The same setting again rebuilds nothing."""
+    counted = Counted(appearance, monkeypatch)
+    appearance.apply(DARK)
+    appearance.apply(DARK)
+    assert counted.calls == 1
+
+
+def test_a_scheme_the_platform_shows_keeps_its_palette(app: QApplication, appearance: Appearance) -> None:
+    """Light on a light platform: the platform's palette, tinted (no fallback palette)."""
+    platform = rgb(_window())
+    appearance.apply(LIGHT)
+    assert rgb(_window()) == mix(platform, rgb(TEAL_DARK), WINDOW_TINT[LIGHT])
+    assert app.styleHints().colorScheme() != Qt.ColorScheme.Dark
+
+
+def test_a_scheme_change_of_the_os_rebuilds(
+    app: QApplication, appearance: Appearance, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`colorSchemeChanged` rebuilds the palette once, in the next event loop pass."""
+    appearance.apply("system")
+    counted = Counted(appearance, monkeypatch)
+    app.styleHints().colorSchemeChanged.emit(Qt.ColorScheme.Dark)
+    app.styleHints().colorSchemeChanged.emit(Qt.ColorScheme.Light)
+    assert counted.calls == 0
+    qtbot.waitUntil(lambda: counted.calls == 1, timeout=WAIT_MS)
+
+
+def test_its_own_palette_changes_start_no_rebuild(
+    app: QApplication, appearance: Appearance, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A palette change of the platform rebuilds; the rebuild's own palette changes do not start another."""
+    hook = PaletteHook(appearance)
+    app.installEventFilter(hook)
+    counted = Counted(appearance, monkeypatch)
+    appearance.apply(DARK)
+    # The platform's palette changes (here: reset by hand, as a new accent colour would).
+    app.setPalette(QPalette())
+    qtbot.waitUntil(lambda: scheme_of(_window()) == DARK, timeout=WAIT_MS)
+    qtbot.wait(SETTLE_MS)
+    app.removeEventFilter(hook)
+    assert counted.calls == TWO_REBUILDS
+
+
+def test_high_contrast_keeps_the_platforms_colours(app: QApplication) -> None:
+    """Under high contrast, Dark changes neither the scheme nor the palette."""
+    platform = _window()
+    painted = Appearance(app, _teal, contrast=_high_contrast)
+    painted.apply(DARK)
+    window, accent = _window(), active(QApplication.palette(), QPalette.ColorRole.Accent)
+    painted.close()
+    assert (window, accent != TEAL_DARK) == (platform, True)
+    assert app.styleHints().colorScheme() != Qt.ColorScheme.Dark
+
+
+def test_close_twice_and_a_new_appearance(app: QApplication) -> None:
+    """`close` may run twice; a new appearance after it works as the first."""
+    platform = _window()
+    first = Appearance(app, _teal)
+    first.apply(DARK)
+    first.close()
+    first.close()
+    first.apply(DARK)
+    assert _window() == platform
+    second = Appearance(app, _teal)
+    second.apply(DARK)
+    assert scheme_of(_window()) == DARK
+    second.close()
+    assert _window() == platform

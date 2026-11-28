@@ -20,12 +20,14 @@ from transcribe_ui.api.classes import AppearanceSetting
 from transcribe_ui.gui.accent import NavigationDelegate, PrimaryButton, primary_palette, selected_item_colour
 from transcribe_ui.gui.appearance import Appearance, active, rgb, scheme_of
 from transcribe_ui.gui.application import application
-from transcribe_ui.gui.colours import contrast, mix, readable_tint, text_on
+from transcribe_ui.gui.colours import TextNeed, contrast, mix, readable_tint, shown_on, text_on
 from transcribe_ui.gui.constants import (
     ACCENT_TEXT_CONTRAST,
     BLACK,
     DARK,
     LIGHT,
+    PLATFORM_CONTRAST_SHARE,
+    SECONDARY_TEXT_CONTRAST,
     SURFACE_TEXT_CONTRAST,
     WHITE,
     WINDOW_TINT,
@@ -46,6 +48,9 @@ NAVY: Rgb = (0x10, 0x20, 0x60)
 # A red accent.
 RED: Rgb = (0xC4, 0x2B, 0x1C)
 LIGHT_GREY: Rgb = (0xF3, 0xF3, 0xF3)
+# Qt's default link colour, and the opacity of Qt's placeholder text.
+LINK_BLUE: Rgb = (0, 0, 0xFF)
+HALF = 0.5
 TEXT: Rgb = (0x1B, 0x1B, 0x1B)
 # The contrast of black on white.
 MOST_CONTRAST = 21
@@ -130,10 +135,23 @@ def test_text_on_the_accent_keeps_the_convention() -> None:
 @pytest.mark.parametrize("accent", [rgb(TEAL_DARK), RED, BLACK, WINDOWS_BLUE])
 def test_tints_keep_the_text_readable(accent: Rgb) -> None:
     """However strong the tint asked for, the text keeps 7:1; a mild tint of a light accent is used whole."""
-    tinted = readable_tint(LIGHT_GREY, accent, TEXT, STRONG_TINT)
+    needs = (TextNeed(TEXT, 1, SURFACE_TEXT_CONTRAST),)
+    tinted = readable_tint(LIGHT_GREY, accent, STRONG_TINT, needs)
     assert contrast(tinted, TEXT) >= SURFACE_TEXT_CONTRAST
     mild = WINDOW_TINT[LIGHT]
-    assert readable_tint(LIGHT_GREY, rgb(TEAL_DARK), TEXT, mild) == mix(LIGHT_GREY, rgb(TEAL_DARK), mild)
+    assert readable_tint(LIGHT_GREY, rgb(TEAL_DARK), mild, needs) == mix(LIGHT_GREY, rgb(TEAL_DARK), mild)
+
+
+def test_a_dim_placeholder_keeps_its_own_contrast() -> None:
+    """Qt's half-transparent placeholder (4:1 on white) keeps 95 % of that; a 4.5:1 link keeps 4.5:1."""
+    placeholder = TextNeed(BLACK, HALF, SECONDARY_TEXT_CONTRAST)
+    link = TextNeed(LINK_BLUE, 1, SECONDARY_TEXT_CONTRAST)
+    tinted = readable_tint(WHITE, RED, STRONG_TINT, (placeholder, link))
+    own = contrast(shown_on(placeholder, WHITE), WHITE)
+    assert own < SECONDARY_TEXT_CONTRAST
+    assert contrast(shown_on(placeholder, tinted), tinted) >= own * PLATFORM_CONTRAST_SHARE
+    assert contrast(LINK_BLUE, tinted) >= SECONDARY_TEXT_CONTRAST
+    assert tinted != WHITE
 
 
 def test_the_scheme_is_applied_live(appearance: Appearance) -> None:

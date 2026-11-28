@@ -13,23 +13,27 @@ default); only palette colours and two painted details (`gui/accent.py`) change:
 - with `ACCENT_TINTED_BACKGROUNDS`, a light tint of the accent in the Window and Base roles,
   weakened where text would lose contrast.
 
-Windows' high contrast mode (an unknown colour scheme on the Windows platform) is left to the OS.
+High contrast (the OS's accessibility setting, `QAccessibilityHints.contrastPreference`; on
+Windows also an unknown colour scheme) is left to the OS: no scheme request, no palette.
 The windows11 style fills buttons and fields with its own WinUI colours unless the widget's own
 palette sets the role (an application palette never counts as the widget's own), so the tints
 never flatten them (`docs/ai/research/qt-appearance.md`).
 """
 
 from collections.abc import Callable
+from contextlib import ExitStack
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QGuiApplication, QPalette
 
 from transcribe_ui.api.classes import AppearanceSetting
 from transcribe_ui.gui import constants
-from transcribe_ui.gui.colours import is_dark, readable_tint, text_on
+from transcribe_ui.gui.colours import TextNeed, is_dark, readable_tint, text_on
 
 # Returns the accent colour to paint with, given the platform's palette (screenshots: a fixed one).
 type AccentSource = Callable[[QPalette], QColor]
+# Tells whether the OS asks for high contrast (tests: a fixed answer).
+type ContrastSource = Callable[[], bool]
 
 
 def rgb(colour: QColor) -> constants.Rgb:
@@ -54,9 +58,23 @@ def scheme_of(surface: QColor) -> constants.Scheme:
 
 
 def high_contrast() -> bool:
-    """Return whether Windows' high contrast mode is on (Qt reports no colour scheme then); its colours stay."""
-    unknown = QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Unknown
+    """Return whether the OS asks for high contrast; its colours then stay as they are.
+
+    `contrastPreference` (Qt 6.10+) reports it whatever colour scheme the app requested (Qt's
+    Windows theme: Windows' high contrast themes; other platforms as their Qt theme reports). On
+    Windows Qt also reports no colour scheme in high contrast (`effectiveColorScheme`), checked too.
+    """
+    hints = QGuiApplication.styleHints()
+    if hints.accessibility().contrastPreference() == Qt.ContrastPreference.HighContrast:
+        return True
+    unknown = hints.colorScheme() == Qt.ColorScheme.Unknown
     return unknown and QGuiApplication.platformName() == constants.WINDOWS_PLATFORM
+
+
+def text_need(palette: QPalette, role: QPalette.ColorRole, minimum: float) -> TextNeed:
+    """Return a text role of the palette and the contrast it needs on a tint."""
+    colour = active(palette, role)
+    return TextNeed(rgb(colour), colour.alphaF(), minimum)
 
 
 def platform_accent(palette: QPalette) -> QColor:
@@ -99,17 +117,26 @@ def _qt_scheme(scheme: constants.Scheme) -> Qt.ColorScheme:
 type SurfaceRoles = tuple[QPalette.ColorRole, QPalette.ColorRole]
 
 
+def surface_needs(palette: QPalette, text: QPalette.ColorRole) -> tuple[TextNeed, ...]:
+    """Return what must read on a tinted surface: its text (7:1), placeholders and links (4.5:1)."""
+    secondary = constants.SECONDARY_TEXT_CONTRAST
+    return (
+        text_need(palette, text, constants.SURFACE_TEXT_CONTRAST),
+        text_need(palette, QPalette.ColorRole.PlaceholderText, secondary),
+        text_need(palette, QPalette.ColorRole.Link, secondary),
+    )
+
+
 def _tint_role(palette: QPalette, accent: QColor, roles: SurfaceRoles, strength: float) -> None:
-    """Mix the accent into a surface role, keeping the text on it readable."""
+    """Mix the accent into a surface role, keeping the texts on it readable."""
     surface, text = roles
     surface_colour = rgb(active(palette, surface))
-    text_colour = rgb(active(palette, text))
-    tinted = readable_tint(surface_colour, rgb(accent), text_colour, strength)
+    tinted = readable_tint(surface_colour, rgb(accent), strength, surface_needs(palette, text))
     palette.setColor(surface, qt_colour(tinted))
 
 
 def _tint(palette: QPalette, accent: QColor, scheme: constants.Scheme) -> None:
-    """Mix the accent into the window and base backgrounds, keeping their text readable."""
+    """Mix the accent into the window and base backgrounds, keeping their texts readable."""
     roles = QPalette.ColorRole
     window_strength = constants.WINDOW_TINT[scheme]
     base_strength = constants.BASE_TINT[scheme]
@@ -125,7 +152,13 @@ def _follow_accent(palette: QPalette, accent: QColor, scheme: constants.Scheme) 
 
 
 class Appearance:
-    """Applies the appearance setting to the application and keeps it applied when the OS's scheme changes."""
+    """Applies the appearance setting to the application and keeps it applied when the OS's colours change.
+
+    It follows the OS: a change of its colour scheme (`colorSchemeChanged`), of its contrast
+    preference, and of the application palette the platform gives (`platform_changed`, called
+    by `gui/application.py` on `ApplicationPaletteChange`, such as a new accent colour). Its own
+    palette changes are ignored there, so a rebuild never starts another.
+    """
 
     def __init__(
         self,
@@ -133,34 +166,76 @@ class Appearance:
         accent: AccentSource = platform_accent,
         *,
         tinted: bool = constants.ACCENT_TINTED_BACKGROUNDS,
+        contrast: ContrastSource = high_contrast,
     ) -> None:
-        """Paint `app`; `accent` picks the accent colour, `tinted` adds the background tints."""
+        """Paint `app`; `accent` picks the accent colour, `tinted` adds the tints, `contrast` tells high contrast."""
         self._app = app
         self._accent = accent
         self._tinted = tinted
-        # The applied setting; None until the first `apply`.
+        self._contrast = contrast
+        # The applied setting; None until the first `apply` and after `close`.
         self.setting: AppearanceSetting | None = None
-        app.styleHints().colorSchemeChanged.connect(self._scheme_changed)
+        # While `refresh` sets the palette (its own changes are not the platform's).
+        self._refreshing = False
+        # Whether a rebuild is queued (several changes in one event loop pass need one).
+        self._queued = False
+        self._open = True
+        hints = app.styleHints()
+        # Qt rebuilds its own palette after this signal; `platform_changed` waits for that.
+        hints.colorSchemeChanged.connect(self.platform_changed)
+        hints.accessibility().contrastPreferenceChanged.connect(self._contrast_changed)
 
     def apply(self, setting: AppearanceSetting) -> None:
         """Paint in the scheme of `setting` from now on (nothing happens when it is applied already)."""
-        if setting == self.setting:
+        if setting == self.setting or not self._open:
             return
         self.setting = setting
-        hints = self._app.styleHints()
-        requested = requested_scheme(setting)
-        if requested is None:
-            hints.unsetColorScheme()
-        else:
-            hints.setColorScheme(_qt_scheme(requested))
+        self._request_scheme()
         self.refresh()
 
     def refresh(self) -> None:
-        """Build the palette again from the platform's (after a change of the setting or of the OS's scheme)."""
+        """Build the palette again from the platform's (after a change of the setting or of the OS's colours)."""
+        with ExitStack() as stack:
+            self._refreshing = True
+            stack.callback(self._refreshed)
+            self._rebuild()
+
+    def platform_changed(self) -> None:
+        """Rebuild the palette in the next event loop pass: the platform's palette or scheme changed.
+
+        A change `refresh` makes itself is ignored, and changes before the rebuild share it.
+        """
+        if self._refreshing or self._queued or not self._open:
+            return
+        self._queued = True
+        QTimer.singleShot(0, self._run_queued)
+
+    def close(self) -> None:
+        """Stop following the OS and give the platform its own scheme and palette back (again: nothing)."""
+        if not self._open:
+            return
+        self._open = False
+        hints = self._app.styleHints()
+        hints.colorSchemeChanged.disconnect(self.platform_changed)
+        hints.accessibility().contrastPreferenceChanged.disconnect(self._contrast_changed)
+        self.setting = None
+        hints.unsetColorScheme()
+        self._app.setPalette(QPalette())
+
+    def _request_scheme(self) -> None:
+        hints = self._app.styleHints()
+        requested = None if self.setting is None else requested_scheme(self.setting)
+        if requested is None or self._contrast():
+            # High contrast: the OS's colours, whatever the setting asks.
+            hints.unsetColorScheme()
+        else:
+            hints.setColorScheme(_qt_scheme(requested))
+
+    def _rebuild(self) -> None:
         app = self._app
         # Back to the platform's palette of the current scheme (a palette without set roles).
         app.setPalette(QPalette())
-        if self.setting is None or high_contrast():
+        if self.setting is None or self._contrast():
             return
         platform = app.palette()
         requested = requested_scheme(self.setting)
@@ -176,14 +251,14 @@ class Appearance:
             _tint(palette, accent, scheme)
         app.setPalette(palette)
 
-    def close(self) -> None:
-        """Stop following the OS and give the platform its own scheme and palette back."""
-        hints = self._app.styleHints()
-        hints.colorSchemeChanged.disconnect(self._scheme_changed)
-        self.setting = None
-        hints.unsetColorScheme()
-        self._app.setPalette(QPalette())
+    def _refreshed(self) -> None:
+        self._refreshing = False
 
-    def _scheme_changed(self, _scheme: Qt.ColorScheme) -> None:
-        # After Qt has rebuilt its own palette for the new scheme.
-        QTimer.singleShot(0, self.refresh)
+    def _run_queued(self) -> None:
+        self._queued = False
+        if self._open:
+            self.refresh()
+
+    def _contrast_changed(self, _preference: Qt.ContrastPreference) -> None:
+        self._request_scheme()
+        self.platform_changed()

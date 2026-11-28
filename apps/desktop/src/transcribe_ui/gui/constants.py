@@ -216,6 +216,11 @@ BASE_TINT: Final[Mapping[Scheme, float]] = MappingProxyType({LIGHT: 0.03, DARK: 
 SELECTED_TINT: Final[Mapping[Scheme, float]] = MappingProxyType({LIGHT: 0.22, DARK: 0.35})
 # Least contrast of normal text on a tinted surface (WCAG 2.2 AAA, 7:1); a weaker tint is used when needed.
 SURFACE_TEXT_CONTRAST: Final = 7.0
+# Least contrast of placeholder and link text on a tinted surface (WCAG 2.2 AA, 4.5:1).
+SECONDARY_TEXT_CONTRAST: Final = 4.5
+# Share of its contrast on the surface without tint a text keeps on a tint when the platform shows it
+# below its least contrast already (Qt's placeholder text is half-transparent: 4:1 on white).
+PLATFORM_CONTRAST_SHARE: Final = 0.95
 # Least contrast of the preferred text colour on a primary button (WCAG 2.2 AA, 4.5:1); else the better of black and white.
 ACCENT_TEXT_CONTRAST: Final = 4.5
 # Share of the accent in a primary button's fill while the mouse is over it (WinUI's secondary accent fill, 90 %).

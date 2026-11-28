@@ -5,6 +5,8 @@ Contrast follows WCAG 2.2: the relative luminance of sRGB colours and the ratio
 `gui/appearance.py` turns the results into Qt colours.
 """
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from functools import partial
 
 from transcribe_ui.gui import constants
@@ -62,15 +64,42 @@ def text_on(fill: Rgb, preferred: Rgb) -> Rgb:
     return constants.WHITE if is_dark(fill) else constants.BLACK
 
 
-def readable_tint(surface: Rgb, accent: Rgb, text: Rgb, strength: float) -> Rgb:
-    """Return `surface` tinted with `accent`, as strong as `strength` allows while `text` keeps its contrast.
+@dataclass(frozen=True)
+class TextNeed:
+    """A text colour shown on a surface and the contrast it needs there."""
 
-    The strength is lowered in steps of `TINT_STEP` until `text` has `SURFACE_TEXT_CONTRAST` on
-    the tint; the untinted surface when no tint allows it (its own contrast is then the OS's).
+    colour: Rgb
+    # Its opacity (0 to 1): Qt's placeholder text is half-transparent text.
+    alpha: float
+    # The contrast it needs (WCAG); see `reads`.
+    minimum: float
+
+
+def shown_on(need: TextNeed, surface: Rgb) -> Rgb:
+    """Return the colour a (possibly transparent) text shows on `surface`."""
+    return mix(surface, need.colour, need.alpha)
+
+
+def reads(need: TextNeed, tinted: Rgb, surface: Rgb) -> bool:
+    """Return whether a text still reads on the tint of `surface`.
+
+    It needs its `minimum`; a text the platform itself shows below it (Qt's placeholder: 4:1
+    on white) only needs `PLATFORM_CONTRAST_SHARE` of its contrast on the plain surface.
+    """
+    own = contrast(shown_on(need, surface), surface)
+    needed = need.minimum if own >= need.minimum else own * constants.PLATFORM_CONTRAST_SHARE
+    return contrast(shown_on(need, tinted), tinted) >= needed
+
+
+def readable_tint(surface: Rgb, accent: Rgb, strength: float, needs: Sequence[TextNeed]) -> Rgb:
+    """Return `surface` tinted with `accent`, as strong as `strength` allows while every text of `needs` reads.
+
+    The strength is lowered in steps of `TINT_STEP`; the plain surface when no tint allows it
+    (the contrast is then the platform's own).
     """
     steps = round(strength / constants.TINT_STEP)
     for step in range(steps, 0, -1):
         tinted = mix(surface, accent, step * constants.TINT_STEP)
-        if contrast(tinted, text) >= constants.SURFACE_TEXT_CONTRAST:
+        if all(reads(need, tinted, surface) for need in needs):
             return tinted
     return surface
