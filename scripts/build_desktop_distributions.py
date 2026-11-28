@@ -28,6 +28,8 @@ LICENCE_CLASSIFIER = "License :: "
 LICENCE_NAMES = ("LICEN", "COPYING", "NOTICE")
 # The name of the metadata folder of an installed distribution (its suffix).
 METADATA_SUFFIX = ".dist-info"
+# The classifier of an OSI-approved licence without naming it.
+OSI_APPROVED = "OSI Approved"
 # Separator of the classifier's parts.
 CLASSIFIER_SEPARATOR = " :: "
 # What old packaging tools wrote into a metadata field they had no value for.
@@ -54,9 +56,10 @@ def licence_expression(metadata: Mapping[str, object], classifiers: list[str]) -
     if field and "\n" not in field and len(field) <= LICENSE_FIELD_LIMIT:
         return field
     licences = [name for name in classifiers if name.startswith(LICENCE_CLASSIFIER)]
-    parts = (name.rsplit(CLASSIFIER_SEPARATOR, 1) for name in licences)
-    # Several licence classifiers offer a choice (dual licensing).
-    return " OR ".join(part[-1] for part in parts)
+    names = [name.rsplit(CLASSIFIER_SEPARATOR, 1)[-1] for name in licences]
+    # A bare "OSI Approved" names no licence. Several classifiers do not say whether they are a
+    # choice or all apply, so they are taken as all applying; a dual licence needs an override.
+    return " AND ".join(name for name in names if name != OSI_APPROVED)
 
 
 def _in_metadata_folder(path: PackagePath) -> bool:

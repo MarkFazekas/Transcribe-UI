@@ -18,6 +18,7 @@ from build_desktop_licences import (
     LICENCE_OVERRIDES,
     LICENCE_SEPARATORS,
     PACKAGE_LICENCES,
+    PACKAGE_TEXT_VERSIONS,
     PACKAGE_TEXTS_FOLDER,
     POLICY_EXEMPTIONS,
     PYTHON_EXPRESSION,
@@ -39,7 +40,7 @@ from build_desktop_notices_classes import (
     normalised,
 )
 from build_desktop_notices_ffmpeg import ffmpeg_notices, microsoft_notice
-from build_desktop_packages import DPKG_FREE_FORM
+from build_desktop_packages import DPKG_FREE_FORM, SystemPackage
 from build_desktop_policy import has_gpl_free_alternative
 
 # The names of the bundled files that belong to one library or package.
@@ -119,7 +120,7 @@ def _package_notice(name: str, bundled: Bundled, facts: BuildFacts, problems: Pr
     if corrected is not None:
         lines.append(f"The package states {expression}; {corrected.reason}.")
         expression = corrected.expression
-    licences, origin = _package_licences(name, package.licences, expression, facts.licence_dir)
+    licences, origin = _package_licences(package, expression, facts.licence_dir, problems)
     if not licences:
         problems.append(
             f"{name}: the package installs no licence file, and its licence ({expression}) has no standard text "
@@ -132,17 +133,24 @@ def _package_notice(name: str, bundled: Bundled, facts: BuildFacts, problems: Pr
 
 
 def _package_licences(
-    name: str, installed: Sequence[Path], expression: str, licence_dir: Path
+    package: SystemPackage, expression: str, licence_dir: Path, problems: Problems
 ) -> tuple[tuple[Path, ...], str]:
     """Return an OS package's licence files and where they come from ("" for the package's own).
 
-    The package's own files first; else its committed upstream licence; else the standard texts of
-    its licences when all of them are GPL-family texts without a project's notice; else none.
+    The package's own files first; else its committed upstream licence (of the version
+    `PACKAGE_TEXT_VERSIONS` names; another version is a problem); else the standard texts of its
+    licences when all of them are GPL-family texts without a project's notice; else none.
     """
-    if installed:
-        return tuple(installed), ""
-    committed = licence_dir / PACKAGE_TEXTS_FOLDER / f"{name}.txt"
+    if package.licences:
+        return tuple(package.licences), ""
+    committed = licence_dir / PACKAGE_TEXTS_FOLDER / f"{package.name}.txt"
     if committed.is_file():
+        upstream = PACKAGE_TEXT_VERSIONS.get(package.name, "")
+        if package.version.split("-", 1)[0] != upstream:
+            problems.append(
+                f"{package.name} {package.version}: the committed licence text packages/{package.name}.txt is of "
+                f"version {upstream or '(not recorded)'}",
+            )
         return (committed,), "The package installs no licence file: its upstream licence follows."
     standard = _standard_texts(expression, licence_dir)
     if standard:

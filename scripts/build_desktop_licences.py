@@ -198,6 +198,9 @@ LICENCE_OVERRIDES: Mapping[str, LicenceOverride] = MappingProxyType(
         "shiboken6": QT_OVERRIDE,
         "pyinstaller": LicenceOverride("GPL-2.0-or-later WITH Bootloader-exception"),
         "pyinstaller-hooks-contrib": LicenceOverride("GPL-2.0-or-later OR Apache-2.0"),
+        # Its metadata says "Dual License" with a BSD and an Apache classifier; its LICENSE puts all
+        # code under the BSD 3-Clause licence and the code since 2017-12-01 under Apache 2.0 too.
+        "python-dateutil": LicenceOverride("Apache-2.0 AND BSD-3-Clause"),
     },
 )
 # The platforms whose build of the interpreter carries its own copy of a library: Linux only.
@@ -292,6 +295,18 @@ POLICY_EXEMPTIONS: Mapping[str, str] = MappingProxyType(
 # Folder (in `LICENCES_DIR`) of the upstream licence files of OS packages that install none in
 # the build container (`packages/<package>.txt`).
 PACKAGE_TEXTS_FOLDER = "packages"
+# The upstream version each committed package text is of; a package of another version fails the build.
+PACKAGE_TEXT_VERSIONS: Mapping[str, str] = MappingProxyType(
+    {
+        "libX11": "1.7.0",
+        "libX11-xcb": "1.7.0",
+        "libXau": "1.0.9",
+        "libXext": "1.3.4",
+        "libxcb": "1.13.1",
+        "pcre2": "10.40",
+        "lz4-libs": "1.9.3",
+    },
+)
 # Folder (in `LICENCES_DIR`) of the standard licence texts by SPDX identifier, for an OS package
 # without a licence file of its own. Only licences whose text carries no project's copyright
 # notice (the GPL family) are here: an MIT, BSD or zlib licence needs the project's own notice,

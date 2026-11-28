@@ -309,26 +309,38 @@ PyInstaller notes (`scripts/build_desktop.py`, `apps/desktop/packaging/`):
     alternative of its expression contains no GPL or AGPL licence, or its name is in
     `POLICY_EXEMPTIONS` (PyInstaller's bootloader exception and the GCC runtime library
     exception; the one table of exemptions). The expression is parsed: parentheses group, AND
-    (and a comma) binds tighter than OR, WITH stays with its licence, and "or later" / "or any
-    later version" belongs to the licence name; the GPL is recognised by abbreviation (`GPL`,
-    `AGPL`, never `LGPL`) and by its spelled-out name (but not the Lesser or Library General
-    Public License); an expression that cannot be parsed passes only without any GPL name. A
+    (and a bare comma) binds tighter than OR, Debian's ", and" / ", or" bind loosest (DEP-5: "A,
+    and B or C" is "A and (B or C)"), WITH stays with its licence, and "or later" / "or any later
+    version" belongs to the licence name; the GPL is recognised by abbreviation (`GPL`, `AGPL`,
+    never `LGPL`) and by its spelled-out name (but not the Lesser or Library General Public
+    License); an alternative that names no free licence is never GPL-free (a bare version, as in
+    "GPL v2 or v3"; a commercial or proprietary licence); an expression that cannot be parsed
+    passes only without any GPL name. Several licence classifiers of a distribution are taken
+    as all applying (AND; a bare "OSI Approved" names none), so a dual licence needs a
+    `LICENCE_OVERRIDES` entry (python-dateutil: Apache-2.0 AND BSD-3-Clause). A
     Debian package whose copyright file states its licence only in free form fails unless
     `PACKAGE_LICENCES` names it; many Ubuntu packages of the GUI's libraries (cairo,
     fontconfig, krb5, libx11, libxcb, ...) are such, so a local GUI build on Debian or Ubuntu
     fails there until they are added (the CLI builds; the release builds on AlmaLinux).
   - OS packages: rpm in the manylinux container (version, `%{LICENSE}`, the `rpm -qL` files,
-    else those of an installed package built from the same source RPM (`%{SOURCERPM}`; libX11
-    leaves its COPYING to libX11-common), the entry naming that package, else the licence-like
-    `rpm -qd` documentation files that exist; the build step first
-    reinstalls the packages of the image's shared libraries without `tsflags=nodocs`, so those
-    files are on disk; the source RPM with its AlmaLinux vault URL, the repository from `dnf
-    repoquery` where it answers, else the vault folders it is in); dpkg on a local
-    Debian/Ubuntu build (the `Files: *` licence of the copyright file, the source package). A
-    package that installs no licence file gets its committed upstream licence
+    else the licence-like `rpm -qd` documentation files that exist, else the `%license` files of
+    an installed package built from the same source RPM (`%{SOURCERPM}`; libX11 leaves its
+    COPYING to libX11-common), the entry naming that package. The build step first reinstalls,
+    as root, the packages of the image's shared libraries without `tsflags=nodocs`, so those
+    files are on disk; it takes them only from the vault repositories of the image's own
+    AlmaLinux release (`--disablerepo='*'` plus the `--repofrompath` options that
+    `scripts/build_desktop_almalinux.py dnf-vault` prints from `/etc/os-release`, checked with
+    AlmaLinux's signing key), so the reinstall still finds the installed versions after
+    AlmaLinux has moved to its next minor release; a failed reinstall only warns. Each entry
+    names the source RPM with its AlmaLinux vault URL (the repository from `dnf repoquery` where
+    it answers, else the vault folders it is in). dpkg on a local Debian/Ubuntu build: the
+    `Files: *` licence of the copyright file, the source package. A package that installs no
+    licence file gets its committed upstream licence
     (`apps/desktop/packaging/licences/packages/<package>.txt`: libX11, libX11-xcb, libXau,
-    libXext, libxcb, pcre2, lz4-libs), else the committed standard texts of its licences when
-    all are GPL-family texts without a project's notice (`licences/spdx/`: GPL-2.0, LGPL-2.1),
+    libXext, libxcb, pcre2, lz4-libs, each of the upstream version `PACKAGE_TEXT_VERSIONS`
+    records; a package of another version fails the build), else the committed standard texts
+    of its licences when all are GPL-family texts without a project's notice (`licences/spdx/`:
+    GPL-2.0, LGPL-2.1),
     said so in the entry; an MIT, BSD or zlib package without either fails the build, naming
     it, since its notice names its project. `PACKAGE_LICENCES` corrects a library package
     whose licence field is its source package's (rpm: lz4-libs, keyutils-libs, dbus-libs,

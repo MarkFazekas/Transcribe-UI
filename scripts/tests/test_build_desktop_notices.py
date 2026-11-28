@@ -9,6 +9,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 import pytest
+from build_desktop_almalinux import dnf_vault_options
 from build_desktop_distributions import describe_distribution, licence_expression
 from build_desktop_facts import binary_folders, notices_entry, windows_build_path, write_config
 from build_desktop_interpreter import interpreter
@@ -17,6 +18,7 @@ from build_desktop_licences import (
     LICENCE_OVERRIDES,
     LICENCES_DIR,
     MICROSOFT_RUNTIME_LICENCE,
+    PACKAGE_TEXT_VERSIONS,
     PYTHON_LICENCES,
     VENDORED_LIBRARIES,
 )
@@ -448,7 +450,8 @@ def _unlicensed_packages(facts: BuildFacts, expressions: Mapping[str, str]) -> t
     """Return the facts with OS packages of these licences that install no licence file, and their libraries."""
     paths = {name: Path(f"/usr/lib64/{name}.so.1") for name in expressions}
     owners = {str(path): name for name, path in paths.items()}
-    described = {name: SystemPackage(name, "1.0-1.el9", licence, ()) for name, licence in expressions.items()}
+    versions = {name: f"{PACKAGE_TEXT_VERSIONS.get(name, '1.0')}-1.el9" for name in expressions}
+    described = {name: SystemPackage(name, versions[name], licence, ()) for name, licence in expressions.items()}
     entries: list[CollectedEntry] = [(path.name, str(path), BINARY) for path in paths.values()]
     return replace(facts, system=FakePackages(owners, described)), entries
 
@@ -567,6 +570,12 @@ def test_qt_wheel_rules(layout: Layout, facts: BuildFacts) -> None:
         ("MIT AND (GPL-2.0-only OR BSD-3-Clause)", False),
         ("GPL-2+ or AFL-2.1, and Expat and Tcl-BSDish", False),
         ("GPL-2.0-or-later WITH Classpath-exception-2.0 OR MIT", False),
+        ("GPL-2+, and LGPL-2.1+ or MIT", True),
+        ("LGPL-2.1+ or MIT, and BSD", False),
+        ("GPL v2 or v3", True),
+        ("GPLv3 or commercial", True),
+        ("GPL-3.0-only OR Other/Proprietary License", True),
+        ("GNU Affero General Public License v3 AND MIT License", True),
     ],
 )
 def test_the_licence_policy(
@@ -700,3 +709,46 @@ def test_rpm_takes_a_sibling_packages_licence(tmp_path: Path) -> None:
     assert described.licence_origin == (
         "Its licence files come from the package libX11-common, built from the same libX11-1.7.0-9.el9.src.rpm."
     )
+
+
+def test_a_committed_text_of_another_version_fails(facts: BuildFacts, cli_files: list[CollectedEntry]) -> None:
+    """A committed upstream licence text is of one upstream version: a package of another version fails."""
+    library = Path("/usr/lib64/libXau.so.6")
+    system = FakePackages({str(library): "libXau"}, {"libXau": SystemPackage("libXau", "1.0.11-1.el10", "MIT", ())})
+    problems = _problems([*cli_files, (library.name, str(library), BINARY)], replace(facts, system=system))
+    assert problems == ("libXau 1.0.11-1.el10: the committed licence text packages/libXau.txt is of version 1.0.9",)
+
+
+@pytest.mark.parametrize(
+    ("classifiers", "expected"),
+    [
+        (["License :: OSI Approved :: MIT License"], "MIT License"),
+        (["License :: OSI Approved"], ""),
+        (
+            [
+                "License :: OSI Approved :: GNU Affero General Public License v3",
+                "License :: OSI Approved :: MIT License",
+            ],
+            "GNU Affero General Public License v3 AND MIT License",
+        ),
+    ],
+)
+def test_licence_classifiers(classifiers: list[str], expected: str) -> None:
+    """Several licence classifiers all apply (a dual licence needs an override); a bare "OSI Approved" names none."""
+    assert licence_expression({}, classifiers) == expected
+
+
+def test_dnf_vault_options() -> None:
+    """AlmaLinux: the vault repositories of its own release, each checked with its signing key; elsewhere none."""
+    options = dnf_vault_options({"ID": "almalinux", "VERSION_ID": "9.6"}, "x86_64")
+    assert options[:3] == [
+        "--repofrompath=almalinux-vault-baseos,https://vault.almalinux.org/9.6/BaseOS/x86_64/os/",
+        "--setopt=almalinux-vault-baseos.gpgcheck=1",
+        "--setopt=almalinux-vault-baseos.gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux-9",
+    ]
+    assert [option.split(",")[0] for option in options[::3]] == [
+        "--repofrompath=almalinux-vault-baseos",
+        "--repofrompath=almalinux-vault-appstream",
+        "--repofrompath=almalinux-vault-crb",
+    ]
+    assert not dnf_vault_options({"ID": "ubuntu", "VERSION_ID": "24.04"}, "x86_64")

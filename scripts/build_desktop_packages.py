@@ -223,9 +223,9 @@ class RpmPackages(Database):
         version, expression, srpm = _padded_lines(fields, 3)
         present, origin = _existing(_listed_files(listed)), ""
         if not present:
-            present, origin = self._sibling_licences(package, srpm)
-        if not present:
             present = self._licence_documents(package)
+        if not present:
+            present, origin = self._sibling_licences(package, srpm)
         source = self._source(package, srpm)
         return SystemPackage(package, version, expression, present, source, origin)
 
