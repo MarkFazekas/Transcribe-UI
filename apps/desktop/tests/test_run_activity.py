@@ -82,7 +82,7 @@ class UnreachableStore(R2ObjectStore):
 
     def __init__(self, *, list_works: bool = False) -> None:
         """Use the test bucket."""
-        super().__init__(store_client(), TEST_BUCKET)
+        super().__init__(store_client(), TEST_BUCKET, identity=TEST_BUCKET)
         self.list_works = list_works
 
     @override

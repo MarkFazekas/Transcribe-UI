@@ -14,7 +14,7 @@ from support.credentials import NEVER_SHOWN, TEST_BUCKET, TEST_ENDPOINT, moto_bu
 from support.discovery import large_tree_names, media_dir
 from support.parity import Leg
 from support.runpod import Cloud, ManualClock
-from support.runs import RunsWorld, runs_ports
+from support.runs import RunsWorld, installation, runs_ports
 from support.storage import PART_BYTES, store_client
 from support.trees import build_tree
 from transcribe_ui.i18n import system
@@ -58,7 +58,7 @@ def no_credential_logs(caplog: pytest.LogCaptureFixture) -> Iterator[None]:
 def r2_store() -> Iterator[R2ObjectStore]:
     """Return the object store on an empty moto bucket, with 5 MiB parts."""
     with moto_bucket():
-        yield R2ObjectStore(store_client(), TEST_BUCKET, part_bytes=PART_BYTES)
+        yield R2ObjectStore(store_client(), TEST_BUCKET, part_bytes=PART_BYTES, identity=TEST_BUCKET)
 
 
 @pytest.fixture(scope="session")
@@ -83,7 +83,7 @@ def batch_store(batch_leg: Leg) -> Iterator[R2ObjectStore]:
     with moto_bucket():
         stored = batch_leg.backend.execute_json(store_request())
         assert stored.status == "ok"
-        yield R2ObjectStore(store_client(), TEST_BUCKET)
+        yield R2ObjectStore(store_client(), TEST_BUCKET, identity=TEST_BUCKET)
 
 
 @pytest.fixture
@@ -95,4 +95,18 @@ def runs_world(tmp_path: Path) -> Iterator[RunsWorld]:
     with closing(created), moto_bucket():
         stored = created.backend.execute_json(store_request())
         assert stored.status == "ok"
-        yield RunsWorld(created, cloud, R2ObjectStore(store_client(), TEST_BUCKET))
+        yield RunsWorld(created, cloud, R2ObjectStore(store_client(), TEST_BUCKET, identity=TEST_BUCKET))
+
+
+@pytest.fixture
+def r2_only_world(runs_world: RunsWorld, tmp_path: Path) -> Iterator[RunsWorld]:
+    """Return another installation over the same bucket and fake Runpod account, without a Runpod key."""
+    with installation(runs_world.cloud, tmp_path / "r2_only", runpod_key=False) as world:
+        yield world
+
+
+@pytest.fixture
+def keyed_world(runs_world: RunsWorld, tmp_path: Path) -> Iterator[RunsWorld]:
+    """Return another installation over the same bucket and fake Runpod account, with every credential."""
+    with installation(runs_world.cloud, tmp_path / "keyed", runpod_key=True) as world:
+        yield world

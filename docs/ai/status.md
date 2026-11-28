@@ -26,10 +26,8 @@ the status change on the current branch. On a merge conflict in this file, re-de
 
 ## In progress
 
-- M6.13 (several installations on one bucket, with its GUI) on its own branch: in progress;
-  M6's only open part.
 - M8.3 (the app icon, per-executable third-party notices, the About tab's "Third-party
-  licences" dialog) in PR #58 on `feat/m8.3-icon-notices`, with `main` (M8.4, #57) merged in:
+  licences" dialog) in PR #58 on `feat/m8.3-icon-notices`, with `main` (M8.4 #57, M6.13 #54) merged in:
   built. The PR's `release-desktop.yml` runs prove the notices on the four legs (the macOS leg
   passed on 209d59a). The earlier runs failed on rpm packages without `%license` files (now:
   the files of a sibling package from the same source RPM, the packages' documentation, which
@@ -44,8 +42,7 @@ the status change on the current branch. On a merge conflict in this file, re-de
 ## Waiting on humans
 
 - No open question. The architect runs the M8 manual acceptance on Windows (A24) after M8.6,
-  with the files of the latest release; M8 is marked built after it. M5 is built and M6 is
-  planned.
+  with the files of the latest release; M8 is marked built after it. M5 and M6 are built.
 
 ## Next
 
@@ -53,13 +50,12 @@ the status change on the current branch. On a merge conflict in this file, re-de
    `runpod-reaper` environment (deployment branch policy: `main` only); its first real run on
    `main` (run 45975242900, 2026-11-27) passed ("0 queued pods listed, 0 pods listed, pass
    ok"). `gh run list -L 3 --workflow reaper.yml` shows whether it keeps passing.
-2. M6 (desktop frontends) is planned in `docs/ai/plans/m6.md`. Merged: M6.1, M6.2, M6.14
-   (#40), M6.12 (#41), M6.7 (#42), M6.5, M6.3 (#45), M6.4 (#46), M6.6 (#47), M6.9 (#48,
-   ebae048), M6.10 (a022e03), M6.8 (#50, 6ad5b0f), M6.11 (#52, db1810c). Open: M6.13
-   (several installations on one bucket, Q28, with its GUI), M6's only open part; its merge
-   marks M6 **(built)** in architecture §10. The M4
-   Runpod trial run is deferred until everything else works (architect); nothing waits on it,
-   and it still needs the architect present and their go.
+2. M6 (desktop frontends, `docs/ai/plans/m6.md`) is built (architecture §10); M6.13 (several
+   installations on one bucket) was its last part. Its worker reads the run lease (contracts
+   1.1): no Runpod run before the new `schema-1` worker image is pushed (`release-worker.yml`
+   pushes it on `main`; an older image ignores the lease). The M4 Runpod trial run is deferred
+   until everything else works (architect); nothing waits on it, and it still needs the
+   architect present and their go.
 3. M8 (desktop release) is planned in `docs/ai/plans/m8.md` (merged, #51); M8.1 (#53,
    c43bf73), M8.2 (#56, c63861e) and M8.4 (#57, 2e80fbe) are merged, M8.3 is in PR #58, and M8
    does not wait for M7. The order is: M8.3 (notices and the app icon), then M8.5 (the release

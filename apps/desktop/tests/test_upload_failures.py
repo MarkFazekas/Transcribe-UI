@@ -88,7 +88,7 @@ class _UnreadableUpload(R2ObjectStore):
 
     def __init__(self, ending: str, gone: Path | None = None) -> None:
         """Fail the uploads of keys ending in `ending`, deleting `gone` first when given."""
-        super().__init__(shared_client(), TEST_BUCKET)
+        super().__init__(shared_client(), TEST_BUCKET, identity=TEST_BUCKET)
         self.ending = ending
         self.gone = gone
 
@@ -169,7 +169,7 @@ class _FilmChangesWhileVerified(R2ObjectStore):
 
     def __init__(self, root: Path) -> None:
         """Edit the film under this world root."""
-        super().__init__(shared_client(), TEST_BUCKET)
+        super().__init__(shared_client(), TEST_BUCKET, identity=TEST_BUCKET)
         self.root = root
 
     @override

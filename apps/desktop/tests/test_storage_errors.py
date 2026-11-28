@@ -61,7 +61,7 @@ def _failing_progress(_sent: int) -> None:
 def test_unknown_bucket_is_reported() -> None:
     """Listing a bucket that does not exist gives `r2_bucket_not_found`."""
     with moto_bucket():
-        store = R2ObjectStore(r2_client(r2_credentials(MISSING_BUCKET)), MISSING_BUCKET)
+        store = R2ObjectStore(r2_client(r2_credentials(MISSING_BUCKET)), MISSING_BUCKET, identity=MISSING_BUCKET)
         failure = _raised(store.check_access)
     assert failure.code == "r2_bucket_not_found"
     assert failure.details == {"operation": "list", "cause": "NoSuchBucket"}
@@ -81,7 +81,7 @@ def test_unknown_bucket_is_reported() -> None:
 def test_client_errors_map_to_codes(s3_code: str, http_status: int, expected: str) -> None:
     """S3 error responses become `r2_*` codes with a fixed message (never the server's text)."""
     client = store_client()
-    store = R2ObjectStore(client, TEST_BUCKET)
+    store = R2ObjectStore(client, TEST_BUCKET, identity=TEST_BUCKET)
     with Stubber(client) as stubber:
         stubber.add_client_error(
             "list_objects_v2",
@@ -103,7 +103,7 @@ def test_connection_failures_are_unreachable(error: Exception, monkeypatch: pyte
     """Connection errors and timeouts become `r2_unreachable` without the endpoint in the message."""
     client = store_client()
     monkeypatch.setattr(client, "list_objects_v2", Mock(side_effect=error))
-    failure = _raised(R2ObjectStore(client, TEST_BUCKET).check_access)
+    failure = _raised(R2ObjectStore(client, TEST_BUCKET, identity=TEST_BUCKET).check_access)
     assert failure.code == "r2_unreachable"
     assert TEST_ENDPOINT not in failure.body().model_dump_json()
 
@@ -114,7 +114,7 @@ def test_failed_part_aborts_the_upload(
     """A part that fails aborts the multipart upload and raises a `StorageError`."""
     client = store_client()
     monkeypatch.setattr(client, "upload_part", FailingCall(client.upload_part, FAILING_PART))
-    failing = R2ObjectStore(client, TEST_BUCKET, part_bytes=PART_BYTES)
+    failing = R2ObjectStore(client, TEST_BUCKET, part_bytes=PART_BYTES, identity=TEST_BUCKET)
     failure = _raised(
         lambda: failing.upload_file(BIG_KEY, make_file(tmp_path, LARGE_SIZE), AUDIO, ignore_progress, CancelFlag())
     )
@@ -126,7 +126,7 @@ def test_failed_part_aborts_the_upload(
 def test_copy_in_a_missing_bucket_names_the_bucket() -> None:
     """A copy whose HEAD gets 404 tells a missing bucket from a missing object."""
     with moto_bucket():
-        store = R2ObjectStore(r2_client(r2_credentials(MISSING_BUCKET)), MISSING_BUCKET)
+        store = R2ObjectStore(r2_client(r2_credentials(MISSING_BUCKET)), MISSING_BUCKET, identity=MISSING_BUCKET)
         failure = _raised(lambda: store.copy("src/a.mka", "retry/a.mka"))
     assert failure.code == "r2_bucket_not_found"
 
@@ -143,7 +143,7 @@ def test_copy_in_a_missing_bucket_names_the_bucket() -> None:
 def test_object_errors_map_to_codes(operation: str, s3_code: str, http_status: int, expected: str) -> None:
     """head, read and write turn S3 errors into `r2_*` codes, never the server's text."""
     client = store_client()
-    store = R2ObjectStore(client, TEST_BUCKET)
+    store = R2ObjectStore(client, TEST_BUCKET, identity=TEST_BUCKET)
     calls: dict[str, Callable[[], object]] = {
         "head_object": lambda: store.head(KEPT_KEY),
         "get_object": lambda: store.read(KEPT_KEY),
@@ -166,7 +166,7 @@ def test_sdk_messages_stay_out_of_tracebacks(monkeypatch: pytest.MonkeyPatch) ->
     client = store_client()
     sdk_error = EndpointConnectionError(endpoint_url=f"{TEST_ENDPOINT}/{TEST_BUCKET}")
     monkeypatch.setattr(client, "list_objects_v2", Mock(side_effect=sdk_error))
-    failure = _raised(R2ObjectStore(client, TEST_BUCKET).check_access)
+    failure = _raised(R2ObjectStore(client, TEST_BUCKET, identity=TEST_BUCKET).check_access)
     rendered = "".join(traceback.format_exception(failure))
     assert TEST_ENDPOINT not in rendered
     assert TEST_BUCKET not in rendered
@@ -184,7 +184,7 @@ def test_broken_aws_profile_is_a_storage_error(tmp_path: Path, monkeypatch: pyte
 
 def test_too_many_parts_is_refused_before_upload(r2_store: R2ObjectStore, tmp_path: Path) -> None:
     """A file needing more than 10 000 parts is refused before a multipart upload starts."""
-    tiny_parts = R2ObjectStore(store_client(), TEST_BUCKET, part_bytes=1)
+    tiny_parts = R2ObjectStore(store_client(), TEST_BUCKET, part_bytes=1, identity=TEST_BUCKET)
     source = make_file(tmp_path, MAX_PARTS + 1)
     failure = _raised(lambda: tiny_parts.upload_file(BIG_KEY, source, AUDIO, ignore_progress, CancelFlag()))
     assert failure.code == "r2_object_too_large"
@@ -197,7 +197,7 @@ def test_failed_complete_aborts_the_upload(
     """A failing `CompleteMultipartUpload` aborts the upload and leaves no object."""
     client = store_client()
     monkeypatch.setattr(client, "complete_multipart_upload", FailingCall(client.complete_multipart_upload, 1))
-    failing = R2ObjectStore(client, TEST_BUCKET, part_bytes=PART_BYTES)
+    failing = R2ObjectStore(client, TEST_BUCKET, part_bytes=PART_BYTES, identity=TEST_BUCKET)
     _raised(lambda: failing.upload_file(BIG_KEY, make_file(tmp_path, LARGE_SIZE), AUDIO, ignore_progress, CancelFlag()))
     assert not r2_store.abort_uploads(BATCH_PREFIX)
     assert r2_store.head(BIG_KEY) is None
