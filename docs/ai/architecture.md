@@ -1426,11 +1426,16 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     of no return and was confirmed, so the rest is deleted without a question; manifest still
     there: the marker is deleted and the batch stays as it was; neither: nothing to do, once
     the bucket is proven to exist (`check_access`, once per refresh) and nothing is left under
-    the prefix. Two computers cleaning the same job at once
-    may delete each other's marker; this is accepted. A computer whose marker is gone while
-    objects are left under the prefix (and no manifest) cannot tell that from an upload in
-    progress: it keeps its record (logged) and deletes nothing, and the deletion is finished by
-    the other computer's record or by `cleanup_cloud` repeated with the id. The
+    the prefix. Neither the manifest nor the marker while objects are left under the prefix
+    cannot be told from an upload in progress (an uploader reclaiming its prefix, or two
+    computers cleaning the same job, one of them deleting the shared marker): the record is
+    kept and nothing is deleted, until the uploader publishes its manifest again (the record is
+    then dropped) or the prefix becomes empty; repeating `cleanup_cloud` then gives
+    `batch_not_found`, as below. This may last for good (an abandoned reclaim); it is
+    accepted, and only the first refresh that keeps a record warns (the record's `noted`; later
+    ones log at debug level). A cancelled cleanup removes the shared marker only while the
+    manifest is still there, so a cleanup of another computer past its point of no return
+    keeps its marker. The
     record is then dropped, and the response lists the finished ones (`finished_cleanups`; the
     Cloud page notes them). A marker without a manifest is the proof that an interrupted cleanup left the
     rest, transcribed or not: repeating the request asks `cleanup_unknown_leftover` (details:

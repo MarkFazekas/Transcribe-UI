@@ -180,6 +180,8 @@ class PendingCleanupRow(Base):
     bucket: Mapped[str] = mapped_column(String, primary_key=True)
     batch_id: Mapped[str] = mapped_column(String(BATCH_ID_LENGTH), primary_key=True)
     started_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    # Whether a refresh warned that it keeps the record (objects left without the marker).
+    noted: Mapped[bool] = mapped_column(default=False)
 
 
 class LeaseRow(Base):

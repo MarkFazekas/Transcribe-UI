@@ -34,7 +34,7 @@ from transcribe_ui.cleanup.stages import Purge, delete_unknown
 from transcribe_ui.runs.cloud import open_store
 from transcribe_ui.runs.responses import RefreshStatusResponse
 from transcribe_ui.state.models import PendingCleanupRow
-from transcribe_ui.storage.r2 import R2ObjectStore
+from transcribe_ui.storage.r2 import ObjectInfo, R2ObjectStore
 
 # Another bucket of the same account.
 OTHER_BUCKET = "another-bucket"
@@ -181,3 +181,30 @@ def test_a_record_waits_for_its_bucket(world: RunsWorld) -> None:
     back = ok_as(send(world, "refresh_status", recheck=True), RefreshStatusResponse)
     shown = (kept, back.finished_cleanups, _pending(world), keys_under(world.store, FOREIGN_BATCH_ID))
     assert shown == (((), [FOREIGN_BATCH_ID]), (FOREIGN_BATCH_ID,), [], [])
+
+
+class _OtherCleanupPassed(R2ObjectStore):
+    """The world's store; after this cleanup saw the manifest, another computer deletes it and this one is cancelled."""
+
+    def __init__(self, store: R2ObjectStore, flag: CancelFlag) -> None:
+        """Delegate to `store`'s client and bucket."""
+        super().__init__(store._client, store._bucket, identity=store.identity)  # noqa: SLF001 -- the world's test bucket
+        self._flag = flag
+
+    def head(self, key: str) -> ObjectInfo | None:
+        """HEAD; right after this cleanup saw the manifest, the other one deletes it, and this one is cancelled."""
+        found = super().head(key)
+        if key == manifest_key(FOREIGN_BATCH_ID) and found is not None and not self._flag.is_cancelled():
+            self.delete(key)
+            self._flag.cancel()
+        return found
+
+
+def test_a_cancel_keeps_a_passed_cleanups_marker(world: RunsWorld) -> None:
+    """Cancelled after another computer deleted the manifest: the shared marker stays, so that cleanup can finish."""
+    flag = CancelFlag()
+    purge = Purge(_OtherCleanupPassed(world.store, flag), world.context(flag), "cleanup_cloud")
+    with pytest.raises(CancelledError):
+        delete_unknown(purge, FOREIGN_BATCH_ID)
+    left = keys_under(world.store, FOREIGN_BATCH_ID)
+    assert left == [deleting_key(FOREIGN_BATCH_ID), AUDIO]

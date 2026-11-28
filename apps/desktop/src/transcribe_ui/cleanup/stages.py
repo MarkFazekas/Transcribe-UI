@@ -95,8 +95,10 @@ def delete_unknown(purge: Purge, batch_id: str) -> int:
     """Delete every object of a batch this database does not know: the marker first, the manifest next, the marker last.
 
     Return the multipart uploads aborted. The marker is not counted as a deleted object. A
-    cancel before the manifest delete removes the marker again (best effort; the refresh's
-    `cleanup/pending.py` is the fallback), so the batch stays as it was.
+    cancel before the manifest delete removes the marker again while the manifest is still there
+    (best effort; the refresh's `cleanup/pending.py` is the fallback), so the batch stays as it
+    was; with the manifest gone (another computer's cleanup passed its point of no return) the
+    marker is kept.
 
     Raises:
         CancelledError: Cancelled before the marker or between two deletes.
@@ -111,10 +113,25 @@ def delete_unknown(purge: Purge, batch_id: str) -> int:
     try:
         purge.key(manifest_key(batch_id))
     except CancelledError:
-        drop_marker(store, batch_id)
+        _undo_marker(store, batch_id)
         raise
     finish_unknown(purge, batch_id)
     return aborted
+
+
+def _undo_marker(store: ObjectStore, batch_id: str) -> None:
+    """Remove the marker of a cancelled cleanup, but only while the manifest is still there.
+
+    With the manifest gone, another computer's cleanup of the same batch has passed its point of
+    no return, and the shared marker is what lets it be finished; an R2 error keeps it too.
+    """
+    try:
+        manifest = store.head(manifest_key(batch_id)) is not None
+    except StorageError:
+        logger.warning("The cleanup marker of %s is kept: its manifest could not be checked", batch_id)
+        return
+    if manifest:
+        drop_marker(store, batch_id)
 
 
 def finish_unknown(purge: Purge, batch_id: str) -> None:

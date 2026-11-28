@@ -10,7 +10,7 @@ under the runs lock and the batch's lock (only tried), with no transaction open 
   confirmed it; the rest is deleted without another question (`stages.finish_unknown`);
 - manifest still there: the deletion never got past the marker; the marker is deleted and the
   batch stays as it was;
-- neither: nothing is left to do.
+- neither, and nothing under the prefix: nothing is left to do.
 
 The record is then dropped. Each record names its bucket (the store's identity, a hash of the
 endpoint and bucket name the store was opened with): only the records of the configured bucket
@@ -18,11 +18,13 @@ are settled, the others wait until it is configured again. A
 record with neither object is dropped only once the bucket is proven to exist (once per refresh).
 A batch a live run lease lists, or whose lock is busy, waits for a later refresh, and so does one
 R2 fails for: an error about the object is logged and the others go on, one about R2 itself stops
-the settling until the next refresh. Two computers cleaning the same job at once may delete each
-other's marker: a computer whose marker is gone while objects are left under the prefix (no
-manifest either) cannot tell that from an upload in progress, so it keeps its record (logged) and
-deletes nothing; the other computer's own record, or `cleanup_cloud` repeated with the id, finishes
-the deletion. Repeating `cleanup_cloud` with the id still works as before.
+the settling until the next refresh. Neither the manifest nor the marker while objects are left
+under the prefix cannot be told from an upload in progress (an uploader reclaiming its prefix, or
+two computers cleaning the same job, one of them deleting the shared marker): the record is kept
+and nothing is deleted, until the uploader publishes its manifest again (the record is then
+dropped) or the prefix becomes empty. This may last for good (an abandoned reclaim); it is
+accepted, and only the first refresh that keeps a record warns (later ones log at debug level).
+A cancelled cleanup removes the shared marker only while the manifest is still there.
 """
 
 import logging
@@ -121,9 +123,8 @@ class _Settling:
         elif not manifest:
             self._prove()
             if store.list_objects(batch_prefix(batch_id)):
-                # Objects but neither the manifest nor the marker (another computer's cleanup
-                # deleted this marker): perhaps an upload in progress, so nothing is deleted here.
-                logger.warning("The interrupted cleanup of %s left objects without its marker; it is kept", batch_id)
+                # Objects but neither the manifest nor the marker: perhaps an upload in progress.
+                _note_kept(context, store, batch_id)
                 return
         drop_pending(context, store, batch_id)
 
@@ -132,6 +133,17 @@ class _Settling:
         if not self._proven:
             self._store.check_access()
             self._proven = True
+
+
+def _note_kept(context: RequestContext, store: ObjectStore, batch_id: str) -> None:
+    """Log that a record is kept with objects but no marker: a warning the first time, then at debug level."""
+    with context.ports.state.session() as session:
+        row = session.get(PendingCleanupRow, (store.identity, batch_id))
+        first = row is not None and not row.noted
+        if row is not None:
+            row.noted = True
+    level = logging.WARNING if first else logging.DEBUG
+    logger.log(level, "The interrupted cleanup of %s left objects without its marker; it is kept", batch_id)
 
 
 def _drop(session: Session, bucket: str, batch_id: str) -> None:

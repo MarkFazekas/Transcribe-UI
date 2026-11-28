@@ -6,6 +6,7 @@ credentials, the bucket) stops the settling, and every record waits for the next
 about a single object keeps that record and the others go on.
 """
 
+import logging
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from support.credentials import TEST_ACCESS_KEY_ID, TEST_BUCKET, TEST_SECRET, mo
 from support.runs import JSON_TYPE, RunsWorld
 from support.storage import store_client
 from support.upload import upload_world
-from transcribe_contracts.layout import audio_key, batch_prefix
+from transcribe_contracts.layout import audio_key, manifest_key
 from transcribe_ui.cleanup.pending import finish_pending_cleanups, record_pending
 from transcribe_ui.credentials.classes import R2Credentials
 from transcribe_ui.state.models import PendingCleanupRow
@@ -27,6 +28,8 @@ from transcribe_ui.storage.r2 import ObjectInfo, R2ObjectStore
 
 # Two jobs of other computers whose cleanup was interrupted.
 JOBS = ("batch_20260101_090000", "batch_20260101_100000")
+# The logger of the settling.
+PENDING_LOGGER = "transcribe_ui.cleanup.pending"
 # An item of the first job.
 ITEM_ID = "01JDZZZZZZZZZZZZZZZZZZZZ09"
 # One endpoint written in two ways, and the bucket.
@@ -123,11 +126,19 @@ def test_a_missing_bucket_keeps_the_record(world: RunsWorld) -> None:
     assert (finish_pending_cleanups(context, store), _left(world)) == ((), 1)
 
 
-def test_objects_without_the_marker_keep_the_record(world: RunsWorld) -> None:
-    """Neither the manifest nor the marker, but objects are left (another computer deleted this marker): kept."""
+def test_objects_without_the_marker_keep_the_record(world: RunsWorld, caplog: pytest.LogCaptureFixture) -> None:
+    """Objects but neither the manifest nor the marker: kept (one warning), until the upload's manifest drops it.
+
+    Nothing is deleted: it may be an upload in progress.
+    """
     store = R2ObjectStore(store_client(), TEST_BUCKET, identity="test-bucket")
-    world.store.write(audio_key(JOBS[0], ITEM_ID, "flac", None), b"{}", JSON_TYPE)
+    audio = audio_key(JOBS[0], ITEM_ID, "flac", None)
+    world.store.write(audio, b"{}", JSON_TYPE)
     context = world.context()
     record_pending(context, store, JOBS[0])
-    finished = finish_pending_cleanups(context, store)
-    assert (finished, _left(world), len(world.store.list_objects(batch_prefix(JOBS[0])))) == ((), 1, 1)
+    with caplog.at_level(logging.DEBUG, logger=PENDING_LOGGER):
+        kept = [(finish_pending_cleanups(context, store), _left(world)) for _check in range(2)]
+    levels = [record.levelno for record in caplog.records if record.name == PENDING_LOGGER]
+    world.store.write(manifest_key(JOBS[0]), b"{}", JSON_TYPE)
+    published = (finish_pending_cleanups(context, store), _left(world), world.store.head(audio) is not None)
+    assert (kept, levels, published) == ([((), 1), ((), 1)], [logging.WARNING, logging.DEBUG], ((), 0, True))
