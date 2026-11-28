@@ -38,8 +38,8 @@ the status change on the current branch. On a merge conflict in this file, re-de
 
 - Questions: Q36 (product, the app icon) for M8.3; it does not block M6. The architect runs the
   M8 manual acceptance on Windows (A24) with the files of the latest green `release-desktop.yml`
-  run on `main`; M8.5 follows it and marks M8 built. M5 is built
-  and M6 is planned.
+  run on `main`; M8.5 follows it and marks M8 built. M5 is built and M6 is
+  planned.
 
 ## Next
 
