@@ -306,7 +306,8 @@ jobs:
     # no drafts). Needs every build leg, so a release has all eight files or none.
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The tarball's download (at most about 10 minutes) and the dry run's reads (at most about 10).
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -337,11 +338,15 @@ jobs:
     # pre-release while scripts/release_desktop.py says so. A re-run converges: a published
     # release with exactly these files ends the job unchanged, a draft left by a failed upload is
     # deleted and the release created again, anything else fails without a change (a human looks).
-    # The only job with `contents: write`; the `desktop-release` environment allows only main.
+    # Every published file's SHA-256 on GitHub must equal the one its notes state, whichever run
+    # published it. The only job with `contents: write`; the `desktop-release` environment allows
+    # only main.
     needs: release-check
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # The publication's worst case is about 40 minutes (scripts/release_desktop_github.py), the
+    # tarball's download about 10.
+    timeout-minutes: 75
     environment: desktop-release
     permissions:
       contents: write

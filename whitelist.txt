@@ -460,3 +460,4 @@ osi
 gh
 prerelease
 a25
+checksums

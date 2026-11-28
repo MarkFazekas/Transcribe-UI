@@ -52,8 +52,7 @@ xattr -d com.apple.quarantine transcribe-ui-macos-arm64-cli
 chmod +x transcribe-ui-macos-arm64-cli
 ```
 
-After an update, macOS may ask again whether the app may use the stored credentials in the
-keychain: each unsigned build is a new app to the keychain.
+If macOS asks whether Transcribe-UI may use its stored credentials in the keychain, allow it.
 
 ### Linux
 

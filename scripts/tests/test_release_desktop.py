@@ -4,13 +4,17 @@ The notes are compared with `golden/release-notes.md`; regenerate it with `UPDAT
 """
 
 import os
+from datetime import datetime
 from pathlib import Path
 from types import MappingProxyType
 
 import pytest
+from build_desktop import Commit
+from build_ffmpeg_fetch import Fetched
+from build_ffmpeg_pins import FFMPEG as PINNED_FFMPEG
 from build_ffmpeg_pins import PLATFORMS, Source
-from release_desktop import expected_downloads, file_set_problems
-from release_desktop_notes import NOTES_TEMPLATE, Download, NotesFacts, render_notes
+from release_desktop import Folders, expected_downloads, file_set_problems, prepare
+from release_desktop_notes import NOTES_TEMPLATE, Download, NotesFacts, published_checksums, render_notes
 
 # The golden release notes.
 GOLDEN_NOTES = Path(__file__).resolve().parent / "golden" / "release-notes.md"
@@ -31,6 +35,8 @@ SHA1_HEX = 40
 SHA256_HEX = 64
 # A commit hash.
 SHA = "abc1234def5678abc1234def5678abc1234def56"
+# When the commit was committed.
+COMMITTED = datetime.fromisoformat("2026-11-28T12:00:00+00:00")
 # A pinned FFmpeg source (not the real pin, so a version bump does not change the golden file).
 FFMPEG = Source(
     name="FFmpeg",
@@ -129,3 +135,33 @@ def test_a_placeholder_without_a_value_fails() -> None:
     """A template naming a value the facts do not give is an error, not an empty spot."""
     with pytest.raises(KeyError, match="checksum"):
         render_notes(_facts(prerelease=True), "${version} ${checksum}")
+
+
+def test_the_notes_state_each_file_s_checksum() -> None:
+    """The checksums a publication compares GitHub's with are read back from the rendered table."""
+    facts = _facts(prerelease=True)
+    rendered = render_notes(facts, NOTES_TEMPLATE.read_text(encoding="utf-8"))
+    assert published_checksums(rendered) == {download.name: download.sha256 for download in facts.downloads}
+
+
+def _fake_fetch(source: Source, downloads: Path) -> Fetched:
+    """Stand in for the download: only the pin's first URL is asked for; a tarball is written."""
+    assert source.urls == PINNED_FFMPEG.urls[:1]
+    downloads.mkdir(parents=True)
+    tarball = downloads / source.archive
+    tarball.write_bytes(b"source")
+    return Fetched(tarball, source.urls[0])
+
+
+def test_a_release_is_prepared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nine files (the source last), their SHA-256 and the notes stating them, for the stamped commit."""
+    folders = Folders(tmp_path / "assets", tmp_path / "source", tmp_path / "out" / "notes.md")
+    _write_files(folders.assets, RELEASE_FILES)
+    tarball = folders.source / PINNED_FFMPEG.archive
+    monkeypatch.setattr("release_desktop.fetch", _fake_fetch)
+    commit = Commit(SHA, COMMITTED)
+    request = prepare(folders, commit)
+    assert request.files == (*(folders.assets / name for name in RELEASE_FILES), tarball)
+    assert (len(request.digests), request.digests[tarball.name]) == (len(RELEASE_FILES) + 1, PINNED_FFMPEG.sha256)
+    assert (request.tag, request.commit, request.prerelease) == ("desktop-20261128-abc1234", SHA, True)
+    assert published_checksums(folders.notes.read_text(encoding="utf-8")) == dict(request.digests)

@@ -8,6 +8,7 @@ placeholders are `string.Template` ones (`${name}`); a missing value fails the r
 Standard library only.
 """
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from string import Template
@@ -38,6 +39,8 @@ PRERELEASE_NOTE = (
 )
 # The header of the table of downloads.
 DOWNLOADS_HEADER = "| File | For | SHA-256 |\n|---|---|---|"
+# A row of the table of downloads, as `_download_row` writes it: the file's name and its SHA-256.
+DOWNLOAD_ROW = re.compile(r"^\| `(?P<name>[^`]+)` \| .* \| `(?P<sha256>[0-9a-f]{64})` \|$", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -79,6 +82,11 @@ class NotesFacts:
 
 def _download_row(download: Download) -> str:
     return f"| `{download.name}` | {download.label} | `{download.sha256}` |"
+
+
+def published_checksums(notes: str) -> dict[str, str]:
+    """Return the SHA-256 of each file as the table of downloads in rendered notes states it."""
+    return {row["name"]: row["sha256"] for row in DOWNLOAD_ROW.finditer(notes)}
 
 
 def downloads_table(downloads: Sequence[Download]) -> str:

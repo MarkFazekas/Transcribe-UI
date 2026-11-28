@@ -3196,8 +3196,10 @@ Few unit tests; mostly regression and flow tests:
   limits, the licences with the FFmpeg configure lines). Releases are pre-releases until M7 is
   built (GitHub's `/releases/latest/download/` links skip them, so the README links to the
   releases page). A re-run converges (`tooling.md` "Desktop release"): a published release
-  with exactly the nine files is left as it is, drafts with its tag (an upload that was killed)
-  are deleted and the release is created again, and anything else fails without a change.
+  with exactly the nine files, each with GitHub's SHA-256 equal to the one its notes state, is
+  left as it is, drafts with its tag (an upload that was killed) are deleted and the release is
+  created again, and anything else (a corrupted upload too, whichever run made it) fails
+  without a change.
   Builds are unsigned (macOS users
   confirm the first start once with "Open Anyway" in System Settings, or clear the quarantine
   flag of the CLI; Windows SmartScreen may warn).

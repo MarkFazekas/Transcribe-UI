@@ -19,8 +19,8 @@ says what it would do.
 """
 
 import argparse
+import subprocess
 import sys
-import time
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -38,9 +38,8 @@ from build_desktop import (
 from build_desktop_licences import PROJECT_URL
 from build_ffmpeg_fetch import fetch, sha256_of
 from build_ffmpeg_pins import FFMPEG, PLATFORMS, ZLIB, configure_arguments
-from build_ffmpeg_steps import tool
-from release_desktop_gh import GhCli
-from release_desktop_github import GitHubError, ReleaseRequest, check_only, publish
+from release_desktop_classes import ReleaseRequest
+from release_desktop_gh import run_on_github
 from release_desktop_notes import NOTES_TEMPLATE, Download, NotesFacts, render_notes
 from smoke_desktop_floor import linux_packages
 
@@ -53,6 +52,9 @@ DEFAULT_SOURCE_DIR = REPO_ROOT / "build" / "release" / "source"
 DEFAULT_NOTES = REPO_ROOT / "build" / "release" / "notes.md"
 # The release's title before its version.
 TITLE_PREFIX = "Transcribe-UI"
+# What preparing a release may raise: a file or the FFmpeg source missing or wrong, git failing,
+# the manifest without a version, the notes' template naming an unknown or malformed value.
+PREPARE_ERRORS = (RuntimeError, OSError, subprocess.CalledProcessError, KeyError, TypeError, ValueError)
 # The order of the variants in the notes' table of files.
 NOTES_VARIANTS: tuple[Variant, ...] = ("gui", "cli")
 
@@ -167,19 +169,6 @@ def _log(message: str) -> None:
     sys.stdout.flush()
 
 
-def _github(repository: str, request: ReleaseRequest, *, dry_run: bool) -> list[str]:
-    try:
-        github = GhCli(tool("gh"), repository)
-    except FileNotFoundError as error:
-        return [str(error)]
-    if not dry_run:
-        return publish(github, request, pause=time.sleep, log=_log)
-    try:
-        return check_only(github, request, _log)
-    except GitHubError as error:
-        return [str(error)]
-
-
 def parse_arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """Parse the command line."""
     parser = argparse.ArgumentParser(description="Check and publish a desktop release.")
@@ -203,14 +192,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     folders = Folders(assets, source, args.notes.resolve())
     try:
         request = prepare(folders, head_commit())
-    except (RuntimeError, OSError) as error:
-        sys.stderr.write(f"{error}\n")
+    except PREPARE_ERRORS as error:
+        sys.stderr.write(f"The release could not be prepared: {type(error).__name__}: {error}\n")
         return 1
     count = len(request.files)
     _log(f"{request.title}: {count} files checked, the notes are in {request.notes}")
     if args.command == "check":
         return 0
-    problems = _github(args.repo, request, dry_run=args.dry_run)
+    problems = run_on_github(args.repo, request, dry_run=args.dry_run, log=_log)
     for problem in problems:
         sys.stderr.write(f"{problem}\n")
     return 1 if problems else 0

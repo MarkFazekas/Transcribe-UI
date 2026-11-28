@@ -8,15 +8,18 @@ token from `GH_TOKEN`; every call has a time limit, and an answer of an unexpect
 import json
 import subprocess
 import sys
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from release_desktop_github import Asset, GitHubError, Release, ReleaseRequest
+from build_ffmpeg_steps import tool
+from release_desktop_classes import Asset, GitHubError, Log, Release, ReleaseRequest
+from release_desktop_github import check_only, publish
 
 # Seconds a `gh api` call may take.
-API_TIMEOUT_S = 120
+API_TIMEOUT_S = 60
 # Seconds `gh release create` may take, uploads included (nine files, a few hundred MB).
-CREATE_TIMEOUT_S = 900
+CREATE_TIMEOUT_S = 600
 # Releases per page when listing.
 PAGE_SIZE = 100
 
@@ -73,7 +76,9 @@ def parse_release(answer: object) -> Release:
         raise UnexpectedAnswerError(answer, Release)
     listed = _list(fields.get("assets"))
     assets = tuple(parse_asset(asset) for asset in listed)
-    return Release(release_id, _text(fields, "tag_name"), draft, assets)
+    body = fields.get("body")
+    notes = body if isinstance(body, str) else ""
+    return Release(release_id, _text(fields, "tag_name"), draft, assets, notes)
 
 
 def tag_target(refs: object, tag: str) -> str | None:
@@ -104,6 +109,30 @@ def create_command(gh: str, repository: str, request: ReleaseRequest) -> list[st
     if request.prerelease:
         command.append("--prerelease")
     return command
+
+
+def finished(command: Sequence[str], what: str, *, timeout_s: float, capture: bool) -> str:
+    """Run a gh command; return its standard output ("" when not captured, so it shows in the log).
+
+    Raises:
+        GitHubError: It could not be started, ran past `timeout_s` (it was killed) or failed.
+    """
+    try:
+        completed = subprocess.run(
+            command,
+            capture_output=capture,
+            encoding="utf-8",
+            timeout=timeout_s,
+            check=False,
+        )
+    except (subprocess.TimeoutExpired, OSError) as error:
+        msg = f"{what} did not finish: {error}"
+        raise GitHubError(msg) from error
+    if completed.returncode:
+        stderr = (completed.stderr or "").strip()
+        msg = f"{what} failed (exit {completed.returncode}): {stderr}"
+        raise GitHubError(msg)
+    return completed.stdout or ""
 
 
 @dataclass(frozen=True)
@@ -140,14 +169,7 @@ class GhCli:
         """
         sys.stdout.flush()
         command = create_command(self.gh, self.repository, request)
-        try:
-            completed = subprocess.run(command, timeout=CREATE_TIMEOUT_S, check=False)
-        except subprocess.TimeoutExpired as error:
-            msg = f"gh release create took longer than {CREATE_TIMEOUT_S} s"
-            raise GitHubError(msg) from error
-        if completed.returncode:
-            msg = f"gh release create failed (exit {completed.returncode})"
-            raise GitHubError(msg)
+        finished(command, "gh release create", timeout_s=CREATE_TIMEOUT_S, capture=False)
 
     def _api(self, arguments: Sequence[str]) -> object:
         """Return the JSON answer of `gh api` (None for an empty one).
@@ -155,22 +177,24 @@ class GhCli:
         Raises:
             GitHubError: The call failed, timed out or answered no JSON.
         """
-        shown = " ".join(arguments)
+        what = f"gh api {' '.join(arguments)}"
         command = [self.gh, "api", *arguments]
-        try:
-            completed = subprocess.run(
-                command, capture_output=True, encoding="utf-8", timeout=API_TIMEOUT_S, check=False
-            )
-        except subprocess.TimeoutExpired as error:
-            msg = f"gh api {shown} took longer than {API_TIMEOUT_S} s"
-            raise GitHubError(msg) from error
-        if completed.returncode:
-            msg = f"gh api {shown} failed (exit {completed.returncode}): {completed.stderr.strip()}"
-            raise GitHubError(msg)
-        if not completed.stdout.strip():
+        answer = finished(command, what, timeout_s=API_TIMEOUT_S, capture=True)
+        if not answer.strip():
             return None
         try:
-            return json.loads(completed.stdout)
+            return json.loads(answer)
         except json.JSONDecodeError as error:
-            msg = f"gh api {shown} answered no JSON: {error}"
+            msg = f"{what} answered no JSON: {error}"
             raise GitHubError(msg) from error
+
+
+def run_on_github(repository: str, request: ReleaseRequest, *, dry_run: bool, log: Log) -> list[str]:
+    """Publish the release through `gh` (with `dry_run`, only say what would be done); return the problems."""
+    try:
+        github = GhCli(tool("gh"), repository)
+    except FileNotFoundError as error:
+        return [str(error)]
+    if dry_run:
+        return check_only(github, request, pause=time.sleep, log=log)
+    return publish(github, request, pause=time.sleep, log=log)
