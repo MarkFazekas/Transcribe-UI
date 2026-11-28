@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt
 from PySide6.QtTest import QAbstractItemModelTester
-from PySide6.QtWidgets import QFileDialog, QWidget
+from PySide6.QtWidgets import QFileDialog, QStyle, QToolButton, QWidget
 from pytestqt.qtbot import QtBot
 
 from support.discovery import FILM, PODCAST, media_dir
@@ -35,7 +35,7 @@ from transcribe_ui.gui.selection.choices import LanguageChoice
 from transcribe_ui.gui.selection.filters import FilterInput
 from transcribe_ui.gui.selection.models import SelectionTreeModel
 from transcribe_ui.gui.selection.view import NewJobPage
-from transcribe_ui.gui.selection.widgets import FileLanguages, LanguageChecks
+from transcribe_ui.gui.selection.widgets import FileLanguages, LanguageChecks, LanguageMenu
 from transcribe_ui.gui.shell import MainWindow
 from transcribe_ui.upload.classes import RunUploadRequest
 
@@ -352,3 +352,12 @@ def test_the_last_own_language_can_go(qtbot: QtBot) -> None:
     assert (panel.same.isChecked(), panel.checks.isEnabled(), panel.checks.ticked()) == (False, True, ())
     panel.checks.boxes[HUNGARIAN].click()
     assert received == [ENGLISH_ONLY, None, (HUNGARIAN,)]
+
+
+def test_the_subtitle_filter_shows_its_whole_text(qtbot: QtBot) -> None:
+    """The subtitle filter's button leaves room for the menu arrow the style draws over an instant popup's text."""
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    button = LanguageMenu(lambda: None, parent)
+    arrow = button.style().pixelMetric(QStyle.PixelMetric.PM_MenuButtonIndicator, None, button)
+    assert button.sizeHint().width() == QToolButton.sizeHint(button).width() + arrow

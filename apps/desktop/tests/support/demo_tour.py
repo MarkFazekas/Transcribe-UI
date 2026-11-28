@@ -9,13 +9,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog, QPushButton
+from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt
+from PySide6.QtWidgets import QAbstractButton, QAbstractItemView, QFileDialog, QLabel, QPushButton, QTabBar, QWidget
 from pytestqt.qtbot import QtBot
 
 from support.batches import FIRST_BATCH_ID
 from support.cloud import ManualTimers
-from support.demo import DEMO_LANGUAGES, worker_finished, worker_transcribing
+from support.demo import DEMO_LANGUAGES, DEMO_MEDIA, worker_finished, worker_transcribing
 from support.flow_window import (
     WAIT_MS,
     cloud_page,
@@ -59,6 +59,27 @@ class Demo:
     folder: Path
 
 
+def _view_texts(view: QAbstractItemView) -> list[str]:
+    model = view.model()
+    top = QModelIndex()
+    rows = range(model.rowCount(top))
+    # A list model's `columnCount` is private in PySide6; it has one column.
+    columns = range(1 if isinstance(model, QAbstractListModel) else model.columnCount(top))
+    cells = (model.index(row, column) for row in rows for column in columns)
+    return [str(model.data(cell)) for cell in cells]
+
+
+def shown_texts(widget: QWidget) -> str:
+    """Return the texts the widget shows, one per line: labels, buttons, tabs and the top rows of item views."""
+    texts = [label.text() for label in widget.findChildren(QLabel)]
+    texts.extend(button.text() for button in widget.findChildren(QAbstractButton))
+    for tabs in widget.findChildren(QTabBar):
+        texts.extend(tabs.tabText(index) for index in range(tabs.count()))
+    for view in widget.findChildren(QAbstractItemView):
+        texts.extend(_view_texts(view))
+    return "\n".join(texts)
+
+
 def new_job(qtbot: QtBot, demo: Demo, monkeypatch: pytest.MonkeyPatch) -> NewJobPage:
     """New job: choose the library (the system dialog answers it), tick it and both languages; return the page."""
     window = demo.window
@@ -76,7 +97,7 @@ def new_job(qtbot: QtBot, demo: Demo, monkeypatch: pytest.MonkeyPatch) -> NewJob
         if not boxes[code].isChecked():
             boxes[code].click()
     page.tree_area.tree.expandAll()
-    settle(qtbot, window)
+    settle(qtbot, window, lambda: page.footer.totals.text().startswith(f"{len(DEMO_MEDIA)} files selected"))
     return page
 
 

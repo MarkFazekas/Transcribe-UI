@@ -8,12 +8,14 @@ in pytest's base folder, which the script fixes, so the paths the pictures show 
 """
 
 import os
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import closing
 from functools import partial
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
+from PySide6.QtGui import QImageWriter
 from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
@@ -27,6 +29,7 @@ from support.demo_tour import (
     download_dialog,
     new_job,
     reviewed,
+    shown_texts,
     start,
     transcribed,
     transcribing,
@@ -52,18 +55,37 @@ START_WIDTH = 720
 DOWNLOAD_SIZE = (940, 520)
 # Quality Qt's PNG writer turns into the highest zlib level: the smallest file.
 SMALLEST_PNG = 0
+# Texts the README quotes from each picture (its captions and its cost example).
+QUOTED: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "review": ("Embedded subtitles (2)", "Audio tracks (2)"),
+        "start": ("18 transcriptions in 1 job, 15 h 50 min of audio", "0.24 USD to 0.94 USD"),
+        "cloud": ("6/18", "1 h 3 min left", "0.18 USD"),
+        "job": ("Failed", "No speech"),
+        "download": ("15 subtitles will be placed, 3 skipped",),
+    }
+)
 # Prefix of the demo leg's bucket.
 DEMO_BUCKET_PREFIX = "transcribe-demo-"
 
 
 def picture(widget: QWidget, name: str) -> None:
-    """Write what the widget shows now as `<name>.png` into the pictures' folder, compressed as far as PNG goes."""
+    """Write what the widget shows now as `<name>.png` into the pictures' folder, compressed as far as PNG goes.
+
+    The texts the README quotes from the picture (`QUOTED`) must be shown, so the README cannot drift.
+    """
+    shown = shown_texts(widget)
+    unseen = [text for text in QUOTED.get(name, ()) if text not in shown]
+    assert not unseen, f"{name}: the README quotes {unseen}, the picture shows:\n{shown}"
     folder = os.environ.get(SCREENSHOTS_VARIABLE)
     if not folder:
         pytest.fail(f"set {SCREENSHOTS_VARIABLE} to the folder of the pictures (scripts/screenshots.py does)")
     QApplication.processEvents()
     path = Path(folder) / f"{name}.png"
-    assert widget.grab().toImage().save(str(path), b"PNG", SMALLEST_PNG), f"cannot write {path}"
+    # The writer takes the format from the suffix: `QImage.save` refuses the format as the bytes its stubs ask for.
+    writer = QImageWriter(str(path))
+    writer.setQuality(SMALLEST_PNG)
+    assert writer.write(widget.grab().toImage()), f"cannot write {path}: {writer.errorString()}"
 
 
 def _window(qtbot: QtBot, backend: Backend, log_dir: Path) -> MainWindow:

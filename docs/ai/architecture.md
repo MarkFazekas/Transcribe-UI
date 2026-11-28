@@ -1731,7 +1731,7 @@ database):
 ### 3.6 Credentials
 
 - R2 access key/secret, R2 endpoint/bucket and the Runpod API key are stored with `keyring`
-  (Windows Credential Locker, macOS Keychain, Linux Secret Service) under the service
+  (Windows Credential Manager, macOS Keychain, Linux Secret Service) under the service
   `transcribe-ui`, one entry per credential (`r2_endpoint_url`, `r2_bucket`,
   `r2_access_key_id`, `r2_secret_access_key`, `runpod_api_key`). Non-secret settings live in a
   JSON config file in the user config dir. (`credentials/store.py`; the backend is injected:
@@ -3266,8 +3266,10 @@ next step are in `docs/ai/status.md`.
   `LANGUAGE=hu` showing an app help text in Hungarian) and bundle the `.mo` catalogs (§3.1
   "Language of the texts"). M8.5 publishes the first pre-release; M8 is marked **(built)**
   only after the architect's Windows acceptance (A24) of its files, which follows M8.6.
-- **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5): README for users (with `docs/cli.md`) and screenshots
-  from a script that renders the GUI offscreen; after M8.5; the architect's Windows
-  acceptance (A24) of the latest release's files follows it and marks M8 built.
+- **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5): README for users (with
+  `docs/cli.md`) and screenshots from a script that renders the GUI offscreen
+  (`scripts/screenshots.py`, `tooling.md` "User docs and screenshots") **(built)**; the
+  architect's Windows acceptance (A24) of the latest release's files follows it and marks M8
+  built.
 - **Out of scope**: MCP (only on the architect's explicit request); the requests would be
   reused.

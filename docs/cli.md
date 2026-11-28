@@ -81,7 +81,9 @@ transcribe-ui schema --response > response.schema.json
   in the keyring, so no key sits in a file or in your shell history. It asks for the R2 endpoint
   URL, the R2 bucket name, the R2 access key ID, the R2 secret access key and the Runpod API key.
   The endpoint URL and the bucket name are shown as you type; the keys are not. Press Enter
-  alone to skip a credential and keep what is stored. A value the app refuses is explained and
+  alone to skip a credential and keep what is stored; Enter alone at every prompt sends an empty
+  `store_credentials`, which is refused with `invalid_request` (exit code 2) and changes nothing.
+  A value the app refuses is explained and
   asked for again. The prompts go to stderr; stdout gets the same response as
   [`store_credentials`](#store_credentials), with the same exit code. Ctrl+C, or the end of input
   (Ctrl+D; Ctrl+Z on Windows), stores nothing and answers `cancelled` (exit code 130). The command
@@ -151,8 +153,12 @@ stdout; log records and warnings go to the [log file](#files-and-logs).
 **The request file** must be UTF-8. A UTF-8 byte order mark at its start is ignored. A UTF-16 file
 (Windows PowerShell 5.1 writes one with `>` and `Out-File`) is refused with `invalid_request`
 ("The request must be UTF-8"). In PowerShell 5.1, write the file with
-`Set-Content -Encoding utf8 request.json` (which adds the byte order mark) or
-`[System.IO.File]::WriteAllText("request.json", $json)`.
+`Set-Content -Encoding utf8 request.json` (which adds the byte order mark, ignored as said) or
+`[System.IO.File]::WriteAllText("$PWD\request.json", $json)` (a full path: .NET does not use
+PowerShell's current folder). PowerShell 7 writes UTF-8 without a byte order mark by default, and
+`-Encoding utf8` there writes none either. The same holds for what you save: in PowerShell 5.1,
+`transcribe-ui schema > request.schema.json` writes the file as UTF-16; write it with
+`transcribe-ui schema | Out-File -Encoding utf8 request.schema.json` if a UTF-8 tool reads it.
 
 **Stdin**: `transcribe-ui run -` reads the request from stdin up to its end, with the same rules
 as a file and the same response and exit code.
@@ -1176,12 +1182,13 @@ Returns one batch with its items and jobs. Needs the database.
 
 ### `set_batch_hidden`
 
-Hides a finished batch from the default list, or shows it again. Needs the database.
+Hides a finished batch from the default list, or shows any batch again. Needs the database.
 
 - Request fields: `batch_id` (required); `hidden`, `true` to hide, `false` to show (required).
 - Response: `batch`, the summary.
-- Notable errors: `wrong_phase` unless the batch is `downloaded` or `cleaned`
-  (`details.allowed`).
+- Notable errors: `wrong_phase` when hiding a batch that is not `downloaded` or `cleaned`
+  (`details.allowed`); a batch another computer removed from the cloud can be hidden in any
+  phase. Showing a batch again works in every phase.
 
 ```json
 {"action": "set_batch_hidden", "batch_id": "batch_20261128_101500", "hidden": true}
@@ -1497,8 +1504,8 @@ why in `renamed_by`.
   `skip_folder_missing`, `skip_empty`, `skip_failed`, `not_finished`) and `renamed_by`; `errors`,
   the problems that stop the plan (each with a `code` such as `name_too_long`, `duplicate_target`,
   `output_not_absolute`, `no_local_sources`, a `message` and the `item_id` and `language` it is
-  about); `folder_levels`, the folder levels below the scan root, each with its `level`, some
-  `names` and the number of `folders`.
+  about). Next to `plan`, not inside it: `folder_levels`, the folder levels below the scan root,
+  each with its `level`, some `names` and the number of `folders`.
 - Notable errors: `batch_not_found`, `wrong_phase`.
 
 ```json
@@ -1705,9 +1712,18 @@ that this computer does not know can be deleted with `everything`. Needs the dat
   computer knows (default `false`).
 - Response: `batch_id`; `scope`; `batch`, the summary (`null` for a batch this computer does not
   know); `deleted_objects`; `aborted_uploads`, unfinished uploads that were aborted.
-- Confirmations: `cleanup_audio` or `cleanup_everything` (field `confirm`), `cleanup_not_downloaded`
-  (field `confirm_not_downloaded`), `cleanup_unknown_batch` (field `confirm_unknown`), each
-  with `set_to` `true`; a response can list several.
+- Confirmations, each with `set_to` `true`; a response can list several:
+  - `cleanup_audio` (scope `audio`) or `cleanup_everything` (scope `everything`), field
+    `confirm`; `cleanup_everything_uploaded_elsewhere` instead of `cleanup_everything` when
+    another computer uploaded the batch (or its description does not say which one did), with a
+    stronger warning: that computer may still need the subtitles.
+  - `cleanup_not_downloaded`, field `confirm_not_downloaded`: `everything` deletes results that
+    may not have been downloaded yet.
+  - For a batch this computer does not know (its id is not in this computer's jobs): field
+    `confirm`, with the code `cleanup_unknown_batch`, or `cleanup_unknown_batch_uploaded_elsewhere`
+    when another computer uploaded it, or `cleanup_unknown_leftover` when an interrupted cleanup
+    left part of it in the cloud. When the id is one of this computer's jobs but the cloud holds
+    another computer's batch under it, the same codes come with the field `confirm_unknown`.
 - Notable errors: `run_active`, `results_pending`, `retry_copying`, `manifest_unreadable`,
   `credentials_missing`, `wrong_phase`.
 
@@ -1819,5 +1835,5 @@ The folders:
   `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` variables move them).
 
 The credentials are not in these folders: they are in the system keyring (Windows Credential
-Locker, macOS Keychain, Linux Secret Service) under the service name `transcribe-ui`. On macOS,
+Manager, macOS Keychain, Linux Secret Service) under the service name `transcribe-ui`. On macOS,
 allow the program to use its stored credentials if the system asks.

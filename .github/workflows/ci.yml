@@ -43,10 +43,13 @@ jobs:
             tooling:
               - *shared
               - .claude/**
-              # The link check of the user docs (scripts/tests/test_doc_links.py).
+              # The link check of the user docs (scripts/tests/test_doc_links.py): the docs and
+              # every file they link to, so a rename fails the pull request that makes it.
               - README.md
-              - docs/cli.md
-              - docs/images/**
+              - docs/**
+              - LICENSE
+              - CLAUDE.md
+              - apps/desktop/src/transcribe_ui/api/routes.py
             contracts:
               - *shared
               - packages/contracts/**

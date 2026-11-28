@@ -18,7 +18,7 @@ from support.fakes import seeded_ports
 from support.monitor import write_status
 from support.runpod import Cloud
 from support.trees import FIXED_MTIME_NS
-from support.worker_sim import SimulatedJob, finished, write_job_result
+from support.worker_sim import SimulatedJob, end_run, write_job_result
 from transcribe_contracts.classes import JobRef
 from transcribe_contracts.classes import JobStatus as ResultStatus
 from transcribe_ui.api.ports import Ports
@@ -51,8 +51,6 @@ WORKER_STARTUP = timedelta(minutes=8)
 WORKER_PACE = 0.1
 # Time the worker has spent on the transcription in progress when the Cloud page is pictured.
 IN_PROGRESS = timedelta(minutes=2)
-# Time from the Cloud page's picture to the worker's end.
-FINISHED_AFTER = timedelta(hours=1)
 
 
 @dataclass(frozen=True)
@@ -154,6 +152,14 @@ def worker_jobs(batch: BatchDetail) -> tuple[DemoJob, ...]:
     return tuple(sorted(jobs, key=lambda demo_job: DEMO_LANGUAGES.index(demo_job.job.language)))
 
 
+def _write_results(cloud: Cloud, store: R2ObjectStore, run_id: str, batch_id: str, jobs: tuple[DemoJob, ...]) -> None:
+    """The worker transcribes the jobs one after the other at its pace, writing each result; the clock follows."""
+    for done in jobs:
+        spent = timedelta(seconds=done.audio_s * WORKER_PACE)
+        cloud.clock.advance(spent)
+        write_job_result(store, batch_id, done.job, run_id, cloud.clock.now(), audio_s=done.audio_s, spent=spent)
+
+
 def worker_transcribing(cloud: Cloud, store: R2ObjectStore, run_id: str, batch: BatchDetail) -> None:
     """The worker loaded its model, finished some transcriptions at its pace and works on the next one.
 
@@ -161,21 +167,24 @@ def worker_transcribing(cloud: Cloud, store: R2ObjectStore, run_id: str, batch: 
     """
     jobs = worker_jobs(batch)
     batch_id = batch.summary.batch_id
-    moment = cloud.clock.now() + WORKER_STARTUP
-    for done in jobs[:DONE_WHEN_PICTURED]:
-        spent = timedelta(seconds=done.audio_s * WORKER_PACE)
-        moment += spent
-        write_job_result(store, batch_id, done.job, run_id, moment, audio_s=done.audio_s, spent=spent)
-    moment += IN_PROGRESS
-    cloud.clock.advance(moment - cloud.clock.now())
+    cloud.clock.advance(WORKER_STARTUP)
+    _write_results(cloud, store, run_id, batch_id, jobs[:DONE_WHEN_PICTURED])
+    cloud.clock.advance(IN_PROGRESS)
     current = jobs[DONE_WHEN_PICTURED].job
     working_on = JobRef(batch_id=batch_id, item_id=current.item_id, language=current.language)
     write_status(
-        store, run_id, "transcribing", moment, current=working_on, done_jobs=DONE_WHEN_PICTURED, total_jobs=len(jobs)
+        store,
+        run_id,
+        "transcribing",
+        cloud.clock.now(),
+        current=working_on,
+        done_jobs=DONE_WHEN_PICTURED,
+        total_jobs=len(jobs),
     )
 
 
 def worker_finished(cloud: Cloud, store: R2ObjectStore, run_id: str, batch: BatchDetail) -> None:
-    """The worker writes every result and ends its pod, a while later."""
-    cloud.clock.advance(FINISHED_AFTER)
-    finished(cloud, store, run_id, batch.summary.batch_id, tuple(demo_job.job for demo_job in worker_jobs(batch)))
+    """The worker transcribes the rest at its pace, writes `_done.json` and its final heartbeat, and ends its pod."""
+    jobs = worker_jobs(batch)
+    _write_results(cloud, store, run_id, batch.summary.batch_id, jobs[DONE_WHEN_PICTURED:])
+    end_run(cloud, store, run_id, batch.summary.batch_id, len(jobs))

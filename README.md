@@ -63,7 +63,7 @@ no server and no subscription, only your own R2 bucket, and the Runpod machine w
   name (starts with, ends with, contains, regular expression). Hidden and system folders are
   left out unless you ask for them, and links are not followed, so no file appears twice.
 - **Existing subtitles are recognised**: `movie.srt`, `movie.hu.srt`, `movie.en.forced.srt`,
-  also `.vtt`, `.ass` and `.ssa`; the app warns before transcribing a file into a language it
+  also `.vtt`, `.ass`, `.ssa` and `.sub`; the app warns before transcribing a file into a language it
   already has.
 - **Several languages per job**, from Whisper's 100 languages (Hungarian and English are on by
   default), with other languages for single files if you want; each file's audio is uploaded
@@ -110,8 +110,9 @@ FFmpeg is built in, so there is nothing else to install.
 
 The files are not signed:
 
-- **Windows**: if SmartScreen shows "Windows protected your PC", choose **More info**, then
-  **Run anyway**.
+- **Windows**: the browser may warn that the `.exe` is not commonly downloaded; choose to keep
+  it. If SmartScreen then shows "Windows protected your PC", choose **More info**, then **Run
+  anyway**.
 - **macOS**: open the `.dmg` and drag Transcribe-UI to Applications. macOS blocks the first
   start: open the app once, then choose **Open Anyway** in **System Settings > Privacy &
   Security**. For the command line, run `xattr -d com.apple.quarantine <file>` and
@@ -119,6 +120,10 @@ The files are not signed:
 - **Linux**: `chmod +x` the files. The app's window needs some system libraries that most
   desktop installations have; the release notes list them with the `apt` command to install
   any that are missing.
+
+Each file holds the whole app in one file and unpacks it into a temporary folder at every start
+(the macOS app excepted), so a start takes a few seconds, longer while an antivirus scans it the
+first time.
 
 ## Before you start
 
@@ -138,7 +143,7 @@ You bring two accounts; the app sets up the rest.
 - **The worker image**: the GPU machine runs the public Docker image
   [`markfazekasgh/transcribe-ui-worker`](https://hub.docker.com/r/markfazekasgh/transcribe-ui-worker),
   built by this repository with the Whisper model inside. You build and upload nothing: the
-  app's cloud setup creates a Runpod template that uses the image, two Runpod secrets holding
+  app's cloud setup creates a Runpod template that uses the image, four Runpod secrets holding
   your R2 values, and one small Global Volume for the backup copies of the results.
 
 ### What it costs
@@ -171,7 +176,7 @@ On the first start, the set-up wizard opens.
 1. **Accounts**: enter the four R2 values and, if this computer starts transcriptions, the
    Runpod API key. **Test** checks them with R2 and Runpod; **Save** stores them in your
    system's keyring (see [Privacy and security](#privacy-and-security)).
-2. **Cloud setup** (with a Runpod key): **Set up** creates the Runpod template, the two secrets
+2. **Cloud setup** (with a Runpod key): **Set up** creates the Runpod template, the four secrets
    and the volume, or brings them up to date. Run it again whenever you change the R2 token.
 
 You can close the wizard with **Set up later** and do the same any time in **Settings**
@@ -208,9 +213,10 @@ next job.
 On **Cloud**, **Start transcription** shows what will be transcribed, the audio length, the
 estimated cost and how long to wait for a free machine. **Start** rents the machine, and the
 page follows it: waiting for a machine, starting, transcribing (the file, the transcriptions
-done, the remaining time, the cost so far), finished. **Cancel** (while waiting) and **Stop**
-(later) end it and keep every subtitle already made. You can close the app: the machine keeps
-working and stops itself, and the app shows its results the next time it starts.
+done, the remaining time, the cost so far), finished. **Stop waiting** (while waiting for a
+machine) and **Stop** (later) end it and keep every subtitle already made. You can close the
+app: the machine keeps working and stops itself, and the app shows its results the next time it
+starts.
 
 ![The start dialog: 18 transcriptions, 15 h 50 min of audio, the estimated cost](docs/images/start.png)
 
@@ -237,21 +243,14 @@ history stays on your computer.
 
 The command line is a file of its own (`transcribe-ui-<system>-cli`, see
 [Download](#download)); the examples call it `transcribe-ui`, so rename it to that
-(`transcribe-ui.exe` on Windows) and put it on your `PATH`, or call it by its path. It shares
-the settings, the job history and the keyring with the app, and needs no display.
+(`transcribe-ui.exe` on Windows) and put it in a folder on your `PATH`, or call it by its path.
+On Windows, add the folder to your `PATH` under **Edit environment variables for your account**
+(search for "environment variables" in Settings), then open a new terminal. It shares the
+settings, the job history and the keyring with the app, and needs no display.
 
 A request is a JSON document with an `action`: the same requests the app sends, so the same
-request gives the same answer from both. The answer is JSON on stdout. `transcribe-ui schema`
-prints the JSON Schema of every request, which also helps an LLM write them.
-
-```sh
-transcribe-ui --version
-transcribe-ui credentials                       # asks for each value; the keys are not shown
-echo '{"action": "credentials_status"}' | transcribe-ui run -
-transcribe-ui schema > requests.schema.json
-```
-
-A request in a file, for example `scan.json` (with a folder of yours as `root`):
+request gives the same answer from both. Write it into a file, for example `scan.json` (with a
+folder of yours as `root`), and run it; the answer is JSON on stdout:
 
 ```json
 {"action": "scan_tree", "root": "/home/me/Videos"}
@@ -260,7 +259,24 @@ A request in a file, for example `scan.json` (with a folder of yours as `root`):
 ```sh
 transcribe-ui run scan.json                     # the response as JSON on stdout
 transcribe-ui run scan.json --progress text     # readable progress lines on stderr
+transcribe-ui --version
+transcribe-ui credentials                       # asks for each value; the keys are not shown
+transcribe-ui schema > requests.schema.json     # the JSON Schema of every request
 ```
+
+`transcribe-ui schema` also helps an LLM write requests. A request can come from stdin too
+(`transcribe-ui run -`), for example
+`echo '{"action": "credentials_status"}' | transcribe-ui run -` in a POSIX shell.
+
+On Windows, the file form is the simplest (the quoting of JSON on the command line differs
+between PowerShell and cmd):
+
+- In JSON, a backslash is written twice:
+  `{"action": "scan_tree", "root": "C:\\Users\\me\\Videos"}`.
+- Save request files as UTF-8 (in Notepad: **Save as**, **Encoding: UTF-8**). Windows
+  PowerShell 5.1 writes UTF-16 with `>` and `Out-File`, which the command line refuses for a
+  request; write files there with `Set-Content -Encoding utf8`, and save output with
+  `| Out-File -Encoding utf8 <file>` when a UTF-8 tool reads it. PowerShell 7 writes UTF-8.
 
 Long requests (upload, download, cleanup) write progress events to stderr, one JSON line each
 unless `--progress text` is given. Ctrl+C cancels and keeps what is done; sending the same
@@ -308,14 +324,14 @@ Every installation that uses the same R2 bucket works on the same cloud jobs:
 ## Privacy and security
 
 - **Keys**: the R2 values and the Runpod API key are stored in your system's keyring (the
-  Windows Credential Locker, the macOS Keychain, the Secret Service on Linux), never in a file,
+  Windows Credential Manager, the macOS Keychain, the Secret Service on Linux), never in a file,
   a log or a response. Where no keyring works (a headless Linux, for example) the app reads the
   environment variables `R2_ENDPOINT_URL`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`,
   `R2_SECRET_ACCESS_KEY` and `RUNPOD_API_KEY` instead.
 - **What goes to the cloud**: the audio of the files you upload (no video), and per job a small
   JSON description with each file's name, its original path on your computer and the chosen
   languages. The subtitles come back the same way. The cloud copies stay until you delete them.
-  The R2 values also go to your Runpod account as two secrets, so the GPU machine can reach the
+  The R2 values also go to your Runpod account as four secrets, so the GPU machine can reach the
   bucket.
 - **Who sees it**: only your Cloudflare and Runpod accounts. The app has no server of its own,
   no account and no telemetry; it talks only to R2 and the Runpod API.
@@ -327,11 +343,13 @@ Every installation that uses the same R2 bucket works on the same cloud jobs:
 
 - **Windows says "Windows protected your PC"**, or macOS will not open the app: the files are
   not signed; see [First start](#first-start).
-- **Where are the logs?** Each executable writes a rotating log in your user log folder:
-  `transcribe-ui-gui.log` and `transcribe-ui-cli.log`. The folders are listed in
-  [`docs/cli.md`](docs/cli.md#files-and-logs).
+- **Where are the logs?** The app writes `transcribe-ui-gui.log` and the command line
+  `transcribe-ui-cli.log` into your user log folder: `%LOCALAPPDATA%\Transcribe-UI\Logs` on
+  Windows, `~/Library/Logs/Transcribe-UI` on macOS and `~/.local/state/Transcribe-UI/log` on
+  Linux (more in [`docs/cli.md`](docs/cli.md#files-and-logs)).
 - **"Waiting for a free machine" for a long time**: RTX A5000 machines are not always free. The
-  machine starts as soon as one is, until the wait you chose runs out; **Cancel** ends the wait.
+  machine starts as soon as one is, until the wait you chose runs out; **Stop waiting** on the
+  Cloud page ends the wait.
 - **Test fails in Settings > Accounts**: the message names the problem, such as a wrong key, a
   permission the Runpod key lacks, or a bucket that does not exist.
 - **The app was closed during an upload or download**: open the job and press **Resume

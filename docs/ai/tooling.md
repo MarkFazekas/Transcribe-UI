@@ -194,17 +194,22 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
   network call). `scripts/tests/test_doc_links.py` (tooling target) checks that the relative
   links of both files name existing files and their anchors existing headings (GitHub's
   anchor rules); links with a scheme are not followed. `ci.yml`'s `tooling` filter lists
-  `README.md`, `docs/cli.md` and `docs/images/**`, its `desktop` filter `docs/cli.md`.
+  `README.md`, `docs/**` and the other files the two link to (`LICENSE`, `CLAUDE.md`,
+  `api/routes.py`; add a new link target there), its `desktop` filter `docs/cli.md`.
 - Screenshots: `uv run scripts/screenshots.py [--out FOLDER]` writes the README's PNGs
   (default `docs/images/`). It runs `apps/desktop/tests/screenshots.py` through pytest (the
   name keeps it out of the normal test run): the real window offscreen, in English, at a fixed
   size (window 1200x760; the start and download dialogs at fixed widths), over the seeded
   backend and the fake clients of the end-to-end flow (fake media tools, moto, the fake Runpod
   API; no network) with a demo library (`tests/support/demo.py`, `demo_library.json`: sparse
-  files of realistic sizes, probes of realistic lengths) and a simulated worker; the steps are
+  files of realistic sizes, about 7 GB in all, so the temporary folder's file system must
+  support sparse files; probes of realistic lengths) and a simulated worker; the steps are
   in `tests/support/demo_tour.py`. pytest's base folder is fixed to
-  `<system temp>/transcribe-ui-demo` (pytest empties it first), so the paths in the pictures are
-  the same on every run and name no user; with seeded ids and a fixed clock, two runs on one
+  `/tmp/transcribe-ui-demo` (pytest empties it first), so the paths in the pictures are the same
+  on every run and name no user: the script refuses to run unless the temporary folder is `/tmp`
+  on Linux. It deletes the pictures in the target folder first, so a picture the tour skipped
+  fails the run instead of passing as a stale file, and the tour asserts the texts the README
+  quotes from each picture (`QUOTED` in `screenshots.py`); with seeded ids and a fixed clock, two runs on one
   machine give identical files. The PNGs are written by Qt at its highest zlib level (palette
   reduction shifted the colours, so it is not used). Regenerate them on Linux (fonts differ
   between systems) in M8.6 and in every PR that visibly changes a pictured page or dialog

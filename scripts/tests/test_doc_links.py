@@ -1,7 +1,7 @@
 """The user docs' relative links lead somewhere (plan m8 M8.6): files exist and anchors name a heading.
 
-A link (`[text](target)`, an image `![alt](target)`) outside a fenced code block counts. Links
-with a scheme (`https:` and the like) are not followed. A relative target must name a file or folder
+A link (`[text](target)`, `[text](target "title")`, an image `![alt](target)`) outside fenced
+code blocks and inline code spans counts. Links with a scheme (`https:` and the like) are not followed. A relative target must name a file or folder
 of the repository; its `#anchor`, and a bare `#anchor`, must be the GitHub anchor of a heading in
 the Markdown file it points to.
 """
@@ -15,28 +15,48 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # The user docs whose links are checked.
 DOCS = ("README.md", "docs/cli.md")
-# A Markdown link or image: its target up to the closing parenthesis (no spaces in targets).
-LINK = re.compile(r"!?\[[^\]]*\]\((?P<target>[^)\s]+)\)")
+# A Markdown link or image: its target (no spaces in targets), then an optional quoted title.
+LINK = re.compile(r"!?\[[^\]]*\]\((?P<target>[^)\s]+)(?:\s+\"[^\"]*\")?\)")
+# An inline code span: a run of "`" marks, its text, the same run again.
+CODE_SPAN = re.compile(r"(`+)(?:.+?)\1")
 # A target with a URL scheme (`https:` and the like): not checked.
 SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 # A heading (`#` to `######` and its text).
 HEADING = re.compile(r"^#{1,6}\s+(?P<text>.+?)\s*#*\s*$")
-# The start or end of a fenced code block.
-FENCE = re.compile(r"^\s*(```|~~~)")
+# A fence line: up to three spaces, then three or more "`" or "~" marks, then the rest.
+FENCE = re.compile(r"^ {0,3}(?P<fence>`{3,}|~{3,})(?P<rest>.*)$")
 # Characters GitHub drops from a heading's anchor (everything but word characters, spaces and hyphens).
 DROPPED = re.compile(r"[^\w\- ]")
 
 
-def prose_lines(path: Path) -> list[str]:
+def _closes(fence: str, line: str) -> bool:
+    """Return whether the line closes the block `fence` opened: the same character, at least as many, nothing after."""
+    match = FENCE.match(line)
+    if match is None or match["rest"].strip():
+        return False
+    closing = match["fence"]
+    return closing[0] == fence[0] and len(closing) >= len(fence)
+
+
+def outside_fences(path: Path) -> list[str]:
     """Return the file's lines outside fenced code blocks."""
     lines: list[str] = []
-    fenced = False
+    fence: str | None = None
     for line in path.read_text(encoding="utf-8").splitlines():
-        if FENCE.match(line):
-            fenced = not fenced
-        elif not fenced:
-            lines.append(line)
+        if fence is not None:
+            fence = None if _closes(fence, line) else fence
+            continue
+        opening = FENCE.match(line)
+        if opening is not None:
+            fence = opening["fence"]
+            continue
+        lines.append(line)
     return lines
+
+
+def prose_lines(path: Path) -> list[str]:
+    """Return the file's lines outside fenced code blocks, without their inline code spans."""
+    return [CODE_SPAN.sub("", line) for line in outside_fences(path)]
 
 
 def github_anchor(heading: str) -> str:
@@ -48,7 +68,7 @@ def anchors(path: Path) -> set[str]:
     """Return the anchors of the file's headings; a repeated anchor also gets `-1`, `-2`, ... as GitHub numbers them."""
     seen: Counter[str] = Counter()
     found: set[str] = set()
-    for line in prose_lines(path):
+    for line in outside_fences(path):
         heading = HEADING.match(line)
         if heading is None:
             continue
@@ -84,10 +104,29 @@ def broken_links(doc: Path) -> list[str]:
 @pytest.mark.parametrize("name", DOCS)
 def test_relative_links_lead_somewhere(name: str) -> None:
     """Every relative link of the doc names an existing file, and its anchor a heading there."""
-    assert broken_links(REPO_ROOT / name) == []
+    broken = broken_links(REPO_ROOT / name)
+    assert not broken, broken
 
 
 def test_github_anchors() -> None:
     """Headings become GitHub's anchors: code marks and punctuation dropped, underscores kept."""
     shown = [github_anchor(text) for text in ("Several computers on one bucket", "`scan_tree`", "Exit codes (CLI)")]
     assert shown == ["several-computers-on-one-bucket", "scan_tree", "exit-codes-cli"]
+
+
+def test_titles_fences_spans_and_repeats(tmp_path: Path) -> None:
+    """A titled link counts; links in fences (closed only by their own kind) or code spans do not; repeats get `-1`."""
+    doc = tmp_path / "doc.md"
+    lines = (
+        "# Doc",
+        "## Part",
+        "## Part",
+        '[a](#part "A title") [b](#part-1) [c](#part-2) `[d](gone.md)`',
+        "~~~~",
+        "```",
+        "[e](gone.md)",
+        "~~~~",
+        "[f](missing.md)",
+    )
+    doc.write_text("\n".join(lines), encoding="utf-8")
+    assert broken_links(doc) == ["#part-2: no heading with that anchor", "missing.md: no such file"]
