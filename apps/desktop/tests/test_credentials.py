@@ -5,6 +5,7 @@ appear in a response, a progress event or a log record, whatever the request and
 """
 
 import dataclasses
+import json
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from types import MappingProxyType
@@ -19,8 +20,10 @@ from support.credentials import (
     TEST_ENDPOINT,
     LockedKeyring,
     NoKeyring,
+    check_request,
     memory_store,
     moto_bucket,
+    r2_fields,
     store_request,
 )
 from support.fakes import seeded_ports
@@ -146,6 +149,27 @@ def test_check_reports_unknown_bucket(tmp_path: Path) -> None:
     _assert_no_credentials(exchanges)
     assert '"r2_bucket_not_found"' in exchanges[1].response
     assert_golden("check_credentials_unknown_bucket.json", exchanges[1].golden())
+
+
+@pytest.mark.usefixtures("bucket")
+def test_check_tries_typed_values_and_stores_nothing(tmp_path: Path) -> None:
+    """Typed values are tried with nothing stored: R2 passes, and the status afterwards is still empty."""
+    exchanges = run_parity(tmp_path, [check_request(**r2_fields()), STATUS])
+    _assert_no_credentials(exchanges)
+    assert '"outcome": "ok"' in exchanges[0].response
+    assert_golden("check_credentials_typed.json", exchanges[0].golden())
+    assert exchanges[1].golden() == run_one(tmp_path / "empty", STATUS).golden()
+
+
+@pytest.mark.usefixtures("bucket")
+def test_check_falls_back_to_stored_values(tmp_path: Path) -> None:
+    """A partly typed form: the typed bucket is tried with the stored endpoint and keys (a wrong one fails)."""
+    stored = store_request(r2_bucket="stored-bucket")
+    typed_right, typed_wrong = check_request(r2_bucket=TEST_BUCKET), check_request(r2_bucket="no-such-bucket")
+    exchanges = run_parity(tmp_path, [stored, typed_right, typed_wrong, CHECK])
+    _assert_no_credentials(exchanges)
+    outcomes = [json.loads(exchange.response)["checks"][0]["code"] for exchange in exchanges[1:]]
+    assert outcomes == ["r2_check_passed", "r2_bucket_not_found", "r2_bucket_not_found"]
 
 
 def test_store_without_keyring_names_the_variables(tmp_path: Path) -> None:

@@ -1,5 +1,7 @@
 """The texts of the credentials a user types: labels and rules (CLI `credentials`, GUI Accounts page)."""
 
+from pydantic import JsonValue
+
 from transcribe_ui.credentials.classes import CredentialName
 from transcribe_ui.credentials.constants import (
     R2_ACCESS_KEY_ID,
@@ -10,6 +12,7 @@ from transcribe_ui.credentials.constants import (
     TOKEN_MAX_LENGTH,
 )
 from transcribe_ui.i18n.catalog import tr
+from transcribe_ui.i18n.constants import LIST_SEPARATOR
 
 
 def credential_labels() -> dict[CredentialName, str]:
@@ -70,3 +73,15 @@ def scope_explanations() -> dict[str, str]:
         "volumes": tr("create the small Global Volume that keeps backup copies of the results."),
         "catalog": tr("read GPU prices for the cost estimate before a run."),
     }
+
+
+def credential_names_text(names: JsonValue) -> str:
+    """Return credential names (a detail's list) as their field labels, joined (an unknown name as it is)."""
+    labels: dict[str, str] = dict(credential_labels().items())
+    listed = names if isinstance(names, list) else [names]
+    shown = [_label(labels, str(name)) for name in listed]
+    return LIST_SEPARATOR.join(shown)
+
+
+def _label(labels: dict[str, str], name: str) -> str:
+    return labels.get(name, name)

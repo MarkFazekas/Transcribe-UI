@@ -124,7 +124,7 @@ def test_typed_credentials_are_stored_not_shown(backend: Backend) -> None:
     assert area.typed() == [BUCKET, RUNPOD_KEY]
     _assert_nothing_shown(area)
     area.accounts.save()
-    assert [request.to_store() for request in _stores(area)] == [{BUCKET: TEST_BUCKET, RUNPOD_KEY: TEST_RUNPOD_KEY}]
+    assert [request.given() for request in _stores(area)] == [{BUCKET: TEST_BUCKET, RUNPOD_KEY: TEST_RUNPOD_KEY}]
     stored_now = {row.name for row in area.accounts.shown.rows() if row.source == "Stored in the keyring"}
     assert stored_now == {BUCKET, RUNPOD_KEY}
     assert (area.accounts.shown.message, area.typed(), area.heard.errors) == ("Saved.", [], [])
@@ -174,6 +174,35 @@ def test_the_credential_test_reports_each_service(backend: Backend) -> None:
         False,
     )
     _assert_nothing_shown(area)
+
+
+def test_the_test_tries_what_was_typed(backend: Backend) -> None:
+    """Test before Save tries the typed values (nothing stored); a missing Runpod key is named by its label."""
+    with moto_bucket():
+        area = _area(backend)
+        area.accounts.load()
+        for name, typed in R2_TYPED.items():
+            area.accounts.type_value(name, typed)
+        area.accounts.test()
+    checks = area.accounts.shown.checks
+    assert [(check.service, check.outcome) for check in checks] == [("R2 storage", "ok"), ("Runpod", "missing")]
+    assert checks[1].text == "Not filled in: Runpod API key. Fill them in above, then test again."
+    assert (_stores(area), area.typed()) == ([], list(R2_TYPED))
+    _assert_nothing_shown(area)
+
+
+def test_a_refused_typed_value_is_marked_on_test(backend: Backend) -> None:
+    """A typed value the request's validator refuses is marked; nothing is sent."""
+    area = _area(backend)
+    area.accounts.load()
+    area.accounts.type_value("r2_endpoint_url", "http://not-https.example")
+    area.accounts.test()
+    shown = area.accounts.shown
+    assert (list(shown.errors), shown.message, shown.checks) == (
+        ["r2_endpoint_url"],
+        "Fix the marked fields, then test again.",
+        (),
+    )
 
 
 def test_missing_r2_opens_the_wizard(backend: Backend) -> None:

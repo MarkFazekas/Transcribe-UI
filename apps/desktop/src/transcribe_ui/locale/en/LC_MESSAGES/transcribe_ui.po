@@ -919,6 +919,10 @@ msgstr ""
 msgid "Fix the marked fields, then save again."
 msgstr ""
 
+#: src/transcribe_ui/gui/settings/accounts.py
+msgid "Fix the marked fields, then test again."
+msgstr ""
+
 #: src/transcribe_ui/gui/download/results.py
 #: src/transcribe_ui/gui/review/table.py
 msgid "Folder"
@@ -1391,6 +1395,11 @@ msgstr ""
 
 #: src/transcribe_ui/gui/settings/form.py
 msgid "Not chosen"
+msgstr ""
+
+#: src/transcribe_ui/i18n/code_texts.py
+#, python-brace-format
+msgid "Not filled in: {missing}. Fill them in above, then test again."
 msgstr ""
 
 #: src/transcribe_ui/gui/download/display.py

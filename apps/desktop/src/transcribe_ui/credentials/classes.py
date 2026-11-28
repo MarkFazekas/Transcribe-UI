@@ -31,8 +31,9 @@ from transcribe_ui.credentials.constants import (
 type CredentialName = Literal[
     "r2_endpoint_url", "r2_bucket", "r2_access_key_id", "r2_secret_access_key", "runpod_api_key"
 ]
-# Where a credential was found: the keyring, the environment fallback, or nowhere.
-type CredentialSource = Literal["keyring", "environment", "missing"]
+# Where a credential was found: the keyring, the environment fallback, nowhere, or the request itself
+# (`check_credentials` with typed values; never in a status).
+type CredentialSource = Literal["keyring", "environment", "missing", "request"]
 # State of the keyring: usable, no backend on this system, or the backend failed (locked, broken).
 type KeyringState = Literal["available", "unavailable", "failed"]
 # A service whose credentials `check_credentials` tries.
@@ -133,18 +134,17 @@ class R2Credentials(SecretModel):
 # Requests
 
 
-class StoreCredentialsRequest(SecretModel):
-    """Store credentials in the keyring; fields left out keep what is stored. Values are never echoed."""
+class CredentialValues(SecretModel):
+    """Credentials a request carries, each optional; values are never echoed."""
 
-    action: Literal["store_credentials"]
     r2_endpoint_url: EndpointUrl | None = Field(default=None, description="R2 S3 API endpoint URL.")
     r2_bucket: BucketName | None = Field(default=None, description="R2 bucket name.")
     r2_access_key_id: Token | None = Field(default=None, description="R2 API token access key id.")
     r2_secret_access_key: Token | None = Field(default=None, description="R2 API token secret access key.")
     runpod_api_key: Token | None = Field(default=None, description="Runpod API key of the desktop app.")
 
-    def to_store(self) -> dict[CredentialName, str]:
-        """Return the credentials the request sets, by name, in `CREDENTIAL_ORDER`."""
+    def given(self) -> dict[CredentialName, str]:
+        """Return the credentials the request gives, by name, in `CREDENTIAL_ORDER`."""
         given: dict[CredentialName, SecretStr | str | None] = {
             "r2_endpoint_url": self.r2_endpoint_url,
             "r2_bucket": self.r2_bucket,
@@ -152,15 +152,21 @@ class StoreCredentialsRequest(SecretModel):
             "r2_secret_access_key": self.r2_secret_access_key,
             "runpod_api_key": self.runpod_api_key,
         }
-        to_store: dict[CredentialName, str] = {}
+        plain: dict[CredentialName, str] = {}
         for name, credential in given.items():
             if credential is not None:
-                to_store[name] = _plain(credential)
-        return to_store
+                plain[name] = _plain(credential)
+        return plain
+
+
+class StoreCredentialsRequest(CredentialValues):
+    """Store credentials in the keyring; fields left out keep what is stored. Values are never echoed."""
+
+    action: Literal["store_credentials"]
 
     @model_validator(mode="after")
     def _check_any(self) -> Self:
-        if not self.to_store():
+        if not self.given():
             raise ValueError(NOTHING_TO_STORE)
         return self
 
@@ -177,8 +183,12 @@ class CredentialsStatusRequest(FrozenModel):
     action: Literal["credentials_status"]
 
 
-class CheckCredentialsRequest(FrozenModel):
-    """Try the credentials against the services (R2: list the bucket; Runpod: read the pod list); changes nothing."""
+class CheckCredentialsRequest(CredentialValues):
+    """Try the credentials against the services (R2: list the bucket; Runpod: read the pod list); changes nothing.
+
+    A credential given here is tried instead of the stored one, for this check only (the values
+    typed into a form, before they are saved); nothing is stored. Left out: the stored one.
+    """
 
     action: Literal["check_credentials"]
 

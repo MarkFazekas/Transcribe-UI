@@ -914,8 +914,10 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     while a store is in flight, and a store drops only the values it sent. Typed values stay in
     the view-model as `SecretStr` until then (the wizard forgets those not stored when it opens
     and closes, so no value outlives its field); display data name credentials and sources,
-    never values. Test sends `check_credentials` and shows one line per service (the catalog text of
-    its code).
+    never values. Test sends `check_credentials` with the values typed and not saved yet (so it
+    works before Save; a refused one is marked as on Save) and shows one line per service (the
+    catalog text of its code; a missing credential is named by its field label, with "fill
+    them in above", since the fields are on the same page in the wizard and in Accounts).
   - Cloud setup: Check (`cloud_setup_status`: a row per object with its state, outdated
     fields named), Set up / Update (`setup_cloud` in the activity panel under the key
     `setup_cloud`, then a new check; the summary of what was created, updated or left, until
@@ -1831,7 +1833,11 @@ database):
     sends no `refresh_status` (nothing in the cloud can be checked; the first-start wizard asks
     for R2), and the settings area opens the first-start wizard (one rule for both areas).
   - `check_credentials`: per service an outcome `ok`, `missing` or `failed` with the error
-    code and message (a failed check is a success response). R2 lists one key of the bucket
+    code and message (a failed check is a success response). It may carry any credential
+    field of `store_credentials` (`CredentialValues`, the same validation and
+    `hide_input_in_errors`): a given one is tried instead of the stored one, for this check
+    only (source `request`), nothing is stored, and fields left out come from the store; the
+    CLI's request file takes the same fields. R2 lists one key of the bucket
     (`r2_auth_failed`, `r2_access_denied`, `r2_bucket_not_found`, `r2_unreachable`,
     `r2_failed`); Runpod reads one entry of the pod list (`runpod_key_rejected`,
     `runpod_key_missing_scope`, `cloud_unreachable`; `credentials_missing` /

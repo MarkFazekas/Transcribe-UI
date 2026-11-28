@@ -1196,7 +1196,8 @@
       "enum": [
         "keyring",
         "environment",
-        "missing"
+        "missing",
+        "request"
       ],
       "type": "string"
     },

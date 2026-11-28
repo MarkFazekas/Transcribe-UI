@@ -172,6 +172,11 @@ def _keyring_failed_error(reason: str, written: list[CredentialName]) -> DomainE
     return DomainError(ERROR_KEYRING_FAILED, message, {"stored": _json_list(written), "reason": reason})
 
 
+def _given(typed: Mapping[CredentialName, str], name: CredentialName) -> Found | None:
+    typed_value = typed.get(name)
+    return None if typed_value is None else Found(SecretStr(typed_value), "request")
+
+
 class CredentialStore:
     """Reads and writes the app's credentials; safe to use from several threads."""
 
@@ -182,18 +187,24 @@ class CredentialStore:
         self._lock = threading.Lock()
         self._backend: SecretBackend | None = None
 
-    def lookup(self, names: Iterable[CredentialName] = CREDENTIAL_ORDER) -> Lookup:
-        """Return the named credentials: the keyring entry if set, else the environment variable."""
+    def lookup(
+        self,
+        names: Iterable[CredentialName] = CREDENTIAL_ORDER,
+        given: Mapping[CredentialName, str] | None = None,
+    ) -> Lookup:
+        """Return the named credentials: given in the request, else the keyring entry if set, else the environment variable.
+
+        `given` (`check_credentials` with typed values) is used for this lookup only, never stored.
+        """
+        typed: Mapping[CredentialName, str] = {} if given is None else given
         wanted = tuple(names)
-        keyring, stored = self._read_keyring(wanted)
+        not_typed = tuple(name for name in wanted if name not in typed)
+        keyring, stored = self._read_keyring(not_typed)
         found: dict[CredentialName, Found] = {}
         for name in wanted:
-            from_keyring = stored.get(name, "")
-            from_environment = self._environ.get(ENVIRONMENT_VARIABLES[name], "").strip()
-            if from_keyring:
-                found[name] = Found(SecretStr(from_keyring), "keyring")
-            elif from_environment:
-                found[name] = Found(SecretStr(from_environment), "environment")
+            entry = _given(typed, name) or self._found(stored, name)
+            if entry is not None:
+                found[name] = entry
         return Lookup(keyring, found)
 
     def store(self, credentials: Mapping[CredentialName, str]) -> tuple[CredentialName, ...]:
@@ -215,25 +226,35 @@ class CredentialStore:
             raise _keyring_failed_error(reason, written) from error
         return tuple(written)
 
-    def r2(self) -> R2Credentials:
-        """Return the R2 credentials.
+    def r2(self, given: Mapping[CredentialName, str] | None = None) -> R2Credentials:
+        """Return the R2 credentials (those `given` instead of the stored ones).
 
         Raises:
             DomainError: `credentials_missing` or `credentials_invalid` (names, never values).
         """
-        lookup = self.lookup(R2_CREDENTIALS)
+        lookup = self.lookup(R2_CREDENTIALS, given)
         lookup.require(R2_CREDENTIALS)
         return lookup.r2()
 
-    def runpod_api_key(self) -> SecretStr:
-        """Return the Runpod API key.
+    def runpod_api_key(self, given: Mapping[CredentialName, str] | None = None) -> SecretStr:
+        """Return the Runpod API key (the one `given` instead of the stored one).
 
         Raises:
             DomainError: `credentials_missing` or `credentials_invalid` (names, never values).
         """
-        lookup = self.lookup((RUNPOD_API_KEY,))
+        lookup = self.lookup((RUNPOD_API_KEY,), given)
         lookup.require((RUNPOD_API_KEY,))
         return lookup.runpod_api_key()
+
+    def _found(self, stored: StoredEntries, name: CredentialName) -> Found | None:
+        """Return a credential from the keyring entry if set, else from the environment variable."""
+        from_keyring = stored.get(name, "")
+        from_environment = self._environ.get(ENVIRONMENT_VARIABLES[name], "").strip()
+        if from_keyring:
+            return Found(SecretStr(from_keyring), "keyring")
+        if from_environment:
+            return Found(SecretStr(from_environment), "environment")
+        return None
 
     def _keyring(self) -> SecretBackend:
         with self._lock:

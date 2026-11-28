@@ -95,12 +95,72 @@
     },
     "CheckCredentialsRequest": {
       "additionalProperties": false,
-      "description": "Try the credentials against the services (R2: list the bucket; Runpod: read the pod list); changes nothing.",
+      "description": "Try the credentials against the services (R2: list the bucket; Runpod: read the pod list); changes nothing.\n\nA credential given here is tried instead of the stored one, for this check only (the values\ntyped into a form, before they are saved); nothing is stored. Left out: the stored one.",
       "properties": {
         "action": {
           "const": "check_credentials",
           "title": "Action",
           "type": "string"
+        },
+        "r2_access_key_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Token"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "R2 API token access key id."
+        },
+        "r2_bucket": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BucketName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "R2 bucket name."
+        },
+        "r2_endpoint_url": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EndpointUrl"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "R2 S3 API endpoint URL."
+        },
+        "r2_secret_access_key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Token"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "R2 API token secret access key."
+        },
+        "runpod_api_key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Token"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Runpod API key of the desktop app."
         }
       },
       "required": [

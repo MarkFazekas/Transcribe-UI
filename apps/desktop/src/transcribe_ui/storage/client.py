@@ -2,7 +2,7 @@
 
 import hashlib
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
@@ -27,7 +27,7 @@ from transcribe_ui.storage.r2 import R2ObjectStore
 if TYPE_CHECKING:
     from types_boto3_s3.client import S3Client
 
-    from transcribe_ui.credentials.classes import R2Credentials
+    from transcribe_ui.credentials.classes import CredentialName, R2Credentials
     from transcribe_ui.credentials.store import CredentialStore
 
 
@@ -88,14 +88,15 @@ def open_object_store(
     credentials: "CredentialStore",
     clients: R2ClientFactory,
     limits: ClientLimits = TRANSFER_LIMITS,
+    given: Mapping["CredentialName", str] | None = None,
 ) -> R2ObjectStore:
-    """Return the object store on the configured bucket.
+    """Return the object store on the configured bucket (`given` credentials instead of the stored ones).
 
     Raises:
         DomainError: `credentials_missing` or `credentials_invalid`; `StorageError` when the
             client cannot be built.
     """
-    r2 = credentials.r2()
+    r2 = credentials.r2(given)
     return R2ObjectStore(clients(r2, limits), r2.bucket, identity=bucket_identity(r2))
 
 

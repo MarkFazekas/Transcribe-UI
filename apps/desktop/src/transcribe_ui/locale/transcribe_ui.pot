@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 00:48+0100\n"
+"POT-Creation-Date: 2026-11-29 00:56+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -917,6 +917,10 @@ msgstr ""
 msgid "Fix the marked fields, then save again."
 msgstr ""
 
+#: src/transcribe_ui/gui/settings/accounts.py
+msgid "Fix the marked fields, then test again."
+msgstr ""
+
 #: src/transcribe_ui/gui/download/results.py
 #: src/transcribe_ui/gui/review/table.py
 msgid "Folder"
@@ -1389,6 +1393,11 @@ msgstr ""
 
 #: src/transcribe_ui/gui/settings/form.py
 msgid "Not chosen"
+msgstr ""
+
+#: src/transcribe_ui/i18n/code_texts.py
+#, python-brace-format
+msgid "Not filled in: {missing}. Fill them in above, then test again."
 msgstr ""
 
 #: src/transcribe_ui/gui/download/display.py

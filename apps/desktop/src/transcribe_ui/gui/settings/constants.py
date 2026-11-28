@@ -78,6 +78,8 @@ EXTENSION_JOIN: Final = " "
 SETTINGS_LOCATION: Final = ("update_settings", "settings")
 # Location prefix of a credential field in an `invalid_request` problem of `store_credentials`.
 CREDENTIALS_LOCATION: Final = ("store_credentials",)
+# Location prefix of a credential field in an `invalid_request` problem of `check_credentials`.
+CHECK_LOCATION: Final = ("check_credentials",)
 # Field of a nested settings model whose problems are shown at its own fields (`placement.<field>`).
 NESTED_FIELD: Final = "placement"
 # Key of a problem of the whole document (no field), shown above the Save button.

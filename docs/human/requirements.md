@@ -382,6 +382,8 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
 - "Perhaps the secret key alone is what needs password formatting, but there should be an eye
   icon there too, visible / not visible, because when pasting you have to watch the
   whitespace."
+- On the wizard's Test, with the four R2 fields typed in and not saved: "I pressed Test and
+  then it says it is not filled in."
 - "Below the Runpod API key it should be written what it needs access to." Then: "OK, then
   the required permissions should be under the Runpod API key in an expandable section, with
   an explanation."
