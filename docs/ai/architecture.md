@@ -303,8 +303,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
 - **Appearance** (M8.7, `gui/appearance.py`, `gui/accent.py`, Qt-free `gui/colours.py`;
   facts in `research/qt-appearance.md`). The platform's style stays (`windows11` on Windows,
   the native one on macOS, Qt's default elsewhere); no style sheet, no proxy style. The
-  `appearance` setting (`system`, `light`, `dark`) is read at start-up like the language
-  (`Backend.appearance_setting`, `system` when unreadable) and applied before the window is
+  `appearance` setting (`system`, `light`, `dark`) and `tinted_backgrounds` (an
+  `AppearanceChoice`) are read at start-up like the language (`Backend.appearance_choice`, each
+  its default when unreadable) and applied before the window is
   built (`application.use_appearance`), then after every load and save of the settings
   (`AreaHooks.on_appearance`, `GuiContext.apply_appearance`), live: `QStyleHints.setColorScheme`
   (`unsetColorScheme` for `system`). `Appearance.refresh` resets the application palette to the
@@ -313,7 +314,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   `FALLBACK_PALETTES` (Windows 11's colours). It sets `Accent` to the accent colour (the
   platform's `Accent`, else its `Highlight`, else the icon's blue `FALLBACK_ACCENT`), and the
   selection (`Highlight`, `HighlightedText`) to it when the accent is not the platform's own;
-  with `ACCENT_TINTED_BACKGROUNDS` (option B) it mixes the accent into `Window` (10 %) and
+  with the `tinted_backgrounds` setting (option B; on by default, the architect's choice; off
+  keeps the platform's backgrounds, option A) it mixes the accent into `Window` (10 %) and
   `Base` (3 % light, 6 % dark), weakened step by step until, on each, its text keeps 7:1 (WCAG
   AAA) and placeholder and link text keep 4.5:1 (AA) (`gui/colours.py` `readable_tint`; the
   texts' transparency is taken into account; a text the platform itself shows below that, Qt's
@@ -862,7 +864,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     commas and semicolons, sent as typed; hidden entries; ffmpeg/ffprobe and the output folder
     as text fields with Browse (native dialogs, the OS's separators; empty or blank means none;
     each at least as wide as its placeholder); the placement defaults, all fields always
-    editable; the appearance (Same as the system, Light, Dark; applied when saved); the
+    editable; the appearance (Same as the system, Light, Dark) and "Tint the backgrounds with the
+    accent colour" (both applied when saved, without a restart); the
     language: System language, English, Magyar, the last two in their own language; last the
     transcription languages with on/off and a word timing mark (names in the language of the
     texts; the filter also finds Whisper's English name and the code), the stored order kept
@@ -2434,8 +2437,9 @@ directories, the settings store, the locks and the lazily opened database.
   entries, the ffmpeg/ffprobe path override (absolute in the Windows or the POSIX sense, so the
   rule does not depend on the machine; the tool lookup also checks it on this computer),
   placement defaults (strategy, output folder, folder count, overwrite), the language of the
-  texts (`system`, `en`, `hu`; §3.1) and the GUI's appearance (`system`, `light`, `dark`; §3.1
-  "Appearance"; the CLI only stores it). `update_settings`
+  texts (`system`, `en`, `hu`; §3.1) and the GUI's appearance (`system`, `light`, `dark`) and
+  background tint (`tinted_backgrounds`, default on) (§3.1 "Appearance"; the CLI only stores
+  them). `update_settings`
   replaces the whole document: every field is required, so a partial document is refused with
   `invalid_request` instead of resetting the missing fields. `reset_settings` stores the
   defaults (also over a file that cannot be read; the GUI's Restore defaults, M6.3). Every
@@ -2452,7 +2456,7 @@ directories, the settings store, the locks and the lazily opened database.
   write gives `settings_unwritable`. Readers: `get_settings`/`update_settings`, the GUI (to
   fill request fields), the media tool lookup (only the ffmpeg/ffprobe paths, §3.4) and each
   frontend's language choice at start-up (only `language`, §3.1) and the GUI's appearance at
-  start-up (only `appearance`). Other
+  start-up (only `appearance` and `tinted_backgrounds`, each its default when unreadable). Other
   request handling never reads it: machine-dependent inputs (scan options, placement options,
   test mode) are request fields.
 - **Logging**: a frontend wraps its run in `log_to_file(<its log file>)`: a human-readable

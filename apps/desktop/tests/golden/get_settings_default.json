@@ -58,7 +58,8 @@
         "overwrite": false
       },
       "language": "system",
-      "appearance": "system"
+      "appearance": "system",
+      "tinted_backgrounds": true
     },
     "languages": [
       {

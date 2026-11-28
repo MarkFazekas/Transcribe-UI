@@ -15,6 +15,7 @@ PROBE = """
 import contextlib, json
 from PySide6.QtCore import SIGNAL, QEventLoop, QTimer
 from PySide6.QtGui import QPalette
+from transcribe_ui.api.classes import AppearanceChoice
 from transcribe_ui.gui.appearance import Appearance
 from transcribe_ui.gui.application import application, use_appearance
 
@@ -36,7 +37,7 @@ Appearance.refresh = counted
 before = app.receivers(signal)
 app.palette_changed.connect(lambda: fired.append(1))
 with contextlib.ExitStack() as stack:
-    use_appearance("dark", stack)
+    use_appearance(AppearanceChoice(appearance="dark", tinted_backgrounds=True), stack)
     settle()
     during = app.receivers(signal)
     rebuilt.clear()

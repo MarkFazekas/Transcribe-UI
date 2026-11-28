@@ -101,12 +101,26 @@ class Settings(FrozenModel):
     language: LanguageSetting
     # Colour scheme of the GUI (the CLI has none); the GUI applies it at start-up and after a save.
     appearance: AppearanceSetting
+    # Whether the GUI tints its window and list backgrounds with the accent colour (option B of M8.7).
+    tinted_backgrounds: bool
 
     @model_validator(mode="after")
     def _check_extensions(self) -> "Settings":
         # The same rules as the scan's (`ScanSpec`), so saved settings always make a valid scan.
         check_media_extensions(self.video_extensions, self.audio_extensions)
         return self
+
+
+class AppearanceChoice(FrozenModel):
+    """What the GUI paints with: the colour scheme and the background tint (two fields of `Settings`)."""
+
+    appearance: AppearanceSetting
+    tinted_backgrounds: bool
+
+    @classmethod
+    def of(cls, settings: Settings) -> "AppearanceChoice":
+        """Return the appearance fields of `settings`."""
+        return cls(appearance=settings.appearance, tinted_backgrounds=settings.tinted_backgrounds)
 
 
 class LanguageOption(FrozenModel):

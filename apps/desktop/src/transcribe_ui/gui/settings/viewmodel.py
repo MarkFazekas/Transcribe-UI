@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from functools import partial
 
 from transcribe_ui.api.classes import (
+    AppearanceChoice,
     ErrorResponse,
     GetSettingsRequest,
     GetSettingsResponse,
@@ -130,7 +131,7 @@ class PreferencesViewModel(ViewModel):
     def _loaded(self, proceed: Proceed | None, response: Response) -> None:
         if isinstance(response, GetSettingsResponse):
             self.shown = ready_state(draft_of(response.settings), response.languages, "")
-            self._hooks.on_appearance(response.settings.appearance)
+            self._hooks.on_appearance(AppearanceChoice.of(response.settings))
         elif isinstance(response, ErrorResponse) and self.shown.state != "ready":
             self.shown.state = "failed"
             self.shown.load_error = error_message(response.error)
@@ -144,7 +145,7 @@ class PreferencesViewModel(ViewModel):
             saved = draft_of(response.settings)
             self.shown = ready_state(saved, response.languages, tr("Saved."))
             self.changed()
-            self._hooks.on_appearance(response.settings.appearance)
+            self._hooks.on_appearance(AppearanceChoice.of(response.settings))
             self._hooks.on_saved()
             # Asked once per change: a later save that keeps the language (after Later) does not ask again.
             if language != self._language_before and changes_language(language, self._system_language):

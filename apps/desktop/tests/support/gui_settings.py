@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from support.normalise import PathNormaliser
-from transcribe_ui.api.classes import AppearanceSetting, Request, Response
+from transcribe_ui.api.classes import AppearanceChoice, Request, Response
 from transcribe_ui.api.ports import CancelToken, ProgressSink
 from transcribe_ui.gui.executor import (
     CallHandle,
@@ -76,7 +76,7 @@ class Heard:
         self.saves = 0
         self.language_changes = 0
         # The appearance of every load and save, in order.
-        self.appearances: list[AppearanceSetting] = []
+        self.appearances: list[AppearanceChoice] = []
 
     def hooks(self) -> AreaHooks:
         """Return hooks that record what they hear."""

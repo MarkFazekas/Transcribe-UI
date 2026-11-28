@@ -13,12 +13,14 @@ from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
+from support.appearance import painted
 from transcribe_ui.gui.appearance import Appearance, ContrastSource, active, high_contrast, rgb, scheme_of
 from transcribe_ui.gui.application import application
 from transcribe_ui.gui.colours import mix
 from transcribe_ui.gui.constants import DARK, LIGHT, WINDOW_TINT
 
 TEAL_DARK = QColor("#0099A3")
+DARK_TINTED = painted(DARK)
 WINDOW = QPalette.ColorRole.Window
 # How long a test waits for a rebuild in the next event loop pass, in milliseconds.
 WAIT_MS = 2000
@@ -88,9 +90,9 @@ def app(qtbot: QtBot) -> QApplication:
 @pytest.fixture
 def appearance(app: QApplication) -> Iterator[Appearance]:
     """Return an appearance with a teal accent (the platform's palette back afterwards)."""
-    painted = Appearance(app, _teal)
-    yield painted
-    painted.close()
+    made = Appearance(app, _teal)
+    yield made
+    made.close()
 
 
 class Appearances:
@@ -103,14 +105,14 @@ class Appearances:
 
     def make(self, contrast: ContrastSource = high_contrast) -> Appearance:
         """Return a new appearance with the teal accent and `contrast`."""
-        painted = Appearance(self._app, _teal, contrast=contrast)
-        self._made.append(painted)
-        return painted
+        made = Appearance(self._app, _teal, contrast=contrast)
+        self._made.append(made)
+        return made
 
     def close(self) -> None:
         """Close every appearance made (closing twice does nothing)."""
-        for painted in self._made:
-            painted.close()
+        for made in self._made:
+            made.close()
 
 
 @pytest.fixture
@@ -127,15 +129,15 @@ def _window() -> QColor:
 def test_apply_is_idempotent(appearance: Appearance, monkeypatch: pytest.MonkeyPatch) -> None:
     """The same setting again rebuilds nothing."""
     counted = Counted(appearance, monkeypatch)
-    appearance.apply(DARK)
-    appearance.apply(DARK)
+    appearance.apply(DARK_TINTED)
+    appearance.apply(DARK_TINTED)
     assert counted.calls == 1
 
 
 def test_a_scheme_the_platform_shows_keeps_its_palette(app: QApplication, appearance: Appearance) -> None:
     """Light on a light platform: the platform's palette, tinted (no fallback palette)."""
     platform = rgb(_window())
-    appearance.apply(LIGHT)
+    appearance.apply(painted(LIGHT))
     assert rgb(_window()) == mix(platform, rgb(TEAL_DARK), WINDOW_TINT[LIGHT])
     assert app.styleHints().colorScheme() != Qt.ColorScheme.Dark
 
@@ -144,7 +146,7 @@ def test_a_scheme_change_of_the_os_rebuilds(
     app: QApplication, appearance: Appearance, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`colorSchemeChanged` rebuilds the palette once, in the next event loop pass."""
-    appearance.apply("system")
+    appearance.apply(painted("system"))
     counted = Counted(appearance, monkeypatch)
     app.styleHints().colorSchemeChanged.emit(Qt.ColorScheme.Dark)
     app.styleHints().colorSchemeChanged.emit(Qt.ColorScheme.Light)
@@ -159,7 +161,7 @@ def test_its_own_palette_changes_start_no_rebuild(
     hook = PaletteHook(appearance)
     app.installEventFilter(hook)
     counted = Counted(appearance, monkeypatch)
-    appearance.apply(DARK)
+    appearance.apply(DARK_TINTED)
     # The platform's palette changes (here: reset by hand, as a new accent colour would).
     app.setPalette(QPalette())
     qtbot.waitUntil(lambda: scheme_of(_window()) == DARK, timeout=WAIT_MS)
@@ -171,7 +173,7 @@ def test_its_own_palette_changes_start_no_rebuild(
 def test_high_contrast_keeps_the_platforms_colours(app: QApplication, appearances: Appearances) -> None:
     """Under high contrast, Dark changes neither the scheme nor the palette."""
     platform = _window()
-    appearances.make(contrast=_high_contrast).apply(DARK)
+    appearances.make(contrast=_high_contrast).apply(DARK_TINTED)
     accent = active(QApplication.palette(), QPalette.ColorRole.Accent)
     assert (_window(), accent != TEAL_DARK) == (platform, True)
     assert app.styleHints().colorScheme() != Qt.ColorScheme.Dark
@@ -181,13 +183,13 @@ def test_close_twice_and_a_new_appearance(appearances: Appearances) -> None:
     """`close` may run twice; a new appearance after it works as the first."""
     platform = _window()
     first = appearances.make()
-    first.apply(DARK)
+    first.apply(DARK_TINTED)
     first.close()
     first.close()
-    first.apply(DARK)
+    first.apply(DARK_TINTED)
     assert _window() == platform
     second = appearances.make()
-    second.apply(DARK)
+    second.apply(DARK_TINTED)
     assert scheme_of(_window()) == DARK
     second.close()
     assert _window() == platform
@@ -197,7 +199,7 @@ def test_high_contrast_turned_on_and_off_at_runtime(app: QApplication, appearanc
     """On: the platform's palette (no scheme, no tint); off again: the dark scheme and the tint are back."""
     platform = _window()
     switch = ContrastSwitch()
-    appearances.make(contrast=switch).apply(DARK)
+    appearances.make(contrast=switch).apply(DARK_TINTED)
     dark = _window()
     signal = app.styleHints().accessibility().contrastPreferenceChanged
     switch.on = True
@@ -207,3 +209,18 @@ def test_high_contrast_turned_on_and_off_at_runtime(app: QApplication, appearanc
     signal.emit(Qt.ContrastPreference.NoPreference)
     qtbot.waitUntil(lambda: _window() == dark, timeout=WAIT_MS)
     assert scheme_of(dark) == DARK
+
+
+def test_the_tint_turns_off_and_on_live(appearance: Appearance) -> None:
+    """Turning the tint off gives the platform's Window and Base at once; on again, both lean to the accent."""
+    palette = QApplication.palette()
+    platform = (rgb(active(palette, WINDOW)), rgb(active(palette, QPalette.ColorRole.Base)))
+    appearance.apply(painted(LIGHT, tinted=False))
+    palette = QApplication.palette()
+    plain = (rgb(active(palette, WINDOW)), rgb(active(palette, QPalette.ColorRole.Base)))
+    appearance.apply(painted(LIGHT))
+    palette = QApplication.palette()
+    tinted = (rgb(active(palette, WINDOW)), rgb(active(palette, QPalette.ColorRole.Base)))
+    assert plain == platform
+    assert tinted[0] == mix(platform[0], rgb(TEAL_DARK), WINDOW_TINT[LIGHT])
+    assert tinted[1] != platform[1]

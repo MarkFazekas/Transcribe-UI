@@ -10,8 +10,8 @@ default); only palette colours and two painted details (`gui/accent.py`) change:
 - the accent colour (`QPalette.ColorRole.Accent`, on Windows the OS's accent colour; the
   palette's highlight, else `FALLBACK_ACCENT`, when the platform reports none) on primary
   buttons and on the selected item of the left navigation (`gui/accent.py`);
-- with `ACCENT_TINTED_BACKGROUNDS`, a light tint of the accent in the Window and Base roles,
-  weakened where text would lose contrast.
+- with the `tinted_backgrounds` setting (on by default), a light tint of the accent in the
+  Window and Base roles, weakened where text would lose contrast.
 
 High contrast (the OS's accessibility setting, `QAccessibilityHints.contrastPreference`; on
 Windows also an unknown colour scheme) is left to the OS: no scheme request, no palette.
@@ -26,7 +26,7 @@ from contextlib import ExitStack
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QGuiApplication, QPalette
 
-from transcribe_ui.api.classes import AppearanceSetting
+from transcribe_ui.api.classes import AppearanceChoice, AppearanceSetting
 from transcribe_ui.gui import constants
 from transcribe_ui.gui.colours import TextNeed, is_dark, readable_tint, text_on
 
@@ -167,16 +167,14 @@ class Appearance:
         app: QGuiApplication,
         accent: AccentSource = platform_accent,
         *,
-        tinted: bool = constants.ACCENT_TINTED_BACKGROUNDS,
         contrast: ContrastSource = high_contrast,
     ) -> None:
-        """Paint `app`; `accent` picks the accent colour, `tinted` adds the tints, `contrast` tells high contrast."""
+        """Paint `app`; `accent` picks the accent colour, `contrast` tells high contrast."""
         self._app = app
         self._accent = accent
-        self._tinted = tinted
         self._contrast = contrast
-        # The applied setting; None until the first `apply` and after `close`.
-        self.setting: AppearanceSetting | None = None
+        # The applied settings; None until the first `apply` and after `close`.
+        self.choice: AppearanceChoice | None = None
         # While `refresh` sets the palette (its own changes are not the platform's).
         self._refreshing = False
         # Whether a rebuild is queued (several changes in one event loop pass need one).
@@ -187,11 +185,11 @@ class Appearance:
         hints.colorSchemeChanged.connect(self.platform_changed)
         hints.accessibility().contrastPreferenceChanged.connect(self.platform_changed)
 
-    def apply(self, setting: AppearanceSetting) -> None:
-        """Paint in the scheme of `setting` from now on (nothing happens when it is applied already)."""
-        if setting == self.setting or not self._open:
+    def apply(self, choice: AppearanceChoice) -> None:
+        """Paint in the scheme and tint of `choice` from now on (nothing happens when it is applied already)."""
+        if choice == self.choice or not self._open:
             return
-        self.setting = setting
+        self.choice = choice
         self.refresh()
 
     def refresh(self) -> None:
@@ -226,13 +224,13 @@ class Appearance:
         hints = self._app.styleHints()
         hints.colorSchemeChanged.disconnect(self.platform_changed)
         hints.accessibility().contrastPreferenceChanged.disconnect(self.platform_changed)
-        self.setting = None
+        self.choice = None
         hints.unsetColorScheme()
         self._app.setPalette(QPalette())
 
     def _request_scheme(self) -> None:
         hints = self._app.styleHints()
-        requested = None if self.setting is None else requested_scheme(self.setting)
+        requested = None if self.choice is None else requested_scheme(self.choice.appearance)
         if requested is None or self._contrast():
             # High contrast: the OS's colours, whatever the setting asks.
             hints.unsetColorScheme()
@@ -243,10 +241,11 @@ class Appearance:
         app = self._app
         # Back to the platform's palette of the current scheme (a palette without set roles).
         app.setPalette(QPalette())
-        if self.setting is None or self._contrast():
+        choice = self.choice
+        if choice is None or self._contrast():
             return
         platform = app.palette()
-        requested = requested_scheme(self.setting)
+        requested = requested_scheme(choice.appearance)
         shown = scheme_of(active(platform, QPalette.ColorRole.Window))
         scheme = shown if requested is None else requested
         cannot_switch = scheme != shown
@@ -255,7 +254,7 @@ class Appearance:
         palette.setColor(QPalette.ColorRole.Accent, accent)
         if cannot_switch or accent != active(platform, QPalette.ColorRole.Accent):
             _follow_accent(palette, accent, scheme)
-        if self._tinted:
+        if choice.tinted_backgrounds:
             _tint(palette, accent, scheme)
         app.setPalette(palette)
 

@@ -131,6 +131,7 @@ class PreferencesView(QWidget):
             ("output_folder", fields.output_folder.edit.textChanged),
             ("folder_count", fields.folder_count.valueChanged),
             ("overwrite", fields.overwrite.toggled),
+            ("tinted_backgrounds", fields.tinted.toggled),
         )
         for name, signal in changes:
             signal.connect(partial(self._set, name))
@@ -201,3 +202,4 @@ def _paint_choices(fields: PreferenceFields, draft: SettingsDraft) -> None:
     fields.overwrite.setChecked(draft.overwrite)
     fields.language.setCurrentIndex(fields.language.findData(draft.language))
     fields.appearance.setCurrentIndex(fields.appearance.findData(draft.appearance))
+    fields.tinted.setChecked(draft.tinted_backgrounds)

@@ -3,7 +3,7 @@
 import logging
 from pathlib import Path
 
-from transcribe_ui.api.classes import AppearanceSetting, ErrorBody, ErrorResponse, LanguageSetting, Request, Response
+from transcribe_ui.api.classes import AppearanceChoice, ErrorBody, ErrorResponse, LanguageSetting, Request, Response
 from transcribe_ui.api.constants import ERROR_INTERNAL, INTERNAL_ERROR_MESSAGE
 from transcribe_ui.api.errors import DomainError
 from transcribe_ui.api.ports import CancelFlag, CancelToken, DiscardProgress, Ports, ProgressSink, RequestContext
@@ -34,8 +34,8 @@ class Backend:
         """
         return self._ports.state.settings.language()
 
-    def appearance_setting(self) -> AppearanceSetting:
-        """Return the appearance setting the GUI starts with (`system` when the file cannot be read).
+    def appearance_choice(self) -> AppearanceChoice:
+        """Return the appearance and background tint the GUI starts with (the defaults when unreadable).
 
         Read like `language_setting`, so the window shows in its colour scheme from its first paint.
         """

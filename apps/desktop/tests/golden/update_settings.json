@@ -27,7 +27,8 @@
         "overwrite": true
       },
       "language": "hu",
-      "appearance": "dark"
+      "appearance": "dark",
+      "tinted_backgrounds": false
     },
     "languages": [
       {

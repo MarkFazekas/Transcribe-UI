@@ -14,6 +14,7 @@ from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication, QListWidget
 from pytestqt.qtbot import QtBot
 
+from support.appearance import painted
 from support.fakes import seeded_ports
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.classes import AppearanceSetting
@@ -78,9 +79,9 @@ def app(qtbot: QtBot) -> QApplication:
 @pytest.fixture
 def appearance(app: QApplication) -> Iterator[Appearance]:
     """Return an appearance with the teal accent (the platform's palette back afterwards)."""
-    painted = Appearance(app, _teal)
-    yield painted
-    painted.close()
+    made = Appearance(app, _teal)
+    yield made
+    made.close()
 
 
 def _window_colour() -> QColor:
@@ -99,22 +100,22 @@ def _store(tmp_path: Path, text: str | None) -> SettingsStore:
     [
         (None, SYSTEM),
         ("not json", SYSTEM),
-        ('{"appearance": "blue"}', SYSTEM),
+        ('{"appearance": "blue", "tinted_backgrounds": "maybe"}', SYSTEM),
         ('{"appearance": "dark", "enabled_languages": []}', DARK),
     ],
 )
 def test_the_start_up_appearance_never_fails(tmp_path: Path, text: str | None, setting: AppearanceSetting) -> None:
-    """No file, a broken one or an unknown value give `system`; another broken field does not matter."""
-    assert _store(tmp_path, text).appearance() == setting
+    """No file, a broken one or an unknown value give the defaults; another broken field does not matter."""
+    assert _store(tmp_path, text).appearance() == painted(setting)
 
 
 def test_the_saved_appearance_is_read_back(tmp_path: Path) -> None:
     """A saved appearance is what the GUI starts with, read through the backend; a fresh one is `system`."""
     ports = seeded_ports(tmp_path)
     backend = Backend(ports)
-    assert backend.appearance_setting() == SYSTEM
-    ports.state.settings.save(default_settings().model_copy(update={"appearance": DARK}))
-    assert backend.appearance_setting() == DARK
+    assert backend.appearance_choice() == painted(SYSTEM)
+    ports.state.settings.save(default_settings().model_copy(update={"appearance": DARK, "tinted_backgrounds": False}))
+    assert backend.appearance_choice() == painted(DARK, tinted=False)
 
 
 def test_contrast_follows_wcag() -> None:
@@ -156,25 +157,25 @@ def test_a_dim_placeholder_keeps_its_own_contrast() -> None:
 
 def test_the_scheme_is_applied_live(appearance: Appearance) -> None:
     """Dark and light apply at once (the fallback palette offscreen), with the accent as the selection."""
-    appearance.apply(DARK)
+    appearance.apply(painted(DARK))
     palette = QApplication.palette()
     assert scheme_of(_window_colour()) == DARK
     accents = (active(palette, QPalette.ColorRole.Accent), active(palette, QPalette.ColorRole.Highlight))
     assert accents == (TEAL_DARK, TEAL_DARK)
     text = rgb(active(palette, QPalette.ColorRole.WindowText))
     assert contrast(rgb(_window_colour()), text) >= SURFACE_TEXT_CONTRAST
-    appearance.apply(LIGHT)
+    appearance.apply(painted(LIGHT))
     assert scheme_of(_window_colour()) == LIGHT
 
 
 def test_the_background_is_tinted_with_the_accent(app: QApplication) -> None:
     """Without the tints (option A) the platform's background stays; with them (B) it leans to the accent."""
     platform = rgb(_window_colour())
-    with closing(Appearance(app, _teal, tinted=False)) as plain:
-        plain.apply(SYSTEM)
+    with closing(Appearance(app, _teal)) as plain:
+        plain.apply(painted(SYSTEM, tinted=False))
         plain_window = rgb(_window_colour())
     with closing(Appearance(app, _teal)) as tinted:
-        tinted.apply(SYSTEM)
+        tinted.apply(painted(SYSTEM))
         window = rgb(_window_colour())
     assert (plain_window, window) == (platform, mix(platform, rgb(TEAL_DARK), WINDOW_TINT[LIGHT]))
     # Closed: the platform's own palette again.
@@ -183,7 +184,7 @@ def test_the_background_is_tinted_with_the_accent(app: QApplication) -> None:
 
 def test_a_primary_button_has_the_accent(appearance: Appearance, qtbot: QtBot) -> None:
     """Filled with the accent, readable and painted by the style; disabled, it is a normal button."""
-    appearance.apply(LIGHT)
+    appearance.apply(painted(LIGHT))
     button = PrimaryButton("Save")
     qtbot.addWidget(button)
     palette = primary_palette(button)
@@ -198,7 +199,7 @@ def test_a_primary_button_has_the_accent(appearance: Appearance, qtbot: QtBot) -
 
 def test_the_selected_page_is_tinted(appearance: Appearance, qtbot: QtBot) -> None:
     """The selected navigation item shows the accent-tinted background; no mark where the style leaves no room."""
-    appearance.apply(LIGHT)
+    appearance.apply(painted(LIGHT))
     navigation = QListWidget()
     qtbot.addWidget(navigation)
     navigation.setItemDelegate(NavigationDelegate(navigation))

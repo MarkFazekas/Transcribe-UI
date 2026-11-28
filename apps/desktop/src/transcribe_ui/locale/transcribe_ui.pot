@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-28 22:29+0100\n"
+"POT-Creation-Date: 2026-11-29 00:15+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2873,6 +2873,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/selection/display.py
 msgid "Tick the files to transcribe."
+msgstr ""
+
+#: src/transcribe_ui/gui/settings/form.py
+msgid "Tint the backgrounds with the accent colour"
 msgstr ""
 
 #: src/transcribe_ui/gui/review/options.py

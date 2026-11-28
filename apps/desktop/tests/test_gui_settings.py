@@ -98,6 +98,7 @@ def _edited(draft: SettingsDraft, root: Path) -> SettingsDraft:
         overwrite=True,
         language=HUNGARIAN,
         appearance="dark",
+        tinted_backgrounds=False,
     )
 
 
@@ -124,7 +125,13 @@ def test_save_sends_the_whole_form(tmp_path: Path, gui_root: Path, backend: Back
     shown = model.shown
     assert (shown.message, shown.can_save, shown.errors, shown.draft) == ("Saved.", False, {}, shown.saved)
     # The appearance of the loaded, then of the saved settings is applied at once.
-    assert (heard.saves, heard.language_changes, heard.errors, heard.appearances) == (1, 1, [], ["system", "dark"])
+    applied = [(choice.appearance, choice.tinted_backgrounds) for choice in heard.appearances]
+    assert (heard.saves, heard.language_changes, heard.errors, applied) == (
+        1,
+        1,
+        [],
+        [("system", True), ("dark", False)],
+    )
 
 
 def test_a_language_ticked_again_goes_last(backend: Backend) -> None:

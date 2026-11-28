@@ -4214,6 +4214,10 @@
         "placement": {
           "$ref": "#/$defs/PlacementDefaults"
         },
+        "tinted_backgrounds": {
+          "title": "Tinted Backgrounds",
+          "type": "boolean"
+        },
         "video_extensions": {
           "$ref": "#/$defs/MediaExtensions"
         }
@@ -4227,7 +4231,8 @@
         "ffprobe_path",
         "placement",
         "language",
-        "appearance"
+        "appearance",
+        "tinted_backgrounds"
       ],
       "title": "Settings",
       "type": "object"

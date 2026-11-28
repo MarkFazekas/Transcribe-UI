@@ -204,8 +204,6 @@ WINDOWS_PLATFORM: Final = "windows"
 LIGHT: Final[Scheme] = "light"
 # The dark colour scheme.
 DARK: Final[Scheme] = "dark"
-# Whether the window and list backgrounds carry a light tint of the accent colour (option B of M8.7).
-ACCENT_TINTED_BACKGROUNDS: Final = True
 # Accent colour when the platform reports none: the blue of the app icon.
 FALLBACK_ACCENT: Final = "#1565C0"
 # Share of the accent mixed into the window background (palette role Window), by scheme.

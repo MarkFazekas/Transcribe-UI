@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from transcribe_ui.api.backend import Backend
-from transcribe_ui.api.classes import AppearanceSetting
+from transcribe_ui.api.classes import AppearanceChoice
 from transcribe_ui.gui.activity import Activity
 from transcribe_ui.gui.bridge import QtExecutor
 from transcribe_ui.gui.closing import QuitNow
@@ -14,15 +14,15 @@ from transcribe_ui.gui.signals import GuiSignals, StartupHooks
 from transcribe_ui.gui.writer_lock import WriterLockGate
 from transcribe_ui.i18n.constants import DEFAULT_LANGUAGE, Language
 
-# Paints the GUI in the scheme of an `appearance` setting (`gui/appearance.py`).
-type ApplyAppearance = Callable[[AppearanceSetting], None]
+# Paints the GUI in the scheme and tint of the appearance settings (`gui/appearance.py`).
+type ApplyAppearance = Callable[[AppearanceChoice], None]
 
 
 def _never_active() -> bool:
     return False
 
 
-def _keep_appearance(_setting: AppearanceSetting) -> None:
+def _keep_appearance(_choice: AppearanceChoice) -> None:
     """Default of `apply_appearance`: the window keeps the platform's look (tests without `run_gui`)."""
 
 

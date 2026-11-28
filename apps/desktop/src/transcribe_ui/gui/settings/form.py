@@ -38,6 +38,7 @@ class PreferenceFields:
     overwrite: QCheckBox
     language: QComboBox
     appearance: QComboBox
+    tinted: QCheckBox
 
 
 def _strategy_box(parent: QWidget) -> QComboBox:
@@ -87,6 +88,7 @@ def make_fields(parent: QWidget, on_toggle: Toggle) -> PreferenceFields:
         overwrite=QCheckBox(tr("Replace existing subtitle files"), parent),
         language=_language_box(parent),
         appearance=_appearance_box(parent),
+        tinted=QCheckBox(tr("Tint the backgrounds with the accent colour"), parent),
     )
 
 
@@ -157,4 +159,5 @@ def appearance_group(fields: PreferenceFields, parent: QWidget) -> QGroupBox:
     """Return the group of the colour scheme."""
     group, rows = _group(tr("Appearance"), tr("A change applies as soon as it is saved."), parent)
     rows.addRow(tr("Colour scheme"), fields.appearance)
+    rows.addRow(fields.tinted)
     return group

@@ -89,7 +89,7 @@ def run_gui(
     smoke: SmokeTest | None = None
     with qt_messages_to_log(), exceptions_to_log(), closing(make_backend()) as backend, ExitStack() as stack:
         languages = use_language(backend.language_setting(), application(), stack, os_language)
-        appearance = use_appearance(backend.appearance_setting(), stack)
+        appearance = use_appearance(backend.appearance_choice(), stack)
         if on_window is None and smoke_test_requested():
             smoke = SmokeTest(languages)
             # Stops watching the log however the run ends; `exit_code` does it too.

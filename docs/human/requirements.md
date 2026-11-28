@@ -367,6 +367,9 @@ After trying the build of `main` on Windows *(architect, 2026-11-28)*:
 - Later: "Look at option B too." and "The grey background may not be so good."
 - "In Settings, on General, can we move the language selector to the bottom?" Asked which
   selector was meant: "You understand it right."
+- "In option B, how much hassle is it to turn off the background tint?" To the proposal "B as
+  the default, with a 'Tinted background' checkbox in Settings → Appearance, also as an
+  `update_settings` field in the CLI": "Let it be so."
 
 ## README
 

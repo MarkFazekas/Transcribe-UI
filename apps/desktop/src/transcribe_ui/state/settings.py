@@ -3,7 +3,7 @@
 It is read by `get_settings`/`update_settings`, by the GUI (to fill request fields), by
 the media tool lookup (the ffmpeg/ffprobe override, `tool_paths`, read when a tool is run) and
 by the frontends at start-up (`language` through `Backend.language_setting`, and the GUI's
-`appearance` through `Backend.appearance_setting`).
+`appearance` and `tinted_backgrounds` through `Backend.appearance_choice`).
 Other request handling never reads it: machine-dependent inputs are request fields (plan m5
 §1). Several processes may write it; the last writer wins.
 
@@ -23,7 +23,7 @@ from pathlib import Path
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from transcribe_contracts.constants import DEFAULT_LANGUAGES
-from transcribe_ui.api.classes import AppearanceSetting, LanguageSetting, PlacementDefaults, Settings
+from transcribe_ui.api.classes import AppearanceChoice, AppearanceSetting, LanguageSetting, PlacementDefaults, Settings
 from transcribe_ui.discovery.constants import DEFAULT_AUDIO_EXTENSIONS, DEFAULT_VIDEO_EXTENSIONS
 from transcribe_ui.state.classes import ToolPaths
 from transcribe_ui.state.constants import (
@@ -32,7 +32,9 @@ from transcribe_ui.state.constants import (
     DEFAULT_LANGUAGE_SETTING,
     DEFAULT_PLACEMENT_FOLDER_COUNT,
     DEFAULT_PLACEMENT_STRATEGY,
+    DEFAULT_TINTED_BACKGROUNDS,
     LANGUAGE_FIELD,
+    TINTED_BACKGROUNDS_FIELD,
 )
 from transcribe_ui.state.errors import SettingsInvalidError, SettingsUnwritableError
 from transcribe_ui.state.files import remove_stale_temp_files, sync_folder, temp_file, with_sharing_retries
@@ -60,6 +62,7 @@ def default_settings() -> Settings:
         ),
         language=DEFAULT_LANGUAGE_SETTING,
         appearance=DEFAULT_APPEARANCE_SETTING,
+        tinted_backgrounds=DEFAULT_TINTED_BACKGROUNDS,
     )
 
 
@@ -124,13 +127,18 @@ class SettingsStore:
         adapter = TypeAdapter[LanguageSetting](LanguageSetting)
         return self._start_field(LANGUAGE_FIELD, adapter, DEFAULT_LANGUAGE_SETTING)
 
-    def appearance(self) -> AppearanceSetting:
-        """Return the appearance setting; `system` when it cannot be read (other fields are not checked).
+    def appearance(self) -> AppearanceChoice:
+        """Return the appearance and the background tint; each its default when it cannot be read.
 
-        The GUI reads it at start-up, before its window shows, under the same rule as `language`.
+        The GUI reads them at start-up, before its window shows, under the same rule as `language`
+        (other fields are not checked).
         """
-        adapter = TypeAdapter[AppearanceSetting](AppearanceSetting)
-        return self._start_field(APPEARANCE_FIELD, adapter, DEFAULT_APPEARANCE_SETTING)
+        scheme = TypeAdapter[AppearanceSetting](AppearanceSetting)
+        tint = TypeAdapter[bool](bool)
+        return AppearanceChoice(
+            appearance=self._start_field(APPEARANCE_FIELD, scheme, DEFAULT_APPEARANCE_SETTING),
+            tinted_backgrounds=self._start_field(TINTED_BACKGROUNDS_FIELD, tint, DEFAULT_TINTED_BACKGROUNDS),
+        )
 
     def save(self, settings: Settings) -> None:
         """Replace the file with these settings; readers see either the old or the new file.

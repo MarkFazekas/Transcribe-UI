@@ -41,6 +41,7 @@ class SettingsDraft:
     overwrite: bool
     language: LanguageSetting
     appearance: AppearanceSetting
+    tinted_backgrounds: bool
 
     def with_language(self, code: str, *, enabled: bool) -> "SettingsDraft":
         """Return the draft with a language turned on (added last) or off."""
@@ -64,6 +65,7 @@ def draft_of(settings: Settings) -> SettingsDraft:
         overwrite=placement.overwrite,
         language=settings.language,
         appearance=settings.appearance,
+        tinted_backgrounds=settings.tinted_backgrounds,
     )
 
 
@@ -94,6 +96,7 @@ def settings_document(draft: SettingsDraft) -> dict[str, JsonValue]:
         },
         "language": draft.language,
         "appearance": draft.appearance,
+        "tinted_backgrounds": draft.tinted_backgrounds,
     }
     return {"action": "update_settings", "settings": settings}
 

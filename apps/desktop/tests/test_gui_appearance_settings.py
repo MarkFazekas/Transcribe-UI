@@ -12,13 +12,15 @@ from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication, QComboBox, QGroupBox, QLineEdit
 from pytestqt.qtbot import QtBot
 
+from support.appearance import painted
 from support.fakes import seeded_ports
 from support.gui_settings import Heard, Recorded
 from transcribe_contracts.constants import WHISPER_LANGUAGES
 from transcribe_ui.api.backend import Backend
+from transcribe_ui.api.classes import AppearanceSetting
 from transcribe_ui.gui.app import run_gui
-from transcribe_ui.gui.appearance import active, scheme_of
-from transcribe_ui.gui.constants import DARK, LIGHT
+from transcribe_ui.gui.appearance import active
+from transcribe_ui.gui.constants import DARK, FALLBACK_PALETTES
 from transcribe_ui.gui.settings.account_texts import credential_placeholders
 from transcribe_ui.gui.settings.accounts import AccountsViewModel
 from transcribe_ui.gui.settings.accounts_view import AccountsView
@@ -32,7 +34,7 @@ from transcribe_ui.i18n.constants import HUNGARIAN
 from transcribe_ui.i18n.language_names import language_name, language_names
 from transcribe_ui.state.settings import default_settings
 
-SYSTEM = "system"
+SYSTEM: AppearanceSetting = "system"
 WINDOW = QPalette.ColorRole.Window
 # The groups of Settings → General, top to bottom (the transcription languages last).
 PREFERENCE_GROUPS = ("File types", "ffmpeg", "Download defaults", "Appearance", "Language of the app", "Languages")
@@ -61,15 +63,16 @@ def test_transcription_languages_come_last(qtbot: QtBot, tmp_path: Path) -> None
 
 
 def test_the_chosen_appearance_is_saved_and_applied(qtbot: QtBot, tmp_path: Path) -> None:
-    """Choosing Dark and saving stores it and applies it at once (no restart question)."""
+    """Choosing Dark without the tint and saving stores both and applies them at once (no restart question)."""
     heard = Heard()
     with closing(Backend(seeded_ports(tmp_path))) as backend:
         view = _preferences(qtbot, backend, heard)
         box: QComboBox = view.fields.appearance
         box.setCurrentIndex(box.findData(DARK))
+        view.fields.tinted.setChecked(False)
         view.controls.save_button.click()
-        assert backend.appearance_setting() == DARK
-    assert (heard.appearances, heard.language_changes) == ([SYSTEM, DARK], 0)
+        assert backend.appearance_choice() == painted(DARK, tinted=False)
+    assert (heard.appearances, heard.language_changes) == ([painted(SYSTEM), painted(DARK, tinted=False)], 0)
 
 
 def test_credential_fields_fit_their_placeholders(qtbot: QtBot, tmp_path: Path) -> None:
@@ -82,8 +85,8 @@ def test_credential_fields_fit_their_placeholders(qtbot: QtBot, tmp_path: Path) 
             assert field.minimumWidth() > widest
 
 
-def _record_window(shown: list[str], window: MainWindow) -> None:
-    shown.append(scheme_of(active(window.palette(), WINDOW)))
+def _record_window(shown: list[QColor], window: MainWindow) -> None:
+    shown.append(active(window.palette(), WINDOW))
     QTimer.singleShot(0, partial(QApplication.exit, 0))
 
 
@@ -91,11 +94,13 @@ def test_the_gui_starts_in_the_stored_appearance(qtbot: QtBot, tmp_path: Path) -
     """`run_gui` applies the stored appearance before the window shows, and gives the palette back after."""
     assert qtbot is not None
     ports = seeded_ports(tmp_path)
-    ports.state.settings.save(default_settings().model_copy(update={"appearance": DARK}))
-    shown: list[str] = []
+    platform = _window_colour()
+    ports.state.settings.save(default_settings().model_copy(update={"appearance": DARK, "tinted_backgrounds": False}))
+    shown: list[QColor] = []
     code = run_gui(lambda: Backend(ports), on_window=partial(_record_window, shown))
-    assert (code, shown) == (0, [DARK])
-    assert scheme_of(_window_colour()) == LIGHT
+    # Offscreen, dark is the fallback palette; without the tint, its window is exactly that palette's.
+    assert (code, [window.name() for window in shown]) == (0, [FALLBACK_PALETTES[DARK]["Window"].lower()])
+    assert _window_colour() == platform
 
 
 def test_language_names_follow_the_texts() -> None:
