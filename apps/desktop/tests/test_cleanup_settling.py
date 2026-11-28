@@ -13,19 +13,22 @@ import pytest
 from pydantic import SecretStr
 
 from support.credentials import TEST_ACCESS_KEY_ID, TEST_BUCKET, TEST_SECRET, moto_bucket
-from support.runs import RunsWorld
+from support.runs import JSON_TYPE, RunsWorld
 from support.storage import store_client
 from support.upload import upload_world
+from transcribe_contracts.layout import audio_key, batch_prefix
 from transcribe_ui.cleanup.pending import finish_pending_cleanups, record_pending
 from transcribe_ui.credentials.classes import R2Credentials
 from transcribe_ui.state.models import PendingCleanupRow
 from transcribe_ui.storage.client import bucket_identity
-from transcribe_ui.storage.constants import ERROR_R2_FAILED, ERROR_R2_UNREACHABLE
+from transcribe_ui.storage.constants import ERROR_R2_BUCKET_NOT_FOUND, ERROR_R2_FAILED, ERROR_R2_UNREACHABLE
 from transcribe_ui.storage.errors import StorageError
 from transcribe_ui.storage.r2 import ObjectInfo, R2ObjectStore
 
 # Two jobs of other computers whose cleanup was interrupted.
 JOBS = ("batch_20260101_090000", "batch_20260101_100000")
+# An item of the first job.
+ITEM_ID = "01JDZZZZZZZZZZZZZZZZZZZZ09"
 # One endpoint written in two ways, and the bucket.
 ENDPOINT = "https://ACCOUNT.r2.cloudflarestorage.com:443/"
 SAME_ENDPOINT = "https://account.r2.cloudflarestorage.com"
@@ -93,3 +96,38 @@ def test_r2_unreachable_stops_the_settling(world: RunsWorld) -> None:
 def test_one_object_failing_lets_the_others_go_on(world: RunsWorld) -> None:
     """An error about one object keeps its record and goes on to the next."""
     assert _settled(world, ERROR_R2_FAILED) == ((), len(JOBS), len(JOBS))
+
+
+class _MissingBucket(R2ObjectStore):
+    """The test bucket (the job's objects are not there), but `check_access` says the bucket is missing."""
+
+    def __init__(self) -> None:
+        """Wrap the test bucket."""
+        super().__init__(store_client(), TEST_BUCKET, identity="test-bucket")
+
+    def check_access(self) -> None:
+        """Fail as a missing bucket does."""
+        raise StorageError(ERROR_R2_BUCKET_NOT_FOUND, "list", TEST_BUCKET)
+
+
+def _left(world: RunsWorld) -> int:
+    with world.ports.state.session() as session:
+        return session.query(PendingCleanupRow).count()
+
+
+def test_a_missing_bucket_keeps_the_record(world: RunsWorld) -> None:
+    """Neither object, and the bucket proof fails with `r2_bucket_not_found`: the record is kept."""
+    store = _MissingBucket()
+    context = world.context()
+    record_pending(context, store, JOBS[0])
+    assert (finish_pending_cleanups(context, store), _left(world)) == ((), 1)
+
+
+def test_objects_without_the_marker_keep_the_record(world: RunsWorld) -> None:
+    """Neither the manifest nor the marker, but objects are left (another computer deleted this marker): kept."""
+    store = R2ObjectStore(store_client(), TEST_BUCKET, identity="test-bucket")
+    world.store.write(audio_key(JOBS[0], ITEM_ID, "flac", None), b"{}", JSON_TYPE)
+    context = world.context()
+    record_pending(context, store, JOBS[0])
+    finished = finish_pending_cleanups(context, store)
+    assert (finished, _left(world), len(world.store.list_objects(batch_prefix(JOBS[0])))) == ((), 1, 1)

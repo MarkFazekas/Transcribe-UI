@@ -1419,9 +1419,12 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     which carries the account id, is never stored. Manifest gone, marker there: the deletion passed its point
     of no return and was confirmed, so the rest is deleted without a question; manifest still
     there: the marker is deleted and the batch stays as it was; neither: nothing to do, once
-    the bucket is proven to exist (`check_access`, once per refresh). Two computers cleaning the same job at once
-    may delete each other's marker; this is accepted (each one's own steps still finish or
-    undo its cleanup). The
+    the bucket is proven to exist (`check_access`, once per refresh) and nothing is left under
+    the prefix. Two computers cleaning the same job at once
+    may delete each other's marker; this is accepted. A computer whose marker is gone while
+    objects are left under the prefix (and no manifest) cannot tell that from an upload in
+    progress: it keeps its record (logged) and deletes nothing, and the deletion is finished by
+    the other computer's record or by `cleanup_cloud` repeated with the id. The
     record is then dropped, and the response lists the finished ones (`finished_cleanups`; the
     Cloud page notes them). A marker without a manifest is the proof that an interrupted cleanup left the
     rest, transcribed or not: repeating the request asks `cleanup_unknown_leftover` (details:

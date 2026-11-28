@@ -19,7 +19,10 @@ record with neither object is dropped only once the bucket is proven to exist (o
 A batch a live run lease lists, or whose lock is busy, waits for a later refresh, and so does one
 R2 fails for: an error about the object is logged and the others go on, one about R2 itself stops
 the settling until the next refresh. Two computers cleaning the same job at once may delete each
-other's marker; each one's own steps then still finish or undo it. Repeating `cleanup_cloud` with the id still works as before.
+other's marker: a computer whose marker is gone while objects are left under the prefix (no
+manifest either) cannot tell that from an upload in progress, so it keeps its record (logged) and
+deletes nothing; the other computer's own record, or `cleanup_cloud` repeated with the id, finishes
+the deletion. Repeating `cleanup_cloud` with the id still works as before.
 """
 
 import logging
@@ -27,7 +30,7 @@ import logging
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from transcribe_contracts.layout import deleting_key, manifest_key
+from transcribe_contracts.layout import batch_prefix, deleting_key, manifest_key
 from transcribe_ui.api.ports import RequestContext
 from transcribe_ui.cleanup.constants import FINISH_PENDING_ACTION, SETTLE_STOPPING_CODES
 from transcribe_ui.cleanup.stages import Purge, finish_unknown
@@ -117,6 +120,11 @@ class _Settling:
             self.finished.append(batch_id)
         elif not manifest:
             self._prove()
+            if store.list_objects(batch_prefix(batch_id)):
+                # Objects but neither the manifest nor the marker (another computer's cleanup
+                # deleted this marker): perhaps an upload in progress, so nothing is deleted here.
+                logger.warning("The interrupted cleanup of %s left objects without its marker; it is kept", batch_id)
+                return
         drop_pending(context, store, batch_id)
 
     def _prove(self) -> None:
