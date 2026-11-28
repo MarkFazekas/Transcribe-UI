@@ -18,7 +18,7 @@ from support.fakes import seeded_ports
 from support.monitor import write_status
 from support.runpod import Cloud
 from support.trees import FIXED_MTIME_NS
-from support.worker_sim import SimulatedJob, end_run, write_job_result
+from support.worker_sim import SimulatedJob, end_run, job_counts, write_job_result
 from transcribe_contracts.classes import JobRef
 from transcribe_contracts.classes import JobStatus as ResultStatus
 from transcribe_ui.api.ports import Ports
@@ -187,4 +187,4 @@ def worker_finished(cloud: Cloud, store: R2ObjectStore, run_id: str, batch: Batc
     """The worker transcribes the rest at its pace, writes `_done.json` and its final heartbeat, and ends its pod."""
     jobs = worker_jobs(batch)
     _write_results(cloud, store, run_id, batch.summary.batch_id, jobs[DONE_WHEN_PICTURED:])
-    end_run(cloud, store, run_id, batch.summary.batch_id, len(jobs))
+    end_run(cloud, store, run_id, batch.summary.batch_id, job_counts(demo_job.job for demo_job in jobs))

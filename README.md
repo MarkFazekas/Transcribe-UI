@@ -273,10 +273,15 @@ between PowerShell and cmd):
 
 - In JSON, a backslash is written twice:
   `{"action": "scan_tree", "root": "C:\\Users\\me\\Videos"}`.
-- Save request files as UTF-8 (in Notepad: **Save as**, **Encoding: UTF-8**). Windows
-  PowerShell 5.1 writes UTF-16 with `>` and `Out-File`, which the command line refuses for a
-  request; write files there with `Set-Content -Encoding utf8`, and save output with
-  `| Out-File -Encoding utf8 <file>` when a UTF-8 tool reads it. PowerShell 7 writes UTF-8.
+- Save request files as UTF-8 (in Notepad: **Save as**, **Encoding: UTF-8**); the command line
+  reads the file itself. Windows PowerShell 5.1 writes UTF-16 with `>` and `Out-File`, which
+  the command line refuses for a request: write request files there with
+  `Set-Content -Encoding utf8`.
+- The command line writes UTF-8. PowerShell (5.1 and 7) reads a program's output in the
+  console's code page, which garbles accented characters (in paths, for example), so run
+  `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()` first in each PowerShell
+  window, then save output with `| Out-File -Encoding utf8 <file>`. In cmd, `>` saves the bytes
+  as they are.
 
 Long requests (upload, download, cleanup) write progress events to stderr, one JSON line each
 unless `--progress text` is given. Ctrl+C cancels and keeps what is done; sending the same

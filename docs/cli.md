@@ -90,7 +90,8 @@ transcribe-ui schema --response > response.schema.json
   needs a terminal on stdin: when stdin is a pipe or a file it answers `invalid_arguments` (exit
   code 2) and you store credentials with a request file instead.
 
-For example (the typed keys are not shown, and the third answer here was empty):
+For example (the endpoint and the bucket typed, the access key ID, the secret and the Runpod key
+skipped with Enter; a typed key would not be shown either):
 
 ```text
 Type each credential and press Enter; the keys and the secret are not shown as you type.
@@ -156,9 +157,16 @@ stdout; log records and warnings go to the [log file](#files-and-logs).
 `Set-Content -Encoding utf8 request.json` (which adds the byte order mark, ignored as said) or
 `[System.IO.File]::WriteAllText("$PWD\request.json", $json)` (a full path: .NET does not use
 PowerShell's current folder). PowerShell 7 writes UTF-8 without a byte order mark by default, and
-`-Encoding utf8` there writes none either. The same holds for what you save: in PowerShell 5.1,
-`transcribe-ui schema > request.schema.json` writes the file as UTF-16; write it with
-`transcribe-ui schema | Out-File -Encoding utf8 request.schema.json` if a UTF-8 tool reads it.
+`-Encoding utf8` there writes none either. The command line reads a request file itself, so only
+the file's encoding matters, not the console's.
+
+**Saving the output on Windows.** The command line writes UTF-8 bytes. PowerShell (5.1 and 7)
+decodes a program's output with `[Console]::OutputEncoding`, the console's code page unless it is
+65001, so `>` or `| Out-File` would turn an accented path (`Árvíztűrő`) into other characters.
+Run `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()` first in each PowerShell
+window, then save with `| Out-File -Encoding utf8`, for example
+`transcribe-ui schema | Out-File -Encoding utf8 request.schema.json` (`>` in PowerShell 5.1 writes
+UTF-16). In cmd, `>` saves the bytes as they are.
 
 **Stdin**: `transcribe-ui run -` reads the request from stdin up to its end, with the same rules
 as a file and the same response and exit code.

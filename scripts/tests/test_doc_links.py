@@ -4,6 +4,10 @@ A link (`[text](target)`, `[text](target "title")`, an image `![alt](target)`) o
 code blocks and inline code spans counts. Links with a scheme (`https:` and the like) are not followed. A relative target must name a file or folder
 of the repository; its `#anchor`, and a bare `#anchor`, must be the GitHub anchor of a heading in
 the Markdown file it points to.
+
+Known limits of this small parser (the docs do not use these forms; extend it when they do): a
+target containing `)` or a space, a title in `'...'` or `(...)`, an image nested in a link's
+text, reference-style links (`[text][ref]`), and code spans that run over a line end.
 """
 
 import re

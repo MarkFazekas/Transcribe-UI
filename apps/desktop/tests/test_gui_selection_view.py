@@ -14,9 +14,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt
+from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QSize, Qt
 from PySide6.QtTest import QAbstractItemModelTester
-from PySide6.QtWidgets import QFileDialog, QStyle, QToolButton, QWidget
+from PySide6.QtWidgets import QFileDialog, QStyle, QStyleOptionToolButton, QWidget
 from pytestqt.qtbot import QtBot
 
 from support.discovery import FILM, PODCAST, media_dir
@@ -355,9 +355,15 @@ def test_the_last_own_language_can_go(qtbot: QtBot) -> None:
 
 
 def test_the_subtitle_filter_shows_its_whole_text(qtbot: QtBot) -> None:
-    """The subtitle filter's button leaves room for the menu arrow the style draws over an instant popup's text."""
+    """The subtitle filter's button fits its text, the style's margins and the menu arrow drawn over an instant popup."""
     parent = QWidget()
     qtbot.addWidget(parent)
     button = LanguageMenu(lambda: None, parent)
-    arrow = button.style().pixelMetric(QStyle.PixelMetric.PM_MenuButtonIndicator, None, button)
-    assert button.sizeHint().width() == QToolButton.sizeHint(button).width() + arrow
+    option = QStyleOptionToolButton()
+    button.initStyleOption(option)
+    metrics = button.fontMetrics()
+    text = QSize(metrics.horizontalAdvance(button.text()), metrics.height())
+    style = button.style()
+    framed = style.sizeFromContents(QStyle.ContentsType.CT_ToolButton, option, text, button)
+    arrow = style.pixelMetric(QStyle.PixelMetric.PM_MenuButtonIndicator, None, button)
+    assert button.sizeHint().width() >= framed.width() + arrow

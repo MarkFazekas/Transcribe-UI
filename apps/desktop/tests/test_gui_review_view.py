@@ -201,6 +201,9 @@ def test_the_filters_narrow_the_tables(qtbot: QtBot, window: MainWindow, leg: Le
     wait_for(qtbot, lambda: _names(page.tabs.tables["tracks"]) == [(FILM, HU)])
     labels = [controls.folder.itemText(index) for index in range(controls.folder.count())]
     assert labels == ["All folders", "Audio", "Movies"]
+    layout = page.layout()
+    assert layout is not None
+    layout.activate()
     assert controls.folder.width() >= _combo_width(controls.folder, labels)
     movies = labels.index("Movies")
     controls.folder.setCurrentIndex(movies)

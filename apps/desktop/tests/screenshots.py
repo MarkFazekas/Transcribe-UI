@@ -13,6 +13,7 @@ from contextlib import closing
 from functools import partial
 from pathlib import Path
 from types import MappingProxyType
+from typing import NamedTuple
 
 import pytest
 from PySide6.QtGui import QImageWriter
@@ -45,6 +46,14 @@ from transcribe_ui.gui.cloud.install import install_cloud
 from transcribe_ui.gui.settings.wizard import SetupWizard
 from transcribe_ui.gui.shell import MainWindow
 
+
+class Quote(NamedTuple):
+    """Words of the README about a picture, and the window's text that must show the same."""
+
+    readme: str
+    shown: str
+
+
 # Environment variable naming the folder the pictures are written to.
 SCREENSHOTS_VARIABLE = "TRANSCRIBE_UI_SCREENSHOTS"
 # Size of the main window in the pictures, in pixels.
@@ -55,28 +64,52 @@ START_WIDTH = 720
 DOWNLOAD_SIZE = (940, 520)
 # Quality Qt's PNG writer turns into the highest zlib level: the smallest file.
 SMALLEST_PNG = 0
-# Texts the README quotes from each picture (its captions and its cost example).
-QUOTED: Mapping[str, tuple[str, ...]] = MappingProxyType(
+# The README, whose captions and cost example quote the pictures.
+README = Path(__file__).resolve().parents[3] / "README.md"
+# Per picture: what the README says about it, and the text of the window that says the same.
+QUOTED: Mapping[str, tuple[Quote, ...]] = MappingProxyType(
     {
-        "review": ("Embedded subtitles (2)", "Audio tracks (2)"),
-        "start": ("18 transcriptions in 1 job, 15 h 50 min of audio", "0.24 USD to 0.94 USD"),
-        "cloud": ("6/18", "1 h 3 min left", "0.18 USD"),
-        "job": ("Failed", "No speech"),
-        "download": ("15 subtitles will be placed, 3 skipped",),
+        "review": (
+            Quote("an embedded English subtitle and two audio tracks", "Embedded subtitles (2)"),
+            Quote("an embedded English subtitle and two audio tracks", "Audio tracks (2)"),
+        ),
+        "start": (
+            Quote("18 transcriptions, 15 h 50 min of audio", "18 transcriptions in 1 job, 15 h 50 min of audio"),
+            Quote("estimated at 0.24 to 0.94 USD", "0.24 USD to 0.94 USD"),
+        ),
+        "cloud": (
+            Quote("6 of 18 transcriptions done", "6/18"),
+            Quote("1 h 3 min left", "1 h 3 min left"),
+            Quote("0.18 USD so far", "0.18 USD"),
+        ),
+        "job": (
+            Quote("one transcription failed", "Failed"),
+            Quote("one found no speech", "No speech"),
+        ),
+        "download": (Quote("15 subtitles to place and 3 skipped", "15 subtitles will be placed, 3 skipped"),),
     }
 )
 # Prefix of the demo leg's bucket.
 DEMO_BUCKET_PREFIX = "transcribe-demo-"
 
 
+def _check_quotes(widget: QWidget, name: str) -> None:
+    """The README says what `QUOTED` lists about the picture, and the widget shows the matching texts."""
+    readme = " ".join(README.read_text(encoding="utf-8").split())
+    shown = shown_texts(widget)
+    quotes = QUOTED.get(name, ())
+    unsaid = [quote.readme for quote in quotes if quote.readme not in readme]
+    assert not unsaid, f"{name}: the README no longer says {unsaid}; update QUOTED with it"
+    unseen = [quote.shown for quote in quotes if quote.shown not in shown]
+    assert not unseen, f"{name}: the window does not show {unseen} (the README says so); it shows:\n{shown}"
+
+
 def picture(widget: QWidget, name: str) -> None:
     """Write what the widget shows now as `<name>.png` into the pictures' folder, compressed as far as PNG goes.
 
-    The texts the README quotes from the picture (`QUOTED`) must be shown, so the README cannot drift.
+    What the README says about the picture must match what it shows (`QUOTED`).
     """
-    shown = shown_texts(widget)
-    unseen = [text for text in QUOTED.get(name, ()) if text not in shown]
-    assert not unseen, f"{name}: the README quotes {unseen}, the picture shows:\n{shown}"
+    _check_quotes(widget, name)
     folder = os.environ.get(SCREENSHOTS_VARIABLE)
     if not folder:
         pytest.fail(f"set {SCREENSHOTS_VARIABLE} to the folder of the pictures (scripts/screenshots.py does)")

@@ -6,6 +6,8 @@ and the result JSON, `_done.json`, the final heartbeat and the log, after which 
 """
 
 import json
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -13,7 +15,7 @@ from support.monitor import ENGINE, SUBTITLE, write_done, write_log, write_statu
 from support.parity import Exchange
 from support.runpod import Cloud
 from support.runs import JSON_TYPE
-from transcribe_contracts.classes import JobRef, JobResult, TranscriptionMode
+from transcribe_contracts.classes import JobCounts, JobRef, JobResult, TranscriptionMode
 from transcribe_contracts.classes import JobStatus as ResultStatus
 from transcribe_contracts.layout import result_json_key, result_srt_key, run_lease_key
 from transcribe_contracts.reading import read_run_lease
@@ -95,16 +97,23 @@ def finished(cloud: Cloud, store: R2ObjectStore, run_id: str, batch_id: str, job
     now = cloud.clock.now()
     for job in jobs:
         write_job_result(store, batch_id, job, run_id, now)
-    end_run(cloud, store, run_id, batch_id, len(jobs))
+    end_run(cloud, store, run_id, batch_id, job_counts(jobs))
 
 
-def end_run(cloud: Cloud, store: R2ObjectStore, run_id: str, batch_id: str, total_jobs: int) -> None:
-    """Write `_done.json`, the final heartbeat (every one of `total_jobs` done) and the log; the pod ends itself.
+def job_counts(jobs: Iterable[SimulatedJob]) -> JobCounts:
+    """Return how many of the jobs ended `ok`, `no_speech` and `failed` (the counts of `_done.json`)."""
+    ended = Counter(job.status for job in jobs)
+    return JobCounts(ok=ended["ok"], no_speech=ended["no_speech"], failed=ended["failed"])
+
+
+def end_run(cloud: Cloud, store: R2ObjectStore, run_id: str, batch_id: str, counts: JobCounts) -> None:
+    """Write `_done.json` with the batch's `counts`, the final heartbeat (all of them done) and the log; the pod ends.
 
     Every pod and queued pod record goes, listed yet or not (list lag), so nothing of the run lives on.
     """
     now = cloud.clock.now()
-    write_done(store, batch_id, run_id, now)
+    write_done(store, batch_id, run_id, now, counts)
+    total_jobs = counts.ok + counts.no_speech + counts.failed
     write_status(store, run_id, "finished", now, done_jobs=total_jobs, total_jobs=total_jobs)
     write_log(store, run_id)
     cloud.api.pods.records.clear()

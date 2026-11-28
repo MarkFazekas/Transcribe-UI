@@ -61,6 +61,8 @@ class Demo:
 
 def _view_texts(view: QAbstractItemView) -> list[str]:
     model = view.model()
+    if model is None:
+        return []
     top = QModelIndex()
     rows = range(model.rowCount(top))
     # A list model's `columnCount` is private in PySide6; it has one column.
@@ -70,14 +72,21 @@ def _view_texts(view: QAbstractItemView) -> list[str]:
 
 
 def shown_texts(widget: QWidget) -> str:
-    """Return the texts the widget shows, one per line: labels, buttons, tabs and the top rows of item views."""
-    texts = [label.text() for label in widget.findChildren(QLabel)]
-    texts.extend(button.text() for button in widget.findChildren(QAbstractButton))
-    for tabs in widget.findChildren(QTabBar):
+    """Return the texts the widget shows, one per line: its visible labels, buttons, tabs and item views' top rows.
+
+    A child hidden from the widget (on another page of a stack, say) is left out.
+    """
+    texts = [label.text() for label in _visible(widget, QLabel)]
+    texts.extend(button.text() for button in _visible(widget, QAbstractButton))
+    for tabs in _visible(widget, QTabBar):
         texts.extend(tabs.tabText(index) for index in range(tabs.count()))
-    for view in widget.findChildren(QAbstractItemView):
+    for view in _visible(widget, QAbstractItemView):
         texts.extend(_view_texts(view))
     return "\n".join(texts)
+
+
+def _visible[ChildT: QWidget](widget: QWidget, kind: type[ChildT]) -> list[ChildT]:
+    return [child for child in widget.findChildren(kind) if child.isVisibleTo(widget)]
 
 
 def new_job(qtbot: QtBot, demo: Demo, monkeypatch: pytest.MonkeyPatch) -> NewJobPage:

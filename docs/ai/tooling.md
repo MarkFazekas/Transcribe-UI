@@ -208,9 +208,11 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
   `/tmp/transcribe-ui-demo` (pytest empties it first), so the paths in the pictures are the same
   on every run and name no user: the script refuses to run unless the temporary folder is `/tmp`
   on Linux. It deletes the pictures in the target folder first, so a picture the tour skipped
-  fails the run instead of passing as a stale file, and the tour asserts the texts the README
-  quotes from each picture (`QUOTED` in `screenshots.py`); with seeded ids and a fixed clock, two runs on one
-  machine give identical files. The PNGs are written by Qt at its highest zlib level (palette
+  fails the run instead of passing as a stale file. `QUOTED` in `screenshots.py` pairs what the
+  README says about each picture (captions, the cost example) with the window's text that says
+  the same: the tour fails when the README no longer contains the phrase or the window no longer
+  shows the text, so a change of either side needs `QUOTED` and the other side updated. With
+  seeded ids and a fixed clock, two runs on one machine give identical files. The PNGs are written by Qt at its highest zlib level (palette
   reduction shifted the colours, so it is not used). Regenerate them on Linux (fonts differ
   between systems) in M8.6 and in every PR that visibly changes a pictured page or dialog
   (the new job, review, job, Cloud pages; the set-up wizard, start and download dialogs), and

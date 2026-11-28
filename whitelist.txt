@@ -355,6 +355,7 @@ taskkill
 tmp
 tokenizer
 tomllib
+toolbutton
 tooltip
 tracebacks
 traversable
