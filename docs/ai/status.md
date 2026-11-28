@@ -26,11 +26,17 @@ the status change on the current branch. On a merge conflict in this file, re-de
 
 ## In progress
 
-- None besides this branch; M8.1 (#53) and M8.2 (#56) are merged.
+- None besides this branch; M8.1 (#53), M8.2 (#56) and M8.4 (#57) are merged.
+- M8.4 (the macOS GUI as `Transcribe-UI.app` in a `.dmg`, A23 answered "default") is merged
+  (#57): its `release-desktop.yml` runs proved the app, its `Info.plist`, the floor check
+  inside it, `hdiutil`, strict signing and `gui-signature` on both macOS legs; with M8.2
+  merged, the next run also proves ffmpeg and ffprobe inside the app.
 
 ## Waiting on humans
 
-- Questions: A23, A24 (architect) and Q36 (product), all for M8. M5 and M6 are built.
+- Questions: Q36 (product, the app icon) for M8.3; it does not block anything else. The
+  architect runs the M8 manual acceptance on Windows after the first release (A24); M8 is
+  marked built after it. M5 and M6 are built.
 
 ## Next
 
@@ -45,8 +51,9 @@ the status change on the current branch. On a merge conflict in this file, re-de
    until everything else works (architect); nothing waits on it, and it still needs the
    architect present and their go.
 3. M8 (desktop release) is planned in `docs/ai/plans/m8.md` (merged, #51); M8.1 is merged
-   (#53, c43bf73), M8.2 (bundled ffmpeg) is merged (#56, c63861e), and M8 does not wait for M7.
-   M8.3 and M8.5 take the FFmpeg and zlib sources, licences and configure lines from
+   (#53, c43bf73), M8.2 (bundled ffmpeg) is merged (#56, c63861e), M8.4 (macOS app) is merged
+   (#57, 2e80fbe), and M8 does not wait for M7. M8.3 and M8.5 take the FFmpeg and zlib
+   sources, licences and configure lines from
    `scripts/build_ffmpeg_pins.py` (`build_info`) or `ffmpeg-build.json` of the build. M8.6
    (README for users, screenshots script, `docs/cli.md`) follows M8.5 (which marks M8 built),
    and M7 if M7 is done by then, and comes before MCP (architect).
