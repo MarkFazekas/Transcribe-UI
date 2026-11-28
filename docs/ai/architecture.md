@@ -20,7 +20,7 @@ so). Research behind the decisions: `docs/ai/research/`.
  Runpod pod (RTX A5000, public Docker Hub image) ─────────────────────────┘
    supervisor (PID 1) ─► worker process: discover ready batches → transcribe → upload
    watchdog + always-terminate; backup copy of results on the Global Volume
- * MCP: not built now; the boundary is designed for it.
+ * MCP: out of scope unless the architect asks; the boundary is designed for it.
 ```
 
 ## 2. Repository layout (uv workspace)
@@ -147,8 +147,9 @@ docs/human/, docs/ai/     see CLAUDE.md
       before the second run.
   - **GUI** (PySide6, `transcribe_ui/gui/`): view-models translate widget state into the same
     request models; see "GUI" below.
-  - **MCP (later)**: one FastMCP tool per request type; the tool signature is the request
-    model, so no new business logic is needed.
+  - **MCP (out of scope unless the architect explicitly asks)**: the boundary allows one
+    FastMCP tool per request type; the tool signature would be the request model, so no new
+    business logic would be needed.
 - Determinism: clock, local time zone, ULID generator, filesystem root and external clients
   (R2, Runpod, ffmpeg) are injected ports. Given the same request and the same port fakes, the backend
   returns byte-identical JSON regardless of frontend. Flow tests assert this directly
@@ -3027,8 +3028,9 @@ Few unit tests; mostly regression and flow tests:
   uploads only its two files (`actions/upload-artifact` with `archive: false`, 7 days; names
   `transcribe-ui-<os>-<arch>-<variant>[.exe]`, the macOS GUI
   `transcribe-ui-macos-<arch>-gui.dmg`). Pull requests build and smoke-test the eight
-  files and publish nothing; there is no release job yet (M8.5 adds it: a GitHub Release of
-  the eight files on `main`, only when every leg passed). Builds are unsigned (macOS users
+  files and publish nothing; there is no release job yet (M8.5 adds it, after the architect's
+  Windows acceptance of the latest `main` run's files: a GitHub Release of the eight files on
+  `main`, only when every leg passed). Builds are unsigned (macOS users
   confirm the first start once with "Open Anyway" in System Settings, or clear the quarantine
   flag of the CLI; Windows SmartScreen may warn).
 - `release-worker.yml` on pull requests and pushes to `main` when worker/contracts code
@@ -3085,11 +3087,12 @@ next step are in `docs/ai/status.md`.
   (§3.1), and several installations on one bucket (§3.9).
 - **M7**: End-to-end run from the desktop app, with the architect present.
 - **M8** (planned in `plans/m8.md`): Desktop release: `release-desktop.yml` builds the GUI and the CLI for each of the four
-  platforms, eight files (§8: one-file executables, the macOS GUI an `.app` in a `.dmg` per A23; built and smoke-tested since M8.1, not yet published), each bundling the static LGPL
+  platforms, eight files (§8: one-file executables, the macOS GUI an `.app` in a `.dmg` per A23; built and smoke-tested since M8.1, not yet published; M8.5, the release job, follows the architect's Windows acceptance of the `main` run's files), each bundling the static LGPL
   ffmpeg and ffprobe (M8.2 **(built)**); both builds are smoke-tested (CLI `--version`, GUI offscreen start and quit, and on Linux
   the CLI's `--help` with `LANGUAGE=hu` showing an app help text in Hungarian) and bundle the `.mo`
   catalogs (§3.1 "Language of the texts").
 - **M8.6** (planned in `plans/m8.md`, after M8): README for users (with `docs/cli.md`) and screenshots
   from a script that renders the GUI offscreen; after M8.5 (which marks M8 built), after M7 if
-  M7 is done by then, before MCP.
-- **Later**: MCP frontend over the same requests.
+  M7 is done by then.
+- **Out of scope**: MCP (only on the architect's explicit request); the requests would be
+  reused.

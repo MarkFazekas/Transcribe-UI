@@ -344,7 +344,10 @@ changes nothing for a onedir build; it does not go through `open`, so the new pr
 the environment (credentials from environment variables, a test's state folders).
 
 M8 manual acceptance (A24, architect): the architect runs the checklist of `plans/m8.md` §1
-"Manual acceptance" on Windows only, and M8 is marked built after it. Part of it: change the
+"Manual acceptance" on Windows only, before M8.5, with the files of the latest green
+`release-desktop.yml` run on `main` (downloaded through a browser from the run's page; the
+artifacts live 7 days, so an older run is re-run with `workflow_dispatch` first). M8.5 then
+marks M8 built. Part of it: change the
 language in Settings, choose Restart now, and the new window opens in the new language and
 comes to the foreground (Windows may only flash it in the task bar, since the starting process
 has exited). Linux is not tested by hand (no VM installed), and macOS is not tested by hand; the

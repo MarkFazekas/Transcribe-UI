@@ -299,6 +299,8 @@ Naming and conflicts:
 - The system must be ready for a FastMCP input mode later (not built now).
 - The backend must return the same answer for the same Pydantic JSON input, regardless of
   whether it came from the UI, CLI or (later) FastMCP. This must be testable.
+- MCP is out of scope *(architect, 2026-11-28)*: "Write MCP down separately as out of scope:
+  only if I explicitly say so."
 - Tests for both the backend and the deployed app: few unit tests, mostly regression and flow
   tests.
 - Managed with uv, as one workspace (`packages/contracts`, `apps/desktop`, `apps/worker`);
@@ -320,6 +322,8 @@ Naming and conflicts:
   minimum, no? Put a note saying what we tested it on, and do not restrict it needlessly."
 - Manual acceptance of the release builds *(A24, architect)*: "I'll click through it on Windows.
   The Linux VM is not installed, so it should say it is untested."
+- Order of M8.5 *(architect, 2026-11-28)*: "Does M8.5, with the FFmpeg tarball, add anything
+  functionally? If not, it comes after the test."
 - Local state: SQLite with SQLAlchemy and Alembic.
 - Code layout, Django-like: constants per folder / app / sub-app in a `constants.py`, each with
   a roughly one-line explanation of its purpose, not with an underscore at the top of other
