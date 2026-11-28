@@ -19,6 +19,7 @@ from transcribe_ui.credentials.constants import CREDENTIAL_ORDER, ENVIRONMENT_VA
 from transcribe_ui.gui.activity import Activity
 from transcribe_ui.gui.settings.accounts import AccountsViewModel
 from transcribe_ui.gui.settings.cloud_setup import CloudSetupViewModel
+from transcribe_ui.gui.settings.constants import WizardStep
 from transcribe_ui.gui.settings.hooks import AreaHooks
 from transcribe_ui.gui.settings.startup import FirstStart
 
@@ -30,13 +31,27 @@ def backend(tmp_path: Path) -> Iterator[Backend]:
         yield created
 
 
-def _failed_keyring() -> CredentialsStatusResponse:
+def _failed_keyring(*, r2_set: bool = True) -> CredentialsStatusResponse:
     """Return the status of a keyring that failed while reading: nothing found, yet it may hold everything."""
     found = tuple(
         CredentialStatus(name=name, environment_variable=ENVIRONMENT_VARIABLES[name], source="missing")
         for name in CREDENTIAL_ORDER
     )
-    return CredentialsStatusResponse(keyring="failed", credentials=found, runpod_key_set=True, r2_set=True)
+    return CredentialsStatusResponse(keyring="failed", credentials=found, runpod_key_set=True, r2_set=r2_set)
+
+
+def _credentials_step(backend: Backend, status: CredentialsStatusResponse) -> tuple[list[WizardStep], str | None]:
+    """Run the start-up's credentials step over `status`; return the wizards opened and the keyring state shown."""
+    deferred = Deferred(Scripted(backend, {"credentials_status": status}))
+    accounts = AccountsViewModel(deferred, AreaHooks())
+    cloud = CloudSetupViewModel(deferred, Activity(deferred), accounts)
+    wizards: list[WizardStep] = []
+    proceeded: list[bool] = []
+    FirstStart(accounts, cloud, wizards.append).credentials_step(lambda: proceeded.append(True))
+    deferred.answer()
+    assert proceeded == [True]
+    shown = accounts.shown.status
+    return wizards, None if shown is None else shown.keyring
 
 
 def test_a_failed_keyring_offers_the_cloud_setup(backend: Backend) -> None:
@@ -53,11 +68,9 @@ def test_a_failed_keyring_offers_the_cloud_setup(backend: Backend) -> None:
 
 def test_a_failed_keyring_opens_no_wizard(backend: Backend) -> None:
     """R2 counts as set (`r2_set`): the start-up's credentials step opens no first-start wizard."""
-    deferred = Deferred(Scripted(backend, {"credentials_status": _failed_keyring()}))
-    accounts = AccountsViewModel(deferred, AreaHooks())
-    cloud = CloudSetupViewModel(deferred, Activity(deferred), accounts)
-    wizards: list[object] = []
-    proceeded: list[bool] = []
-    FirstStart(accounts, cloud, wizards.append).credentials_step(lambda: proceeded.append(True))
-    deferred.answer()
-    assert (wizards, proceeded) == ([], [True])
+    assert _credentials_step(backend, _failed_keyring()) == ([], "failed")
+
+
+def test_r2_not_set_opens_the_wizard_at_accounts(backend: Backend) -> None:
+    """R2 not set (`r2_set` false): the credentials step opens the first-start wizard at the accounts."""
+    assert _credentials_step(backend, _failed_keyring(r2_set=False)) == (["accounts"], "failed")
