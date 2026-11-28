@@ -44,7 +44,7 @@ def upgrade() -> None:
         sa.Column("bucket", sa.String(), nullable=False),
         sa.Column("batch_id", sa.String(length=40), nullable=False),
         sa.Column("started_at", sa.DateTime(), nullable=False),
-        sa.Column("noted", sa.Boolean(), nullable=False),
+        _flag("noted"),
         sa.PrimaryKeyConstraint("bucket", "batch_id", name=op.f("pk_pending_cleanups")),
     )
     op.create_table(

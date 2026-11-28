@@ -34,12 +34,14 @@ from transcribe_ui.cleanup.stages import Purge, delete_unknown
 from transcribe_ui.runs.cloud import open_store
 from transcribe_ui.runs.responses import RefreshStatusResponse
 from transcribe_ui.state.models import PendingCleanupRow
+from transcribe_ui.storage.constants import ERROR_R2_UNREACHABLE
+from transcribe_ui.storage.errors import StorageError
 from transcribe_ui.storage.r2 import ObjectInfo, R2ObjectStore
 
 # Another bucket of the same account.
 OTHER_BUCKET = "another-bucket"
 # R2 calls of the confirmed cleanup of the seeded job (manifest and audio): the manifest read, the
-# leases, the marker, the uploads, the manifest, `_done.json`, the listings, the audio, the marker.
+# leases, the uploads, the marker, the manifest, `_done.json`, the listings, the audio, the marker.
 R2_CALLS = 11
 # The audio object of the other computer's job.
 AUDIO = audio_key(FOREIGN_BATCH_ID, foreign_manifest().items[0].item_id, "flac", None)
@@ -208,3 +210,62 @@ def test_a_cancel_keeps_a_passed_cleanups_marker(world: RunsWorld) -> None:
         delete_unknown(purge, FOREIGN_BATCH_ID)
     left = keys_under(world.store, FOREIGN_BATCH_ID)
     assert left == [deleting_key(FOREIGN_BATCH_ID), AUDIO]
+
+
+class _SecondManifestHeadFails(_CancelAfterMarker):
+    """Cancelled after the marker; the manifest's second HEAD (the undo's check) fails."""
+
+    def __init__(self, store: R2ObjectStore, flag: CancelFlag) -> None:
+        """Count the manifest's HEADs."""
+        super().__init__(store, flag)
+        self._manifest_heads = 0
+
+    def head(self, key: str) -> ObjectInfo | None:
+        """Fail the manifest's second HEAD."""
+        if key == manifest_key(FOREIGN_BATCH_ID):
+            self._manifest_heads += 1
+            if self._manifest_heads > 1:
+                raise StorageError(ERROR_R2_UNREACHABLE, "head", key)
+        return super().head(key)
+
+
+class _MarkerDeleteFails(_CancelAfterMarker):
+    """Cancelled after the marker; deleting the marker fails."""
+
+    def delete(self, key: str) -> None:
+        """Fail the marker's delete."""
+        if key == deleting_key(FOREIGN_BATCH_ID):
+            raise StorageError(ERROR_R2_UNREACHABLE, "delete", key)
+        super().delete(key)
+
+
+@pytest.mark.parametrize(
+    "store_class", [_SecondManifestHeadFails, _MarkerDeleteFails], ids=["head_fails", "delete_fails"]
+)
+def test_an_undo_that_fails_keeps_the_cancel(world: RunsWorld, store_class: type[_CancelAfterMarker]) -> None:
+    """The undo's HEAD or marker delete failing is swallowed: the marker stays, the cancel still propagates."""
+    flag = CancelFlag()
+    purge = Purge(store_class(world.store, flag), world.context(flag), "cleanup_cloud")
+    with pytest.raises(CancelledError):
+        delete_unknown(purge, FOREIGN_BATCH_ID)
+    left = keys_under(world.store, FOREIGN_BATCH_ID)
+    assert left == [manifest_key(FOREIGN_BATCH_ID), deleting_key(FOREIGN_BATCH_ID), AUDIO]
+
+
+def _noted(world: RunsWorld, identity: str, *, setting: bool | None = None) -> bool:
+    """Return the record's `noted`, setting it first when `setting` is given."""
+    with world.ports.state.session() as session:
+        row = session.get(PendingCleanupRow, (identity, FOREIGN_BATCH_ID))
+        assert row is not None
+        if setting is not None:
+            row.noted = setting
+        return row.noted
+
+
+def test_a_new_request_warns_again(world: RunsWorld) -> None:
+    """Recording the cleanup again resets `noted`: a new request warns once more if its record is kept."""
+    identity = open_store(world.context()).identity
+    _record(world, FOREIGN_BATCH_ID)
+    _noted(world, identity, setting=True)
+    _record(world, FOREIGN_BATCH_ID)
+    assert not _noted(world, identity)

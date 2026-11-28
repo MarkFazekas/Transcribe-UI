@@ -8,9 +8,9 @@ is checked before every delete.
   (so no worker can pick the batch up again), `_done.json`, the results, and everything else
   under the batch's prefix (its audio).
 - `audio`: the open multipart uploads and the objects of the batch's audio folder.
-- `everything` of a batch this database does not know (Q28): the marker
-  `<id>/_deleting.json` (`layout.deleting_key`) is written first; then open multipart uploads
-  are aborted, the manifest deleted (the batch disappears for listings, adoptions and launches),
+- `everything` of a batch this database does not know (Q28): open multipart uploads are
+  aborted, then the marker `<id>/_deleting.json` (`layout.deleting_key`) is written, the
+  manifest deleted (the batch disappears for listings, adoptions and launches),
   `_done.json` (so no refresh moves a half-deleted batch on), the results and everything else
   under the prefix, and the marker last. A marker without a manifest is what lets a repeated
   request resume an interrupted cleanup (`cleanup/unknown.py`), a transcribed batch or not; an
@@ -98,7 +98,9 @@ def delete_unknown(purge: Purge, batch_id: str) -> int:
     cancel before the manifest delete removes the marker again while the manifest is still there
     (best effort; the refresh's `cleanup/pending.py` is the fallback), so the batch stays as it
     was; with the manifest gone (another computer's cleanup passed its point of no return) the
-    marker is kept.
+    marker is kept. The marker is shared and anonymous: another computer's cancelled cleanup
+    may remove it between this marker and this manifest delete; if this cleanup then fails, its
+    record is kept with objects but no marker. Rare, and accepted (architecture §3.3).
 
     Raises:
         CancelledError: Cancelled before the marker or between two deletes.
@@ -107,9 +109,10 @@ def delete_unknown(purge: Purge, batch_id: str) -> int:
     marker = deleting_key(batch_id)
     store = purge.store
     purge.context.check_cancelled()
+    # Before the marker, so the marker and the manifest delete follow each other directly.
+    aborted = store.abort_uploads(batch_prefix(batch_id))
     body = json.dumps({"batch_id": batch_id}).encode()
     store.write(marker, body, DELETING_CONTENT_TYPE)
-    aborted = store.abort_uploads(batch_prefix(batch_id))
     try:
         purge.key(manifest_key(batch_id))
     except CancelledError:

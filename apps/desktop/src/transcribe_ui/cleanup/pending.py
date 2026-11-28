@@ -47,7 +47,8 @@ logger = logging.getLogger(__name__)
 def record_pending(context: RequestContext, store: ObjectStore, batch_id: str) -> None:
     """Record that the cleanup of a batch this database does not know starts (before its marker), in the store's bucket."""
     now = context.ports.clock.now()
-    row = PendingCleanupRow(bucket=store.identity, batch_id=batch_id, started_at=now)
+    # A new request warns again if its record is kept (`noted` of an earlier one is reset).
+    row = PendingCleanupRow(bucket=store.identity, batch_id=batch_id, started_at=now, noted=False)
     with context.ports.state.session() as session:
         session.merge(row)
 

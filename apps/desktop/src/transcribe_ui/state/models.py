@@ -22,6 +22,7 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.sql import text
 from sqlalchemy.types import TypeDecorator
 
 from transcribe_ui.state.constants import (
@@ -181,7 +182,7 @@ class PendingCleanupRow(Base):
     batch_id: Mapped[str] = mapped_column(String(BATCH_ID_LENGTH), primary_key=True)
     started_at: Mapped[datetime] = mapped_column(UtcDateTime)
     # Whether a refresh warned that it keeps the record (objects left without the marker).
-    noted: Mapped[bool] = mapped_column(default=False)
+    noted: Mapped[bool] = mapped_column(default=False, server_default=text("0"))
 
 
 class LeaseRow(Base):

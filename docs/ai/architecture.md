@@ -1401,13 +1401,18 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     `BatchId` (else `invalid_request`); `batch_metadata/<id>.json` must exist
     (`batch_not_found`) and read through `reading.read_manifest` (`manifest_unreadable`) before
     anything is deleted; one confirmation (details: the file count, `known: false`); refused
-    while a live lease lists it. Nothing local remembers this cleanup, so it writes the marker
-    `<id>/_deleting.json` first (`layout.deleting_key`; not counted as a deleted object), then
-    aborts the open multipart uploads, deletes the manifest (the batch disappears for
-    listings, adoptions and launches), `_done.json` (so no refresh moves a half-deleted batch
-    to `transcribed`), the results and everything else under `<id>/`, and the marker last. A
-    cancel before the manifest delete removes the marker again (best effort), so the batch
-    stays as it was. The uploading computer deletes the marker whenever it reclaims its prefix
+    while a live lease lists it. It aborts the open multipart uploads, writes the marker
+    `<id>/_deleting.json` (`layout.deleting_key`; not counted as a deleted object), deletes
+    the manifest right after (the batch disappears for listings, adoptions and launches),
+    `_done.json` (so no refresh moves a half-deleted batch to `transcribed`), the results and
+    everything else under `<id>/`, and the marker last. A cancel before the manifest delete
+    removes the marker again (best effort) only while the manifest is still there, so the
+    batch stays as it was; with the manifest gone (another computer's cleanup of the same
+    batch passed its point of no return) the shared marker is kept. The marker is shared and
+    anonymous, so one race remains: another computer's cancelled cleanup may remove it in
+    the short window between this cleanup's marker and its manifest delete, and if this
+    cleanup then fails, its record is kept with objects but no marker (logged once, below).
+    This is rare and accepted. The uploading computer deletes the marker whenever it reclaims its prefix
     (`finish_withdrawal`, before its own deletes, and `clear_leftovers`), so a stale marker
     cannot purge a withdrawn job or a new upload.
     The cleanup is also recorded locally (table `pending_cleanups`: the bucket, as the
@@ -1433,9 +1438,7 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     then dropped) or the prefix becomes empty; repeating `cleanup_cloud` then gives
     `batch_not_found`, as below. This may last for good (an abandoned reclaim); it is
     accepted, and only the first refresh that keeps a record warns (the record's `noted`; later
-    ones log at debug level). A cancelled cleanup removes the shared marker only while the
-    manifest is still there, so a cleanup of another computer past its point of no return
-    keeps its marker. The
+    ones log at debug level). The
     record is then dropped, and the response lists the finished ones (`finished_cleanups`; the
     Cloud page notes them). A marker without a manifest is the proof that an interrupted cleanup left the
     rest, transcribed or not: repeating the request asks `cleanup_unknown_leftover` (details:
