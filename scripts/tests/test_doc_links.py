@@ -7,7 +7,9 @@ the Markdown file it points to.
 
 Known limits of this small parser (the docs do not use these forms; extend it when they do): a
 target containing `)` or a space, a title in `'...'` or `(...)`, an image nested in a link's
-text, reference-style links (`[text][ref]`), and code spans that run over a line end.
+text, reference-style links (`[text][ref]`), code spans that run over a line end, links from
+the repository root (`/docs/x.md`, read as an absolute path), and an anchor on a target that is
+not Markdown (`file.py#L10`, reported as a missing heading).
 """
 
 import re

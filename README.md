@@ -280,8 +280,11 @@ between PowerShell and cmd):
 - The command line writes UTF-8. PowerShell (5.1 and 7) reads a program's output in the
   console's code page, which garbles accented characters (in paths, for example), so run
   `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()` first in each PowerShell
-  window, then save output with `| Out-File -Encoding utf8 <file>`. In cmd, `>` saves the bytes
-  as they are.
+  window, then save output with `| Out-File -Encoding utf8 <file>`. In PowerShell 5.1 that file
+  starts with a byte order mark (7 writes none), and `Out-File` ends lines with CRLF: the command
+  line accepts such a request file, but other JSON readers may not (Python's `json.load` with
+  `utf-8`, for example), so use `-Encoding utf8NoBOM` in PowerShell 7, or cmd. In cmd, `>` saves
+  the bytes as they are.
 
 Long requests (upload, download, cleanup) write progress events to stderr, one JSON line each
 unless `--progress text` is given. Ctrl+C cancels and keeps what is done; sending the same

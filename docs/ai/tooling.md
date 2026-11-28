@@ -211,8 +211,11 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
   fails the run instead of passing as a stale file. `QUOTED` in `screenshots.py` pairs what the
   README says about each picture (captions, the cost example) with the window's text that says
   the same: the tour fails when the README no longer contains the phrase or the window no longer
-  shows the text, so a change of either side needs `QUOTED` and the other side updated. With
-  seeded ids and a fixed clock, two runs on one machine give identical files. The PNGs are written by Qt at its highest zlib level (palette
+  shows the text, so a change of either side needs `QUOTED` and the other side updated. Each
+  picture is taken after a fresh layout pass (a resize back and forth: a wrapped label laid out
+  while its width still changed kept a height that differed between runs) and once two grabs in
+  a row are equal. With seeded ids and a fixed clock, two runs on one machine give identical
+  files. The PNGs are written by Qt at its highest zlib level (palette
   reduction shifted the colours, so it is not used). Regenerate them on Linux (fonts differ
   between systems) in M8.6 and in every PR that visibly changes a pictured page or dialog
   (the new job, review, job, Cloud pages; the set-up wizard, start and download dialogs), and

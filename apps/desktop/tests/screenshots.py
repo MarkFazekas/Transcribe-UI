@@ -8,6 +8,7 @@ in pytest's base folder, which the script fixes, so the paths the pictures show 
 """
 
 import os
+import re
 from collections.abc import Iterator, Mapping
 from contextlib import closing
 from functools import partial
@@ -16,7 +17,8 @@ from types import MappingProxyType
 from typing import NamedTuple
 
 import pytest
-from PySide6.QtGui import QImageWriter
+from PySide6.QtGui import QImage, QImageWriter
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
@@ -62,6 +64,10 @@ WINDOW_SIZE = (1200, 760)
 START_WIDTH = 720
 # Size of the download dialog in the pictures, in pixels (its plan's columns and a few rows).
 DOWNLOAD_SIZE = (940, 520)
+# How often a picture is taken again until two in a row are the same.
+SETTLE_ATTEMPTS = 20
+# Milliseconds the event loop runs between two pictures of one widget.
+SETTLE_WAIT_MS = 50
 # Quality Qt's PNG writer turns into the highest zlib level: the smallest file.
 SMALLEST_PNG = 0
 # The README, whose captions and cost example quote the pictures.
@@ -93,6 +99,32 @@ QUOTED: Mapping[str, tuple[Quote, ...]] = MappingProxyType(
 DEMO_BUCKET_PREFIX = "transcribe-demo-"
 
 
+def settled_image(widget: QWidget) -> QImage:
+    """Return the widget's picture once laid out afresh and two pictures in a row are the same.
+
+    A resize back and forth lays every row out again at the final width: a wrapped label laid
+    out while its width was still changing otherwise keeps a height that differs between runs.
+    """
+    size = widget.size()
+    widget.resize(size.width() + 1, size.height())
+    QApplication.processEvents()
+    widget.resize(size)
+    QApplication.processEvents()
+    image = widget.grab().toImage()
+    for _ in range(SETTLE_ATTEMPTS):
+        QTest.qWait(SETTLE_WAIT_MS)
+        again = widget.grab().toImage()
+        if again == image:
+            return image
+        image = again
+    pytest.fail(f"{widget!r} kept changing; no stable picture")
+
+
+def shows(shown: str, text: str) -> bool:
+    """Return whether `shown` holds `text` as whole words: "6/18" is not found in "16/18"."""
+    return re.search(rf"(?<!\w){re.escape(text)}(?!\w)", shown) is not None
+
+
 def _check_quotes(widget: QWidget, name: str) -> None:
     """The README says what `QUOTED` lists about the picture, and the widget shows the matching texts."""
     readme = " ".join(README.read_text(encoding="utf-8").split())
@@ -100,7 +132,7 @@ def _check_quotes(widget: QWidget, name: str) -> None:
     quotes = QUOTED.get(name, ())
     unsaid = [quote.readme for quote in quotes if quote.readme not in readme]
     assert not unsaid, f"{name}: the README no longer says {unsaid}; update QUOTED with it"
-    unseen = [quote.shown for quote in quotes if quote.shown not in shown]
+    unseen = [quote.shown for quote in quotes if not shows(shown, quote.shown)]
     assert not unseen, f"{name}: the window does not show {unseen} (the README says so); it shows:\n{shown}"
 
 
@@ -113,12 +145,11 @@ def picture(widget: QWidget, name: str) -> None:
     folder = os.environ.get(SCREENSHOTS_VARIABLE)
     if not folder:
         pytest.fail(f"set {SCREENSHOTS_VARIABLE} to the folder of the pictures (scripts/screenshots.py does)")
-    QApplication.processEvents()
     path = Path(folder) / f"{name}.png"
     # The writer takes the format from the suffix: `QImage.save` refuses the format as the bytes its stubs ask for.
     writer = QImageWriter(str(path))
     writer.setQuality(SMALLEST_PNG)
-    assert writer.write(widget.grab().toImage()), f"cannot write {path}: {writer.errorString()}"
+    assert writer.write(settled_image(widget)), f"cannot write {path}: {writer.errorString()}"
 
 
 def _window(qtbot: QtBot, backend: Backend, log_dir: Path) -> MainWindow:

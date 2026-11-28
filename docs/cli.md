@@ -77,6 +77,9 @@ transcribe-ui schema > request.schema.json
 transcribe-ui schema --response > response.schema.json
 ```
 
+On Windows, read "Saving the output on Windows" under
+[Requests and responses](#requests-and-responses) before redirecting output in PowerShell.
+
 - `transcribe-ui credentials` asks for the credentials one by one at the terminal and stores them
   in the keyring, so no key sits in a file or in your shell history. It asks for the R2 endpoint
   URL, the R2 bucket name, the R2 access key ID, the R2 secret access key and the Runpod API key.
@@ -166,7 +169,10 @@ decodes a program's output with `[Console]::OutputEncoding`, the console's code 
 Run `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()` first in each PowerShell
 window, then save with `| Out-File -Encoding utf8`, for example
 `transcribe-ui schema | Out-File -Encoding utf8 request.schema.json` (`>` in PowerShell 5.1 writes
-UTF-16). In cmd, `>` saves the bytes as they are.
+UTF-16). In PowerShell 5.1, `-Encoding utf8` starts the file with a byte order mark (7 writes
+none), and `Out-File` ends lines with CRLF: the command line accepts such a request file, but
+other JSON readers may not (Python's `json.load` with `utf-8`, for example), so use
+`-Encoding utf8NoBOM` in PowerShell 7, or cmd. In cmd, `>` saves the bytes as they are.
 
 **Stdin**: `transcribe-ui run -` reads the request from stdin up to its end, with the same rules
 as a file and the same response and exit code.

@@ -68,7 +68,8 @@ def _view_texts(view: QAbstractItemView) -> list[str]:
     # A list model's `columnCount` is private in PySide6; it has one column.
     columns = range(1 if isinstance(model, QAbstractListModel) else model.columnCount(top))
     cells = (model.index(row, column) for row in rows for column in columns)
-    return [str(model.data(cell)) for cell in cells]
+    shown = (model.data(cell) for cell in cells)
+    return [str(cell_text) for cell_text in shown if cell_text is not None]
 
 
 def shown_texts(widget: QWidget) -> str:
