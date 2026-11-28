@@ -26,19 +26,17 @@ the status change on the current branch. On a merge conflict in this file, re-de
 
 ## In progress
 
-- M6.13 (several installations on one bucket, with its GUI) on its own branch: in progress;
-  M6's only open part.
-- M8.4 (the macOS GUI as `Transcribe-UI.app` in a `.dmg`, A23 answered "default") in PR #57
-  on `feat/m8.4-macos-app`, with `main` (M8.2, #56) merged in: the PR's `release-desktop.yml`
-  runs proved the app, its `Info.plist`, the floor check inside it, `hdiutil`, strict signing
-  and `gui-signature` on both macOS legs; with M8.2 merged, the next run also proves ffmpeg and
-  ffprobe inside the app.
+- None besides this branch; M8.1 (#53), M8.2 (#56) and M8.4 (#57) are merged.
+- M8.4 (the macOS GUI as `Transcribe-UI.app` in a `.dmg`, A23 answered "default") is merged
+  (#57): its `release-desktop.yml` runs proved the app, its `Info.plist`, the floor check
+  inside it, `hdiutil`, strict signing and `gui-signature` on both macOS legs; with M8.2
+  merged, the next run also proves ffmpeg and ffprobe inside the app.
 
 ## Waiting on humans
 
-- Questions: Q36 (product, the app icon) for M8.3; it does not block M6. The architect runs the
-  M8 manual acceptance on Windows (A24) after M8.6, with the files of the latest release;
-  M8 is marked built after it. M5 is built and M6 is planned.
+- Questions: Q36 (product, the app icon) for M8.3; it does not block anything else. The
+  architect runs the M8 manual acceptance on Windows (A24) after M8.6, with the files of the
+  latest release; M8 is marked built after it. M5 and M6 are built.
 
 ## Next
 
@@ -46,22 +44,21 @@ the status change on the current branch. On a merge conflict in this file, re-de
    `runpod-reaper` environment (deployment branch policy: `main` only); its first real run on
    `main` (run 45975242900, 2026-11-27) passed ("0 queued pods listed, 0 pods listed, pass
    ok"). `gh run list -L 3 --workflow reaper.yml` shows whether it keeps passing.
-2. M6 (desktop frontends) is planned in `docs/ai/plans/m6.md`. Merged: M6.1, M6.2, M6.14
-   (#40), M6.12 (#41), M6.7 (#42), M6.5, M6.3 (#45), M6.4 (#46), M6.6 (#47), M6.9 (#48,
-   ebae048), M6.10 (a022e03), M6.8 (#50, 6ad5b0f), M6.11 (#52, db1810c). Open: M6.13
-   (several installations on one bucket, Q28, with its GUI), M6's only open part; its merge
-   marks M6 **(built)** in architecture §10. The M4
-   Runpod trial run is deferred until everything else works (architect); nothing waits on it,
-   and it still needs the architect present and their go.
+2. M6 (desktop frontends, `docs/ai/plans/m6.md`) is built (architecture §10); M6.13 (several
+   installations on one bucket) was its last part. Its worker reads the run lease (contracts
+   1.1): no Runpod run before the new `schema-1` worker image is pushed (`release-worker.yml`
+   pushes it on `main`; an older image ignores the lease). The M4 Runpod trial run is deferred
+   until everything else works (architect); nothing waits on it, and it still needs the
+   architect present and their go.
 3. M8 (desktop release) is planned in `docs/ai/plans/m8.md` (merged, #51); M8.1 is merged
-   (#53, c43bf73), M8.2 is merged (#56, c63861e), M8.4 is in PR #57, and M8 does not wait
-   for M7. The order
-   is: M8.3 (notices; Q36 default icon), then M8.5 (the release job; the first pre-release),
-   M8.6 (README for users, screenshots script, `docs/cli.md`; after M6.13, does not wait for
-   M7), the architect's Windows acceptance (A24) of the latest release's files, and then M8
-   is marked built (architecture §10). M8.3 and M8.5 take the FFmpeg and zlib sources,
-   licences and configure lines from `scripts/build_ffmpeg_pins.py` (`build_info`) or
-   `ffmpeg-build.json` of the build.
+   (#53, c43bf73), M8.2 (bundled ffmpeg) is merged (#56, c63861e), M8.4 (macOS app) is merged
+   (#57, 2e80fbe), and M8 does not wait for M7. The order is: M8.3 (notices; Q36 default
+   icon), then M8.5 (the release job; the first pre-release), M8.6 (README for users,
+   screenshots script, `docs/cli.md`; after M6.13, does not wait for M7), the architect's
+   Windows acceptance (A24) of the latest release's files, and then M8 is marked built
+   (architecture §10). M8.3 and M8.5 take the FFmpeg and zlib sources, licences and
+   configure lines from `scripts/build_ffmpeg_pins.py` (`build_info`) or `ffmpeg-build.json`
+   of the build.
 4. From now on every database schema change, including any change of a stored payload's
    shape (an added field too), is a new Alembic revision (architecture §3.8); the initial
    revision is no longer edited.

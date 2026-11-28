@@ -164,7 +164,7 @@ class _LostResponse(R2ObjectStore):
 
     def __init__(self, *, written: bool) -> None:
         """Write the object before failing, or not."""
-        super().__init__(store_client(), TEST_BUCKET)
+        super().__init__(store_client(), TEST_BUCKET, identity=TEST_BUCKET)
         self.written = written
 
     @override
@@ -202,7 +202,7 @@ class _WrongSize(R2ObjectStore):
 
     def __init__(self) -> None:
         """Use the test bucket."""
-        super().__init__(store_client(), TEST_BUCKET)
+        super().__init__(store_client(), TEST_BUCKET, identity=TEST_BUCKET)
 
     @override
     def head(self, key: str) -> ObjectInfo | None:

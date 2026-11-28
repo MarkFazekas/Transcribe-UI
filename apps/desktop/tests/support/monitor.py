@@ -147,7 +147,7 @@ class FailingDeletes(R2ObjectStore):
 
     def __init__(self) -> None:
         """Use the test bucket."""
-        super().__init__(store_client(), TEST_BUCKET)
+        super().__init__(store_client(), TEST_BUCKET, identity=TEST_BUCKET)
 
     def delete(self, key: str) -> None:  # noqa: ARG002 -- every delete fails, whatever the key
         """Fail (the object stays)."""

@@ -73,7 +73,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[RunsWorld
             os.utime(podcast, ns=(FIXED_MTIME_NS, FIXED_MTIME_NS))
             for document in SETUP:
                 run_ok(created.leg, document)
-            small_parts = R2ObjectStore(store_client(), BUCKET, part_bytes=PART_BYTES)
+            small_parts = R2ObjectStore(store_client(), BUCKET, part_bytes=PART_BYTES, identity=BUCKET)
             patch_upload_store(monkeypatch, lambda _store: small_parts)
             yield created
 
