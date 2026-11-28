@@ -58,7 +58,7 @@ def no_credential_logs(caplog: pytest.LogCaptureFixture) -> Iterator[None]:
 def r2_store() -> Iterator[R2ObjectStore]:
     """Return the object store on an empty moto bucket, with 5 MiB parts."""
     with moto_bucket():
-        yield R2ObjectStore(store_client(), TEST_BUCKET, part_bytes=PART_BYTES)
+        yield R2ObjectStore(store_client(), TEST_BUCKET, part_bytes=PART_BYTES, identity=TEST_BUCKET)
 
 
 @pytest.fixture(scope="session")
@@ -83,7 +83,7 @@ def batch_store(batch_leg: Leg) -> Iterator[R2ObjectStore]:
     with moto_bucket():
         stored = batch_leg.backend.execute_json(store_request())
         assert stored.status == "ok"
-        yield R2ObjectStore(store_client(), TEST_BUCKET)
+        yield R2ObjectStore(store_client(), TEST_BUCKET, identity=TEST_BUCKET)
 
 
 @pytest.fixture
@@ -95,7 +95,7 @@ def runs_world(tmp_path: Path) -> Iterator[RunsWorld]:
     with closing(created), moto_bucket():
         stored = created.backend.execute_json(store_request())
         assert stored.status == "ok"
-        yield RunsWorld(created, cloud, R2ObjectStore(store_client(), TEST_BUCKET))
+        yield RunsWorld(created, cloud, R2ObjectStore(store_client(), TEST_BUCKET, identity=TEST_BUCKET))
 
 
 @pytest.fixture

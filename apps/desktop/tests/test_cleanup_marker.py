@@ -58,7 +58,7 @@ class _CancelAfterMarker(R2ObjectStore):
 
     def __init__(self, store: R2ObjectStore, flag: CancelFlag) -> None:
         """Delegate to `store`'s client and bucket."""
-        super().__init__(store._client, store._bucket)  # noqa: SLF001 -- the test bucket behind the world's store
+        super().__init__(store._client, store._bucket, identity=store.identity)  # noqa: SLF001 -- the test bucket behind the world's store
         self._flag = flag
 
     def write(self, key: str, body: bytes, content_type: str) -> None:

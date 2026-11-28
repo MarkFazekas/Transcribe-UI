@@ -24,7 +24,7 @@ class UnwritableStore(R2ObjectStore):
 
     def __init__(self) -> None:
         """Use the test bucket."""
-        super().__init__(store_client(), TEST_BUCKET)
+        super().__init__(store_client(), TEST_BUCKET, identity=TEST_BUCKET)
 
     @override
     def write(self, key: str, body: bytes, content_type: str) -> None:

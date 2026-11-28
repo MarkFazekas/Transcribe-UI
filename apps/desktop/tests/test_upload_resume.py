@@ -189,7 +189,7 @@ def test_multipart_upload_interrupted_between_parts(
         with upload_world(tmp_path / "leg", bucket) as world:
             _big_podcast(world)
             review(world)
-            small_parts = R2ObjectStore(store_client(), bucket, part_bytes=PART_BYTES)
+            small_parts = R2ObjectStore(store_client(), bucket, part_bytes=PART_BYTES, identity=bucket)
             patch_upload_store(monkeypatch, lambda _store: small_parts)
             flag = CancelFlag() if cancel else None
             stopper = _StopAfterFirstPart(flag)

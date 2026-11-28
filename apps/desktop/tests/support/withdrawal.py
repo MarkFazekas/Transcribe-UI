@@ -87,7 +87,7 @@ class DeleteFails(R2ObjectStore):
 
     def __init__(self, failing: str) -> None:
         """Fail every delete of this key."""
-        super().__init__(store_client(), TEST_BUCKET)
+        super().__init__(store_client(), TEST_BUCKET, identity=TEST_BUCKET)
         self.failing = failing
 
     @override

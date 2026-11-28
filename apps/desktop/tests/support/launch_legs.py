@@ -84,7 +84,7 @@ class LaunchLegs:
         )
         set_up = Backend(ports).execute(SetupCloudRequest(action="setup_cloud"))
         assert set_up.status == "ok", set_up
-        store = R2ObjectStore(r2_client(r2_credentials(bucket)), bucket)
+        store = R2ObjectStore(r2_client(r2_credentials(bucket)), bucket, identity=bucket)
         if self.seed is not None:
             self.seed(ports, root, store, cloud)
         self.clouds.append(cloud)

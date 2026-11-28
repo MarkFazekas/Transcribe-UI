@@ -79,7 +79,7 @@ class InterruptingStore(R2ObjectStore):
 
     def __init__(self, token: CancelFlag | None = None) -> None:
         """Fail the second delete; with a token, set it at the first delete instead."""
-        super().__init__(store_client(), TEST_BUCKET)
+        super().__init__(store_client(), TEST_BUCKET, identity=TEST_BUCKET)
         self.token = token
         self.deleted: list[str] = []
 

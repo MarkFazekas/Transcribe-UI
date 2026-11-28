@@ -42,7 +42,7 @@ class WorkerFinishingStore(R2ObjectStore):
 
     def __init__(self, finish: Callable[[], None]) -> None:
         """Run `finish` once, after the first listing of the seeded batch's results."""
-        super().__init__(store_client(), TEST_BUCKET)
+        super().__init__(store_client(), TEST_BUCKET, identity=TEST_BUCKET)
         self._finish: Callable[[], None] | None = finish
 
     def list_objects(self, prefix: str) -> tuple[ObjectInfo, ...]:

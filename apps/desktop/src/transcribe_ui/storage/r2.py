@@ -47,7 +47,7 @@ class ObjectStore(Protocol):  # noqa: WPS214 -- one method per object operation 
 
     @property
     def identity(self) -> str:
-        """Return which bucket this is (`storage.client.bucket_identity`; "" when not opened from credentials)."""
+        """Return which bucket this is (`storage.client.bucket_identity` of the credentials it was opened with)."""
         ...
 
     def check_access(self) -> None:
@@ -117,7 +117,8 @@ class R2ObjectStore:  # noqa: WPS214 -- one method per `ObjectStore` operation.
         client: "S3Client",
         bucket: str,
         part_bytes: int = MULTIPART_BYTES,
-        identity: str = "",
+        *,
+        identity: str,
     ) -> None:
         """Wrap a boto3 S3 client for one bucket; `part_bytes` is lowered only by tests; `identity` names the bucket."""
         self._client = client

@@ -49,7 +49,7 @@ def shared_client() -> "S3Client":
 
 def bucket_store(bucket: str) -> R2ObjectStore:
     """Return a store on a moto bucket."""
-    return R2ObjectStore(shared_client(), bucket)
+    return R2ObjectStore(shared_client(), bucket, identity=bucket)
 
 
 @dataclass

@@ -123,7 +123,7 @@ def installation(cloud: Cloud, root: Path, *, runpod_key: bool) -> Iterator[Runs
             del document[RUNPOD_API_KEY]  # noqa: WPS420 -- the R2-only installation stores no key
         stored = leg.backend.execute_json(json.dumps(document))
         assert stored.status == "ok", stored
-        yield RunsWorld(leg, cloud, R2ObjectStore(store_client(), TEST_BUCKET))
+        yield RunsWorld(leg, cloud, R2ObjectStore(store_client(), TEST_BUCKET, identity=TEST_BUCKET))
 
 
 def forget_runpod_key(world: RunsWorld) -> None:
