@@ -26,18 +26,14 @@ the status change on the current branch. On a merge conflict in this file, re-de
 
 ## In progress
 
-- M8.3 (the app icon, per-executable third-party notices, the About tab's "Third-party
-  licences" dialog) in PR #58 on `feat/m8.3-icon-notices`, with `main` (M8.4 #57, M6.13 #54) merged in:
-  built. The PR's `release-desktop.yml` runs prove the notices on the four legs (the macOS leg
-  passed on 209d59a). The earlier runs failed on rpm packages without `%license` files (now:
-  the files of a sibling package from the same source RPM, the packages' documentation, which
-  the build container now installs, else a committed upstream text) and on DLLs from tool
-  folders on the runner's `PATH` (Git for Windows' OpenSSL through Qt Network's TLS plugin, a
-  JDK's Universal C Runtime; now: the GUI leaves out Qt Network, PyInstaller runs on Windows
-  with a clean `PATH`, and a binary from such a folder fails the build). The next run may still
-  fail on a new check (an unknown built-in module, a licence the policy refuses); the tables
-  take what it reports. Main's M8.1 GUI build ships Git for Windows' OpenSSL until this merges.
-  With M8.4 merged, the macOS `.app` gets the app icon (`APP_ICON`).
+- M8.5 (the release job: `release-check` and `publish`, `scripts/release_desktop*.py`, the
+  release notes template, the FFmpeg source tarball as a release asset, the README's download
+  and first-start sections) on `feat/m8.5-release-job`: built. Its pull request run exercises
+  `release-check` (the file set, the tarball, the notes in the job summary, a read-only dry run
+  of the publication); the first real publication is the run of its merge. Before the merge the
+  architect creates the `desktop-release` environment (`tooling.md` "CI/CD"); after it the main
+  session checks that the run published the pre-release with nine files and checks the Linux
+  CLI's `--version` from it on WSL.
 
 - M8.7 (appearance) on `feat/m8.7-appearance`: built; the architect checks the look on the
   pull request's Windows build artifact.
@@ -60,18 +56,15 @@ the status change on the current branch. On a merge conflict in this file, re-de
    until everything else works (architect); nothing waits on it, and it still needs the
    architect present and their go.
 3. M8 (desktop release) is planned in `docs/ai/plans/m8.md` (merged, #51); M8.1 (#53,
-   c43bf73), M8.2 (#56, c63861e) and M8.4 (#57, 2e80fbe) are merged, M8.3 is in PR #58, and M8
-   does not wait for M7. The order is: M8.3 (notices and the app icon), then M8.5 (the release
-   job; the first pre-release) and M8.7 (appearance: accent colour, tinted backgrounds, the
-   Appearance setting; from the architect's Windows trial) in parallel, then M8.6 (README for
-   users, screenshots script, `docs/cli.md`; after M6.13, does not wait for M7), the
+   c43bf73), M8.2 (#56, c63861e), M8.4 (#57, 2e80fbe), M8.3 (#58, f3749d0) and M8.5 (#60,
+   f58c463) are merged, M8.7 (appearance: accent colour, tinted backgrounds, the Appearance
+   setting; from the architect's Windows trial) is in review (above), and M8 does not wait for
+   M7. Then M8.6 (README for users, screenshots script, `docs/cli.md`; links to the releases
+   page while releases are pre-releases; after M8.7, whose look its screenshots show), the
    architect's Windows acceptance (A24) of the latest release's files, and then M8 is marked
-   built (architecture §10). M8.5 takes the FFmpeg and
-   zlib sources, licences and configure lines from `scripts/build_ffmpeg_pins.py`
-   (`build_info`) or `ffmpeg-build.json` of the build, and summarises the notices (M8.3:
-   `transcribe_ui/THIRD_PARTY_NOTICES.txt` of each build, shown in the app, not a release
-   asset) and attaches the exact FFmpeg source tarball with a note on why (A25). Windows is the
-   focus platform; macOS work stays minimal (architect).
+   built (architecture §10). M7's completing PR turns `PRERELEASE` off in
+   `scripts/release_desktop.py` and switches the README to `/releases/latest/download/` links.
+   Windows is the focus platform; macOS work stays minimal (architect).
 4. From now on every database schema change, including any change of a stored payload's
    shape (an added field too), is a new Alembic revision (architecture §3.8); the initial
    revision is no longer edited.
