@@ -55,6 +55,20 @@ CLOUD_COLUMNS: Final = 3
 LINE_EDIT_TEXT_MARGIN: Final = 2
 # Space a field keeps for the text cursor and the clear button's gap after its widest text, in pixels.
 LINE_EDIT_SLACK: Final = 8
+# Pixel size the eye icon of a secret field is drawn at (Qt scales it to the field).
+EYE_ICON_SIZE: Final = 64
+# Line width of the eye icon, as a share of its size (the icon is drawn in the unit square).
+EYE_ICON_STROKE: Final = 0.07
+# The eye's outer corners (left, right) in the unit square.
+EYE_CORNERS: Final = ((0.08, 0.5), (0.92, 0.5))
+# Control points of the eye's upper and lower arcs in the unit square.
+EYE_ARC_CONTROLS: Final = ((0.5, 0.12), (0.5, 0.88))
+# Radius of the eye's pupil, as a share of the icon's size.
+EYE_PUPIL_RADIUS: Final = 0.14
+# The slash of the crossed-out eye (from, to) in the unit square.
+EYE_SLASH: Final = ((0.15, 0.85), (0.85, 0.15))
+# Colour of the eye icon: a grey with at least 3:1 on white and on a dark field (WCAG non-text contrast).
+EYE_ICON_COLOUR: Final = "#7A7A7A"
 # Separators between the extensions typed into one field (spaces, commas, semicolons).
 EXTENSION_SEPARATORS: Final = re.compile(r"[\s,;]+")
 # Separator the settings page shows the extensions with.

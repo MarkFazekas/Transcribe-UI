@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 00:15+0100\n"
+"POT-Creation-Date: 2026-11-29 00:48+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -13,6 +13,10 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid "64 hexadecimal characters"
+msgstr ""
 
 #: src/transcribe_ui/gui/settings/form.py
 msgid "A change applies after a restart."
@@ -793,10 +797,6 @@ msgstr ""
 msgid "Enter the R2 storage values under Settings, Accounts to start."
 msgstr ""
 
-#: src/transcribe_ui/gui/settings/account_texts.py
-msgid "Enter the value"
-msgstr ""
-
 #: src/transcribe_ui/gui/cloud/plan_display.py
 #, python-brace-format
 msgid "Estimated cost: {low} to {high} ({price} per hour)."
@@ -1003,6 +1003,7 @@ msgid "Hidden"
 msgstr ""
 
 #: src/transcribe_ui/gui/jobs/display.py
+#: src/transcribe_ui/gui/settings/credential_widgets.py
 #: src/transcribe_ui/gui/settings/notice_view.py
 msgid "Hide"
 msgstr ""
@@ -1673,6 +1674,10 @@ msgstr ""
 msgid "Requesting a cloud machine"
 msgstr ""
 
+#: src/transcribe_ui/gui/settings/credential_widgets.py
+msgid "Required permissions"
+msgstr ""
+
 #: src/transcribe_ui/gui/settings/notice_view.py
 msgid "Restart now"
 msgstr ""
@@ -1915,6 +1920,7 @@ msgid "Shona"
 msgstr ""
 
 #: src/transcribe_ui/gui/jobs/display.py
+#: src/transcribe_ui/gui/settings/credential_widgets.py
 msgid "Show"
 msgstr ""
 
@@ -2216,6 +2222,12 @@ msgstr ""
 msgid "Telugu"
 msgstr ""
 
+#: src/transcribe_ui/gui/settings/account_texts.py
+msgid ""
+"Templates, secrets and volumes are needed for the first cloud setup; "
+"later runs mainly use pods and catalog."
+msgstr ""
+
 #: src/transcribe_ui/gui/cloud/plan_display.py
 msgid "Terminate"
 msgstr ""
@@ -2245,6 +2257,10 @@ msgstr ""
 
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Thai"
+msgstr ""
+
+#: src/transcribe_ui/gui/settings/account_texts.py
+msgid "The R2 API token needs the Object Read & Write permission for this bucket."
 msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
@@ -2633,6 +2649,10 @@ msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
 msgid "The job's upload is not complete yet; finish the upload first."
+msgstr ""
+
+#: src/transcribe_ui/gui/settings/account_texts.py
+msgid "The key needs these permissions:"
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/account_texts.py
@@ -3195,12 +3215,38 @@ msgstr ""
 msgid "contains"
 msgstr ""
 
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid ""
+"create and update the Runpod template that tells the pod which worker "
+"image to run."
+msgstr ""
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid "create the small Global Volume that keeps backup copies of the results."
+msgstr ""
+
 #: src/transcribe_ui/gui/cloud/plan_display.py
 msgid "damaged"
 msgstr ""
 
 #: src/transcribe_ui/gui/review/options.py
 msgid "default"
+msgstr ""
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid "e.g. 0123456789abcdef0123456789abcdef"
+msgstr ""
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid "e.g. https://<account-id>.r2.cloudflarestorage.com"
+msgstr ""
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid "e.g. rpa_..."
+msgstr ""
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid "e.g. transcribe-ui"
 msgstr ""
 
 #: src/transcribe_ui/gui/selection/widgets.py
@@ -3277,12 +3323,28 @@ msgstr ""
 msgid "print the app version and exit"
 msgstr ""
 
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid "read GPU prices for the cost estimate before a run."
+msgstr ""
+
 #: src/transcribe_ui/cli/parser.py
 msgid "run the request in a JSON file and print the response as JSON"
 msgstr ""
 
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid ""
+"start, watch and stop the transcription machine (pod), and cancel a "
+"queued start."
+msgstr ""
+
 #: src/transcribe_ui/gui/selection/widgets.py
 msgid "starts with"
+msgstr ""
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid ""
+"store the R2 values as Runpod secrets so the pod can reach the bucket; "
+"the app sees only the secret names, never the values."
 msgstr ""
 
 #: src/transcribe_ui/gui/selection/display.py

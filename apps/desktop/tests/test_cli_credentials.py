@@ -42,6 +42,7 @@ from transcribe_ui.credentials.constants import (
     R2_ACCESS_KEY_ID,
     R2_BUCKET,
     R2_ENDPOINT_URL,
+    R2_SECRET_ACCESS_KEY,
     VALUE_NOT_COMPACT,
 )
 from transcribe_ui.i18n.catalog import activate
@@ -196,7 +197,7 @@ def test_session_equals_the_request_file(
     assert status() == expected_status
     labels = credential_labels()
     assert prompt.labels == list(labels.values())
-    assert prompt.echoed == [labels[R2_ENDPOINT_URL], labels[R2_BUCKET]]
+    assert prompt.echoed == [labels[R2_ENDPOINT_URL], labels[R2_BUCKET], labels[R2_ACCESS_KEY_ID]]
     assert not prompted.stderr
     _assert_nothing_shown(prompted, prompt)
 
@@ -386,7 +387,7 @@ def _terminal_session(ports: Ports, lines: TextIO) -> Outcome:
 def test_not_text_echoed_line_asks_again(ports: Ports, monkeypatch: pytest.MonkeyPatch) -> None:
     """An echoed line that is not text shows the endpoint's rule; the next valid line is stored."""
     monkeypatch.setattr(getpass, "getpass", RecordingGetpass(""))
-    lines = cast("TextIO", NotTextLines([f"{TEST_ENDPOINT}\n", "\n"]))
+    lines = cast("TextIO", NotTextLines([f"{TEST_ENDPOINT}\n", "\n", "\n"]))
     outcome = _terminal_session(ports, lines)
     assert outcome.code == EXIT_OK
     assert credential_rules()[R2_ENDPOINT_URL].encode() in outcome.stderr
@@ -396,8 +397,9 @@ def test_not_text_echoed_line_asks_again(ports: Ports, monkeypatch: pytest.Monke
 def test_not_text_hidden_line_asks_again(ports: Ports, monkeypatch: pytest.MonkeyPatch) -> None:
     """A hidden line that is not text shows the field's rule; the next valid value is stored."""
     monkeypatch.setattr(getpass, "getpass", NotTextGetpass(TEST_SECRET))
-    outcome = _terminal_session(ports, io.StringIO("\n\n"))
+    # The endpoint, the bucket and the access key ID are echoed lines (left empty here).
+    outcome = _terminal_session(ports, io.StringIO("\n\n\n"))
     assert outcome.code == EXIT_OK
     # The rule starts on a new line (the failed `getpass` wrote no newline after the label).
-    assert LINE_END + credential_rules()[R2_ACCESS_KEY_ID].encode() in outcome.stderr
-    assert ports.credentials.lookup().text(R2_ACCESS_KEY_ID) == TEST_SECRET
+    assert LINE_END + credential_rules()[R2_SECRET_ACCESS_KEY].encode() in outcome.stderr
+    assert ports.credentials.lookup().text(R2_SECRET_ACCESS_KEY) == TEST_SECRET

@@ -45,3 +45,28 @@ def credential_rules() -> dict[CredentialName, str]:
         R2_SECRET_ACCESS_KEY: key_rule,
         RUNPOD_API_KEY: key_rule,
     }
+
+
+def credential_examples() -> dict[CredentialName, str]:
+    """Return the example or format shown in a credential's empty field (clearly not a real value)."""
+    return {
+        R2_ENDPOINT_URL: tr("e.g. https://<account-id>.r2.cloudflarestorage.com"),
+        R2_BUCKET: tr("e.g. transcribe-ui"),
+        R2_ACCESS_KEY_ID: tr("e.g. 0123456789abcdef0123456789abcdef"),
+        R2_SECRET_ACCESS_KEY: tr("64 hexadecimal characters"),
+        RUNPOD_API_KEY: tr("e.g. rpa_..."),
+    }
+
+
+def scope_explanations() -> dict[str, str]:
+    """Return what the app does with each Runpod resource its key needs scopes of, by resource (`pods`)."""
+    return {
+        "pods": tr("start, watch and stop the transcription machine (pod), and cancel a queued start."),
+        "templates": tr("create and update the Runpod template that tells the pod which worker image to run."),
+        "secrets": tr(
+            "store the R2 values as Runpod secrets so the pod can reach the bucket; the app sees only the"
+            " secret names, never the values.",
+        ),
+        "volumes": tr("create the small Global Volume that keeps backup copies of the results."),
+        "catalog": tr("read GPU prices for the cost estimate before a run."),
+    }

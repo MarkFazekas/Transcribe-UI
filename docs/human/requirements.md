@@ -371,6 +371,27 @@ After trying the build of `main` on Windows *(architect, 2026-11-28)*:
   the default, with a 'Tinted background' checkbox in Settings → Appearance, also as an
   `update_settings` field in the CLI": "Let it be so."
 
+## Credentials and the set-up wizard
+
+After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
+
+- On the placeholder "Adja meg az értéket" ("Enter the value") in every field: "Instead of
+  'enter a value', there should be an example input, e.g. https://asd.r2.cloudflarestorage.com
+  and things like that."
+- "The endpoint URL, for example, is not a password, so I don't know why it is masked."
+- "Perhaps the secret key alone is what needs password formatting, but there should be an eye
+  icon there too, visible / not visible, because when pasting you have to watch the
+  whitespace."
+- "Below the Runpod API key it should be written what it needs access to." Then: "OK, then
+  the required permissions should be under the Runpod API key in an expandable section, with
+  an explanation."
+
+## Name
+
+- "It comes across a bit silly that Transcribe UI has a CLI :D What would be a good name for
+  the repo, for the app?" *(architect, 2026-11-29)*. After names were proposed (Subrun,
+  Subforge, Cuewright and others): "Let it stay Transcribe UI."
+
 ## README
 
 - Before MCP, once we are done, a README update should be planned too (architect,

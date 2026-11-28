@@ -11,8 +11,14 @@ from transcribe_ui.credentials.classes import (
 )
 from transcribe_ui.gui.settings.constants import NoticeKind
 from transcribe_ui.i18n.catalog import ntr, tr
-from transcribe_ui.i18n.credential_texts import credential_labels, credential_rules
+from transcribe_ui.i18n.credential_texts import (
+    credential_examples,
+    credential_labels,
+    credential_rules,
+    scope_explanations,
+)
 from transcribe_ui.runpod.classes import CloudObjectKind, CloudObjectStatus, SetupCloudResponse
+from transcribe_ui.runpod.constants import REQUIRED_SCOPES
 
 
 def credential_label(name: str) -> str:
@@ -37,15 +43,57 @@ def credential_source(credential: CredentialStatus) -> str:
 
 
 def credential_placeholder(credential: CredentialStatus) -> str:
-    """Return the hint shown in a credential's empty field."""
+    """Return the hint shown in a credential's empty field: an example of the value while none is set."""
     if credential.source == "missing":
-        return tr("Enter the value")
+        examples: dict[str, str] = dict(credential_examples().items())
+        return examples[credential.name]
     return tr("Type a new value to replace it")
 
 
-def credential_placeholders() -> tuple[str, ...]:
+def credential_placeholders(name: str) -> tuple[str, ...]:
     """Return every hint a credential's empty field can show (its width fits the widest)."""
-    return tr("Enter the value"), tr("Type a new value to replace it")
+    examples: dict[str, str] = dict(credential_examples().items())
+    return examples[name], tr("Type a new value to replace it")
+
+
+def r2_permission_note() -> str:
+    """Return what the R2 API token must be allowed to do."""
+    return tr("The R2 API token needs the Object Read & Write permission for this bucket.")
+
+
+def scope_resource(scope: str) -> str:
+    """Return the Runpod resource of a scope (`pods` of `pods:read`)."""
+    resource, _separator, _access = scope.partition(":")
+    return resource
+
+
+def runpod_permission_lines() -> tuple[str, ...]:
+    """Return the Runpod key's required scopes, one line per resource with what the app does with them."""
+    explanations = scope_explanations()
+    grouped: dict[str, list[str]] = {}
+    for scope in REQUIRED_SCOPES:
+        grouped.setdefault(scope_resource(scope), []).append(scope)
+    lines: list[str] = []
+    for resource, scopes in grouped.items():
+        lines.append(_permission_line(scopes, explanations[resource]))
+    return tuple(lines)
+
+
+def _permission_line(scopes: list[str], explanation: str) -> str:
+    joined = ", ".join(scopes)
+    return f"{joined}: {explanation}"
+
+
+def runpod_permission_text() -> str:
+    """Return the text of the expandable "Required permissions" section under the Runpod key."""
+    lines = (
+        tr("The key needs these permissions:"),
+        *(f"• {line}" for line in runpod_permission_lines()),
+        tr(
+            "Templates, secrets and volumes are needed for the first cloud setup; later runs mainly use pods and catalog."
+        ),
+    )
+    return "\n".join(lines)
 
 
 def keyring_note(keyring: KeyringState) -> str:

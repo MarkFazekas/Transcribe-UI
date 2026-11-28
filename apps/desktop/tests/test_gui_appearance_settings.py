@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QApplication, QComboBox, QGroupBox, QLineEdit
+from PySide6.QtWidgets import QApplication, QComboBox, QGroupBox
 from pytestqt.qtbot import QtBot
 
 from support.appearance import painted
@@ -80,9 +80,10 @@ def test_credential_fields_fit_their_placeholders(qtbot: QtBot, tmp_path: Path) 
     with closing(Backend(seeded_ports(tmp_path))) as backend:
         view = AccountsView(AccountsViewModel(Recorded(backend), AreaHooks()))
         qtbot.addWidget(view)
-        for field in view.findChildren(QLineEdit):
-            widest = max(field.fontMetrics().horizontalAdvance(text) for text in credential_placeholders())
-            assert field.minimumWidth() > widest
+        for name, field in view.fields.items():
+            edit = field.edit
+            widest = max(edit.fontMetrics().horizontalAdvance(text) for text in credential_placeholders(name))
+            assert edit.minimumWidth() > widest
 
 
 def _record_window(shown: list[QColor], window: MainWindow) -> None:

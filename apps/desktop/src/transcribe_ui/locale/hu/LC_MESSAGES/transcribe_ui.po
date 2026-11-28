@@ -15,6 +15,10 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid "64 hexadecimal characters"
+msgstr "64 hexadecimális karakter"
+
 #: src/transcribe_ui/gui/settings/form.py
 msgid "A change applies after a restart."
 msgstr "A változás újraindítás után lép életbe."
@@ -854,10 +858,6 @@ msgstr "Adjon meg egy legalább 1 értékű egész számot."
 msgid "Enter the R2 storage values under Settings, Accounts to start."
 msgstr "A kezdéshez adja meg az R2-tárhely adatait a Beállítások, Fiókok oldalon."
 
-#: src/transcribe_ui/gui/settings/account_texts.py
-msgid "Enter the value"
-msgstr "Adja meg az értéket"
-
 #: src/transcribe_ui/gui/cloud/plan_display.py
 #, python-brace-format
 msgid "Estimated cost: {low} to {high} ({price} per hour)."
@@ -1074,6 +1074,7 @@ msgid "Hidden"
 msgstr "Elrejtve"
 
 #: src/transcribe_ui/gui/jobs/display.py
+#: src/transcribe_ui/gui/settings/credential_widgets.py
 #: src/transcribe_ui/gui/settings/notice_view.py
 msgid "Hide"
 msgstr "Elrejtés"
@@ -1763,6 +1764,10 @@ msgstr "A jelentés olvashatatlan"
 msgid "Requesting a cloud machine"
 msgstr "Felhőgép igénylése"
 
+#: src/transcribe_ui/gui/settings/credential_widgets.py
+msgid "Required permissions"
+msgstr "Szükséges jogosultságok"
+
 #: src/transcribe_ui/gui/settings/notice_view.py
 msgid "Restart now"
 msgstr "Újraindítás most"
@@ -2017,6 +2022,7 @@ msgid "Shona"
 msgstr "Sona"
 
 #: src/transcribe_ui/gui/jobs/display.py
+#: src/transcribe_ui/gui/settings/credential_widgets.py
 msgid "Show"
 msgstr "Megjelenítés"
 
@@ -2341,6 +2347,15 @@ msgstr "Tatár"
 msgid "Telugu"
 msgstr "Telugu"
 
+#: src/transcribe_ui/gui/settings/account_texts.py
+msgid ""
+"Templates, secrets and volumes are needed for the first cloud setup; "
+"later runs mainly use pods and catalog."
+msgstr ""
+"A templates, secrets és volumes jogosultság az első felhőbeállításhoz "
+"kell; a későbbi futtatások főleg a pods és a catalog jogosultságot "
+"használják."
+
 #: src/transcribe_ui/gui/cloud/plan_display.py
 msgid "Terminate"
 msgstr "Leállítás"
@@ -2373,6 +2388,10 @@ msgstr "A fiókok kipróbálása..."
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Thai"
 msgstr "Thai"
+
+#: src/transcribe_ui/gui/settings/account_texts.py
+msgid "The R2 API token needs the Object Read & Write permission for this bucket."
+msgstr "Az R2 API-tokennek Object Read & Write jogosultság kell ehhez a buckethez."
 
 #: src/transcribe_ui/i18n/error_texts.py
 msgid "The R2 bucket does not exist; check the bucket name and the endpoint URL."
@@ -2831,6 +2850,10 @@ msgstr ""
 #: src/transcribe_ui/i18n/error_texts.py
 msgid "The job's upload is not complete yet; finish the upload first."
 msgstr "A feladat feltöltése még nem fejeződött be; előbb fejezze be a feltöltést."
+
+#: src/transcribe_ui/gui/settings/account_texts.py
+msgid "The key needs these permissions:"
+msgstr "A kulcsnak ezek a jogosultságok kellenek:"
 
 #: src/transcribe_ui/gui/settings/account_texts.py
 msgid ""
@@ -3449,6 +3472,20 @@ msgstr ""
 msgid "contains"
 msgstr "tartalmazza"
 
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid ""
+"create and update the Runpod template that tells the pod which worker "
+"image to run."
+msgstr ""
+"a Runpod-sablon létrehozása és frissítése, amely megadja, melyik worker-"
+"image fusson a podon."
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid "create the small Global Volume that keeps backup copies of the results."
+msgstr ""
+"a kis Global Volume létrehozása, amely az eredmények biztonsági másolatát"
+" őrzi."
+
 #: src/transcribe_ui/gui/cloud/plan_display.py
 msgid "damaged"
 msgstr "sérült"
@@ -3456,6 +3493,22 @@ msgstr "sérült"
 #: src/transcribe_ui/gui/review/options.py
 msgid "default"
 msgstr "alapértelmezett"
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid "e.g. 0123456789abcdef0123456789abcdef"
+msgstr "pl. 0123456789abcdef0123456789abcdef"
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid "e.g. https://<account-id>.r2.cloudflarestorage.com"
+msgstr "pl. https://<fiókazonosító>.r2.cloudflarestorage.com"
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid "e.g. rpa_..."
+msgstr "pl. rpa_..."
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid "e.g. transcribe-ui"
+msgstr "pl. transcribe-ui"
 
 #: src/transcribe_ui/gui/selection/widgets.py
 msgid "ends with"
@@ -3535,13 +3588,33 @@ msgstr "helyette a válaszok JSON-sémájának kiírása"
 msgid "print the app version and exit"
 msgstr "az alkalmazás verziójának kiírása, majd kilépés"
 
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid "read GPU prices for the cost estimate before a run."
+msgstr "a GPU-árak lekérése a futtatás előtti költségbecsléshez."
+
 #: src/transcribe_ui/cli/parser.py
 msgid "run the request in a JSON file and print the response as JSON"
 msgstr "egy JSON-fájlban lévő kérés futtatása, és a válasz kiírása JSON-ként"
 
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid ""
+"start, watch and stop the transcription machine (pod), and cancel a "
+"queued start."
+msgstr ""
+"az átíró gép (pod) indítása, figyelése és leállítása, valamint egy "
+"várakozó indítás visszavonása."
+
 #: src/transcribe_ui/gui/selection/widgets.py
 msgid "starts with"
 msgstr "így kezdődik"
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid ""
+"store the R2 values as Runpod secrets so the pod can reach the bucket; "
+"the app sees only the secret names, never the values."
+msgstr ""
+"az R2-adatok tárolása Runpod-titkokként, hogy a pod elérje a bucketet; az"
+" app csak a titkok nevét látja, az értéküket soha."
 
 #: src/transcribe_ui/gui/selection/display.py
 msgid "unknown language"

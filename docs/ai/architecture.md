@@ -126,8 +126,9 @@ docs/human/, docs/ai/     see CLAUDE.md
       them). The default stays `ndjson`.
     - `transcribe-ui credentials` asks for each credential in turn (R2 endpoint URL, bucket,
       access key ID, secret access key, Runpod API key), so no value sits in a file or in the
-      shell history: the endpoint and the bucket with echo (read from stdin, the label on
-      stderr), the keys and the secret without (`getpass`); Enter alone skips a field (the
+      shell history: the endpoint, the bucket and the access key ID with echo (read from
+      stdin, the label on stderr), the secret access key and the Runpod API key without
+      (`getpass`; `credentials/constants.py` `SHOWN_CREDENTIALS`, the GUI's rule too); Enter alone skips a field (the
       stored value stays). Each answer is checked at once by the request's own validation
       (a one-field `store_credentials` document); a refused one shows the field's rule (never
       the value) and is asked again, so a typo does not lose the answers after it. Guidance
@@ -892,9 +893,20 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     `PYINSTALLER_RESET_ENVIRONMENT=1`, so it unpacks its own files; on macOS the main executable
     inside `Transcribe-UI.app`, which unpacks nothing), keeping this process's environment; from source the interpreter runs `transcribe_ui.gui.main.run`; a start
     that fails is logged.
-  - Accounts: a masked field per credential (the endpoint and bucket too, §3.6; labels and the
-    hints of refused values are the CLI's, `i18n/credential_texts.py`), empty with a
-    placeholder; where each is set (keyring, environment variable, not set) from
+  - Accounts: a field per credential (labels, refusal hints, examples and the scope
+    explanations in `i18n/credential_texts.py`, shared with the CLI): the endpoint, the bucket
+    and the access key ID in plain text, the secret access key and the Runpod API key hidden
+    with a trailing eye (`gui/settings/credential_widgets.py` `RevealAction`: a painted icon,
+    reachable with Tab, "Show"/"Hide"; it starts hidden) to check a pasted value's white space;
+    the rule is `SHOWN_CREDENTIALS`, as the CLI's echo. Each field is empty with a placeholder:
+    its own example while the credential is not set (`e.g. https://<account-id>.r2.cloudflarestorage.com`,
+    `e.g. transcribe-ui`, a fake 32-hex key ID, "64 hexadecimal characters", `e.g. rpa_...`),
+    else "Type a new value to replace it". Under the R2 fields one line says the token needs
+    Object Read & Write on the bucket; under the Runpod key a collapsed "Required permissions"
+    section (`PermissionsSection`, keyboard reachable) lists `runpod/constants.py`
+    `REQUIRED_SCOPES` grouped by resource, each with what the app does with it, and that
+    templates, secrets and volumes serve the first cloud setup (a test fails on a scope
+    without an explanation); where each is set (keyring, environment variable, not set) from
     `credentials_status`; the keyring's state when it is not usable; the note that the Runpod
     key is optional (§3.9). Save sends `store_credentials` with only the fields typed into,
     validated like the preferences (a refused value keeps what was typed and shows a hint);
