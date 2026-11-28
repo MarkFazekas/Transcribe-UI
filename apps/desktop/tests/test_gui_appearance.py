@@ -17,7 +17,7 @@ from pytestqt.qtbot import QtBot
 from support.appearance import painted
 from support.fakes import seeded_ports
 from transcribe_ui.api.backend import Backend
-from transcribe_ui.api.classes import AppearanceSetting
+from transcribe_ui.api.classes import AppearanceChoice, AppearanceSetting
 from transcribe_ui.gui.accent import NavigationDelegate, PrimaryButton, primary_palette, selected_item_colour
 from transcribe_ui.gui.appearance import Appearance, active, rgb, scheme_of
 from transcribe_ui.gui.application import application
@@ -96,17 +96,20 @@ def _store(tmp_path: Path, text: str | None) -> SettingsStore:
 
 
 @pytest.mark.parametrize(
-    ("text", "setting"),
+    ("text", "expected"),
     [
-        (None, SYSTEM),
-        ("not json", SYSTEM),
-        ('{"appearance": "blue", "tinted_backgrounds": "maybe"}', SYSTEM),
-        ('{"appearance": "dark", "enabled_languages": []}', DARK),
+        (None, painted(SYSTEM)),
+        ("not json", painted(SYSTEM)),
+        ('{"appearance": "blue", "tinted_backgrounds": "maybe"}', painted(SYSTEM)),
+        ('{"appearance": "dark", "enabled_languages": []}', painted(DARK)),
+        # Each field falls back on its own.
+        ('{"appearance": "blue", "tinted_backgrounds": false}', painted(SYSTEM, tinted=False)),
+        ('{"appearance": "dark", "tinted_backgrounds": "x"}', painted(DARK)),
     ],
 )
-def test_the_start_up_appearance_never_fails(tmp_path: Path, text: str | None, setting: AppearanceSetting) -> None:
+def test_the_start_up_appearance_never_fails(tmp_path: Path, text: str | None, expected: AppearanceChoice) -> None:
     """No file, a broken one or an unknown value give the defaults; another broken field does not matter."""
-    assert _store(tmp_path, text).appearance() == painted(setting)
+    assert _store(tmp_path, text).appearance() == expected
 
 
 def test_the_saved_appearance_is_read_back(tmp_path: Path) -> None:

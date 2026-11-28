@@ -315,7 +315,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   platform's `Accent`, else its `Highlight`, else the icon's blue `FALLBACK_ACCENT`), and the
   selection (`Highlight`, `HighlightedText`) to it when the accent is not the platform's own;
   with the `tinted_backgrounds` setting (option B; on by default, the architect's choice; off
-  keeps the platform's backgrounds, option A) it mixes the accent into `Window` (10 %) and
+  is option A: only `Window` and `Base` return to the platform's, while the selected navigation
+  item and the primary buttons keep the accent) it mixes the accent into `Window` (10 %) and
   `Base` (3 % light, 6 % dark), weakened step by step until, on each, its text keeps 7:1 (WCAG
   AAA) and placeholder and link text keep 4.5:1 (AA) (`gui/colours.py` `readable_tint`; the
   texts' transparency is taken into account; a text the platform itself shows below that, Qt's

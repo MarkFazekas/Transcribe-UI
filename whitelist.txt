@@ -424,7 +424,6 @@ yue
 yyyymmdd
 zlib
 zoneinfo
-icns
 ico
 svg
 ihdr
@@ -440,11 +439,9 @@ dpkg
 cpython
 bootloader
 libpython3
-onedir
 python313
 qf
 stdlib
-m8
 tkinter
 dbus
 agpl

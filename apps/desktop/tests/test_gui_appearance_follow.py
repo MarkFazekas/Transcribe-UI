@@ -17,7 +17,7 @@ from support.appearance import painted
 from transcribe_ui.gui.appearance import Appearance, ContrastSource, active, high_contrast, rgb, scheme_of
 from transcribe_ui.gui.application import application
 from transcribe_ui.gui.colours import mix
-from transcribe_ui.gui.constants import DARK, LIGHT, WINDOW_TINT
+from transcribe_ui.gui.constants import DARK, LIGHT, WINDOW_TINT, Rgb
 
 TEAL_DARK = QColor("#0099A3")
 DARK_TINTED = painted(DARK)
@@ -211,16 +211,27 @@ def test_high_contrast_turned_on_and_off_at_runtime(app: QApplication, appearanc
     assert scheme_of(dark) == DARK
 
 
+def _backgrounds() -> tuple[Rgb, Rgb]:
+    palette = QApplication.palette()
+    return rgb(active(palette, WINDOW)), rgb(active(palette, QPalette.ColorRole.Base))
+
+
 def test_the_tint_turns_off_and_on_live(appearance: Appearance) -> None:
     """Turning the tint off gives the platform's Window and Base at once; on again, both lean to the accent."""
-    palette = QApplication.palette()
-    platform = (rgb(active(palette, WINDOW)), rgb(active(palette, QPalette.ColorRole.Base)))
+    platform = _backgrounds()
     appearance.apply(painted(LIGHT, tinted=False))
-    palette = QApplication.palette()
-    plain = (rgb(active(palette, WINDOW)), rgb(active(palette, QPalette.ColorRole.Base)))
+    plain = _backgrounds()
     appearance.apply(painted(LIGHT))
-    palette = QApplication.palette()
-    tinted = (rgb(active(palette, WINDOW)), rgb(active(palette, QPalette.ColorRole.Base)))
+    tinted = _backgrounds()
     assert plain == platform
     assert tinted[0] == mix(platform[0], rgb(TEAL_DARK), WINDOW_TINT[LIGHT])
     assert tinted[1] != platform[1]
+
+
+def test_the_tint_turns_off_after_it_was_on(appearance: Appearance) -> None:
+    """From tinted to off on the same appearance: exactly the platform's backgrounds; the accent stays (option A)."""
+    platform = _backgrounds()
+    appearance.apply(painted(LIGHT))
+    appearance.apply(painted(LIGHT, tinted=False))
+    assert _backgrounds() == platform
+    assert active(QApplication.palette(), QPalette.ColorRole.Accent) == TEAL_DARK

@@ -16,7 +16,8 @@ older app saves.
 import json
 import logging
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
@@ -80,6 +81,30 @@ def _known_fields(defaults: Mapping[str, JsonValue], stored: Mapping[str, JsonVa
     return merged
 
 
+@dataclass(frozen=True)
+class FieldRule[Field]:
+    """A settings field read on its own at start-up: its name, how it is validated, its fallback."""
+
+    name: str
+    adapter: TypeAdapter[Field]
+    default: Field
+
+
+def _stored_field[Field](
+    stored: Mapping[str, JsonValue],
+    rule: FieldRule[Field],
+    invalid: Callable[[Exception], object],
+) -> Field:
+    """Return a field of the file's object; its default when it is missing or not valid (told to `invalid`)."""
+    if rule.name not in stored:
+        return rule.default
+    try:
+        return rule.adapter.validate_python(stored[rule.name])
+    except ValidationError as error:
+        invalid(error)
+        return rule.default
+
+
 class SettingsStore:
     """Reads and writes the settings file; a missing file means the defaults."""
 
@@ -131,13 +156,20 @@ class SettingsStore:
         """Return the appearance and the background tint; each its default when it cannot be read.
 
         The GUI reads them at start-up, before its window shows, under the same rule as `language`
-        (other fields are not checked).
+        (other fields are not checked); the file is read once for both.
         """
-        scheme = TypeAdapter[AppearanceSetting](AppearanceSetting)
-        tint = TypeAdapter[bool](bool)
+        try:
+            stored = self._read_object()
+        except SettingsInvalidError:
+            stored = None
+        found = {} if stored is None else stored
+        scheme = FieldRule(
+            APPEARANCE_FIELD, TypeAdapter[AppearanceSetting](AppearanceSetting), DEFAULT_APPEARANCE_SETTING
+        )
+        tint = FieldRule(TINTED_BACKGROUNDS_FIELD, TypeAdapter[bool](bool), DEFAULT_TINTED_BACKGROUNDS)
         return AppearanceChoice(
-            appearance=self._start_field(APPEARANCE_FIELD, scheme, DEFAULT_APPEARANCE_SETTING),
-            tinted_backgrounds=self._start_field(TINTED_BACKGROUNDS_FIELD, tint, DEFAULT_TINTED_BACKGROUNDS),
+            appearance=_stored_field(found, scheme, self._invalid),
+            tinted_backgrounds=_stored_field(found, tint, self._invalid),
         )
 
     def save(self, settings: Settings) -> None:
@@ -159,13 +191,8 @@ class SettingsStore:
             stored = self._read_object()
         except SettingsInvalidError:
             return default
-        if stored is None or field not in stored:
-            return default
-        try:
-            return adapter.validate_python(stored[field])
-        except ValidationError as error:
-            self._invalid(error)
-            return default
+        rule = FieldRule(field, adapter, default)
+        return _stored_field({} if stored is None else stored, rule, self._invalid)
 
     def _read_object(self) -> JsonObject | None:
         """Return the file's JSON object, or None when there is no file.
