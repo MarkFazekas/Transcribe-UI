@@ -255,8 +255,9 @@ jobs:
               packages=$({ rpm -qf --queryformat "%{NAME}\n" /usr/lib64/lib*.so.* || true; } | awk "NF == 1" | sort -u)
               # The regular repositories (with CRB) and the vault of the AlmaLinux release of the image, so the
               # installed versions are found also after AlmaLinux moved on (scripts/build_desktop_almalinux.py
-              # prints the vault options, each checked with the signing key). A reinstall takes only the exact
-              # installed version, so the extra source cannot change a version.
+              # prints the vault options: each checked with the signing key, and skipped while the vault has
+              # no folder for the image's current minor release). A reinstall takes only the exact installed
+              # version, so the extra source cannot change a version.
               options=$(/opt/python/cp313-cp313/bin/python -B scripts/build_desktop_almalinux.py dnf-vault)
               vault=()
               [ -z "$options" ] || mapfile -t vault <<< "$options"

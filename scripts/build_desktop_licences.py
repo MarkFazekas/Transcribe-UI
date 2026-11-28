@@ -298,8 +298,8 @@ PACKAGE_TEXTS_FOLDER = "packages"
 # The upstream version each committed package text is of; a package of another version fails the build.
 PACKAGE_TEXT_VERSIONS: Mapping[str, str] = MappingProxyType(
     {
-        "libX11": "1.7.0",
-        "libX11-xcb": "1.7.0",
+        "libX11": "1.8.12",
+        "libX11-xcb": "1.8.12",
         "libXau": "1.0.9",
         "libXext": "1.3.4",
         "libxcb": "1.13.1",

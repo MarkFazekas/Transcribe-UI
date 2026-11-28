@@ -6,8 +6,9 @@ OS package. Standard library only.
 
 Run as a script in the container (`python -B scripts/build_desktop_almalinux.py dnf-vault`), it
 prints the dnf options, one per line, that name the vault's repositories of the container's own
-release (`--repofrompath`, each checked with AlmaLinux's signing key): the release workflow
-reinstalls the library packages with their documentation from there, so the reinstall finds the
+release (`--repofrompath`, each checked with AlmaLinux's signing key and skipped when the vault
+has no folder for the release yet): the release workflow reinstalls the library packages with
+their documentation from there and from the regular repositories, so the reinstall finds the
 installed versions also after AlmaLinux has moved on to its next minor release. Outside
 AlmaLinux it prints nothing.
 """
@@ -75,6 +76,8 @@ def dnf_vault_options(release: Mapping[str, str], machine: str) -> list[str]:
         options.append(f"--repofrompath={name},{url}")
         options.append(f"--setopt={name}.gpgcheck=1")
         options.append(f"--setopt={name}.gpgkey={key}")
+        # Optional: the vault has no folder for the current minor release yet (the regular repositories serve it).
+        options.append(f"--setopt={name}.skip_if_unavailable=1")
     return options
 
 

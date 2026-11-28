@@ -761,14 +761,15 @@ def test_licence_classifiers(classifiers: list[str], expected: str) -> None:
 
 
 def test_dnf_vault_options() -> None:
-    """AlmaLinux: the vault repositories of its own release, each checked with its signing key; elsewhere none."""
+    """AlmaLinux: the vault repositories of its own release, each checked with its signing key and optional; elsewhere none."""
     options = dnf_vault_options({"ID": "almalinux", "VERSION_ID": "9.6"}, "x86_64")
-    assert options[:3] == [
+    assert options[:4] == [
         "--repofrompath=almalinux-vault-baseos,https://vault.almalinux.org/9.6/BaseOS/x86_64/os/",
         "--setopt=almalinux-vault-baseos.gpgcheck=1",
         "--setopt=almalinux-vault-baseos.gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux-9",
+        "--setopt=almalinux-vault-baseos.skip_if_unavailable=1",
     ]
-    assert [option.split(",")[0] for option in options[::3]] == [
+    assert [option.split(",")[0] for option in options[::4]] == [
         "--repofrompath=almalinux-vault-baseos",
         "--repofrompath=almalinux-vault-appstream",
         "--repofrompath=almalinux-vault-crb",

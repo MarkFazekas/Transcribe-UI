@@ -232,7 +232,7 @@ class RpmPackages(Database):
     def _sibling_licences(self, package: str, srpm: str) -> Licences:
         """Return the `%license` files of an installed package built from the same source RPM, and which one.
 
-        A library subpackage (libX11-xcb) may leave its licence to a sibling (libX11-common).
+        A library subpackage may leave its licence to a sibling (a `-common` package).
         """
         if not srpm:
             return (), ""

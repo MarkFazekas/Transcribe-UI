@@ -326,22 +326,24 @@ PyInstaller notes (`scripts/build_desktop.py`, `apps/desktop/packaging/`):
     fails there until they are added (the CLI builds; the release builds on AlmaLinux).
   - OS packages: rpm in the manylinux container (version, `%{LICENSE}`, the `rpm -qL` files,
     else the licence-like `rpm -qd` documentation files that exist, else the `%license` files of
-    an installed package built from the same source RPM (`%{SOURCERPM}`; libX11 leaves its
-    COPYING to libX11-common), the entry naming that package. The build step first reinstalls,
+    an installed package built from the same source RPM (`%{SOURCERPM}`), the entry naming
+    that package. The build step first reinstalls,
     as root, the packages of the image's shared libraries without `tsflags=nodocs`, so those
     files are on disk; it takes them from the regular repositories (CRB enabled) and the vault
     repositories of the image's own AlmaLinux release (the `--repofrompath` options that
     `scripts/build_desktop_almalinux.py dnf-vault` prints from `/etc/os-release`, checked with
-    AlmaLinux's signing key), so the reinstall still finds the installed versions after
-    AlmaLinux has moved to its next minor release (a reinstall takes only the exact installed
-    version); a failed reinstall only warns. Each entry names the source RPM with its AlmaLinux
+    AlmaLinux's signing key and skipped while the vault has no folder for that release yet), so
+    the reinstall still finds the installed versions after AlmaLinux has moved to its next
+    minor release (a reinstall takes only the exact installed version); a failed reinstall only
+    warns. Each entry names the source RPM with its AlmaLinux
     vault URL (the repository from `dnf repoquery` where it answers, a regular or a vault one,
     else the vault folders it is in). dpkg on a local Debian/Ubuntu build: the
     `Files: *` licence of the copyright file, the source package. A package that installs no
     licence file gets its committed upstream licence
     (`apps/desktop/packaging/licences/packages/<package>.txt`: libX11, libX11-xcb, libXau,
     libXext, libxcb, pcre2, lz4-libs, each of the upstream version `PACKAGE_TEXT_VERSIONS`
-    records; a package of another version fails the build), else the committed standard texts
+    records; a package of another version fails the build; libX11's COPYING is only a
+    documentation file of libX11-common, which owns no library and is not reinstalled), else the committed standard texts
     of its licences when all are GPL-family texts without a project's notice (`licences/spdx/`:
     GPL-2.0, LGPL-2.1),
     said so in the entry; an MIT, BSD or zlib package without either fails the build, naming
