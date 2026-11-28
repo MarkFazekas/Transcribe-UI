@@ -3,9 +3,11 @@
 Used by `scripts/smoke_desktop_build.py`. The archive is listed with PyInstaller's own archive
 viewer (`--list --recursive --brief`), so the smoke test runs in the build environment, where
 PyInstaller is installed. Data and binaries are listed as paths (`transcribe_ui/version.txt`,
-`PySide6/Qt/plugins/platforms/libqxcb.so`), Python modules by their dotted names. Both
-executables carry their third-party notices (`transcribe_ui/THIRD_PARTY_NOTICES.txt`); only the
-GUI carries the window icon.
+`PySide6/Qt/plugins/platforms/libqxcb.so`), Python modules by their dotted names. The macOS GUI is a
+onedir `.app` (A23) whose files are not in an archive: its listing is every file the app's
+`Contents` holds, by the name PyInstaller bundled it under (`scripts/build_desktop_bundle.py`).
+Both executables carry their third-party notices (`transcribe_ui/THIRD_PARTY_NOTICES.txt`); only
+the GUI carries the window icon.
 """
 
 import os
@@ -13,9 +15,10 @@ import re
 import sys
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 
+from build_desktop_bundle import bundle_files, bundled_name
 from smoke_desktop_process import run_process
 
 # The repository's Alembic revisions, which every executable must bundle as files.
@@ -81,6 +84,12 @@ PLATFORM_PLUGINS: Mapping[str, tuple[str, ...]] = MappingProxyType(
 )
 # Options of the archive viewer: list every archive, nested ones included, names only.
 LIST_OPTIONS = ("--list", "--recursive", "--brief")
+# The folders a macOS app's main executable is in, innermost first: `<name>.app/Contents/MacOS/<executable>`.
+APP_EXECUTABLE_FOLDERS = ("MacOS", "Contents")
+# Levels from a macOS app's main executable up to the app's folder.
+APP_DEPTH = 3
+# Suffix of a macOS app's folder.
+APP_SUFFIX = ".app"
 
 
 @dataclass(frozen=True)
@@ -100,6 +109,28 @@ def list_archive(executable: str) -> Listing:
     text = viewed.stdout.decode("utf-8", errors="replace").replace("\\", "/")
     lines = [line.strip() for line in text.splitlines()]
     return Listing(frozenset(line for line in lines if _is_entry(line)))
+
+
+def app_of(executable: Path) -> Path | None:
+    """Return the macOS app whose main executable this is (`<name>.app/Contents/MacOS/<executable>`), or None."""
+    found = executable.parents[:APP_DEPTH]
+    if len(found) < APP_DEPTH:
+        return None
+    macos_dir, contents_dir, app = found
+    inside = (macos_dir.name, contents_dir.name) == APP_EXECUTABLE_FOLDERS
+    return app if inside and app.suffix == APP_SUFFIX else None
+
+
+def list_app(app: Path) -> Listing:
+    """Return every file of a macOS app by its bundled name (`transcribe_ui/version.txt`, ...)."""
+    names = (bundled_name(relative) for relative in bundle_files(app))
+    return Listing(frozenset(name for name in names if name is not None))
+
+
+def list_bundle(executable: str) -> Listing:
+    """Return the executable's archive listing, or the files of the macOS app it is the main executable of."""
+    app = app_of(Path(executable))
+    return list_archive(executable) if app is None else list_app(app)
 
 
 def _is_entry(line: str) -> bool:

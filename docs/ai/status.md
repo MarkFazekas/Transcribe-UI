@@ -29,23 +29,22 @@ the status change on the current branch. On a merge conflict in this file, re-de
 - M6.13 (several installations on one bucket, with its GUI) on its own branch: in progress;
   M6's only open part.
 - M8.3 (the app icon, per-executable third-party notices, the About tab's "Third-party
-  licences" dialog) on `feat/m8.3-icon-notices`: built. The PR's `release-desktop.yml` run
-  proves the notices on the four legs: the Linux leg attributes the build container's shared
-  libraries through rpm (first run there), Windows the interpreter's DLLs and Microsoft's
-  runtime; a leg whose notices lack an entry fails with the file named. Its change to
-  `build_ffmpeg_fetch.py` rebuilds the ffmpeg cache once. The first run (56c32bd) failed on
-  rpm packages without `%license` files (now: `rpm -qd` documents, else the committed SPDX
-  texts) and on Git for Windows' OpenSSL bundled through Qt Network's TLS plugin (now: the GUI
-  leaves out Qt Network; main's M8.1 GUI build ships those DLLs until this merges). The next
-  run shows the interpreter's built-in modules in the build log and may fail on the new
-  checks (an unknown built-in module, a GPL-only OS package); the tables take what it reports.
-- M8.4 (the macOS GUI as an `.app` in a `.dmg`, A23's default) on `feat/m8.4-macos-app`
-  (PR #57); joining M8.3: its `APP_ICON` hook takes `build_desktop.py` `MACOS_ICON`.
+  licences" dialog) in PR #58 on `feat/m8.3-icon-notices`, with `main` (M8.4, #57) merged in:
+  built. The PR's `release-desktop.yml` runs prove the notices on the four legs (the macOS leg
+  passed on 209d59a). The earlier runs failed on rpm packages without `%license` files (now:
+  the files of a sibling package from the same source RPM, the packages' documentation, which
+  the build container now installs, else a committed upstream text) and on DLLs from tool
+  folders on the runner's `PATH` (Git for Windows' OpenSSL through Qt Network's TLS plugin, a
+  JDK's Universal C Runtime; now: the GUI leaves out Qt Network, PyInstaller runs on Windows
+  with a clean `PATH`, and a binary from such a folder fails the build). The next run may still
+  fail on a new check (an unknown built-in module, a licence the policy refuses); the tables
+  take what it reports. Main's M8.1 GUI build ships Git for Windows' OpenSSL until this merges.
+  With M8.4 merged, the macOS `.app` gets the app icon (`APP_ICON`).
 
 ## Waiting on humans
 
-- Questions: A23, A24 (architect), both for M8; none blocks M6. M5 is built and M6 is
-  planned.
+- No open question. The architect runs the M8 manual acceptance on Windows after the first
+  release (A24); M8 is marked built after it. M5 is built and M6 is planned.
 
 ## Next
 
@@ -61,7 +60,7 @@ the status change on the current branch. On a merge conflict in this file, re-de
    Runpod trial run is deferred until everything else works (architect); nothing waits on it,
    and it still needs the architect present and their go.
 3. M8 (desktop release) is planned in `docs/ai/plans/m8.md` (merged, #51); M8.1 (#53,
-   c43bf73) and M8.2 (#56, c63861e) are merged, M8.3 and M8.4 are on their branches, and M8
+   c43bf73), M8.2 (#56, c63861e) and M8.4 (#57, 2e80fbe) are merged, M8.3 is in PR #58, and M8
    does not wait for M7. M8.5 takes the FFmpeg and zlib sources, licences and configure lines
    from `scripts/build_ffmpeg_pins.py` (`build_info`) or `ffmpeg-build.json` of the build, and
    summarises the notices (M8.3: `transcribe_ui/THIRD_PARTY_NOTICES.txt` of each build, shown
