@@ -14,8 +14,17 @@ from build_ffmpeg_fetch import Fetched
 from build_ffmpeg_pins import FFMPEG as PINNED_FFMPEG
 from build_ffmpeg_pins import PLATFORMS, Source
 from release_desktop import Folders, expected_downloads, file_set_problems, prepare
-from release_desktop_notes import NOTES_TEMPLATE, Download, NotesFacts, published_checksums, render_notes
+from release_desktop_notes import (
+    NOTES_TEMPLATE,
+    Download,
+    NotesFacts,
+    downloads_table,
+    published_checksums,
+    render_notes,
+)
 
+# Encoding of the notes.
+ENCODING = "utf-8"
 # The golden release notes.
 GOLDEN_NOTES = Path(__file__).resolve().parent / "golden" / "release-notes.md"
 # The eight files of a release, as the build legs name them.
@@ -115,7 +124,7 @@ def test_a_missing_folder_is_one_problem(tmp_path: Path) -> None:
 
 def test_release_notes_golden() -> None:
     """The notes of a pre-release: version, files with checksums, requirements, first start, licences."""
-    rendered = render_notes(_facts(prerelease=True), NOTES_TEMPLATE.read_text(encoding="utf-8")).encode("utf-8")
+    rendered = render_notes(_facts(prerelease=True), NOTES_TEMPLATE.read_text(encoding=ENCODING)).encode("utf-8")
     if os.environ.get("UPDATE_SNAPSHOTS") == "1":
         GOLDEN_NOTES.parent.mkdir(exist_ok=True)
         GOLDEN_NOTES.write_bytes(rendered)
@@ -124,7 +133,7 @@ def test_release_notes_golden() -> None:
 
 def test_a_full_release_has_no_pre_release_note() -> None:
     """Without the pre-release flag the notes start with the version, then the downloads."""
-    rendered = render_notes(_facts(prerelease=False), NOTES_TEMPLATE.read_text(encoding="utf-8"))
+    rendered = render_notes(_facts(prerelease=False), NOTES_TEMPLATE.read_text(encoding=ENCODING))
     first, blank, heading = rendered.splitlines()[:3]
     assert first.startswith("Transcribe-UI 0.1.0+20261128.abc1234, built from commit [abc1234]")
     assert (blank, heading) == ("", "## Downloads")
@@ -140,8 +149,8 @@ def test_a_placeholder_without_a_value_fails() -> None:
 def test_the_notes_state_each_file_s_checksum() -> None:
     """The checksums a publication compares GitHub's with are read back from the rendered table."""
     facts = _facts(prerelease=True)
-    rendered = render_notes(facts, NOTES_TEMPLATE.read_text(encoding="utf-8"))
-    assert published_checksums(rendered) == {download.name: download.sha256 for download in facts.downloads}
+    rendered = render_notes(facts, NOTES_TEMPLATE.read_text(encoding=ENCODING))
+    assert published_checksums(rendered) == [(download.name, download.sha256) for download in facts.downloads]
 
 
 def _fake_fetch(source: Source, downloads: Path) -> Fetched:
@@ -164,4 +173,24 @@ def test_a_release_is_prepared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert request.files == (*(folders.assets / name for name in RELEASE_FILES), tarball)
     assert (len(request.digests), request.digests[tarball.name]) == (len(RELEASE_FILES) + 1, PINNED_FFMPEG.sha256)
     assert (request.tag, request.commit, request.prerelease) == ("desktop-20261128-abc1234", SHA, True)
-    assert published_checksums(folders.notes.read_text(encoding="utf-8")) == dict(request.digests)
+    assert dict(published_checksums(folders.notes.read_text(encoding=ENCODING))) == dict(request.digests)
+
+
+def test_checksums_survive_the_web_editor() -> None:
+    """CRLF line ends and spaces around a row (a body saved in GitHub's web editor) still give every row."""
+    facts = _facts(prerelease=True)
+    rendered = render_notes(facts, NOTES_TEMPLATE.read_text(encoding=ENCODING))
+    edited = "\r\n".join(f"{line}  " for line in rendered.splitlines())
+    assert published_checksums(edited) == [(download.name, download.sha256) for download in facts.downloads]
+
+
+def test_only_the_downloads_table_counts() -> None:
+    """A row-like line outside the table is ignored; a name repeated inside it is kept twice (refused later)."""
+    first = Download("a", "1" * SHA256_HEX)
+    again = Download("a", "2" * SHA256_HEX)
+    stray = Download("b", "3" * SHA256_HEX)
+    table = downloads_table([first, again])
+    stray_row = downloads_table([stray]).splitlines()[-1]
+    notes = f"{stray_row}\n\n{table}\n\nText after the table.\n{stray_row}\n"
+    assert published_checksums(notes) == [("a", first.sha256), ("a", again.sha256)]
+    assert not published_checksums(stray_row)

@@ -12,12 +12,14 @@ included) and the tag itself, and decides:
   uploads, then the publication, which creates the tag on the commit, or reuses a tag of the
   commit left without a release: gh deletes a release whose publication reported an error);
 - a published release with another file set, a file not fully uploaded, a SHA-256 that differs
-  from its notes or that GitHub does not give (the file cannot be verified), or a tag on another
+  from its notes, notes that give a file's SHA-256 twice or not at all, or a tag on another
   commit: refused, nothing changes (a human looks).
 
-A failed round (a GitHub error, a create that failed or timed out) is followed by a pause and a
-new round, which starts from what GitHub then shows, so a create that succeeded on GitHub but
-reported a failure is not repeated. A dry run reads with the same rounds and pauses. Worst case
+A failed round (a GitHub error, a create that failed or timed out, or an uploaded file GitHub
+gives no SHA-256 of yet, which it may fill in a little after the upload) is followed by a pause
+and a new round, which starts from what GitHub then shows, so a create that succeeded on GitHub
+but reported a failure is not repeated; when the last round still fails, the job fails with its
+error. A dry run reads with the same rounds and pauses. Worst case
 of a publication: 3 x (2 reads x 60 s + 600 s create) + 100 s of pauses + 2 x 60 s, about 40
 minutes plus 60 s per draft deleted (the publish job allows 75). Standard library only.
 """
@@ -88,28 +90,40 @@ def asset_problems(release: Release, expected: Sequence[str]) -> list[str]:
     return problems
 
 
+class PendingDigestError(GitHubError):
+    """GitHub gives no SHA-256 of an uploaded file yet; a later round reads it again."""
+
+
 def _integrity_problem(asset: Asset, checksums: Mapping[str, str]) -> str | None:
     stated = checksums.get(asset.name)
     if stated is None:
         return f"the notes give no SHA-256 of {asset.name}"
-    if asset.digest is None:
-        return f"GitHub gives no SHA-256 of {asset.name}, so it cannot be checked against the notes"
-    if asset.digest != DIGEST_PREFIX + stated:
+    if asset.digest is not None and asset.digest != DIGEST_PREFIX + stated:
         return f"GitHub's SHA-256 of {asset.name} differs from the one in the notes"
     return None
 
 
 def integrity_problems(release: Release) -> list[str]:
-    """Return the uploaded files whose SHA-256 on GitHub is missing or differs from the one the notes state.
+    """Return the uploaded files whose SHA-256 on GitHub differs from the one the notes state, or that they lack.
 
     Whoever created the release, this catches a corrupted upload: the notes were rendered from
-    the files that were uploaded.
+    the files that were uploaded. A file GitHub gives no SHA-256 of yet is not judged here
+    (`unverified_files`).
     """
-    stated = published_checksums(release.body)
+    rows = published_checksums(release.body)
+    names = [name for name, _ in rows]
+    problems = [f"the notes give the SHA-256 of {name} twice" for name in _repeated(names)]
+    stated = dict(rows)
     uploaded = [asset for asset in release.assets if asset.state == UPLOADED]
     found = [_integrity_problem(asset, stated) for asset in uploaded]
-    problems = [problem for problem in found if problem is not None]
+    problems.extend(problem for problem in found if problem is not None)
     return [f"the release {release.tag}: {problem}" for problem in problems]
+
+
+def unverified_files(release: Release) -> list[str]:
+    """Return the uploaded files GitHub gives no SHA-256 of (yet)."""
+    uploaded = [asset for asset in release.assets if asset.state == UPLOADED]
+    return [asset.name for asset in uploaded if asset.digest is None]
 
 
 def decide(releases: Sequence[Release], tag_commit: str | None, request: ReleaseRequest) -> Decision:
@@ -138,9 +152,16 @@ def read_and_decide(github: GitHub, request: ReleaseRequest) -> Decision:
 
     Raises:
         GitHubError: A GitHub call failed.
+        PendingDigestError: The release is done but GitHub gives no SHA-256 of a file yet.
     """
     releases = github.releases(request.tag)
-    return decide(releases, github.tag_commit(request.tag), request)
+    decision = decide(releases, github.tag_commit(request.tag), request)
+    if isinstance(decision, Done):
+        pending = unverified_files(decision.release)
+        if pending:
+            msg = f"GitHub gives no SHA-256 of {', '.join(pending)} yet, so it cannot be checked against the notes"
+            raise PendingDigestError(msg)
+    return decision
 
 
 def log_rebuilt_files(release: Release, request: ReleaseRequest, log: Log) -> None:
@@ -209,18 +230,20 @@ type RoundAction = Callable[..., list[str] | None]
 
 def _rounds(action: RoundAction, tag: str, *, pause: Pause, log: Log) -> list[str]:
     """Run rounds until one gives its final problems; pause after each round that may create."""
+    failure = "no round ran"
     for attempt in range(CREATE_ROUNDS + 1):
         may_create = attempt < CREATE_ROUNDS
         try:
             outcome = action(may_create=may_create)
         except GitHubError as error:
-            log(f"Round {attempt + 1} failed: {error}")
+            failure = str(error)
+            log(f"Round {attempt + 1} failed: {failure}")
             outcome = None
         if outcome is not None:
             return outcome
         if may_create:
             pause(PAUSES_S[attempt])
-    return [f"GitHub could not be read after the last attempt for {tag}"]
+    return [f"the last round for {tag} failed: {failure}"]
 
 
 def check_only(github: GitHub, request: ReleaseRequest, *, pause: Pause, log: Log) -> list[str]:

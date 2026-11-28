@@ -486,11 +486,14 @@ library only, run with `uv run --no-project`):
   notes' table states, ends the job unchanged (drafts with the tag are deleted). No published
   release means every draft with the tag is deleted and the release created (a tag of the
   commit left without a release is reused). A published release with another file set, an
-  unfinished upload, a SHA-256 that differs from the notes or that GitHub does not give, or a
-  tag on another commit, fails the job without a change, whichever run published it. A failed
-  round (a GitHub error, a create that failed or ran past 10 minutes and was killed) is
+  unfinished upload, a SHA-256 that differs from the notes, notes that give a file's SHA-256
+  twice or not at all (only the downloads table counts, read line by line, so CRLF line ends
+  from GitHub's web editor do not matter), or a tag on another commit, fails the job without a
+  change, whichever run published it. A failed round (a GitHub error, a create that failed or
+  ran past 10 minutes and was killed, or an uploaded file GitHub gives no SHA-256 of yet) is
   followed by a pause (10, 30, 60 s) and a new round that starts from what GitHub shows, so a
-  create that succeeded but reported a failure is not repeated; three creates at most. A
+  create that succeeded but reported a failure is not repeated; three creates at most, and the
+  job fails with the last round's error when that round fails too. A
   release an earlier run published keeps that run's files (a re-run builds new bytes), and the
   log says which of this run's files differ. Each `gh api` call may take 60 s: the worst case
   is about 40 minutes plus 60 s per draft deleted, inside the job's 75.

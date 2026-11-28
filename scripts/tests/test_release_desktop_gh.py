@@ -8,7 +8,7 @@ from types import MappingProxyType
 
 import pytest
 from release_desktop_classes import Asset, GitHubError, Release, ReleaseRequest
-from release_desktop_gh import API_TIMEOUT_S, GhCli, create_command, parse_release, tag_target
+from release_desktop_gh import API_TIMEOUT_S, CREATE_TIMEOUT_S, GhCli, create_command, parse_release, tag_target
 
 # The commit of the release.
 COMMIT = "abc1234def5678abc1234def5678abc1234def56"
@@ -45,10 +45,12 @@ class FakeRun:
         self.returncode = returncode
         self.error = error
         self.commands: list[list[str]] = []
+        self.timeouts: list[object] = []
 
-    def __call__(self, command: Sequence[str], **_: object) -> subprocess.CompletedProcess[str]:
-        """Record the command; answer or raise."""
+    def __call__(self, command: Sequence[str], *, timeout: float, **_: object) -> subprocess.CompletedProcess[str]:
+        """Record the command and its time limit; answer or raise."""
         self.commands.append(list(command))
+        self.timeouts.append(timeout)
         if self.error is not None:
             raise self.error
         return subprocess.CompletedProcess(command, self.returncode, self.stdout, "HTTP 502: Bad Gateway")
@@ -82,6 +84,22 @@ def test_failed_calls_are_github_errors(monkeypatch: pytest.MonkeyPatch, fake: F
     """A timeout, a gh that cannot start, a failed call or an answer that is no JSON is a `GitHubError`."""
     with pytest.raises(GitHubError, match=message):
         _gh(monkeypatch, fake).tag_commit(TAG)
+    assert fake.timeouts == [API_TIMEOUT_S]
+
+
+@pytest.mark.parametrize(
+    ("fake", "message"),
+    [
+        (FakeRun(error=subprocess.TimeoutExpired("gh", CREATE_TIMEOUT_S)), "gh release create did not finish"),
+        (FakeRun(returncode=1), r"gh release create failed \(exit 1\)"),
+    ],
+)
+def test_a_failed_create_is_a_github_error(monkeypatch: pytest.MonkeyPatch, fake: FakeRun, message: str) -> None:
+    """A create that fails or runs past its time limit is a `GitHubError`; the limit is the create's own."""
+    with pytest.raises(GitHubError, match=message):
+        _gh(monkeypatch, fake).create_release(REQUEST)
+    assert fake.commands == [create_command(GH, REPOSITORY, REQUEST)]
+    assert fake.timeouts == [CREATE_TIMEOUT_S]
 
 
 def test_an_empty_answer_is_none(monkeypatch: pytest.MonkeyPatch) -> None:

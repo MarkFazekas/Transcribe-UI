@@ -39,8 +39,8 @@ PRERELEASE_NOTE = (
 )
 # The header of the table of downloads.
 DOWNLOADS_HEADER = "| File | For | SHA-256 |\n|---|---|---|"
-# A row of the table of downloads, as `_download_row` writes it: the file's name and its SHA-256.
-DOWNLOAD_ROW = re.compile(r"^\| `(?P<name>[^`]+)` \| .* \| `(?P<sha256>[0-9a-f]{64})` \|$", re.MULTILINE)
+# A row of the table of downloads, as `_download_row` writes it (stripped): the file's name and its SHA-256.
+DOWNLOAD_ROW = re.compile(r"\| `(?P<name>[^`]+)` \| .* \| `(?P<sha256>[0-9a-f]{64})` \|")
 
 
 @dataclass(frozen=True)
@@ -84,9 +84,33 @@ def _download_row(download: Download) -> str:
     return f"| `{download.name}` | {download.label} | `{download.sha256}` |"
 
 
-def published_checksums(notes: str) -> dict[str, str]:
-    """Return the SHA-256 of each file as the table of downloads in rendered notes states it."""
-    return {row["name"]: row["sha256"] for row in DOWNLOAD_ROW.finditer(notes)}
+def _table_start(lines: Sequence[str]) -> int | None:
+    """Return the index of the first row after the downloads table's header, or None without one."""
+    header = DOWNLOADS_HEADER.splitlines()
+    for index in range(len(lines) - 1):
+        if [lines[index], lines[index + 1]] == header:
+            return index + len(header)
+    return None
+
+
+def published_checksums(notes: str) -> list[tuple[str, str]]:
+    """Return each file's name and SHA-256 as the downloads table of rendered notes states them, in order.
+
+    Only that table counts: its rows follow its header up to the first line that is no row. Line
+    ends and spaces around a line do not matter (GitHub's web editor saves CRLF line ends); a name
+    may appear twice here, which the caller refuses.
+    """
+    lines = [line.strip() for line in notes.splitlines()]
+    start = _table_start(lines)
+    if start is None:
+        return []
+    rows = []
+    for line in lines[start:]:
+        row = DOWNLOAD_ROW.fullmatch(line)
+        if row is None:
+            break
+        rows.append((row["name"], row["sha256"]))
+    return rows
 
 
 def downloads_table(downloads: Sequence[Download]) -> str:

@@ -77,6 +77,8 @@ class FakeGitHub:
     tag: str | None = None
     creates: list[str] = field(default_factory=list)
     failing_reads: int = 0
+    # Reads of the release that still show no SHA-256 of its files (GitHub fills them in a little later).
+    pending_reads: int = 0
     # What GitHub reports as the SHA-256 of created files (None: the uploaded ones).
     reported_digests: Mapping[str, str] | None = None
     calls: list[str] = field(default_factory=list)
@@ -89,7 +91,11 @@ class FakeGitHub:
             self.failing_reads -= 1
             msg = "HTTP 502"
             raise GitHubError(msg)
-        return [release for release in self.stored if release.tag == tag]
+        found = [release for release in self.stored if release.tag == tag]
+        if found and self.pending_reads:
+            self.pending_reads -= 1
+            return [_without_digests(release) for release in found]
+        return found
 
     def tag_commit(self, tag: str) -> str | None:
         """Return the tag's commit."""
@@ -156,14 +162,16 @@ def _unfinished() -> Scenario:
     return Scenario(github, (), (), (f"the release {TAG} has {SOURCE} in the state open",))
 
 
+def _without_digests(release: Release) -> Release:
+    assets = tuple(Asset(asset.name, asset.state) for asset in release.assets)
+    return Release(release.release_id, release.tag, release.draft, assets, release.body)
+
+
 def _unverifiable() -> Scenario:
-    assets = tuple(Asset(name, "uploaded") for name in DIGESTS)
-    release = Release(1, TAG, draft=False, assets=assets, body=_notes(DIGESTS))
-    problems = tuple(
-        f"the release {TAG}: GitHub gives no SHA-256 of {name}, so it cannot be checked against the notes"
-        for name in DIGESTS
-    )
-    return Scenario(FakeGitHub(stored=[release], tag=COMMIT), (), (), problems)
+    github = FakeGitHub(stored=[_without_digests(_published())], tag=COMMIT)
+    names = ", ".join(DIGESTS)
+    problem = f"the last round for {TAG} failed: GitHub gives no SHA-256 of {names} yet, so it cannot be checked against the notes"
+    return Scenario(github, (), PAUSES_S, (problem,))
 
 
 # The publication scenarios, by name (each builds a fresh fake).
@@ -202,7 +210,7 @@ SCENARIOS: Mapping[str, Callable[[], Scenario]] = MappingProxyType(
             FakeGitHub(failing_reads=CREATE_ROUNDS + 1),
             (),
             PAUSES_S,
-            (f"GitHub could not be read after the last attempt for {TAG}",),
+            (f"the last round for {TAG} failed: HTTP 502",),
         ),
         # A file whose bytes on GitHub differ from the notes (a corrupted upload) fails the run that uploaded it ...
         "other bytes uploaded": lambda: Scenario(
@@ -217,7 +225,11 @@ SCENARIOS: Mapping[str, Callable[[], Scenario]] = MappingProxyType(
             (),
             tuple(_differs(name) for name in DIGESTS),
         ),
-        # A file GitHub gives no SHA-256 of cannot be verified: refused.
+        # A SHA-256 GitHub fills in a little after the upload costs a round, not the job ...
+        "SHA-256 filled in later": lambda: Scenario(
+            FakeGitHub(creates=[PUBLISHES], pending_reads=1), (CREATE,), PAUSES_S[:2]
+        ),
+        # ... but a file GitHub never gives a SHA-256 of cannot be verified: the job fails, nothing changes.
         "no SHA-256 from GitHub": _unverifiable,
         # A published release with a file not fully uploaded is refused and left alone, drafts too.
         "unfinished file": _unfinished,
@@ -249,6 +261,13 @@ def test_a_re_run_says_whose_files_stay() -> None:
     assert any(line.startswith("Published by an earlier run") for line in github.logged)
 
 
+def _twice() -> Release:
+    """Return a release whose notes give the source's SHA-256 a second time, another one, in the table."""
+    release = _published()
+    extra = downloads_table([Download(SOURCE, "d" * SHA256_HEX)]).splitlines()[-1]
+    return Release(release.release_id, TAG, draft=False, assets=release.assets, body=f"{release.body}{extra}\n")
+
+
 @pytest.mark.parametrize(
     ("stored", "tag", "problem"),
     [
@@ -261,6 +280,7 @@ def test_a_re_run_says_whose_files_stay() -> None:
         ),
         ([_published(), _published(2)], COMMIT, f"2 published releases have the tag {TAG}"),
         ([_published(stated={})], COMMIT, f"the release {TAG}: the notes give no SHA-256 of {SOURCE}"),
+        ([_twice()], COMMIT, f"the release {TAG}: the notes give the SHA-256 of {SOURCE} twice"),
     ],
 )
 def test_refusals(stored: list[Release], tag: str | None, problem: str) -> None:
@@ -292,3 +312,11 @@ def test_a_dry_run_retries_a_failed_read() -> None:
     assert github.pauses == list(PAUSES_S[:1])
     assert github.logged[-1] == f"The release {TAG} would be created"
     assert not github.calls
+
+
+def test_a_dry_run_reports_a_corrupted_release() -> None:
+    """The pull request's or main's dry run already fails on a release whose files differ from its notes."""
+    github = FakeGitHub(stored=[_published(digests=OTHER_DIGESTS, stated=DIGESTS)], tag=COMMIT)
+    assert github.check() == [_differs(name) for name in DIGESTS]
+    assert not github.calls
+    assert not github.pauses
