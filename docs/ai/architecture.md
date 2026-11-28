@@ -3271,5 +3271,15 @@ next step are in `docs/ai/status.md`.
   (`scripts/screenshots.py`, `tooling.md` "User docs and screenshots") **(built)**; the
   architect's Windows acceptance (A24) of the latest release's files follows it and marks M8
   built.
-- **Out of scope**: MCP (only on the architect's explicit request); the requests would be
-  reused.
+- **M9** (not planned yet; no plan file; requirements "Architecture and code quality", S3
+  compatibility): storage on S3-compatible services beyond Cloudflare R2. Today only R2 is
+  built and tested: the worker signs with region `auto` (`pipeline/constants.py` `R2_REGION`)
+  and the desktop sets none, which AWS S3 does not accept; the conditional write
+  (`If-None-Match: *`, `storage/r2.py`) is not supported by every S3-compatible provider; the
+  set-up wizard, the help texts and the README speak of R2 with an R2 example endpoint. Scope:
+  a configurable region (desktop and worker); provider-neutral texts and README; a check that
+  the provider supports the conditional write, else a clear error; flow tests against moto
+  with a region other than `auto`; a README note on egress costs (R2 has none; AWS S3 bills
+  the pod's download of the audio). Comes before MCP.
+- **Out of scope**: MCP (only on the architect's explicit request; after M9); the requests
+  would be reused.

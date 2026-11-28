@@ -62,6 +62,8 @@ the status change on the current branch. On a merge conflict in this file, re-de
 4. From now on every database schema change, including any change of a stored payload's
    shape (an added field too), is a new Alembic revision (architecture §3.8); the initial
    revision is no longer edited.
-5. M5 follow-ups: the repeat of an interrupted cleanup is built by M6.10 (M6.5 shows
+5. M9 (S3-compatible storage beyond R2; architecture §10) is recorded but not planned yet; it
+   comes before MCP, which stays out of scope unless the architect asks.
+6. M5 follow-ups: the repeat of an interrupted cleanup is built by M6.10 (M6.5 shows
    `cleanup_pending`, M6.6 links its launch refusal to the job). `reconcile_cloud` at start-up
    and `refresh_status` while a run is active are built in M6.6.
