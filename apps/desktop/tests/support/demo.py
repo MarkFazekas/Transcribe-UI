@@ -1,0 +1,181 @@
+"""Demo data of the README's screenshots (plan m8 M8.6): a small media library and what the worker makes of it.
+
+The library (`demo_library.json`) is a tree of sparse files (realistic sizes, no content) that the
+fake media tools know by name, with realistic lengths; the documentary has the audio tracks and
+embedded subtitles of the batch tests' film. Its leg is built like the end-to-end flow's
+(`LaunchLegs`: moto, the fake Runpod API, the cloud set up). The simulated worker writes its
+results into that leg's bucket at a pace between the estimate's low and high factors.
+"""
+
+import json
+import os
+from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import Path
+
+from support.batches import FILM_PROBE, LOCAL_ZONE
+from support.fakes import seeded_ports
+from support.monitor import write_status
+from support.runpod import Cloud
+from support.trees import FIXED_MTIME_NS
+from support.worker_sim import SimulatedJob, finished, write_job_result
+from transcribe_contracts.classes import JobRef
+from transcribe_contracts.classes import JobStatus as ResultStatus
+from transcribe_ui.api.ports import Ports
+from transcribe_ui.batches.responses import BatchDetail
+from transcribe_ui.media.classes import AudioTrack, ProbeResult
+from transcribe_ui.media.fake import FakeMediaTools
+from transcribe_ui.storage.r2 import R2ObjectStore
+
+# The demo library's files, sizes and lengths.
+LIBRARY_FILE = Path(__file__).with_name("demo_library.json")
+# The scanned folder of the demo library inside its root.
+LIBRARY = "Videos"
+# Bytes in a megabyte, as the demo sizes count them.
+MEGABYTE = 1_000_000
+# Seconds in a minute, for the demo lengths.
+MINUTE = 60
+# The documentary: a Hungarian and an English audio track, an English text and a Hungarian picture subtitle.
+DOCUMENTARY = "Ocean Life.mkv"
+# A video whose transcription fails in Hungarian (the job page then offers Retry).
+FAILING = "Mountains at Night.mkv"
+# A video without speech in English.
+SPEECHLESS = "Summer holiday 2025.mov"
+# Target languages of the demo job, in the worker's order.
+DEMO_LANGUAGES = ("en", "hu")
+# How many transcriptions the worker has finished when the Cloud page is pictured.
+DONE_WHEN_PICTURED = 6
+# Time the simulated worker takes to start (image, model) before its first transcription.
+WORKER_STARTUP = timedelta(minutes=8)
+# Seconds the simulated worker spends per second of audio (between the estimate's low and high factors).
+WORKER_PACE = 0.1
+# Time the worker has spent on the transcription in progress when the Cloud page is pictured.
+IN_PROGRESS = timedelta(minutes=2)
+# Time from the Cloud page's picture to the worker's end.
+FINISHED_AFTER = timedelta(hours=1)
+
+
+@dataclass(frozen=True)
+class DemoMedia:
+    """A media file of the demo library: its path under the library, its size and its length."""
+
+    path: str
+    megabytes: int
+    minutes: int
+    video: bool
+
+    @property
+    def name(self) -> str:
+        """Return the file's name."""
+        return Path(self.path).name
+
+
+@dataclass(frozen=True)
+class DemoSubtitle:
+    """A subtitle file next to a media file of the demo library."""
+
+    path: str
+    size_bytes: int
+
+
+@dataclass(frozen=True)
+class DemoJob:
+    """A transcription of the demo job as the simulated worker does it: its outcome and its audio's length."""
+
+    job: SimulatedJob
+    audio_s: float
+
+
+def _library() -> tuple[tuple[DemoMedia, ...], tuple[DemoSubtitle, ...]]:
+    listed = json.loads(LIBRARY_FILE.read_text(encoding="utf-8"))
+    media = tuple(DemoMedia(**entry) for entry in listed["media"])
+    return media, tuple(DemoSubtitle(**entry) for entry in listed["subtitles"])
+
+
+# The media files and the subtitles of the demo library.
+DEMO_MEDIA, DEMO_SUBTITLES = _library()
+
+
+def library(root: Path) -> Path:
+    """Return the demo library's folder inside a root."""
+    return root / LIBRARY
+
+
+def _create(root: Path, relative: str, size_bytes: int) -> None:
+    path = library(root).joinpath(*relative.split("/"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as created:
+        created.truncate(size_bytes)
+    os.utime(path, ns=(FIXED_MTIME_NS, FIXED_MTIME_NS))
+
+
+def build_library(root: Path) -> None:
+    """Create the demo library under the root: sparse files of the demo sizes, with the tests' fixed mtime."""
+    for media in DEMO_MEDIA:
+        _create(root, media.path, media.megabytes * MEGABYTE)
+    for subtitle in DEMO_SUBTITLES:
+        _create(root, subtitle.path, subtitle.size_bytes)
+
+
+def _probe(media: DemoMedia) -> ProbeResult:
+    duration_s = media.minutes * MINUTE
+    if media.name == DOCUMENTARY:
+        return FILM_PROBE.model_copy(update={"duration_s": duration_s})
+    codec = "aac" if media.video else "mp3"
+    track = AudioTrack(index=0, codec=codec, language=None, title=None, default=True, channels=2)
+    return ProbeResult(
+        duration_s=duration_s, start_s=0, has_video=media.video, audio_tracks=(track,), subtitle_streams=()
+    )
+
+
+def demo_ports(root: Path) -> Ports:
+    """Return the seeded test ports with fake media tools that know every demo file (the base of the demo's leg)."""
+    tools = FakeMediaTools(probes={media.name: _probe(media) for media in DEMO_MEDIA})
+    return seeded_ports(root, media=tools, local_zone=LOCAL_ZONE)
+
+
+def _outcome(name: str, language: str) -> ResultStatus:
+    if name == FAILING and language == "hu":
+        return "failed"
+    if name == SPEECHLESS and language == "en":
+        return "no_speech"
+    return "ok"
+
+
+def worker_jobs(batch: BatchDetail) -> tuple[DemoJob, ...]:
+    """Return the batch's transcriptions in the worker's order (by language), each with its demo outcome."""
+    seconds = {media.name: media.minutes * MINUTE for media in DEMO_MEDIA}
+    jobs = [
+        DemoJob(SimulatedJob(source.item_id, job.language, _outcome(source.name, job.language)), seconds[source.name])
+        for source in batch.items
+        for job in source.jobs
+        if job.kind == "transcribe"
+    ]
+    return tuple(sorted(jobs, key=lambda demo_job: DEMO_LANGUAGES.index(demo_job.job.language)))
+
+
+def worker_transcribing(cloud: Cloud, store: R2ObjectStore, run_id: str, batch: BatchDetail) -> None:
+    """The worker loaded its model, finished some transcriptions at its pace and works on the next one.
+
+    The clock moves to that moment; the heartbeat names the transcription in progress.
+    """
+    jobs = worker_jobs(batch)
+    batch_id = batch.summary.batch_id
+    moment = cloud.clock.now() + WORKER_STARTUP
+    for done in jobs[:DONE_WHEN_PICTURED]:
+        spent = timedelta(seconds=done.audio_s * WORKER_PACE)
+        moment += spent
+        write_job_result(store, batch_id, done.job, run_id, moment, audio_s=done.audio_s, spent=spent)
+    moment += IN_PROGRESS
+    cloud.clock.advance(moment - cloud.clock.now())
+    current = jobs[DONE_WHEN_PICTURED].job
+    working_on = JobRef(batch_id=batch_id, item_id=current.item_id, language=current.language)
+    write_status(
+        store, run_id, "transcribing", moment, current=working_on, done_jobs=DONE_WHEN_PICTURED, total_jobs=len(jobs)
+    )
+
+
+def worker_finished(cloud: Cloud, store: R2ObjectStore, run_id: str, batch: BatchDetail) -> None:
+    """The worker writes every result and ends its pod, a while later."""
+    cloud.clock.advance(FINISHED_AFTER)
+    finished(cloud, store, run_id, batch.summary.batch_id, tuple(demo_job.job for demo_job in worker_jobs(batch)))

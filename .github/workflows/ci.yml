@@ -43,6 +43,10 @@ jobs:
             tooling:
               - *shared
               - .claude/**
+              # The link check of the user docs (scripts/tests/test_doc_links.py).
+              - README.md
+              - docs/cli.md
+              - docs/images/**
             contracts:
               - *shared
               - packages/contracts/**
@@ -54,6 +58,8 @@ jobs:
               - *shared
               - packages/contracts/**
               - apps/desktop/**
+              # The CLI reference's coverage test (apps/desktop/tests/test_cli_reference.py).
+              - docs/cli.md
       # One check leg per changed target on Ubuntu; the desktop target also on Windows (the app
       # ships there; paths, line ends and the entry point differ).
       - id: legs
@@ -120,6 +126,9 @@ jobs:
           exit 1
       - run: uv sync --locked --all-packages
       - run: uv run scripts/check.py ${{ matrix.target }}
+      - name: Render the README's screenshots into a temporary folder (the tour must pass; no pixel check)
+        if: runner.os == 'Linux' && matrix.target == 'desktop'
+        run: uv run scripts/screenshots.py --out "$RUNNER_TEMP/screenshots"
 
   gitlint:
     if: github.event_name == 'pull_request'

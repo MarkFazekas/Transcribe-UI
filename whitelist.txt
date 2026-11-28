@@ -115,6 +115,7 @@ fullmatch
 fullwidth
 func
 gc
+getbasetemp
 geteuid
 getframerate
 getmembers
