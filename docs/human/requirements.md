@@ -324,6 +324,8 @@ Naming and conflicts:
   The Linux VM is not installed, so it should say it is untested."
 - Order of M8.5 *(architect, 2026-11-28)*: "Does M8.5, with the FFmpeg tarball, add anything
   functionally? If not, it comes after the test."
+- Order of M8.5 and M8.6 *(architect, 2026-11-28)*: "OK, let M8.5 and M8.6 be brought
+  forward, before the test."
 - Local state: SQLite with SQLAlchemy and Alembic.
 - Code layout, Django-like: constants per folder / app / sub-app in a `constants.py`, each with
   a roughly one-line explanation of its purpose, not with an underscore at the top of other

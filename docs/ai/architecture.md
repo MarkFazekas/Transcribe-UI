@@ -3028,9 +3028,8 @@ Few unit tests; mostly regression and flow tests:
   uploads only its two files (`actions/upload-artifact` with `archive: false`, 7 days; names
   `transcribe-ui-<os>-<arch>-<variant>[.exe]`, the macOS GUI
   `transcribe-ui-macos-<arch>-gui.dmg`). Pull requests build and smoke-test the eight
-  files and publish nothing; there is no release job yet (M8.5 adds it, after the architect's
-  Windows acceptance of the latest `main` run's files: a GitHub Release of the eight files on
-  `main`, only when every leg passed). Builds are unsigned (macOS users
+  files and publish nothing; there is no release job yet (M8.5 adds it: a GitHub Release of
+  the eight files on `main`, only when every leg passed). Builds are unsigned (macOS users
   confirm the first start once with "Open Anyway" in System Settings, or clear the quarantine
   flag of the CLI; Windows SmartScreen may warn).
 - `release-worker.yml` on pull requests and pushes to `main` when worker/contracts code
@@ -3087,12 +3086,12 @@ next step are in `docs/ai/status.md`.
   (§3.1), and several installations on one bucket (§3.9).
 - **M7**: End-to-end run from the desktop app, with the architect present.
 - **M8** (planned in `plans/m8.md`): Desktop release: `release-desktop.yml` builds the GUI and the CLI for each of the four
-  platforms, eight files (§8: one-file executables, the macOS GUI an `.app` in a `.dmg` per A23; built and smoke-tested since M8.1, not yet published; M8.5, the release job, follows the architect's Windows acceptance of the `main` run's files), each bundling the static LGPL
+  platforms, eight files (§8: one-file executables, the macOS GUI an `.app` in a `.dmg` per A23; built and smoke-tested since M8.1, not yet published), each bundling the static LGPL
   ffmpeg and ffprobe (M8.2 **(built)**); both builds are smoke-tested (CLI `--version`, GUI offscreen start and quit, and on Linux
   the CLI's `--help` with `LANGUAGE=hu` showing an app help text in Hungarian) and bundle the `.mo`
   catalogs (§3.1 "Language of the texts").
 - **M8.6** (planned in `plans/m8.md`, after M8): README for users (with `docs/cli.md`) and screenshots
-  from a script that renders the GUI offscreen; after M8.5 (which marks M8 built), after M7 if
-  M7 is done by then.
+  from a script that renders the GUI offscreen; after M8.5; the architect's Windows
+  acceptance (A24) of the latest release's files follows it and marks M8 built.
 - **Out of scope**: MCP (only on the architect's explicit request); the requests would be
   reused.
