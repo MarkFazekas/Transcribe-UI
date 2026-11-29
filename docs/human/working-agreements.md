@@ -88,6 +88,8 @@ translated to English.
   - If ruff, mypy and flake8 have no point on Windows, run them on Linux only.
   - The tests get a measurement that shows the 10 slowest tests.
   - The architect approved pytest-xdist (2026-11-29).
+  - Splitting the Windows desktop tests onto 2 runners with pytest-split (architect,
+    2026-11-29, accepting the proposal): "The split can go ahead."
 - Finished fixes are not thrown away even if the experiment they belonged to is dropped.
 
 ## Secrets and data

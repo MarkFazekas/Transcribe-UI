@@ -70,14 +70,15 @@ jobs:
       # `targets`: one lint job per changed target, on Ubuntu only (mypy checks the Windows and
       # macOS branches there with `--platform`). `legs`: one test leg per changed target on
       # Ubuntu; the desktop target also on Windows (the app ships there; paths, line ends and
-      # the entry point differ).
+      # the entry point differ), as two shards (`split`: pytest-split's group/splits, balanced by
+      # apps/desktop/tests/.test_durations) because its tests take twice as long there.
       - id: matrix
         env:
           CHANGES: ${{ steps.filter.outputs.changes }}
         run: |
           targets=$(jq -c '[.[] | select(. != "shared")]' <<<"$CHANGES")
           legs=$(jq -c '[.[] | {target: ., os: "ubuntu-24.04"}]
-            + [.[] | select(. == "desktop") | {target: ., os: "windows-2025"}]' <<<"$targets")
+            + [.[] | select(. == "desktop") | {target: ., os: "windows-2025", split: ("1/2", "2/2")}]' <<<"$targets")
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "legs=$legs" >> "$GITHUB_OUTPUT"
 
@@ -102,11 +103,12 @@ jobs:
       - run: uv sync --locked --all-packages
       - run: uv run scripts/check.py --only lint ${{ matrix.target }}
 
-  # pytest per target and OS; the 10 slowest tests go to the log and the job summary.
+  # pytest per target and OS (and shard, where `split` is set); the 10 slowest tests go to the
+  # log and the job summary.
   test:
     needs: changes
     if: needs.changes.outputs.legs != '[]'
-    name: test (${{ matrix.target }}, ${{ matrix.os }})
+    name: test (${{ matrix.target }}, ${{ matrix.os }}${{ matrix.split && format(', {0}', matrix.split) || '' }})
     strategy:
       fail-fast: false
       matrix:
@@ -197,7 +199,12 @@ jobs:
           Write-Host "::error::ffmpeg and ffprobe are not usable after 3 Chocolatey attempts"
           exit 1
       - run: uv sync --locked --all-packages
-      - run: uv run scripts/check.py --only test --slowest ${{ matrix.target }}
+      - name: Run the tests (one shard where the leg is split)
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          SPLIT: ${{ matrix.split }}
+        run: uv run scripts/check.py --only test --slowest ${SPLIT:+--split "$SPLIT"} "$TARGET"
       - name: Render the README's screenshots into a temporary folder (the tour must pass; no pixel check)
         if: runner.os == 'Linux' && matrix.target == 'desktop'
         run: uv run scripts/screenshots.py --out "$RUNNER_TEMP/screenshots"
@@ -220,6 +227,7 @@ jobs:
           uv run --no-sync gitlint
           --commits "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
 
+  # `needs.test.result` covers every matrix leg, so both Windows desktop shards must pass.
   ci-ok:
     if: always()
     needs: [changes, lint, test, gitlint]
