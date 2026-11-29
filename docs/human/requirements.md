@@ -303,11 +303,9 @@ After the first long run (run `01M8JAJHZPJ0EQJKZT9C1CCH30`, 2026-11-29) *(archit
 - Answers to the open points of the implementation (2026-11-29): a careful job counts three
   times in the plan's estimate ("3x (Recommended)" chosen); after a careful retry of a file
   whose subtitle was already placed, an explaining note asks to download with overwriting, with
-  no automatic overwrite (accepted). That transcriptions careful mode may help start unticked for
-  Retry, while failed and no-speech ones start ticked, was not contested.
+  no automatic overwrite (accepted).
 - On testing worker changes before the merge: "We didn't test it separately before either, did
-  we? So far we just put it on main and tried it once, didn't we?" So worker changes merge to
-  `main` after review and CI, and the architect's next Runpod run tests them.
+  we? So far we just put it on main and tried it once, didn't we?"
 
 ## Architecture and code quality
 

@@ -477,3 +477,4 @@ gh
 prerelease
 a25
 checksums
+addfinalizer

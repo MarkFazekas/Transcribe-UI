@@ -680,20 +680,20 @@ def test_missing_audio_fails_but_outage_retries(
     assert (gone.status, "missing" in (gone.error or "")) == (FAILED, True)
 
 
-def test_engine_gone_while_idle_fails_one_job(tmp_path: Path) -> None:
+def test_engine_gone_while_idle_fails_one_job(tmp_path: Path, request: pytest.FixtureRequest) -> None:
     """An engine killed between jobs fails the next job only; the one after gets a new engine."""
     script = tmp_path / "speech.wav"
     script.write_bytes(SPEECH)
     quitting = tmp_path / "quit.wav"
     quitting.write_bytes(b"FAKE:quit")
     engine = EngineProcess(ENGINE_FACTORIES["fake"], ENGINE_START_TIMEOUT_S)
+    request.addfinalizer(engine.close)  # closed also when an assertion fails
     engine.transcribe(quitting, ENGLISH, careful=False, timeout_s=ENGINE_START_TIMEOUT_S)
     time.sleep(IDLE_DEATH_WAIT_S)
     with pytest.raises(EngineError, match=r"gone|died"):
         engine.transcribe(script, ENGLISH, careful=False, timeout_s=SHORT_JOB_TIMEOUT_S)
 
     transcript = engine.transcribe(script, ENGLISH, careful=False, timeout_s=ENGINE_START_TIMEOUT_S)
-    engine.close()
 
     assert isinstance(transcript, Transcript)
     assert "Hello world." in transcript.text

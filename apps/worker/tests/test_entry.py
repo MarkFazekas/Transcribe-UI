@@ -510,7 +510,9 @@ def _entry_process(base_url: str, log: Path) -> Iterator[subprocess.Popen[bytes]
             stderr=stderr,
         )
     with ExitStack() as cleanup:
+        # Run last to first: kill the entry, reap it (no zombie), then kill its watchdog.
         cleanup.callback(lambda: _kill_watchdog(log.read_text(encoding="utf-8")))
+        cleanup.callback(process.wait)
         cleanup.callback(process.kill)
         yield process
 
@@ -527,10 +529,12 @@ def test_entry_process_terminates_the_pod(fake_runpod: tuple[FakeRunpod, str], t
     assert DELETE in state.methods()
 
 
-def _wait_until(condition: Callable[[], bool]) -> None:
+def _wait_until(condition: Callable[[], bool]) -> bool:
+    """Wait until the condition holds or E2E_TIMEOUT_S passes; return whether it holds."""
     deadline = time.monotonic() + E2E_TIMEOUT_S
     while time.monotonic() < deadline and not condition():
         time.sleep(E2E_POLL_S)
+    return condition()
 
 
 def test_sigterm_does_not_interrupt_termination(fake_runpod: tuple[FakeRunpod, str], tmp_path: Path) -> None:
@@ -539,7 +543,8 @@ def test_sigterm_does_not_interrupt_termination(fake_runpod: tuple[FakeRunpod, s
     state.delete_failures = 1
     log = tmp_path / ENTRY_LOG
     with _entry_process(base_url, log) as process:
-        _wait_until(lambda: DELETE in state.methods())
+        deleting = _wait_until(lambda: DELETE in state.methods())
+        assert deleting, f"the entry sent no DELETE: {log.read_text(encoding='utf-8')}"
         process.send_signal(signal.SIGTERM)
         returncode = process.wait(timeout=E2E_TIMEOUT_S)
     assert returncode == 1, log.read_text(encoding="utf-8")
