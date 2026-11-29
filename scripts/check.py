@@ -50,7 +50,7 @@ CATALOG_CHECK = str(REPO_ROOT / "scripts" / "catalogs.py")
 # Targets whose lint part also runs actionlint on the workflows (`.github/workflows`).
 ACTIONLINT_TARGETS = frozenset(("tooling",))
 # actionlint and the shellcheck it runs on `run:` scripts, installed next to this interpreter by
-# the `actionlint-py` and `shellcheck-py` dev dependencies.
+# the `lint-ci` group (`actionlint-py`, `shellcheck-py`).
 ACTIONLINT = str(Path(sys.executable).with_name("actionlint"))
 SHELLCHECK = str(Path(sys.executable).with_name("shellcheck"))
 # Targets with `sys.platform` branches: mypy checks only the branch of the platform it checks for.

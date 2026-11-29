@@ -178,7 +178,9 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
 - The workflow tests parse YAML with PyYAML (`pyyaml`, typed by `types-pyyaml`, dev group).
 - actionlint and shellcheck come from the `lint-ci` dependency group, a default group (a local
   `uv sync` installs it) that CI installs only in the tooling lint job: every other CI and release
-  `uv sync` passes `--no-group lint-ci`, and `uv run` there is `--no-sync` (a syncing `uv run`
+  `uv sync` that takes the default groups passes `--no-group lint-ci` (a member's `--package`
+  sync, `--only-dev` and `--no-default-groups` leave them out anyway; a bare `--no-dev` does
+  not), and `uv run` there is `--no-sync` (a syncing `uv run`
   installs the default groups); `scripts/tests/test_workflows.py` checks both. `shellcheck-py`
   is a wheel whose hash `uv.lock` pins. `actionlint-py` has no wheel: `uv.lock` pins the sdist's
   hash, and building it downloads the platform's actionlint archive from GitHub's releases,

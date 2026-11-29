@@ -14,7 +14,9 @@ for `scope`, `publish` stays on `main`, and the label is spelled the same everyw
 
 import contextlib
 import json
+import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -57,10 +59,19 @@ AGGREGATE_JOB = "ci-ok"
 SETUP_UV = "astral-sh/setup-uv@"
 # A `version` input naming the workflow's `UV_VERSION`.
 UV_VERSION_INPUT = "${{ env.UV_VERSION }}"
-# The dependency group of the workflow linters, installed only where the tooling is linted.
+# What leaves the `lint-ci` group (the workflow linters) out of a `uv sync`: the option itself, or
+# the tooling lint's array that holds it for every other target.
 LINT_GROUP_EXCLUDED = ("--no-group lint-ci", '"${no_lint_ci[@]}"')
-# `uv sync` options that leave the default groups (and so `lint-ci`) out anyway.
-WITHOUT_DEFAULT_GROUPS = ("--no-dev", "--only-")
+# `uv sync` options that leave the root's default groups (and so `lint-ci`) out anyway: a
+# member's sync, no default groups, or only the named groups. Not a bare `--no-dev`, which drops
+# only `dev`.
+WITHOUT_DEFAULT_GROUPS = ("--package", "--no-default-groups", "--only-")
+# The lint job's install step, which installs `lint-ci` for the tooling target only.
+LINT_INSTALL_STEP = "Install (the workflow linters only for the tooling target)"
+# Seconds the lint job's install script may take with a stand-in `uv`.
+INSTALL_SCRIPT_TIMEOUT_S = 30
+# File mode of the stand-in `uv`: executable.
+EXECUTABLE_MODE = 0o755
 # `uv run` options that never sync the environment.
 NO_SYNC = ("--no-sync", "--no-project")
 
@@ -211,9 +222,13 @@ def _stop(process: subprocess.Popen[str]) -> None:
 def collect_all(target: Target, shards: list[Split]) -> tuple[Collection, list[Collection]]:
     """Return the selected tests of the whole suite and of each shard, all collected at once."""
     with contextlib.ExitStack() as running:
-        processes = [_collect(target, None), *(_collect(target, shard) for shard in shards)]
-        for started in processes:
+        processes = []
+        # Each kill is registered as soon as its collection starts, so a failing start cannot
+        # leave an earlier collection running.
+        for shard in (None, *shards):
+            started = _collect(target, shard)
             running.callback(_stop, started)
+            processes.append(started)
         whole, *parts = [_collected(process) for process in processes]
     return whole, parts
 
@@ -237,6 +252,9 @@ def test_ci_ok_needs_every_job() -> None:
     aggregate = jobs[AGGREGATE_JOB]
     assert aggregate["if"] == "always()"
     assert set(needed(aggregate)) == set(jobs) - {AGGREGATE_JOB}
+    steps = yaml.safe_dump(aggregate["steps"])
+    unread = [job for job in needed(aggregate) if f"needs.{job}.result" not in steps]
+    assert not unread
 
 
 def _uv_version(step: Mapping, workflow: Mapping) -> str:
@@ -286,6 +304,37 @@ def test_lint_ci_only_in_the_tooling_lint(path: Path) -> None:
     with_linters = [line for line in syncs if not any(option in line for option in LINT_GROUP_EXCLUDED)]
     syncing_runs = [line for line in runs if not any(option in line for option in NO_SYNC)]
     assert (with_linters, syncing_runs) == ([], [])
+
+
+def _installed_groups(script: str, target: str, tmp_path: Path) -> str:
+    """Run the lint job's install script for a target with a stand-in `uv` that prints its arguments."""
+    stand_in = tmp_path / "uv"
+    stand_in.write_text('#!/bin/sh\necho "$@"\n', encoding=ENCODING)
+    stand_in.chmod(EXECUTABLE_MODE)
+    bash = shutil.which("bash")
+    assert bash is not None
+    completed = subprocess.run(
+        [bash, "-e", "-c", script],
+        env={**os.environ, "TARGET": target, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        encoding=ENCODING,
+        timeout=INSTALL_SCRIPT_TIMEOUT_S,
+        check=True,
+    )
+    return completed.stdout.strip()
+
+
+def test_only_the_tooling_lint_installs_lint_ci(tmp_path: Path) -> None:
+    """The lint job's install takes `lint-ci` for the tooling target and leaves it out for the others."""
+    steps = jobs_of(CI)["lint"]["steps"]
+    script = next(step["run"] for step in steps if step.get("name") == LINT_INSTALL_STEP)
+    tooling = _installed_groups(script, "tooling", tmp_path)
+    desktop = _installed_groups(script, "desktop", tmp_path)
+    assert (tooling, desktop) == (
+        "sync --locked --all-packages",
+        "sync --locked --all-packages --no-group lint-ci",
+    )
 
 
 def test_a_label_starts_a_pull_request_run() -> None:
