@@ -6,7 +6,9 @@ Runpod API key without (`SHOWN_CREDENTIALS`, the GUI's rule too); an empty answe
 skips it (what is stored stays). Each answer is checked at once by the request's own validation
 and asked for again when it is refused, so a typo does not lose the answers after it. The
 answers become the same `store_credentials` request document a request file would hold, so the
-response, the exit code and what is stored equal `run` with that file.
+response, the exit code and what is stored equal `run` with that file. Once a Runpod key is
+stored, a read-only one is told about on the prompt (stderr): what it allows and what not; the
+key stays stored (no question, unlike the GUI).
 """
 
 import json
@@ -18,14 +20,16 @@ from transcribe_ui.api.classes import ErrorResponse, Request
 from transcribe_ui.api.schema import parse_request
 from transcribe_ui.cli.constants import (
     ERROR_INVALID_ARGUMENTS,
+    EXIT_OK,
     NOT_A_TERMINAL_MESSAGE,
     STORE_CREDENTIALS_ACTION,
 )
+from transcribe_ui.cli.key_notice import tell_if_read_only
 from transcribe_ui.cli.output import failure, respond
 from transcribe_ui.cli.prompt import Prompt
 from transcribe_ui.cli.run_command import cancelled_before_reading, execute_request
 from transcribe_ui.credentials.classes import CredentialName
-from transcribe_ui.credentials.constants import CREDENTIAL_ORDER, SHOWN_CREDENTIALS
+from transcribe_ui.credentials.constants import CREDENTIAL_ORDER, RUNPOD_API_KEY, SHOWN_CREDENTIALS
 from transcribe_ui.i18n.catalog import tr
 from transcribe_ui.i18n.credential_texts import credential_labels, credential_rules
 
@@ -87,4 +91,7 @@ def store_typed_credentials(prompt: Prompt, backend: Backend, stdout: BinaryIO) 
     request = _request(answers)
     if isinstance(request, ErrorResponse):
         return respond(stdout, request)
-    return execute_request(request, backend, stdout, None)
+    exit_code = execute_request(request, backend, stdout, None)
+    if exit_code == EXIT_OK and RUNPOD_API_KEY in answers:
+        tell_if_read_only(prompt, backend)
+    return exit_code

@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, NonNegativeFloat, NonNegativeInt, PositiveInt
 
-from transcribe_ui.api.base import FrozenModel, LocalPath
+from transcribe_ui.api.base import FrozenModel, LocalPath, OkResponse
 from transcribe_ui.runs.classes import EndReason, LaunchPlan, ProgressFraction, RunpodKind
 from transcribe_ui.state.models import BatchPhase, RunStatus
 
@@ -30,12 +30,6 @@ type RunStage = Literal[
     "cancelled",
     "launch_failed",
 ]
-
-
-class OkResponse(FrozenModel):
-    """Base of the success responses of this package (`status` "ok", written first)."""
-
-    status: Literal["ok"] = "ok"
 
 
 class RunInfo(FrozenModel):

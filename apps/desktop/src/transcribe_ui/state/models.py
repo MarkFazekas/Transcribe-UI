@@ -27,6 +27,7 @@ from sqlalchemy.types import TypeDecorator
 
 from transcribe_ui.state.constants import (
     BATCH_ID_LENGTH,
+    BATCH_NAME_LENGTH,
     CASCADE,
     CONSTRAINT_NAMING_CONVENTION,
     LANGUAGE_CODE_LENGTH,
@@ -90,6 +91,10 @@ class BatchRow(Base):
     pending_withdrawal: Mapped[Payload | None] = mapped_column(JSON(none_as_null=True), nullable=True, default=None)
     # Hidden from the default batch list.
     hidden: Mapped[bool] = mapped_column(default=False, index=True)
+    # The name the user gave the batch (`rename_batch`, `create_batch`); None: its default name,
+    # `YYYYMMDD_<folder>` (`batches/naming.py`). A column of its own, so a rename never waits for
+    # (or rewrites) the payload another request is changing.
+    name: Mapped[str | None] = mapped_column(String(BATCH_NAME_LENGTH), nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
     payload: Mapped[Payload] = mapped_column(JSON)

@@ -82,12 +82,15 @@ translated to English.
   push to `main` keeps the full build on the same paths as before. The architect's answer
   (2026-11-29): "The proposal is good."
 - Local lint, typecheck and tests run in parallel (UI app and deployed app at the same time),
-  but no parallelism without real gain.
+  but no parallelism without real gain (e.g. no pytest-xdist).
 - CI speed-up (architect, 2026-11-29):
   - Lint and tests run as two separate CI jobs.
   - If ruff, mypy and flake8 have no point on Windows, run them on Linux only.
   - The tests get a measurement that shows the 10 slowest tests.
-  - The architect approved pytest-xdist (2026-11-29).
+  - pytest-xdist only as the last resort, and only with the architect's manual approval.
+  - pytest-xdist approved (architect: "Use GitHub Actions, don't kill the machine. Prepare the
+    pytest-xdist PR. If it does everything right I may even approve it.", then "xdist approved,
+    once it is done.", 2026-11-29).
   - Splitting the Windows desktop tests onto 2 runners with pytest-split (architect,
     2026-11-29, accepting the proposal): "The split can go ahead."
 - macOS tests (architect, 2026-11-29): "macOS tests are not needed."

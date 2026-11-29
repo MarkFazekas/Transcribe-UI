@@ -11,7 +11,7 @@ import pytest
 
 from support.batch_backend import error_code, error_of
 from support.batches import FIRST_BATCH_ID
-from support.buckets import create_bucket
+from support.buckets import create_bucket, shared_r2_clients
 from support.cleanup import AUDIO, CLEANUP, EVERYTHING, cleanup_document, keys_under, patch_store, seed_world, send
 from support.confirm import confirmed_document
 from support.credentials import moto_bucket
@@ -112,7 +112,7 @@ def _unknown_killed_then_resumed(
     """Kill an unknown batch's cleanup at the wire, check the manifest or the marker stays, repeat; return whether it fired."""
     bucket = f"unknown-{wire.at}-{int(wire.after)}-{int(transcribed)}"
     create_bucket(bucket)
-    with upload_world(tmp_path / bucket, bucket) as world:
+    with upload_world(tmp_path / bucket, bucket, wrap=shared_r2_clients) as world:
         _seed_foreign(world, transcribed=transcribed)
         patch_store(monkeypatch, "unknown", lambda store: TripStore(store, wire))
         with contextlib.suppress(Crash):

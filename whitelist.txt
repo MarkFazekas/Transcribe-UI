@@ -493,3 +493,7 @@ prerelease
 a25
 checksums
 addfinalizer
+deleteonclose
+hmac
+natively
+filelock

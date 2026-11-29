@@ -6,7 +6,7 @@ while `classes.py` joins them into the `Request`/`Response` unions.
 
 from collections.abc import Callable, Mapping
 from pathlib import PurePosixPath, PureWindowsPath
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, PlainSerializer, SerializationInfo, StringConstraints
 
@@ -90,3 +90,9 @@ class FrozenModel(BaseModel):
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid", json_schema_serialization_defaults_required=True)
+
+
+class OkResponse(FrozenModel):
+    """Base of the success responses (`status` "ok", written first)."""
+
+    status: Literal["ok"] = "ok"

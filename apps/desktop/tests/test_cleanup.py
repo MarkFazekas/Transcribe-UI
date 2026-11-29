@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from support.batch_backend import error_code, error_of
 from support.batches import FIRST_BATCH_ID, batch_request
-from support.buckets import create_bucket, shared_client
+from support.buckets import shared_client
 from support.cleanup import (
     AUDIO,
     EVERYTHING,
@@ -30,6 +30,7 @@ from support.credentials import TEST_BUCKET, moto_bucket
 from support.interrupt import Crash, TripStore, Tripwire
 from support.launch import PLAN, document, ok_as
 from support.runs import RUN_ID, RunsWorld, seed_uploaded
+from support.templates import Template
 from support.upload import open_uploads, set_phase, temp_files, upload_world
 from transcribe_contracts.layout import done_key, manifest_key
 from transcribe_ui.api.classes import NeedsConfirmation, Response
@@ -49,6 +50,8 @@ SOURCE_AUDIO = 2
 MIN_CLEANUP_CALLS = 10
 # A batch phase of the tests.
 TRANSCRIBED = "transcribed"
+# Folder (under the test's temp folder) and bucket of the seeded world every interrupted cleanup copies.
+TEMPLATE = "template"
 
 
 @pytest.fixture
@@ -179,12 +182,10 @@ def _assert_launches_refused(world: RunsWorld, wire: Tripwire) -> None:
     assert error_of(send(world, document(PLAN))) == refusal, wire
 
 
-def _killed_then_resumed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wire: Tripwire) -> bool:
-    """Kill an `everything` cleanup at the wire on a fresh bucket, then repeat it; return whether it fired."""
+def _killed_then_resumed(template: Template, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wire: Tripwire) -> bool:
+    """Kill an `everything` cleanup at the wire on a fresh copy of the seeded world, then repeat it; return whether it fired."""
     bucket = f"cleanup-{wire.at}-{int(wire.after)}"
-    create_bucket(bucket)
-    with upload_world(tmp_path / bucket, bucket) as world:
-        seed_world(world)
+    with template.copy(tmp_path / bucket, bucket) as world:
         patch_store(monkeypatch, "known", lambda store: TripStore(store, wire))
         with contextlib.suppress(Crash):
             send(world, confirmed(EVERYTHING))
@@ -206,8 +207,10 @@ def test_cleanup_interrupted_at_every_call_resumes(
     """A kill before or after any R2 call of the cleanup: repeating it deletes what is left."""
     fired = 0
     with moto_bucket():
+        template = Template.prepare(tmp_path / TEMPLATE, TEMPLATE, seed_world)
         for at in itertools.count(1):
-            if not _killed_then_resumed(tmp_path, monkeypatch, Tripwire(at=at, after=after)):
+            if not _killed_then_resumed(template, tmp_path, monkeypatch, Tripwire(at=at, after=after)):
                 break
             fired += 1
+    template.assert_tree_unchanged()
     assert fired >= MIN_CLEANUP_CALLS

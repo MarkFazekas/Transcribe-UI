@@ -1,26 +1,27 @@
-"""The check runner: the steps of `--only lint` / `--only test`, `--split` and the slowest-tests report."""
+"""The check runner: the steps of `--only lint` / `--only test`, the xdist workers, `--split` and the slowest-tests report."""
 
 import argparse
+import sys
 
 import pytest
 from check import (
     MYPY_PLATFORMS,
-    PARALLEL_ARGS,
     PYTEST_TITLE,
+    SLOWEST_TESTS,
     Part,
     Split,
     StepOutcome,
     Target,
     build_steps,
+    discover_targets,
     slowest_tests,
 )
+from check_xdist import PARALLEL_ARGS, xdist_args
 
 # A target with sources, tests and `sys.platform` branches.
 DESKTOP = Target("desktop", ("apps/desktop",), ("apps/desktop/src",), "apps/desktop/tests")
 # A target without platform branches.
 WORKER = Target("worker", ("apps/worker",), ("apps/worker/src",), "apps/worker/tests")
-# A target whose tests run serially.
-CONTRACTS = Target("contracts", ("packages/contracts",), ("packages/contracts/src",), "packages/contracts/tests")
 # The end of a passing pytest run with `--durations=2`.
 PYTEST_OUTPUT = """........ [100%]
 ============================= slowest 2 durations ==============================
@@ -34,6 +35,10 @@ PYTEST_OUTPUT = """........ [100%]
 HIDDEN_NOTE = "\n(5 durations < 0.005s hidden.  Use -vv to show these durations.)\n"
 # Run time of a step (not looked at by the report under test).
 ELAPSED_S = 1.0
+# The test part only.
+TEST_ONLY = frozenset((Part.TEST,))
+# Processors of the machine in the worker-share test.
+PROCESSORS = 8
 
 
 def test_only_lint_and_only_test_split_the_steps() -> None:
@@ -48,22 +53,38 @@ def test_only_lint_and_only_test_split_the_steps() -> None:
     assert both == [*lint, *test]
 
 
-def test_only_the_long_suites_run_on_xdist_workers() -> None:
-    """The desktop and worker tests run on pytest-xdist workers; the short contracts suite runs serially."""
-    test_only = frozenset((Part.TEST,))
-    commands = [
-        " ".join(build_steps(target, fix=False, parts=test_only)[0].argv) for target in (DESKTOP, WORKER, CONTRACTS)
-    ]
+def _pytest_argv(name: str, xdist: tuple[str, ...] = PARALLEL_ARGS) -> tuple[str, ...]:
+    """Return the pytest step's command line of the repo's target `name`."""
+    target = next(found for found in discover_targets() if found.name == name)
+    return build_steps(target, fix=False, parts=TEST_ONLY, xdist=xdist)[0].argv
 
-    assert [" ".join(PARALLEL_ARGS) in command for command in commands] == [True, True, False]
-    assert all("--durations=10" in command for command in commands)
+
+def test_only_the_long_suites_run_on_xdist_workers() -> None:
+    """The desktop and worker tests run on pytest-xdist workers; the short contracts and tooling suites run serially."""
+    pytest_module = (sys.executable, "-m", "pytest", "-q", f"--durations={SLOWEST_TESTS}")
+    no_qt = ("-p", "no:pytest-qt")
+
+    assert _pytest_argv("desktop") == (*pytest_module, *PARALLEL_ARGS, "apps/desktop/tests")
+    assert _pytest_argv("worker") == (*pytest_module, *PARALLEL_ARGS, *no_qt, "apps/worker/tests")
+    assert _pytest_argv("contracts") == (*pytest_module, *no_qt, "packages/contracts/tests")
+    assert _pytest_argv("tooling") == (*pytest_module, *no_qt, "scripts/tests")
+    assert _pytest_argv("desktop", xdist=()) == (*pytest_module, "apps/desktop/tests")
+
+
+def test_parallel_suites_share_the_processors(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Desktop and worker tests run at the same time get half of the processors each; one alone gets them all."""
+    monkeypatch.setattr("os.process_cpu_count", lambda: PROCESSORS)
+    everything = [target.name for target in discover_targets()]
+
+    assert xdist_args(everything, serial=False) == (*PARALLEL_ARGS, "--maxprocesses", str(PROCESSORS // 2))
+    assert xdist_args(["desktop", "contracts", "tooling"], serial=False) == PARALLEL_ARGS
+    assert not xdist_args(everything, serial=True)
 
 
 def test_split_runs_one_shard_by_the_durations_file() -> None:
     """`--split 2/3` passes pytest-split's group, splits and the durations file in the test folder."""
-    test_only = frozenset((Part.TEST,))
-    whole = build_steps(DESKTOP, fix=False, parts=test_only)[0].argv
-    shard = build_steps(DESKTOP, fix=False, parts=test_only, split=Split.parse("2/3"))[0].argv
+    whole = build_steps(DESKTOP, fix=False, parts=TEST_ONLY)[0].argv
+    shard = build_steps(DESKTOP, fix=False, parts=TEST_ONLY, split=Split.parse("2/3"))[0].argv
 
     assert "--splits" not in whole
     assert shard[-1] == whole[-1] == "apps/desktop/tests"

@@ -16,7 +16,7 @@ from support.parity import Leg
 from support.runpod import Cloud, ManualClock
 from support.runs import RunsWorld, installation, runs_ports
 from support.storage import PART_BYTES, store_client
-from support.trees import build_tree
+from support.trees import build_shared_tree
 from transcribe_ui.i18n import system
 from transcribe_ui.i18n.catalog import activate
 from transcribe_ui.storage.r2 import R2ObjectStore
@@ -63,10 +63,13 @@ def r2_store() -> Iterator[R2ObjectStore]:
 
 @pytest.fixture(scope="session")
 def large_tree(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Return the scan root of a 20 000-file tree, built once per test session (read-only)."""
-    root = tmp_path_factory.mktemp("large")
-    build_tree(root, large_tree_names())
-    return media_dir(root)
+    """Return the scan root of a 20 000-file tree, built once per test run (read-only).
+
+    The pytest-xdist workers of one run share it: their base temp folders are below the run's.
+    """
+    base = tmp_path_factory.getbasetemp()
+    shared = base.parent if os.environ.get("PYTEST_XDIST_WORKER") else base
+    return media_dir(build_shared_tree(shared / "large", large_tree_names()))
 
 
 @pytest.fixture

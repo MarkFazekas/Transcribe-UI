@@ -187,6 +187,9 @@ On the first start, the set-up wizard opens.
    system's keyring (see [Privacy and security](#privacy-and-security)).
 2. **Cloud setup** (with a Runpod key): **Set up** creates the Runpod template, the four secrets
    and the volume, or brings them up to date. Run it again whenever you change the R2 token.
+   **Settings > Cloud setup > Delete backup volume** deletes the volume with the backup copies
+   of the results (asked first, with a red **Delete**; not while a transcription runs); the
+   next start then needs **Set up** again.
 
 You can close the wizard with **Set up later** and do the same any time in **Settings**
 (**Accounts** and **Cloud setup**). **Settings > Preferences** holds the languages you work
@@ -198,7 +201,7 @@ prefer it to the built-in one.
 ## Using the app
 
 The app has four pages on the left (**New job**, **Jobs**, **Cloud**, **Settings**); while a
-job is open, its id shows indented below **Jobs**. An activity panel at the bottom follows long
+job is open, its name shows indented below **Jobs**. An activity panel at the bottom follows long
 work such as uploads, with Cancel and Resume, and below it the steps of the job (1 Files,
 2 Review & upload, 3 Transcription, 4 Download) span the window's full width, the steps done and
 the current one marked in the accent colour. The button of the next step (for
@@ -250,6 +253,8 @@ you press **Refresh now**.
 
 ### 4. Download, retry, clean up
 
+A job is named after its date and the folder you chose its files in (`20261127_Videos`); type
+another name at the top of its page and press **Rename** (an empty name gives the default back).
 The job's page on **Jobs** shows every transcription with its result. **Download** places the
 subtitles with the option you choose, and before anything is written it lists what will be
 placed and what is skipped (an existing file, a missing folder, no speech). You can download
@@ -338,6 +343,10 @@ Every installation that uses the same R2 bucket works on the same cloud jobs:
 - A computer with only the R2 values (no Runpod key) can choose, upload, download and clean up;
   it shows the start of transcription as unavailable. A computer with the Runpod key starts
   it, and the machine transcribes every uploaded job, whoever uploaded it.
+- A computer with a Runpod **Read Only** key also watches the transcription on the Cloud page
+  (its state, the cloud machines, the progress, the elapsed time and the cost), but cannot
+  start or stop it, run the cloud setup or delete the backup volume. Saving or testing such a
+  key asks once whether you meant it (**Keep read-only key** or **Enter another key**).
 - The computer that uploaded a job sees its results and places its subtitles as if it had
   started the run itself.
 - **Cloud > Jobs of other computers** lists the jobs uploaded elsewhere; **Download** adds one

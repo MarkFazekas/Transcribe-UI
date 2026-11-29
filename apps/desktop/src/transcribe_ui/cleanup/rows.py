@@ -29,6 +29,8 @@ def insert_retry(session: Session, new: NewBatch, plan: RetryPlan, ids: IdSource
             phase=UPLOADING_BATCH,
             audio_deleted=False,
             hidden=False,
+            # The source's own name, if the user gave it one (architecture §3.3 "Names").
+            name=plan.name,
             created_at=new.now,
             updated_at=new.now,
             payload=plan.payload.model_dump(mode="json"),

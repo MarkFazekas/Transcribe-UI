@@ -5,7 +5,8 @@ from typing import Literal
 from pydantic import NonNegativeInt
 
 from transcribe_contracts.classes import Ulid
-from transcribe_ui.batches.responses import BatchSummary, OkResponse
+from transcribe_ui.api.base import OkResponse
+from transcribe_ui.batches.responses import BatchSummary
 
 # Where `run_upload` left the batch: manifest published (`ready`), extract-only batch done
 # (`transcribed`), or items still in review (no manifest yet).

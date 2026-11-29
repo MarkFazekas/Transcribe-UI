@@ -21,7 +21,6 @@ from transcribe_ui.gui.cloud.clock import RunClock, clock_moves
 from transcribe_ui.gui.cloud.constants import CLOCK_FIELDS, COUNTDOWN_TICK_MS, PROGRESS_SCALE
 from transcribe_ui.gui.cloud.display import RunView, run_view
 from transcribe_ui.gui.cloud.download_step import DownloadStep
-from transcribe_ui.gui.cloud.key import needs_key_hint
 from transcribe_ui.gui.cloud.ports import Clock, RunLinks
 from transcribe_ui.gui.dialogs import open_file, wrapped_label
 from transcribe_ui.i18n.catalog import tr
@@ -118,11 +117,11 @@ class RunButtons(QWidget):
         layout.addStretch()
 
     def show_run(self, view: RunView | None) -> None:
-        """Enable and label the buttons for the shown run (Start and Stop need the Runpod key; shown with the reason)."""
+        """Enable and label the buttons for the shown run (Start and Stop need a writing Runpod key; else the reason)."""
         models = self._models
         active = view is not None and not view.final
-        missing = models.key.missing
-        no_key = needs_key_hint() if missing else ""
+        missing = models.key.blocks_writes
+        no_key = models.key.write_hint()
         self.start_button.setEnabled(not active and not missing)
         busy = tr("A transcription is running; it ends by itself, or stop it first.") if active else ""
         self.start_button.setToolTip(no_key or busy)

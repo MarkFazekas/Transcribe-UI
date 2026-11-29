@@ -62,6 +62,7 @@ NOT_PACKAGING_SCRIPTS = frozenset(
         "build_qt_attributions.py",
         "catalogs.py",
         "check.py",
+        "check_xdist.py",
         "screenshots.py",
         "smoke_fixtures.py",
         "smoke_worker_image.py",

@@ -19,7 +19,12 @@ from transcribe_ui.batches.constants import (
 )
 from transcribe_ui.batches.phases import load_batch, require_phase, touch_batch
 from transcribe_ui.batches.records import batch_summary, load_detail, stored_items, summary_of
-from transcribe_ui.batches.responses import BatchSummary, GetBatchResponse, ListBatchesResponse, SetBatchHiddenResponse
+from transcribe_ui.batches.responses import (
+    BatchSummary,
+    GetBatchResponse,
+    ListBatchesResponse,
+    SetBatchHiddenResponse,
+)
 from transcribe_ui.batches.run_scope import RunScope, run_scope
 from transcribe_ui.state.models import BatchRow, ItemRow, JobRow, PlacementRow
 from transcribe_ui.upload.constants import ITEM_REVIEWED

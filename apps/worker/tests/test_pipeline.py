@@ -10,7 +10,6 @@ import json
 import logging
 import shutil
 import sys
-import time
 import wave
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
@@ -63,8 +62,8 @@ DISK_LOGGER = "transcribe_worker.pipeline.audio"
 ENGINE_START_TIMEOUT_S = 60.0
 DEFAULT_JOB_TIMEOUT_S = 600.0
 SHORT_JOB_TIMEOUT_S = 3.0
-# Seconds to let the "quit" engine die after its answer (it exits 0.1 s later; generous for a loaded machine).
-IDLE_DEATH_WAIT_S = 5.0
+# Seconds the "quit" engine has to die after its answer (it exits 0.1 s later; generous for a loaded machine).
+IDLE_DEATH_WAIT_S = 30.0
 MAX_RUNTIME_S = 7200
 AUDIO_DURATION_S = 5.0
 FAKE_SECRET = "test-secret"  # noqa: S105 - a fake credential for the moto bucket
@@ -716,7 +715,10 @@ def test_engine_gone_while_idle_fails_one_job(tmp_path: Path, request: pytest.Fi
     engine = EngineProcess(ENGINE_FACTORIES["fake"], ENGINE_START_TIMEOUT_S)
     request.addfinalizer(engine.close)  # closed also when an assertion fails
     engine.transcribe(quitting, ENGLISH, careful=False, timeout_s=ENGINE_START_TIMEOUT_S)
-    time.sleep(IDLE_DEATH_WAIT_S)
+    process = engine._process  # noqa: SLF001, WPS437 - the engine's child process, to wait for its death
+    assert process is not None, "the engine process was not started"
+    process.join(IDLE_DEATH_WAIT_S)
+    assert process.exitcode is not None, f"the engine still runs {IDLE_DEATH_WAIT_S} s after its answer"
     with pytest.raises(EngineError, match=r"gone|died"):
         engine.transcribe(script, ENGLISH, careful=False, timeout_s=SHORT_JOB_TIMEOUT_S)
 

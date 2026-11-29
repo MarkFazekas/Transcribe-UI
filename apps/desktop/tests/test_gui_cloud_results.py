@@ -4,7 +4,8 @@ On the Cloud area's view-models over the launch world, driven by a manual execut
 without a key the start-up still checks the runs and results (`refresh_status`) and leaves out
 only the machines check; the poll runs while the last check says results are awaited, and stops
 once it says they are not (a retrying error keeps the last answer); a change of jobs elsewhere
-starts it again; Refresh now during a check checks once more after it.
+starts it again; Refresh now during a check checks once more after it (several asked for meanwhile
+merge into one follow-up, which answers for the job changes made during the first check).
 """
 
 from collections.abc import Iterator
@@ -12,9 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from support.cloud import CloudArea, CloudWorld, ManualExecutor, cloud_area, cloud_world
+from support.cloud import CloudArea, CloudWorld, ManualExecutor, ManualTimer, cloud_area, cloud_world
 from transcribe_ui.api.classes import ErrorBody, ErrorResponse
 from transcribe_ui.credentials.classes import CredentialsStatusResponse, CredentialStatus
+from transcribe_ui.gui.cloud.poll import CloudPoll
 from transcribe_ui.gui.cloud.startup import register_startup
 from transcribe_ui.gui.signals import StartupHooks
 from transcribe_ui.runs.responses import RefreshStatusResponse
@@ -176,6 +178,48 @@ def test_refresh_now_during_a_check_checks_again(manual_area: tuple[CloudArea, M
     assert [held.request.action for held in manual.pending(REFRESH)] == [REFRESH]
     manual.answer(REFRESH, _refreshed(awaiting=False))
     assert not manual.pending(REFRESH)
+
+
+def _poll_parts(manual_area: tuple[CloudArea, ManualExecutor]) -> tuple[CloudPoll, ManualTimer, ManualExecutor]:
+    """Return the area's poll, its timer and the executor."""
+    cloud, executor = manual_area
+    return cloud.models.poll, cloud.timers.poll, executor
+
+
+@pytest.mark.parametrize(
+    ("asked", "rechecks"),
+    [((False, False), [False, False]), ((False, True), [False, True]), ((True, False), [False, True])],
+    ids=["plain-plain", "plain-full", "full-plain"],
+)
+def test_follow_ups_asked_during_a_check_merge(
+    manual_area: tuple[CloudArea, ManualExecutor],
+    asked: tuple[bool, bool],
+    rechecks: list[bool],
+) -> None:
+    """Several checks asked for while one is in flight become one follow-up: a recheck if any of them asked for one.
+
+    A plain one is what a stopped run asks for (`refresh_now(full=False)`), a full one is Refresh now.
+    """
+    poll, _timer, manual = _poll_parts(manual_area)
+    poll.tick()
+    for full in asked:
+        poll.refresh_now(full=full)
+    manual.answer(REFRESH, _refreshed(awaiting=True))
+    assert _rechecks(manual) == rechecks
+    manual.answer(REFRESH, _refreshed(awaiting=True))
+    assert not manual.pending(REFRESH)
+
+
+def test_a_follow_up_answers_for_changes_meanwhile(manual_area: tuple[CloudArea, ManualExecutor]) -> None:
+    """Jobs changed while a check is in flight: its answer does not stop the poll, the follow-up's answer does."""
+    poll, timer, manual = _poll_parts(manual_area)
+    poll.tick()
+    poll.start((FIRST_JOB,))
+    poll.refresh_now(full=False)
+    # The first answer leaves the poll running and sends the follow-up, whose answer stops it.
+    for running in (True, False):
+        manual.answer(REFRESH, _refreshed(awaiting=False))
+        assert (timer.active, len(manual.pending(REFRESH))) == (running, int(running))
 
 
 def test_removed_jobs_are_rechecked_on_demand(manual_area: tuple[CloudArea, ManualExecutor]) -> None:

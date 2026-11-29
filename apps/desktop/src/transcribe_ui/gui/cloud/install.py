@@ -43,7 +43,7 @@ def install_cloud(window: "MainWindow", timers: TimerFactory | None = None, cloc
     context = window.context
     outlet = CloudWindowOutlet(window)
     make_timer = partial(QtTimer, parent=window) if timers is None else timers
-    models = build_models(context.executor, outlet, make_timer)
+    models = build_models(context.executor, outlet, make_timer, context.runpod_access)
     callbacks = PageCallbacks(
         open_job=context.signals.open_job.emit,
         open_download=context.signals.open_download.emit,

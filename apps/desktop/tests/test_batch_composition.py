@@ -6,14 +6,32 @@ confirmation is sent back as every frontend does (each field set to its `set_to`
 """
 
 import json
-from types import MappingProxyType
+from contextlib import closing
+from pathlib import Path
 
-from support.batch_backend import ids_of, run, run_ok
-from support.batches import FILM, FIRST_BATCH_ID, MEDIA_ROOT, PODCAST, batch_request, composition, create_request
+import pytest
+
+from support.batch_backend import Document, ids_of, run, run_ok
+from support.batches import (
+    FILM,
+    FIRST_BATCH_ID,
+    MEDIA_ROOT,
+    PODCAST,
+    batch_ports,
+    batch_request,
+    build_batch_tree,
+    composition,
+    create_request,
+    windows_batch_ports,
+)
 from support.confirm import confirmed_document
-from support.parity import Leg
+from support.parity import Leg, PortsFactory
+from transcribe_ui.batches.classes import ItemLanguages
 from transcribe_ui.batches.payloads import BatchPayload
-from transcribe_ui.batches.responses import BatchSelection
+from transcribe_ui.batches.responses import BatchDetail, BatchSelection
+from transcribe_ui.discovery.classes import ScanSpec
+from transcribe_ui.gui.selection.editing import reopened
+from transcribe_ui.gui.selection.targets import TargetModel
 from transcribe_ui.state.models import BatchRow
 
 # Job modes.
@@ -22,8 +40,15 @@ CAREFUL = "careful"
 # Languages of the batch.
 EN = "en"
 HU = "hu"
-# The podcast's own languages (`item_languages`).
-PODCAST_LANGUAGES = MappingProxyType({"path": f"{MEDIA_ROOT}/Audio/{PODCAST}", "languages": (EN,)})
+# The podcast's path in other case and with Windows' separators.
+PODCAST_RESPELLED = f"{MEDIA_ROOT}\\AUDIO\\{PODCAST.upper()}"
+# The podcast's path as the request spells it on the host.
+PODCAST_PATH = f"{MEDIA_ROOT}/Audio/{PODCAST}"
+
+
+def _own(path: str, *languages: str) -> dict[str, object]:
+    """Return an `item_languages` entry: the file's own languages."""
+    return {"path": path, "languages": list(languages)}
 
 
 def _confirmed(leg: Leg, document: str) -> dict[str, object]:
@@ -33,45 +58,61 @@ def _confirmed(leg: Leg, document: str) -> dict[str, object]:
     return run_ok(leg, confirmed_document(document, asked))
 
 
-def _stored(leg: Leg) -> BatchSelection:
+def _batch(leg: Leg) -> Document:
+    """Return the batch as `get_batch` answers it."""
     batch = run_ok(leg, batch_request("get_batch"))["batch"]
     assert isinstance(batch, dict)
-    return BatchSelection.model_validate(batch["composition"])
+    return batch
 
 
-def _selection(leg: Leg, fields: dict[str, object]) -> BatchSelection:
-    """Return the selection of a request's composition fields (`<root>` replaced), as it is stored."""
+def _stored(leg: Leg) -> BatchSelection:
+    return BatchSelection.model_validate(_batch(leg)["composition"])
+
+
+def _selection(leg: Leg, fields: dict[str, object], own: tuple[ItemLanguages, ...] = ()) -> BatchSelection:
+    """Return the selection of a request's composition fields (`<root>` replaced), as it is stored.
+
+    The scan options and the operations are kept as the request spells them (the backend resolves
+    them again); `own`, the stored `item_languages`, names the files as the scan spells them.
+    """
     document = json.loads(leg.document(json.dumps(fields)))
     kept = {key: document[key] for key in ("scan", "operations", "languages")}
-    return BatchSelection.model_validate({**kept, "item_languages": document.get("item_languages", [])})
+    return BatchSelection.model_validate({**kept, "item_languages": own})
 
 
-def test_create_and_edit_keep_the_composition(batch_leg: Leg) -> None:
-    """The created batch returns its selection, an edit replaces it, and the stored one reopens as an edit."""
-    _confirmed(batch_leg, create_request(EN, HU, scan_id=None))
-    assert _stored(batch_leg) == _selection(batch_leg, composition(EN, HU))
-    edited_fields = composition(EN, paths=(f"{MEDIA_ROOT}/Audio",), item_languages=[dict(PODCAST_LANGUAGES)])
-    run_ok(batch_leg, json.dumps({"action": "edit_batch", "batch_id": FIRST_BATCH_ID, **edited_fields}))
-    stored = _stored(batch_leg)
-    assert stored == _selection(batch_leg, edited_fields)
-    # "Edit selection": the stored composition sent back as it is gives the same batch again.
-    reopened = {"action": "edit_batch", "batch_id": FIRST_BATCH_ID, **stored.model_dump(mode="json")}
-    run_ok(batch_leg, json.dumps(reopened))
-    assert _stored(batch_leg) == stored
+@pytest.mark.parametrize(
+    ("ports", "own_path"),
+    [(batch_ports, PODCAST_PATH), (windows_batch_ports, PODCAST_RESPELLED)],
+    ids=["host", "windows-respelled"],
+)
+def test_create_and_edit_keep_the_composition(tmp_path: Path, ports: PortsFactory, own_path: str) -> None:
+    """The created batch returns its selection, an edit replaces it, and the stored one reopens as an edit.
+
+    An `item_languages` entry is stored as the scan spells its file, whatever the request's
+    spelling (on Windows CI the request's `<root>/media` mixes separators; here also on Linux).
+    """
+    with closing(Leg.create(tmp_path / "leg", None, build_batch_tree, ports)) as leg:
+        _confirmed(leg, create_request(EN, HU, scan_id=None))
+        assert _stored(leg) == _selection(leg, composition(EN, HU))
+        edited_fields = composition(EN, paths=(f"{MEDIA_ROOT}/Audio",), item_languages=[_own(own_path, EN)])
+        run_ok(leg, json.dumps({"action": "edit_batch", "batch_id": FIRST_BATCH_ID, **edited_fields}))
+        stored = _stored(leg)
+        scanned = (ItemLanguages(path=_item_path(leg, PODCAST), languages=(EN,)),)
+        assert stored == _selection(leg, edited_fields, scanned)
+        # "Edit selection": the stored composition sent back as it is gives the same batch again.
+        reopened_fields = stored.model_dump(mode="json")
+        run_ok(leg, json.dumps({"action": "edit_batch", "batch_id": FIRST_BATCH_ID, **reopened_fields}))
+        assert _stored(leg) == stored
 
 
 def _modes(leg: Leg) -> dict[str, set[str]]:
     """Return each file's job modes, by file name."""
-    batch = run_ok(leg, batch_request("get_batch"))["batch"]
-    assert isinstance(batch, dict)
-    return {member["name"]: {job["mode"] for job in member["jobs"]} for member in batch["items"]}
+    return {member["name"]: {job["mode"] for job in member["jobs"]} for member in _batch(leg)["items"]}
 
 
 def _item_path(leg: Leg, name: str) -> str:
     """Return the path a batch item has (as the scan reported it), by file name."""
-    batch = run_ok(leg, batch_request("get_batch"))["batch"]
-    assert isinstance(batch, dict)
-    paths = [member["path"] for member in batch["items"] if member["name"] == name]
+    paths = [member["path"] for member in _batch(leg)["items"] if member["name"] == name]
     assert len(paths) == 1, paths
     return str(paths[0])
 
@@ -91,6 +132,49 @@ def test_careful_choices_make_careful_jobs(batch_leg: Leg) -> None:
     run_ok(batch_leg, batch_request("review_batch"))
     assert {frozenset(found) for found in _modes(batch_leg).values()} == {frozenset((CAREFUL,))}
     assert _stored(batch_leg).careful
+
+
+def _windows_leg(tmp_path: Path) -> Leg:
+    """Return a batch leg on Windows' path rule (both separators, names in any case); close it."""
+    return Leg.create(tmp_path / "leg", None, build_batch_tree, windows_batch_ports)
+
+
+def _languages(leg: Leg) -> dict[str, list[str]]:
+    """Return each file's job languages, by file name."""
+    return {member["name"]: [job["language"] for job in member["jobs"]] for member in _batch(leg)["items"]}
+
+
+def _no_spec(root: str) -> ScanSpec:
+    """A job with a stored composition reopens with its own scan, never the settings' one."""
+    pytest.fail(f"a stored composition was expected, not the settings' scan of {root}")
+
+
+def test_reopened_languages_keep_the_scan_spelling(tmp_path: Path) -> None:
+    """Asked with another case and separators on Windows, a file keeps its own languages when the job is reopened.
+
+    "Edit selection" matches the reopened entries to the scanned files exactly, so they are
+    stored as the scan spells the files.
+    """
+    own = [_own(PODCAST_RESPELLED, EN)]
+    with closing(_windows_leg(tmp_path)) as leg:
+        run_ok(leg, create_request(HU, item_languages=own))
+        detail = BatchDetail.model_validate(_batch(leg))
+        podcast = _item_path(leg, PODCAST)
+    job = reopened(detail, _no_spec)
+    targets = TargetModel(lambda: None)
+    targets.reset(job.languages, job.own)
+    assert (podcast == PODCAST_RESPELLED, targets.of(podcast)) == (False, (EN,))
+
+
+def test_the_later_of_two_spellings_wins(tmp_path: Path) -> None:
+    """Two `item_languages` entries naming one file in other case (Windows): the later one counts, stored once."""
+    own = [_own(PODCAST_PATH, EN), _own(PODCAST_RESPELLED, EN, HU)]
+    with closing(_windows_leg(tmp_path)) as leg:
+        run_ok(leg, create_request(HU, item_languages=own))
+        jobs = _languages(leg)[PODCAST]
+        stored = [(entry.path, entry.languages) for entry in _stored(leg).item_languages]
+        podcast = _item_path(leg, PODCAST)
+    assert (jobs, stored) == ([EN, HU], [(podcast, (EN, HU))])
 
 
 def test_delete_asks_then_deletes(batch_leg: Leg) -> None:

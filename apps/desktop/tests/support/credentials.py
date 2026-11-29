@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 import boto3
-from keyring.errors import KeyringLocked, NoKeyringError
+from keyring.errors import KeyringLocked, NoKeyringError, PasswordDeleteError
 from moto import mock_aws
 
 from transcribe_ui.credentials.store import CredentialStore
@@ -40,6 +40,71 @@ class MemoryKeyring:
         """Store the value."""
         self.entries[service, username] = password
 
+    def delete_password(self, service: str, username: str) -> None:
+        """Delete the value.
+
+        Raises:
+            PasswordDeleteError: There is none.
+        """
+        if self.entries.pop((service, username), None) is None:
+            raise PasswordDeleteError(service)
+
+
+# User name and value of one Windows credential.
+type VaultEntry = tuple[str, str]
+
+
+@dataclass
+class WinVaultKeyring:
+    """keyring's `WinVaultKeyring` target logic (keyring 25.7, `backends/Windows.py`) over a dict of targets.
+
+    A credential lives under the bare service name, or under `<username>@<service>` once another
+    user name took the bare target: `set_password` first copies the bare entry (whoever owns it,
+    the same user name too) to its owner's compound target, then overwrites the bare one.
+    `get_password` reads the bare target first, then the compound one; `delete_password` deletes
+    both targets of the user name.
+    """
+
+    # Target name -> (user name, value), as the Credential Manager lists them.
+    targets: dict[str, VaultEntry] = field(default_factory=dict)
+
+    def get_password(self, service: str, username: str) -> str | None:  # noqa: WPS615 -- keyring's API.
+        """Return the value of the bare target if this user name owns it, else of the compound one."""
+        found = self.targets.get(service)
+        if found is None or found[0] != username:
+            found = self.targets.get(_compound(username, service))
+        return None if found is None else found[1]
+
+    def set_password(self, service: str, username: str, password: str) -> None:  # noqa: WPS615 -- keyring's API.
+        """Move the bare target's entry to its owner's compound target, then write the bare one."""
+        existing = self.targets.get(service)
+        if existing is not None:
+            self.targets[_compound(existing[0], service)] = existing
+        self.targets[service] = (username, password)
+
+    def delete_password(self, service: str, username: str) -> None:
+        """Delete the bare and the compound target of this user name.
+
+        Raises:
+            PasswordDeleteError: Neither belongs to the user name.
+        """
+        deleted = False
+        for target in (service, _compound(username, service)):
+            found = self.targets.get(target)
+            if found is not None and found[0] == username:
+                self.targets.pop(target)
+                deleted = True
+        if not deleted:
+            raise PasswordDeleteError(service)
+
+    def entries_of(self, username: str) -> list[str]:
+        """Return the values stored for a user name, in target order (one when the store is tidy)."""
+        return [found[1] for _target, found in sorted(self.targets.items()) if found[0] == username]
+
+
+def _compound(username: str, service: str) -> str:
+    return f"{username}@{service}"
+
 
 class NoKeyring:
     """The `keyring` fail backend: no keyring on this system (headless Linux, WSL)."""
@@ -53,6 +118,14 @@ class NoKeyring:
         raise NoKeyringError(service, username)
 
     def set_password(self, service: str, username: str, _password: str) -> None:  # noqa: WPS615 -- keyring's API.
+        """Refuse.
+
+        Raises:
+            NoKeyringError: Always.
+        """
+        raise NoKeyringError(service, username)
+
+    def delete_password(self, service: str, username: str) -> None:
         """Refuse.
 
         Raises:
@@ -86,6 +159,16 @@ class LockedKeyring:
             raise KeyringLocked(service)
         self.allowed_writes -= 1
         self.inner.set_password(service, username, password)
+
+    def delete_password(self, service: str, username: str) -> None:
+        """Delete while writes are still allowed, then refuse.
+
+        Raises:
+            KeyringLocked: Once the allowed writes are used up.
+        """
+        if self.allowed_writes <= 0:
+            raise KeyringLocked(service)
+        self.inner.delete_password(service, username)
 
 
 def memory_store(environ: Mapping[str, str] | None = None) -> CredentialStore:

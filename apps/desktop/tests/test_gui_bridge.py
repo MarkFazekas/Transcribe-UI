@@ -227,7 +227,8 @@ def test_thread_wait_shares_one_deadline(qtbot: QtBot, tmp_path: Path) -> None:
     stuck.release()
     wait_for(qtbot, lambda: executor.pending() == 0)
     assert executor.wait_for_threads(DRAIN_MS)
-    assert elapsed_ms < WAIT_ONCE_MS * 2
+    # One wait per pool would take at least four timeouts; three leaves room for a loaded machine.
+    assert elapsed_ms < WAIT_ONCE_MS * 3
 
 
 def test_many_instant_calls_free_their_runnables(qtbot: QtBot) -> None:

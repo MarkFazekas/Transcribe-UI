@@ -5,6 +5,7 @@ from pathlib import Path
 
 from transcribe_ui.gui.activity import Activity
 from transcribe_ui.gui.executor import Executor
+from transcribe_ui.gui.runpod_access import RunpodAccess
 from transcribe_ui.gui.settings.about import AboutViewModel
 from transcribe_ui.gui.settings.accounts import AccountsViewModel
 from transcribe_ui.gui.settings.cloud_setup import CloudSetupViewModel
@@ -25,6 +26,8 @@ class ModelPorts:
     log_dir: Path
     # The language `system` shows (the OS language read once at start-up).
     system_language: Language
+    # What the stored Runpod key may do (shared with the Cloud page); None: the area's own.
+    runpod_access: RunpodAccess | None = None
 
 
 @dataclass(frozen=True)
@@ -41,7 +44,7 @@ class SettingsModels:
 def build_models(ports: ModelPorts, hooks: AreaHooks, open_wizard: OpenWizard) -> SettingsModels:
     """Return the area's view-models over `ports`."""
     executor = ports.executor
-    accounts = AccountsViewModel(executor, hooks)
+    accounts = AccountsViewModel(executor, hooks, ports.runpod_access)
     cloud = CloudSetupViewModel(executor, ports.activity, accounts)
     return SettingsModels(
         preferences=PreferencesViewModel(executor, hooks, ports.system_language),

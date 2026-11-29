@@ -10,7 +10,7 @@ from contextlib import closing
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
-from typing import Final
+from typing import ClassVar, Final
 
 import pytest
 from alembic import command as alembic_command
@@ -21,11 +21,17 @@ from sqlalchemy import select
 
 from support.fakes import FIXED_NOW, TEST_RUNS_LOCK_WAIT_S, app_paths_under, seeded_ports
 from support.routes import database_routes
+from transcribe_ui.api import wiring
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.classes import ErrorBody, ErrorResponse, GetAppInfoRequest, Response
 from transcribe_ui.api.schema import response_adapter
 from transcribe_ui.cli.constants import EXIT_ERROR, EXIT_OK
-from transcribe_ui.state.constants import MIGRATIONS_FOLDER, MIGRATIONS_PACKAGE
+from transcribe_ui.state.constants import (
+    DATABASE_BUSY_TIMEOUT_S,
+    MIGRATIONS_FOLDER,
+    MIGRATIONS_PACKAGE,
+    RUNS_LOCK_WAIT_S,
+)
 from transcribe_ui.state.database import compare_and_set_phase
 from transcribe_ui.state.errors import (
     BatchNotFoundError,
@@ -35,6 +41,7 @@ from transcribe_ui.state.errors import (
     StateUnavailableError,
 )
 from transcribe_ui.state.models import Base, BatchRow, RunRow
+from transcribe_ui.state.paths import AppPaths
 from transcribe_ui.state.store import LocalState
 
 GET_APP_INFO = GetAppInfoRequest(action="get_app_info")
@@ -42,7 +49,7 @@ GET_APP_INFO_JSON = '{"action": "get_app_info"}'
 BATCH_ID = "batch_20261127_120000"
 COMPOSING: Final = "composing"
 REVIEWING: Final = "reviewing"
-HEAD = "5e75515c0435"
+HEAD = "a3f9c2e17b64"
 UNKNOWN_REVISION = "ffffffffffff"
 EXPECTED_TABLES = frozenset(
     (
@@ -64,6 +71,9 @@ THREAD_TIMEOUT_S = 10
 SHORT_HOLD_S = 0.2
 CRASH_DETAIL = "detail kept for the log file"
 TESTS_DIR = Path(__file__).resolve().parent
+# `PRAGMA synchronous` values: NORMAL (no flush per commit in write-ahead log mode) and FULL (a flush per commit).
+SYNCHRONOUS_NORMAL = 1
+SYNCHRONOUS_FULL = 2
 
 
 @pytest.fixture
@@ -106,6 +116,41 @@ def test_fresh_start_creates_and_migrates_the_database(tmp_path: Path) -> None:
     assert tables == EXPECTED_TABLES
     assert _sqlite_value(database_file, "PRAGMA journal_mode") == "wal"
     assert _sqlite_value(database_file, "SELECT version_num FROM alembic_version") == HEAD
+
+
+class _RecordingState(LocalState):
+    """The `LocalState` the wiring builds, kept for the test."""
+
+    built: ClassVar[list[LocalState]] = []
+
+    def __init__(
+        self,
+        paths: AppPaths,
+        *,
+        runs_lock_wait_s: float = RUNS_LOCK_WAIT_S,
+        busy_timeout_s: float = DATABASE_BUSY_TIMEOUT_S,
+        power_safe: bool = True,
+    ) -> None:
+        """Build the state and keep it."""
+        super().__init__(
+            paths,
+            runs_lock_wait_s=runs_lock_wait_s,
+            busy_timeout_s=busy_timeout_s,
+            power_safe=power_safe,
+        )
+        self.built.append(self)
+
+
+def test_app_commits_survive_a_power_loss(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app's state (as `build_backend` wires it) flushes every commit to disk; the test ports skip the flush."""
+    monkeypatch.setattr(wiring, "LocalState", _RecordingState)
+    monkeypatch.setattr(_RecordingState, "built", [])
+    wiring.build_backend(app_paths_under(tmp_path / "app"))
+    synchronous = []
+    for state in (*_RecordingState.built, seeded_ports(tmp_path / "tests").state):
+        with closing(state), state.open_database().engine.connect() as connection:
+            synchronous.append(connection.exec_driver_sql("PRAGMA synchronous").scalar())
+    assert synchronous == [SYNCHRONOUS_FULL, SYNCHRONOUS_NORMAL]
 
 
 def test_models_match_the_migrations(state: LocalState) -> None:

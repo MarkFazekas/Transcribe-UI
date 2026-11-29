@@ -2,7 +2,8 @@
 
 Everything runs under the runs lock, so no cleanup, withdrawal or other launch of this computer
 can change the run activity or the scope in between: an interrupted cloud cleanup refuses
-(`cleanup_pending`), as does the activity check (a live run, a straggler, another computer's
+(`cleanup_pending`), as does a key the scope probes show read-only (`runpod_key_read_only`,
+before anything is asked; probes that fail let it go on), the activity check (a live run, a straggler, another computer's
 live lease), then the cloud setup check, the plan and its fingerprint (a plan other than the
 confirmed one asks for confirmation again), the run row (committed before the pod request), the
 run's lease (`runs/<run_id>/launch.json`: the covered batches, which
@@ -20,7 +21,7 @@ from transcribe_ui.runpod.inventory import require_cloud_setup
 from transcribe_ui.runs.classes import LaunchWorkerRequest
 from transcribe_ui.runs.cloud import open_cloud_client
 from transcribe_ui.runs.errors import NothingToLaunchError
-from transcribe_ui.runs.guards import require_no_pending_cleanup, require_no_run
+from transcribe_ui.runs.guards import require_can_start, require_no_pending_cleanup, require_no_run
 from transcribe_ui.runs.lease_release import releasing_leases
 from transcribe_ui.runs.planning import confirmation, current_plan
 from transcribe_ui.runs.pod_body import Decided, NewRun, create_body, name_run
@@ -46,6 +47,7 @@ def launch_worker(request: LaunchWorkerRequest, context: RequestContext) -> Laun
     runs_lock = state.locks.runs(context.cancel.is_cancelled)
     with runs_lock, open_cloud_client(context) as (cloud, client), releasing_leases(context):
         require_no_pending_cleanup(state)
+        require_can_start(context)
         require_no_run(context, cloud)
         setup = require_cloud_setup(client)
         plan = current_plan(state, cloud.store, client.catalog, test_mode=request.test_mode)

@@ -14,7 +14,9 @@ from transcribe_ui.api.info import get_app_info, get_third_party_notices
 from transcribe_ui.api.ports import RequestContext
 from transcribe_ui.credentials.services import check_credentials, credentials_status, store_credentials
 from transcribe_ui.discovery.services import preview_selection, scan_tree
+from transcribe_ui.runpod.check import check_runpod_key
 from transcribe_ui.runpod.setup import cloud_setup_status, setup_cloud
+from transcribe_ui.runpod.write_access import RefusingReadOnly
 from transcribe_ui.state.requests import get_settings, reset_settings, update_settings
 
 # A request handler: the request and its context in, the response out.
@@ -35,7 +37,8 @@ def local_handlers() -> Mapping[str, RequestRunner]:
             "store_credentials": store_credentials,
             "credentials_status": credentials_status,
             "check_credentials": check_credentials,
-            "setup_cloud": setup_cloud,
+            "check_runpod_key": check_runpod_key,
+            "setup_cloud": RefusingReadOnly(setup_cloud),
             "cloud_setup_status": cloud_setup_status,
         },
     )

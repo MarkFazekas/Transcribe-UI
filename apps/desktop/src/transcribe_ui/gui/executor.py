@@ -297,6 +297,13 @@ class LatestChannel(_Sequenced):
             previous.cancel()
         return self._submit(key, request, on_done, on_progress, None)
 
+    def cancel(self, key: Hashable) -> None:
+        """Cancel the key's call, if any; its answer is dropped."""
+        self._latest.pop(key, None)
+        previous = self._calls.pop(key, None)
+        if previous is not None:
+            previous.cancel()
+
 
 class SingleFlightChannel(_Sequenced):
     """The poll: a new tick is not sent while the previous one is queued or running.

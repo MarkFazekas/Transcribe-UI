@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import AwareDatetime, Field, NonNegativeFloat, NonNegativeInt, PositiveInt
 
 from transcribe_contracts.classes import BatchId, MediaKind, TranscriptionMode, Ulid
-from transcribe_ui.api.base import FrozenModel, LocalPath, PathFlavor
+from transcribe_ui.api.base import FrozenModel, LocalPath, OkResponse, PathFlavor
 from transcribe_ui.batches.classes import ItemLanguages, TargetLanguages
 from transcribe_ui.batches.payloads import CleanupScope, ItemPhase, ItemProblem, JobKind, ResultErrorCode
 from transcribe_ui.discovery.classes import ScanSpec, ScanWarning, SelectionOperation
@@ -51,12 +51,6 @@ type BatchLabel = Literal[
     "adopted",
     "hidden",
 ]
-
-
-class OkResponse(FrozenModel):
-    """Base of the success responses of this package (`status` "ok", written first)."""
-
-    status: Literal["ok"] = "ok"
 
 
 class JobRepeat(FrozenModel):
@@ -122,6 +116,9 @@ class BatchSummary(FrozenModel):
     """A batch as the batch list shows it."""
 
     batch_id: BatchId
+    # The batch's name, shown instead of its id: the user's (`rename_batch`), else the default,
+    # `YYYYMMDD_<folder>` (its creation date and its scan folder's name).
+    name: str
     phase: BatchPhase
     created_at: AwareDatetime
     updated_at: AwareDatetime
@@ -290,6 +287,13 @@ class GetBatchResponse(OkResponse):
 
     action: Literal["get_batch"] = "get_batch"
     batch: BatchDetail
+
+
+class RenameBatchResponse(OkResponse):
+    """The batch with its new name."""
+
+    action: Literal["rename_batch"] = "rename_batch"
+    batch: BatchSummary
 
 
 class SetBatchHiddenResponse(OkResponse):

@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from transcribe_ui.gui.accent import DestructiveButton
 from transcribe_ui.gui.feedback import ConfirmationView, Details, ErrorView, Fix
 from transcribe_ui.gui.tables import fill_table, row_table, size_columns
 from transcribe_ui.i18n.catalog import tr
@@ -164,6 +165,33 @@ class ConfirmationDialog(QDialog):
         buttons, confirm_button = accept_buttons(self, tr("Confirm"))
         self.confirm_button = confirm_button
         layout.addWidget(buttons)
+
+
+class DestructiveConfirmation(QDialog):
+    """A confirmation of what cannot be undone: the message, Cancel (the default) and a red action button."""
+
+    def __init__(self, view: ConfirmationView, action_text: str, parent: QWidget | None = None) -> None:
+        """Show `view`; the red button, labelled `action_text`, accepts; Cancel (and Esc, and Enter) rejects."""
+        super().__init__(parent)
+        self.setWindowTitle(tr("Please confirm"))
+        layout = QVBoxLayout(self)
+        for confirmation in view.confirmations:
+            layout.addWidget(wrapped_label(confirmation.message, self))
+        self.action_button = DestructiveButton(action_text, self)
+        layout.addWidget(self._buttons())
+
+    def _buttons(self) -> QDialogButtonBox:
+        """Return the red action button next to Cancel, which is the default and has the focus."""
+        buttons = QDialogButtonBox(self)
+        buttons.addButton(self.action_button, QDialogButtonBox.ButtonRole.AcceptRole)
+        cancel = buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
+        if cancel is not None:
+            cancel.setDefault(True)
+            cancel.setFocus()
+        self.cancel_button = cancel
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        return buttons
 
 
 class CloseQuestion(QDialog):

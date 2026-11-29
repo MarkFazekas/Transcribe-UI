@@ -1,11 +1,14 @@
-"""Request and response models of the cloud setup (architecture §3.7)."""
+"""Request and response models of the cloud setup and of the Runpod key's access (architecture §3.6-3.7)."""
 
 from typing import Literal
 
-from pydantic import NonNegativeInt
+from pydantic import Field, NonNegativeInt
 
 from transcribe_ui.api.base import FrozenModel
+from transcribe_ui.credentials.classes import CredentialName, SecretModel, Token
 
+# What a Runpod key may do: everything the app needs, only read (watch-only mode), or some scopes miss.
+type KeyAccess = Literal["full", "read_only", "limited"]
 # A cloud object the setup maintains by its fixed name.
 type CloudObjectKind = Literal["global_volume", "secret", "template"]
 # What `setup_cloud` did with an object.
@@ -34,6 +37,44 @@ class CloudSetupStatusRequest(FrozenModel):
     """Report which Runpod objects of the setup are missing, outdated or duplicated; changes nothing."""
 
     action: Literal["cloud_setup_status"]
+
+
+class CheckRunpodKeyRequest(SecretModel):
+    """Probe what the Runpod API key may do (`access`); changes nothing.
+
+    The key given here is probed instead of the stored one, and is not stored (a key typed into
+    a form, before it is saved); left out: the stored one. A "Read Only" key (`read_only`) lets
+    this computer watch the cloud, but not start or stop a run, set up the cloud or delete the
+    backup volume.
+    """
+
+    action: Literal["check_runpod_key"]
+    runpod_api_key: Token | None = Field(default=None, description="Runpod API key to probe instead of the stored one.")
+
+    def given(self) -> dict[CredentialName, str]:
+        """Return the key the request gives, by credential name (empty: probe the stored one)."""
+        if self.runpod_api_key is None:
+            return {}
+        return {"runpod_api_key": self.runpod_api_key.get_secret_value()}
+
+
+class DeleteBackupVolumeRequest(FrozenModel):
+    """Delete the Global Volume of the worker's result backups (every one with the app's name); needs confirming.
+
+    The backups on it are lost for good; the next start of transcription needs the cloud setup
+    again, which creates a new, empty volume. `confirm_volume_ids` must name exactly the volumes
+    found now (the ids the question listed); otherwise the answer asks again with the new list,
+    so no volume is deleted that the user was not shown. Refused while a run of this computer has
+    not ended or Runpod lists a live pod or an active queued pod of the app
+    (`cloud_volume_in_use`), for a read-only key (`runpod_key_read_only`) and for a key without
+    `volumes:write`. Without a volume the answer lists none and nothing is asked.
+    """
+
+    action: Literal["delete_backup_volume"]
+    confirm_volume_ids: tuple[str, ...] | None = Field(
+        default=None,
+        description="The ids the question listed (its `set_to`); without them, or with others, the answer asks first.",
+    )
 
 
 # Responses
@@ -81,3 +122,23 @@ class CloudSetupStatusResponse(FrozenModel):
     # The worker image the app needs the template to pin.
     worker_image: str
     cloud_objects: tuple[CloudObjectStatus, ...]
+
+
+class CheckRunpodKeyResponse(FrozenModel):
+    """What the Runpod API key may do."""
+
+    status: Literal["ok"] = "ok"
+    action: Literal["check_runpod_key"] = "check_runpod_key"
+    access: KeyAccess
+    # The required scopes the key lacks, in `REQUIRED_SCOPES` order (empty for `full`).
+    missing_scopes: tuple[str, ...] = ()
+
+
+class DeleteBackupVolumeResponse(FrozenModel):
+    """The backup volume was deleted (every Global Volume with the app's name)."""
+
+    status: Literal["ok"] = "ok"
+    action: Literal["delete_backup_volume"] = "delete_backup_volume"
+    name: str
+    # The ids of the volumes deleted (gone already counts); empty: there was none.
+    deleted_volume_ids: tuple[str, ...]

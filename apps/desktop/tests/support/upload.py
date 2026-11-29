@@ -12,7 +12,6 @@ from sqlalchemy import select
 
 from support.batch_backend import ids_of, run_ok
 from support.batches import (
-    FILM,
     FIRST_BATCH_ID,
     MEDIA,
     MEDIA_ROOT,
@@ -105,14 +104,15 @@ def copied_world(
 ) -> Iterator[RunsWorld]:
     """Return a backend on a copy of a closed world's local state (its database), on its own bucket.
 
-    The copy's items still point at the template's media tree, which must stay unchanged.
+    The copy's items still point at the template's media tree, which must stay unchanged: the
+    world's `tree_root` is the template's root (its own root holds no tree).
     """
     shutil.copytree(template / APP_STATE_FOLDER, root / APP_STATE_FOLDER)
     cloud = Cloud()
     ports = _factory(cloud, wrap)(root)
     leg = Leg(root, ports, Backend(ports), PathNormaliser([root]))
     with closing(leg):
-        yield _stored(leg, cloud, bucket)
+        yield _stored(leg, cloud, bucket, template)
 
 
 def _factory(cloud: Cloud, wrap: Callable[[Ports], Ports] | None) -> Callable[[Path], Ports]:
@@ -120,10 +120,10 @@ def _factory(cloud: Cloud, wrap: Callable[[Ports], Ports] | None) -> Callable[[P
     return ports if wrap is None else _wrapped(ports, wrap)
 
 
-def _stored(leg: Leg, cloud: Cloud, bucket: str) -> RunsWorld:
+def _stored(leg: Leg, cloud: Cloud, bucket: str, tree: Path | None = None) -> RunsWorld:
     stored = leg.backend.execute_json(store_request(r2_bucket=bucket))
     assert stored.status == "ok", stored
-    return RunsWorld(leg, cloud, bucket_store(bucket))
+    return RunsWorld(leg, cloud, bucket_store(bucket), tree)
 
 
 def _wrapped(factory: Callable[[Path], Ports], wrap: Callable[[Ports], Ports]) -> Callable[[Path], Ports]:
@@ -199,9 +199,3 @@ def open_uploads(bucket: str = TEST_BUCKET) -> int:
     """Return how many multipart uploads are open in the bucket."""
     listed = shared_client().list_multipart_uploads(Bucket=bucket)
     return len(listed.get("Uploads", []))
-
-
-# The film's source path under a world's root, for the tests that edit it.
-def film_path(world: RunsWorld) -> Path:
-    """Return the film's source path."""
-    return source_path(world.leg.root, FILM)

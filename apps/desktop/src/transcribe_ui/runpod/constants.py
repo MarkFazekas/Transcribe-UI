@@ -38,6 +38,11 @@ CHECK_RETRY_WAIT_MAX_S: Final = 1.0
 RUNPOD_CHECK_PASSED: Final = "Runpod accepted the API key, and it has every permission the app needs."
 # Code of a passed Runpod credential check (a failed check has the code of its error).
 RUNPOD_CHECK_PASSED_CODE: Final = "runpod_check_passed"
+# Message of a Runpod credential check that found a read-only key (code `runpod_key_read_only`).
+RUNPOD_CHECK_READ_ONLY: Final = (
+    "Runpod accepted the API key, but it is read-only: this computer can watch the transcription's state, "
+    "but cannot start or stop it, set up the cloud or delete the backup volume."
+)
 # Longest single sleep while waiting to retry, so a cancel is noticed within this time.
 WAIT_SLICE_S: Final = 0.5
 # Transport failures raised before anything was sent: a create may be retried after them.
@@ -111,6 +116,9 @@ REQUIRED_SCOPES: Final = (
     SCOPE_VOLUMES_WRITE,
     SCOPE_CATALOG_READ,
 )
+# The write scopes of `REQUIRED_SCOPES`: a key with every other one and none of these is a
+# "Read Only" key (watch-only mode, architecture §3.6).
+WRITE_SCOPES: Final = (SCOPE_PODS_WRITE, SCOPE_TEMPLATES_WRITE, SCOPE_SECRETS_WRITE, SCOPE_VOLUMES_WRITE)
 
 # Id a scope probe deletes: no Runpod object can have it (no Runpod id or name has a space; sent
 # as `%20`), so a probe with the scope gets a client error and never deletes anything.
@@ -169,6 +177,8 @@ ERROR_RUNPOD_KEY_REJECTED: Final = "runpod_key_rejected"
 ERROR_RUNPOD_KEY_SCOPE: Final = "runpod_key_missing_scope"
 # Error code: Runpod refused every scope probe of the key (blocked key, restricted account, or no scope).
 ERROR_RUNPOD_KEY_REFUSED: Final = "runpod_key_refused"
+# Error code: the API key is read-only (every read scope, no write scope), so a Runpod write is refused.
+ERROR_RUNPOD_KEY_READ_ONLY: Final = "runpod_key_read_only"
 # Error code: Runpod could not be reached or answered unexpectedly; nothing more was done.
 ERROR_CLOUD_UNREACHABLE: Final = "cloud_unreachable"
 # Error code: a create may or may not have taken effect; running `setup_cloud` again adopts it.
@@ -177,6 +187,12 @@ ERROR_CLOUD_SETUP_INTERRUPTED: Final = "cloud_setup_interrupted"
 ERROR_CLOUD_VOLUME_DUPLICATED: Final = "cloud_volume_duplicated"
 # Error code: a duplicate cloud object could not be removed because it is in use.
 ERROR_CLOUD_OBJECT_IN_USE: Final = "cloud_object_in_use"
+# Error code: the backup volume is in use (a live run or pod of the app, or a 409), so it was not deleted.
+ERROR_CLOUD_VOLUME_IN_USE: Final = "cloud_volume_in_use"
+# Confirmation code: the backup volume is deleted (details: its name and ids, and whether they changed).
+CONFIRMATION_DELETE_BACKUP_VOLUME: Final = "delete_backup_volume"
+# Request field that confirms the delete: the ids the question listed.
+CONFIRM_VOLUME_IDS_FIELD: Final = "confirm_volume_ids"
 # Error code: a cloud object `launch_worker` needs does not exist (run `setup_cloud`).
 ERROR_CLOUD_NOT_SET_UP: Final = "cloud_not_set_up"
 # Error code: a cloud object is outdated or duplicated (run `setup_cloud`).

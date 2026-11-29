@@ -28,6 +28,7 @@ from support.launch import (
 from support.runpod_api import Failure
 from support.runs import OUTAGE, RUN_ID, RunsWorld, app_pod_name, batch_state, seed_ready, seed_run
 from transcribe_ui.runpod.constants import (
+    CHECK_ATTEMPTS,
     ERROR_CLOUD_NOT_SET_UP,
     ERROR_CLOUD_UNREACHABLE,
     POD_TERMINATED,
@@ -122,7 +123,8 @@ def test_refused_pod_request_is_launch_failed(ready: RunsWorld, status: int) -> 
 def test_unreachable_activity_check_refuses(ready: RunsWorld) -> None:
     """The activity check failing closed refuses the launch (`cloud_unreachable`)."""
     fingerprint = plan_fingerprint(ready)
-    ready.cloud.api.fail("GET", PODS, *OUTAGE)
+    # The key's scope probes come first (2 attempts each; failed, they let the launch go on).
+    ready.cloud.api.fail("GET", PODS, *OUTAGE[:CHECK_ATTEMPTS], *OUTAGE)
     code, details = error_of(send(ready, LAUNCH, confirm_fingerprint=fingerprint))
     assert (code, details["part"], run_ids(ready)) == (
         ERROR_CLOUD_UNREACHABLE,

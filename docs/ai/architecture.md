@@ -203,13 +203,14 @@ docs/human/, docs/ai/     see CLAUDE.md
     - confirmations: `Confirmation.code` (`delete_batch`, `exclude_items`,
       `existing_languages`, `launch_plan`, `cleanup_audio`, `cleanup_everything`,
       `cleanup_not_downloaded`, `cleanup_unknown_batch`, `overwrite_targets`,
-      `terminate_pod`, `cancel_queued_pod`, `cancel_worker`);
+      `terminate_pod`, `cancel_queued_pod`, `cancel_worker`, `delete_backup_volume`);
     - placement plan errors and download failures: their `code`, with `details` (`file`: the
       media file's name, `language`, and the values a message adds, such as `name`);
     - placement plan reasons (`renamed_by`), scan warnings, item problems, progress stages and
       the cost estimate's `price_source` (`fallback`): their codes;
     - `check_credentials`: `ServiceCheck.code` on every outcome (`r2_check_passed`,
-      `runpod_check_passed`, else the error's code) and the error's `details`;
+      `runpod_check_passed`, else the error's code: `runpod_key_read_only` for a read-only
+      key) and the error's `details`;
     - the desktop's own job failures: `JobView.result_error_code` (`result_unreadable`,
       `result_missing`; stored in the job payload, revision `result_error_code`; None for the
       worker's own errors, which are shown as they are);
@@ -369,21 +370,23 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     user drags, are the columns' natural widths. A dragged width stays across refills
     (`size_columns` does not measure that column again) until the column is hidden at a fill (a
     button column without buttons; shown again, it is measured afresh) or the table is set up
-    again. On every resize the main column keeps at least
-    `STRETCH_MIN_CHARS` (16) and, when the others do not fit in the rest, the widest are
-    narrowed first to one common cap, none below its floor: its title's text with the header's
-    margins and one character, or its whole natural width for a column of buttons, tick boxes
-    or icons (looked for in its first `FIT_SAMPLE_ROWS` rows). The floors are kept as measured:
-    a dragged column, which `size_columns` leaves alone, keeps the floor of its last measure (or,
-    never measured, its title's), so a drag below the floor lowers it only while that drag lasts. The style decides a cell's width
-    (the windows11 style pads every cell; the job page's 32 long paths overflowed a 1000 px
-    window on Windows CI with widths sized to contents), so only a view too narrow for the
+    again. On every resize the main column keeps at least `STRETCH_MIN_CHARS` (16) and, when the
+    others do not fit in the rest, the widest are narrowed first to one common cap, none below
+    its floor: its title's text with the header's margins and one character, or its whole
+    natural width for a column of buttons, tick boxes or icons (looked for in its first
+    `FIT_SAMPLE_ROWS` rows). The floors are kept as measured: a dragged column, which
+    `size_columns` leaves alone, keeps the floor of its last measure, so a drag below the floor
+    lowers it only while that drag lasts; a dragged column never measured (dragged before its
+    first fill) takes its width at the fill as its floor if it shows buttons, tick boxes or
+    icons, else the smaller of that width and its title's width. The style decides a cell's
+    width (the windows11 style pads every cell; the job page's 32 long paths overflowed a
+    1000 px window on Windows CI with widths sized to contents), so only a view too narrow for the
     floors scrolls sideways. A fit never nests: a viewport resized by its own writes (a scroll
-    bar appearing) makes the running fit fit again (at most `FIT_PASSES` times), and the fitter's
-    own writes are never taken for drags; still unsettled after those passes, it fits once more in
-    the next event loop pass (one pending at a time, none scheduled by that one: a layout that
-    never settles keeps its sideways scroll bar). No fit runs while `size_columns` measures (the
-    fit after it does).
+    bar appearing) makes the running fit fit again (at most `FIT_PASSES` times), and the
+    fitter's own writes are never taken for drags; still unsettled after those passes, it fits
+    once more in the next event loop pass (one pending at a time, none scheduled by that one: a
+    layout that never settles keeps its sideways scroll bar). No fit runs while `size_columns`
+    measures (the fit after it does).
   - Text: paths and file names are elided in the middle (`ElidingDelegate`); any cell whose
     text does not fit shows it in full as its tooltip (as plain text, so a name like
     `<b>x</b>.mp4` shows literally; tied to the cell's rectangle, so it hides when the mouse
@@ -502,17 +505,18 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     indented"): a page's entry can have one entry below it, indented by the style's tree
     indentation (`PM_TreeViewIndentation`) and painted by `NavigationDelegate` like any entry
     (the selected one's tint and mark move in with it). While the Jobs page shows a job (its
-    page or its review and upload), the job's id is that entry below Jobs
-    (`navigation/job_entry.py`, following the Jobs page's stack, `open_job` and
-    `open_review`), selected while the Jobs page shows. Choosing Jobs itself (a click, or Enter:
+    page or its review and upload), the job's name (M8.13: `BatchSummary.name` as the page or the
+    review loaded it, the id while it loads) is that entry below Jobs
+    (`navigation/job_entry.py`, following the Jobs page's stack, `open_job`, `open_review` and
+    the two pages' loads, so also a rename), selected while the Jobs page shows. Choosing Jobs itself (a click, or Enter:
     the list's `clicked` and `activated`, `NavigationList.page_entry_chosen`; on macOS the
     activation key is Cmd+O, Return does not activate) shows the list (as
     All jobs does), which removes the entry; moving the current entry (the arrow keys,
     `show_page`) only shows the page, so the job's entry stays reachable by keyboard and
     `show_page(PAGE_JOBS)` selects it while there is one. `PageArea` maps entries to pages by
     key, not by row. Entries are never wider than the list (no sideways scrolling): a longer
-    text is elided in the middle; the job's entry has its id as tooltip and "Job <id>" as its
-    accessible name.
+    text is elided in the middle; the job's entry has its name and id as tooltip and
+    "Job <name>" as its accessible name.
 - **Step header** (`gui/steps/`; Qt-free `viewmodel.py`, `colours.py`): the four steps 1 Files, 2
   Review & upload, 3 Transcription, 4 Download, rendered from the job's `stage` (steps before it
   done with a check mark, its step bold, the step the page shows underlined; `done` is past every
@@ -550,12 +554,17 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   widgets `widgets.py`, `view.py`; `install.py`). The Jobs page is a list and a job page.
   - The list sends `list_batches` (backend order, newest first; "Show hidden jobs" sets
     `include_hidden`) at start-up (slot `batches`) and on every `batches_changed`; each row
-    shows the creation time (local), id, stage, phase, file and transcription counts, languages
-    and labels; Open or a double click emits `open_job`; Hide or Show for the selected job. The
+    shows the creation time (local), name, id, stage, phase, file and transcription counts,
+    languages and labels; Open or a double click emits `open_job`; Hide or Show for the selected job. The
     selection is kept by batch id across reloads (cleared once the job is no longer listed),
     and the table is rebuilt only when its rows changed.
   - The job page (`open_job`) sends `get_batch` and reloads on `batches_changed` naming its job
-    (or any job); it shows the step header, the phase, counts, languages and labels, and one
+    (or any job); it shows the job's name in a field with Rename (`NameLine`, M8.13: Rename or
+    Enter sends `rename_batch` while the typed name differs from the shown one and makes a
+    request, `commands.rename_request`; an empty name gives the default back; a reload keeps a
+    name being typed until the backend stored it, and opening a job starts afresh; the answer
+    emits `batches_changed`), the id and the creation time, the
+    step header, the phase, counts, languages and labels, and one
     row per transcription: file, language, kind, status, the reason of a failure (the catalog
     text of `result_error_code`, else the worker's own `result_error`), the file's phase and
     problem, its path. A careful-advised transcription's reason is what repeats most ("“blah”
@@ -640,8 +649,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     finished job's page advises; about three times the GPU time and cost; normal mode for most
     files). The target column shows ", careful" for such a file; `targets.py` `CarefulChoice`
     keeps the choices (a file's own one is kept while it is unticked), and Edit selection
-    restores them from the stored composition, which keeps `careful_paths` as the scan spells
-    the files.
+    restores them from the stored composition, which keeps `careful_paths` and `item_languages`
+    as the scan spells the files.
   - Create job sends `create_batch` (one at a time; enabled once a folder is scanned, a file is
     selected, the preview has answered without an error and a language is chosen, otherwise a
     hint says what is missing or "Updating the selection…"); the
@@ -717,7 +726,17 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     `reconcile`); `refresh_status` (slot `refresh`) runs with or without it (§3.9 "Roles").
     Without the key (R2-only) the page shows a banner with the reason and "Open accounts";
     Start transcription, Stop and Cancel and the machines check are disabled with the hint
-    "Needs a Runpod API key on this computer."; a machines check's error is not shown while
+    "Needs a Runpod API key on this computer.". With a key, the slot `reconcile` also sends
+    `check_runpod_key` without waiting for it (`gui/runpod_access.py` `RunpodAccess`, shared
+    through `GuiContext.runpod_access` with Settings, and probed again after a Runpod key is
+    stored): a read-only key is watch-only mode, where the banner says what the key allows (the
+    state, the machines, progress, elapsed time and cost) and that start and stop need a key
+    with write permission, and Start, Stop, Cancel and the machines' stops are disabled with
+    "Needs a Runpod API key with write permission; this computer's key is read-only." (the
+    machines check stays; a machine needing attention says that a computer with such a key can
+    stop it, never to stop it). Until the probe answers, or when it fails, nothing is disabled
+    (the backend refuses a write itself), and each showing of the page probes again while the
+    access is not known; a machines check's error is not shown while
     the key is known to be missing (`CloudModels.machines_error`). The poll also runs while the last check's
     `awaiting_results` is true, without a run of this computer; `batches_changed` (an upload,
     an adoption) starts a stopped poll and owes it a check, so until a check answers a load of
@@ -809,8 +828,14 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     answered, pre-fills the choices from the placement defaults (strategy, output folder,
     folder count, overwrite), with `mirror` for an adopted job (`BatchSummary.adopted`; its
     originals are on another computer, so `next_to_media` is refused); only then does it plan.
-    Every later opening loads `get_batch` (the stage) and the plan. A settings answer that
-    arrives after the user changed a choice pre-fills nothing; a `batches_changed` for the job
+    If that `get_batch` failed, the first batch summary that loads later (a plan's, or Retry's
+    `get_batch`) still sets `mirror` for an adopted job; a strategy the user chose meanwhile
+    stays. A batch that loads clears the error of a failed batch load; a plan's error stays
+    until a plan loads or the choices make none (a hint instead). A reload stays consistent with
+    an executor that answers at once (a batch or plan answer that changes the choices reloads
+    them; no second plan is sent). Every later opening loads `get_batch` (the stage) and the
+    plan. A settings answer that arrives after the user changed a choice pre-fills nothing (the
+    job's `mirror` still applies unless the user chose a strategy); a `batches_changed` for the job
     before the pre-fill is remembered (so is a reopening then, since a hidden dialog hears no
     change), and the pre-fill then loads `get_batch` again with its plan. Each change of a choice sends the plan again on a `latest` channel:
     `plan_download` for a strategy, the `check_only` import for a custom plan (on the `short`
@@ -1073,6 +1098,21 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     per service (the
     catalog text of its code; a missing credential is named by its field label, with "fill
     them in above", since the fields are on the same page in the wizard and in Accounts).
+    A typed Runpod key is probed before Save stores it (`check_runpod_key` with the typed key;
+    the fields wait meanwhile); a read-only one, found by that probe or by Test, raises a
+    window-modal question (`gui/settings/read_only_key.py`, `ReadOnlyQuestion`): what the key
+    allows and what not, "Keep read-only key" (Save then stores it) and "Enter another key"
+    (the default: the typed key is dropped, nothing is stored, the stored key stays, and the
+    focus returns to the field). A key kept, or found writing (or not probed: a failed probe
+    stores as typed), is not asked about again; such keys are remembered only as salted hashes
+    (`gui/settings/key_hashes.py`, HMAC-SHA-256 with a random salt per window). The probe runs on
+    a latest channel (the long pool): a key changed or discarded ("Set up later") while it runs
+    cancels it and drops its answer, a cancelled probe (the window closing) stores nothing, and
+    Test waits for it. A key Runpod rejects (401) is stored as typed, and the message says so. A
+    question that arrives while the section is hidden is asked once it is shown; the dialogs are
+    deleted when closed. After a Runpod key is stored, the shared `RunpodAccess` forgets the
+    access (unknown: nothing disabled) and probes the new key (`recheck`), so a failed probe
+    never keeps an earlier key's lock-out.
   - Cloud setup: Check (`cloud_setup_status`: a row per object with its state, outdated
     fields named), Set up / Update (`setup_cloud` in the activity panel under the key
     `setup_cloud`, then a new check; the summary of what was created, updated or left, until
@@ -1080,6 +1120,17 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     for while one runs waits for it; a setup that ends while a check runs gets a check of its
     own (the earlier one's answer is dropped, never shown), and the callers wait for that one. Without a Runpod key the page is
     unavailable and says that another computer with the key starts the transcription.
+    "Delete backup volume..." (settings page only, not the wizard;
+    `gui/settings/volume_delete.py`): `delete_backup_volume` without `confirm_volume_ids` first;
+    its question in `DestructiveConfirmation` (`gui/dialogs.py`: the message, Cancel as the
+    default button with the focus, and a red bold Delete, `gui/accent.py` `DestructiveButton`,
+    never the default, painted natively when disabled, in high contrast and under a style that
+    ignores the palette's face, `NATIVE_FACE_STYLES`: macOS); confirmed, the delete with the ids
+    the question listed, then a new check (the volume shows Missing; "Run
+    Set up before the next transcription"); no volume: "There is no backup volume to delete.";
+    an error in the page with Details. With a read-only key Set up and the delete are disabled
+    with one line ("Needs a Runpod API key with write permission; this computer's key is
+    read-only."); Check stays.
   - About: the app and data format versions (`get_app_info`; the window title gets the app's
     version; a release build's version is its stamp, `api/info.py` `app_version()`, §8), the
     log folder with "Open log folder", and "Third-party licences": a window-modal, read-only
@@ -1217,6 +1268,29 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
 
 - **Batch id**: `batch_YYYYMMDD_HHmmss` (local time of creation; on collision a `_2`, `_3`
   suffix). It is also the R2 prefix.
+- **Names** (M8.13; requirements "Batches": an editable display name, by default the folder's
+  name after the date): `BatchSummary.name` is shown instead of the id. The default
+  (`batches/names.py`) is the batch's local creation date from its id, `_`, and the name of its
+  scan folder (`20261127_Videos`); a drive or share root gives its letter or share name, `/` the
+  date alone. The default always passes the name checks, so a frontend can send it back as it
+  is: a character a name may not hold becomes a space, and a long folder's name is cut to keep
+  the name within 80 characters. A summary reads the scan folder from the stored payload without
+  validating the whole payload (`actions.stored_name`), so a payload of an odd shape still lists,
+  with the date alone. The name the user gave is the column `batches.name` (null: the default),
+  set by `create_batch` (`name`, default empty) and `rename_batch` (`batches/naming.py`), a
+  request allowed in every phase; a retry batch (`create_retry_batch`) copies its source's (null
+  stays null). A name is one line without control characters or line and paragraph separators
+  (`BATCH_NAME_REFUSED_CATEGORIES`) and without bidirectional controls (directional marks,
+  embedding, override and isolate controls: `BATCH_NAME_REFUSED_CHARACTERS`); other format
+  characters stay allowed (the zero-width joiners of Persian, Indic scripts and emoji sequences,
+  the soft hyphen, variation selectors). It has at most 80 characters (`BATCH_NAME_LENGTH`, in
+  code points; the GUI's field sets no length of its own, since Qt counts UTF-16 units), the
+  spaces around it dropped (`BatchName`, `invalid_request` otherwise); an empty name stores null,
+  so the default follows the batch again (also after `edit_batch` changes its scan folder).
+  Names need not be unique: the id stays the key, also in R2, and only this computer knows the
+  name (a batch adopted from another computer shows its default name). A rename is one
+  conditional `UPDATE` of its own column and takes no batch lock, so a batch is renamed while
+  its upload runs; no other request writes the column.
 - **One batch per selection**: each item carries its target languages; its audio is
   converted and uploaded once and transcribed once per language. The worker orders the work by
   language so each per-language alignment model is loaded once (§5.3).
@@ -1318,7 +1392,11 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     below the scan root (details are not path-normalised). Items are listed in scan order.
     Both keep the selection in the batch payload (`StoredComposition`: the scan options and the
     operations as their JSON, `languages`, `item_languages`, `careful`, `careful_paths`; not
-    `scan_id` or the confirmation).
+    `scan_id` or the confirmation). The paths of `item_languages` (one entry per file, the
+    later of two spellings winning) and `careful_paths` are stored as the scan spells the files,
+    so a reopened job finds them whatever the request's case and separators (the GUI keys a
+    file's own languages and mode by the scanned path); the scan options and the operations stay
+    as sent, since the backend resolves them again by the path rule.
     Stored payloads use their own plain models (strings, JSON values, unknown keys ignored, no
     request validators), so a later change of the request models never makes a stored batch
     unreadable. `BatchDetail.composition` (`BatchSelection`, the request models) maps it at the
@@ -1996,7 +2074,19 @@ database):
 - R2 access key/secret, R2 endpoint/bucket and the Runpod API key are stored with `keyring`
   (Windows Credential Manager, macOS Keychain, Linux Secret Service) under the service
   `transcribe-ui`, one entry per credential (`r2_endpoint_url`, `r2_bucket`,
-  `r2_access_key_id`, `r2_secret_access_key`, `runpod_api_key`). Non-secret settings live in a
+  `r2_access_key_id`, `r2_secret_access_key`, `runpod_api_key`). Storing a credential first
+  deletes every entry it has (`delete_password` until none is left, at most
+  `KEYRING_CLEAR_ROUNDS`): keyring's Windows backend keeps a credential under the bare service
+  name, or under `<name>@transcribe-ui` once another credential took the bare target, and
+  `set_password` copies the bare entry's old value to its compound target before overwriting
+  it, which left a stale second Runpod key in the Credential Manager. Every store therefore
+  ends with exactly one entry per credential (a stale compound copy is removed or overwritten by
+  the next store of any credential). One lock serialises the stores and the keyring reads, so a
+  read never sees a credential between its delete and its new write. The value in use is read
+  first (best effort); if a delete or the write of the new value fails and the keyring no longer
+  answers the old value, it is written back (best effort, logged when that fails too; when
+  nothing was deleted it is not written again, which would add a duplicate on Windows), and the
+  store answers `keyring_failed`. Non-secret settings live in a
   JSON config file in the user config dir. (`credentials/store.py`; the backend is injected:
   `keyring.get_keyring`, created on first use; tests use an in-memory one.)
 - Environment fallback, per credential: the keyring entry wins when it is set; otherwise the
@@ -2024,8 +2114,10 @@ database):
     every R2 credential found, or the keyring failed; without it the Cloud area's start-up
     sends no `refresh_status` (nothing in the cloud can be checked; the first-start wizard asks
     for R2), and the settings area opens the first-start wizard (one rule for both areas).
-  - `check_credentials`: per service an outcome `ok`, `missing` or `failed` with the error
-    code and message (a failed check is a success response). It may carry any credential
+  - `check_credentials`: per service an outcome `ok`, `read_only` (Runpod only: a "Read Only"
+    key, code `runpod_key_read_only`, details `missing_scopes`; "Read-only key" with "Status
+    only: ..." on the accounts page instead of a list of missing permissions), `missing` or
+    `failed` with the error code and message (a failed check is a success response). It may carry any credential
     field of `store_credentials` (`CredentialValues`, the same validation and
     `hide_input_in_errors`): a given one is tried instead of the stored one, for this check
     only (source `request`), nothing is stored, and fields left out come from the store; the
@@ -2035,8 +2127,8 @@ database):
     no endpoint tells a key's scopes; each read scope lists its collection, the pods with
     `limit=1`, and only a 2xx grants it; each write scope deletes an id no Runpod id or name
     can be, with a space in it (sent as one quoted path segment), so nothing is ever created,
-    changed or deleted, and a 2xx or any 4xx but 401, 403 and 429 grants it, leniently, since
-    that side is unverified (a 3xx is an unexpected answer); a 403 is
+    changed or deleted, and a 2xx or any 4xx but 401, 403 and 429 grants it (observed: 404
+    with the scope, 403 without it; a 3xx is an unexpected answer); a 403 is
     a missing scope; `research/runpod.md`). A 401 anywhere wins (`runpod_key_rejected`), then
     any other failure (429, 5xx, a transport error, an unexpected answer to a listing:
     `cloud_unreachable`), then the missing scopes: every one named in one
@@ -2060,6 +2152,35 @@ database):
   models set `hide_input_in_errors`, so even `str(ValidationError)` omits the input; SDK error
   texts are never passed on (§6). Regression tests feed sentinel values through every
   validator and every flow and search responses and DEBUG-level logs for them.
+- **Read-only key** (watch-only mode, M8.10; requirements "Runpod backup volume and read-only
+  key"): a key with every read scope of `REQUIRED_SCOPES` and none of `WRITE_SCOPES`
+  (`runpod/scopes.py` `key_access`: `full`, `read_only`, `limited`) is a "Read Only" key. It
+  reads everything the Cloud page shows (runs, the machines list, `refresh_status`,
+  `plan_launch`, `cloud_setup_status`); R2 is not affected.
+  - `check_runpod_key` (DB-free; optional `runpod_api_key`, probed instead of the stored one
+    and not stored): `access` and `missing_scopes`; a key refused every probe is
+    `runpod_key_refused`, other failures as the check's.
+  - Every Runpod write is refused with `runpod_key_read_only` ("needs a Runpod key with write
+    permission"), whatever the frontend: `runpod/write_access.py` `RefusingReadOnly` wraps the
+    write requests (`setup_cloud`, `launch_worker`, `cancel_worker`, `terminate_pod`,
+    `cancel_queued_pod`, `delete_backup_volume`); a `runpod_key_missing_scope` naming a write
+    scope makes it probe the key's scopes (check limits) and answer `runpod_key_read_only` for a
+    read-only key; a key lacking only some write scopes, or probes that fail (a cancel
+    included), keep the missing-scope answer.
+  - `launch_worker` and `delete_backup_volume` probe first (`refuse_read_only_key`, the whole
+    probe set with the check's limits), so a read-only key is refused before it is asked to
+    confirm or anything is recorded. That pre-check fails open: only a consistent probe set
+    (every read granted, every write refused with a 403) refuses, and probes that fail, or
+    answer anything else, let the request go on (a key with the write scopes answers the probes
+    404, observed, `research/runpod.md` item 9). The pod request's (or the
+    delete's) own 403 is then refined by `RefusingReadOnly`; a refused pod request ends the run
+    `launch_failed`, and its lease is deleted (`runs/lease_release.py`).
+  - The desktop's own deadline stop (`refresh_status`, `runs/deadline_stop.py`) is still tried
+    with a read-only key (one call per poll, so a key with write permission stored meanwhile
+    stops the pod; once `runpod_key_read_only` is recorded, a repeated refusal is not probed
+    again); its refusal is refined and recorded as the run's `stop_error`
+    (`runpod_key_read_only`) without failing the refresh (the pod-side layers, §5.2, stop the
+    pod). The GUI never offers a stop to a read-only key.
 - The desktop's Runpod API key needs these scopes (OpenAPI `security` of each operation):
   `pods:read`, `pods:write` (pods and queued pods), `templates:read`, `templates:write`,
   `secrets:read`, `secrets:write`, `volumes:read`, `volumes:write` (only `setup_cloud` writes
@@ -2115,8 +2236,9 @@ database):
   kept before case variants (Runpod compares names case-insensitively), then the oldest
   (`createdAt`, then id); of templates (no `createdAt`, ids not ordered by age) a stable pick
   that prefers one already up to date, then the lowest id. A duplicate template still in use
-  (400) stops with `cloud_object_in_use`. Global Volumes are never deleted (they may hold
-  result backups): several with the app's name stop `setup_cloud` with
+  (400) stops with `cloud_object_in_use`. `setup_cloud` never deletes a Global Volume (they may
+  hold result backups; only `delete_backup_volume` does, on request): several with the app's
+  name stop `setup_cloud` with
   `cloud_volume_duplicated`, listing their ids, and the user removes the unwanted ones in the
   Runpod console (Storage page) and runs the setup again (Q29; no other handling). An
   ambiguous create, or a 409 on a secret name the list does not show yet, stops with `cloud_setup_interrupted`; a re-run adopts the object, or (during list
@@ -2125,6 +2247,26 @@ database):
   `duplicated`; `require_cloud_setup` gives `launch_worker` the template and volume ids, or
   refuses with `cloud_volume_duplicated` (the same message with the ids), `cloud_not_set_up` or
   `cloud_setup_outdated` (duplicates included), so no pod mounts an arbitrary volume.
+- **Delete the backup volume** (`delete_backup_volume`, M8.10; `runs/backup_volume.py`,
+  `runs/volume_use.py`; field `confirm_volume_ids`; database route, so it runs under the runs
+  lock and no launch of this computer starts in between): a read-only key is refused first
+  (`refuse_read_only_key`, failing open, §3.6); the volumes named `transcribe-ui-backups` are
+  listed (none: `deleted_volume_ids` empty, nothing asked); the volume must be unused, else
+  `cloud_volume_in_use` (details `run_ids`, `pod_ids`, `queued_pod_ids`): a local run that has
+  not ended (its pod may still be created; the status alone is read, `open_run_ids`), a pod of
+  the app in any status but `TERMINATED` (a stopped pod keeps its mount) or a queued pod of the
+  app that may still lead to a live pod (the run activity's rule, `runs/pods.py`
+  `queued_pod_active`: a deployed one whose pod the list, read first, does not show yet is
+  looked up by id); unless `confirm_volume_ids` names exactly the volumes listed now, the
+  answer is `needs_confirmation` (code `delete_backup_volume`, field `confirm_volume_ids`,
+  `set_to` and details `volume_ids` the ids, details `changed` when other ids were confirmed:
+  no volume is deleted that the question did not show; the backups are lost for good, the
+  subtitles in R2 and downloaded ones stay, the next start needs the cloud setup again); then
+  every volume of that name is deleted (`DELETE /v2/global-volumes/{id}`; a 404 counts as
+  deleted, Runpod's 409 for a volume still mounted is `cloud_volume_in_use` with its id). A
+  failure part-way leaves the rest; sending again asks about what is left. Afterwards
+  `cloud_setup_status` shows the volume `missing` and `launch_worker` refuses with
+  `cloud_not_set_up` until `setup_cloud` creates a new, empty one.
 - `runpod/check.py` is the Runpod check of `check_credentials` (§3.6; the scope probes of
   `runpod/scopes.py`, run concurrently, bodies not parsed, 2 attempts each, 5 s connect and
   10 s read timeouts).
@@ -2245,7 +2387,10 @@ database):
   3. the plan again: no pending job gives `nothing_to_launch` (before any confirmation); a
      missing or different `confirm_fingerprint` gives `needs_confirmation` (field
      `confirm_fingerprint`, details `plan`, the message saying when the plan changed), and
-     nothing changes. The plan's `fingerprint` hashes the scope's fingerprint, `MAX_RUNTIME_S`
+     nothing changes. Before the activity check (step 1), the key's scopes are probed
+     (`runs/guards.py` `require_can_start`): a read-only key is refused
+     (`runpod_key_read_only`, §3.6) before it is asked or anything is recorded; probes that fail
+     let the launch go on. The plan's `fingerprint` hashes the scope's fingerprint, `MAX_RUNTIME_S`
      and the test mode, so a plan confirmed without test mode cannot start a test-mode run;
   4. the run row (`launching`, run id from the id source, pod name with the deadline, payload
      `RunPayload`: runtime, test mode, wait, queue `expiresAt`, name deadline, covered batch
@@ -2619,7 +2764,9 @@ directories, the settings store, the locks and the lazily opened database.
   null, the table `known_leases`: the live run leases the last refresh read, `state/leases.py`,
   §3.9 "Run scope", and the table `pending_cleanups`, §3.3 "Unknown batch") and
   `careful_by_choice` (M8.9: adds `result_checks` to job payloads as null, and `careful` (false)
-  and `careful_paths` (empty) to stored selections, §3.3 "Careful advice", "Composition"). The data dir also holds
+  and `careful_paths` (empty) to stored selections, §3.3 "Careful advice", "Composition") and
+  `batch_name` (M8.13: adds the nullable column `batches.name`, null for every stored batch: its
+  default name, §3.3 "Names"). The data dir also holds
   the file `installation_id` (§3.9 "Downloading twice"). Every change
   is a new revision, including any change of a stored payload's shape (a field added, removed,
   renamed or retyped, a literal value dropped; the payload models forbid unknown fields, so an
@@ -2627,7 +2774,8 @@ directories, the settings store, the locks and the lazily opened database.
   database with `database_too_new` instead): the revision rewrites the stored JSON, since readers do not migrate
   it (only the probe cache treats an unreadable row as a miss). A test asserts that the
   migrated schema equals the models (Alembic `compare_metadata`).
-- **Database**: WAL mode, `synchronous=FULL` (a commit survives a power loss), foreign keys
+- **Database**: WAL mode, `synchronous=FULL` (a commit survives a power loss; the test ports
+  pass `power_safe=False` for `NORMAL`, which an app crash cannot tell apart), foreign keys
   enforced, the driver's legacy transaction control stated explicitly with its implicit BEGIN
   turned off, and every transaction started with `BEGIN IMMEDIATE`, so threads queue on
   SQLite's busy timeout (30 s) instead of failing on a read-to-write upgrade; a transaction
@@ -2719,6 +2867,10 @@ Q28, Q35, A21 and A22.
     downloads and cleans up. Cloud setup, Start transcription, Cancel and Stop, and the cloud
     machines list need the key; the GUI shows them as unavailable with the reason (another
     computer with a Runpod key starts transcription for every uploaded job).
+  - An installation with a "Read Only" Runpod key (watch-only mode, §3.6) does everything an
+    R2-only one does and also follows the runs and lists the cloud machines; the Runpod writes
+    (the cloud setup, start, stop, the backup volume's delete) are refused
+    (`runpod_key_read_only`) and shown as unavailable.
   - The credential store and `credentials_status` treat each credential on its own,
     `check_credentials` reports Runpod `missing` without failing, and `setup_cloud`,
     `plan_launch`, `launch_worker`, `cancel_worker`, `reconcile_cloud`, `terminate_pod` and
@@ -3359,6 +3511,16 @@ Few unit tests; mostly regression and flow tests:
     `<root>`, separators → `/`; the flavour → `<flavor>`. Test trees get fixed mtimes, and the
     clock, time zone and ULID randomness are fixed, so the normalised JSON is byte-identical on
     every OS.
+  - Interruption tests (`support/interrupt.py`): a `Tripwire` fires a simulated kill or a
+    cancel before or after call number `at` of R2 (`TripStore`) or the media tools
+    (`TripMedia`); the test loops `at` = 1, 2, ... until the wire no longer fires, each attempt
+    on its own bucket. The longest loops (`run_upload`, `cleanup_cloud`, `create_retry_batch`)
+    seed the world every attempt starts from once, as a `support/templates.py` `Template`, and
+    copy it (local state folder, bucket objects) per attempt; the attempts share one boto3
+    client per connection settings (`support/buckets.py` `shared_r2_clients`; the app builds
+    one per request, which loads the S3 service model).
+  - The copies share the template's media tree read-only (`RunsWorld.tree_root`); the loops
+    assert at the end that its files' names, sizes and mtimes are unchanged.
   - Golden files live in `apps/desktop/tests/golden/` and are compared byte for byte;
     `UPDATE_SNAPSHOTS=1` regenerates them and the schema snapshots. On a rebase conflict in a
     golden or snapshot file, regenerate it; never merge it by hand.
@@ -3623,6 +3785,9 @@ next step are in `docs/ai/status.md`.
 - **M8.7** (part of M8, `plans/m8.md`; **(built)**): appearance from the architect's Windows
   trial: the accent colour on primary buttons and the selected navigation item, accent-tinted
   backgrounds, the `appearance` setting applied live (§3.1 "GUI", "Appearance").
+- **M8.10** (part of M8, `plans/m8.md`; **(built)**): the backup volume's delete
+  (`delete_backup_volume`), watch-only mode for a read-only Runpod key, and one keyring entry
+  per credential (§3.6, §3.7).
 - **M8.8** (part of M8, `plans/m8.md`; **(built)**): GUI polish from the architect's first
   app-flow test on Windows: one table set-up for every table (main column stretched, no empty
   trailing section, rows fitted where a table is not the page's content, middle-elided paths
@@ -3633,6 +3798,8 @@ next step are in `docs/ai/status.md`.
 - **M8.12** (part of M8, `plans/m8.md`; **(built)**): the open job indented below Jobs in the
   navigation and the step header at the window's bottom across its full width, from the
   architect's Windows trial (§3.1 "GUI", "Shell" and "Step header").
+- **M8.13** (part of M8, `plans/m8.md`; **(built)**): an editable job name, by default the
+  scan folder's name after the creation date (§3.3 "Names", §3.1 "Jobs").
 - **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5 and M8.7): README for users (with
   `docs/cli.md`) and screenshots from a script that renders the GUI offscreen
   (`scripts/screenshots.py`, `tooling.md` "User docs and screenshots") **(built)**; the

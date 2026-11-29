@@ -49,6 +49,8 @@ class RetryPlan:
 
     payload: BatchPayload
     members: tuple[RetryItem, ...]
+    # The source's own name, which the retry batch copies (None: both show their default names).
+    name: str | None
 
 
 def origin_of(request: CreateRetryBatchRequest) -> RetryOrigin:
@@ -87,7 +89,7 @@ def plan_retry(session: Session, origin: RetryOrigin, request: CreateRetryBatchR
     # A retry batch is not composed from a selection, so it keeps none of the source's.
     changes = {"languages": tuple(languages), "retry_of": origin, "composition": None}
     payload = source.model_copy(update=changes)
-    return RetryPlan(payload, tuple(retried))
+    return RetryPlan(payload, tuple(retried), row.name)
 
 
 # The jobs a retry takes, by source item id.

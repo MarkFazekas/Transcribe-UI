@@ -14,7 +14,6 @@ import pytest
 
 from support.batch_backend import error_code, error_of
 from support.batches import FIRST_BATCH_ID, SECOND_BATCH_ID, batch_request
-from support.buckets import create_bucket
 from support.cleanup import (
     AUDIO,
     EVERYTHING,
@@ -34,6 +33,7 @@ from support.credentials import moto_bucket
 from support.interrupt import Crash, TripStore, Tripwire
 from support.launch import ok_as
 from support.runs import RunsWorld
+from support.templates import Template
 from support.upload import set_phase, upload_world
 from transcribe_contracts.layout import audio_key, manifest_key
 from transcribe_contracts.reading import read_manifest
@@ -58,8 +58,12 @@ FILM_TRACK = 1
 MIN_RETRY_CALLS = 8
 # Keys of a finished retry batch: its manifest and its one copied audio object.
 RETRY_KEYS = 2
+# The name the user gives the source batch.
+SOURCE_NAME = "Lectures, autumn"
 # The source's ids: the retry batch's id comes next.
 BOTH_BATCHES = (FIRST_BATCH_ID, SECOND_BATCH_ID)
+# Folder (under the test's temp folder) and bucket of the seeded world every interrupted retry copies.
+TEMPLATE = "template"
 
 
 @pytest.fixture
@@ -97,6 +101,25 @@ def test_retry_copies_the_flagged_job_carefully(world: RunsWorld) -> None:
     assert jobs == [("en", "careful", _copied_key(world))]
     source_audio = audio_key(FIRST_BATCH_ID, FILM_ID, FILM_EXTENSION, FILM_TRACK)
     assert world.store.head(source_audio) is not None
+
+
+def test_retry_batch_copies_the_source_name(world: RunsWorld) -> None:
+    """A retry batch keeps the name the user gave the source (architecture §3.3 "Names")."""
+    send(world, batch_request("rename_batch", name=SOURCE_NAME))
+    retried = ok_as(send(world, retry_document()), CreateRetryBatchResponse)
+    assert (retried.batch.batch_id, retried.batch.name) == (SECOND_BATCH_ID, SOURCE_NAME)
+
+
+def test_retry_of_an_unnamed_source_stays_unnamed(world: RunsWorld) -> None:
+    """A source without a name of its own gives a retry batch without one: both show their default names."""
+    retried = ok_as(send(world, retry_document()), CreateRetryBatchResponse)
+    with world.ports.state.session() as session:
+        row = session.get(BatchRow, SECOND_BATCH_ID)
+        assert row is not None
+        stored = row.name
+    source = ok_as(send(world, batch_request("get_batch")), GetBatchResponse).batch.summary.name
+    # The retry batch keeps the source's scan folder, so both show the same default name.
+    assert (stored, retried.batch.name) == (None, source)
 
 
 def test_retry_batch_keeps_no_composition(world: RunsWorld) -> None:
@@ -154,12 +177,10 @@ def test_retry_skips_an_id_taken_in_r2(world: RunsWorld) -> None:
     assert keys_under(world.store, SECOND_BATCH_ID) == [foreign]
 
 
-def _killed_then_resumed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wire: Tripwire) -> bool:
-    """Kill a retry at the wire on a fresh bucket, then repeat the request; return whether the wire fired."""
+def _killed_then_resumed(template: Template, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wire: Tripwire) -> bool:
+    """Kill a retry at the wire on a fresh copy of the seeded world, then repeat the request; return whether it fired."""
     bucket = f"retry-{wire.at}-{int(wire.after)}"
-    create_bucket(bucket)
-    with upload_world(tmp_path / bucket, bucket) as world:
-        seed_world(world)
+    with template.copy(tmp_path / bucket, bucket) as world:
         patch_store(monkeypatch, "services", lambda store: TripStore(store, wire))
         with contextlib.suppress(Crash):
             _retry(world)
@@ -180,10 +201,12 @@ def test_retry_interrupted_at_every_call_resumes(
     """A kill before or after any R2 call: repeating the request finishes the one retry batch."""
     fired = 0
     with moto_bucket():
+        template = Template.prepare(tmp_path / TEMPLATE, TEMPLATE, seed_world)
         for at in itertools.count(1):
-            if not _killed_then_resumed(tmp_path, monkeypatch, Tripwire(at=at, after=after)):
+            if not _killed_then_resumed(template, tmp_path, monkeypatch, Tripwire(at=at, after=after)):
                 break
             fired += 1
+    template.assert_tree_unchanged()
     assert fired >= MIN_RETRY_CALLS
 
 

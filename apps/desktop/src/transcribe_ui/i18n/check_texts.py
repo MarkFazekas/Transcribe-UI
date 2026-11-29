@@ -18,6 +18,10 @@ def check_texts() -> CodeTable:
         # Shown next to the fields (the set-up wizard or Accounts): no way to another page.
         "credentials_missing.available": _missing_here,
         "runpod_key_missing_scope": _missing_scopes,
+        "runpod_key_read_only": tr(
+            "Status only: this computer can watch the transcription's state, but cannot start or stop it, set up "
+            "the cloud or delete the backup volume.",
+        ),
     }
 
 

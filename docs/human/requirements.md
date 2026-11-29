@@ -35,8 +35,6 @@ Two parts:
 - From the architect's Windows trial *(architect, 2026-11-29)*:
   - "In the menu, the batch-specific part should be indented."
   - "The stepper state / step should be visible at the bottom, filling the full width."
-  - A job's (batch's) display name should be editable; by default it is the name of the
-    selected parent folder with a `YYYYMMDD_` prefix.
 - App icon *(Q36, accepted default)*: a simple icon made for the app: a speech bubble with two
   short text lines (standing for subtitles), in one strong colour on a transparent background,
   readable from 16×16 pixels up. It is kept in the repository as a source image, so a designed
@@ -136,6 +134,8 @@ folder, another for another folder).
   jobs are interrupted or have subtitles ready.
 - Job history is kept forever, with an option to hide finished and cleaned-up jobs. History
   only contains file names, paths and statuses (no audio) *(accepted proposal)*.
+- A job's (batch's) display name can be edited; by default it is the name of the selected
+  parent folder with a `YYYYMMDD_` prefix *(architect, 2026-11-29)*.
 
 ## Cloud cleanup
 
@@ -453,6 +453,45 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
 - "The Runpod API key check is not right. It only got Pods Read and it said it is fine. There
   should be an itemised list of which permissions are still needed if not all of them are
   present."
+
+## Runpod backup volume and read-only key
+
+*(architect, 2026-11-29; plan m8 M8.10)*
+
+- Deleting the backup volume: "Later there should be an option in the app to delete the Runpod
+  backup volume. A pop-up window with a red delete button." (Hungarian: "Majd legyen egy olyan
+  opció az appban, hogy a runpod backup volume törlése. Felugró ablak piros gombbal a delete.")
+  Then, on Claude's proposal: "The proposal is good." ("Jó a javaslat.") *(accepted proposal)*:
+  an action deletes the app's `transcribe-ui-backups` Global Volume through the Runpod API; a
+  confirmation dialog says what is lost, with a red Delete button and Cancel as the default;
+  it is refused while a cloud machine uses the volume; it needs the key's volume write
+  permission; the CLI does the same through the same request, with a confirmation as for its
+  other deletes.
+- Read-only Runpod key: "At Runpod there should be an option that someone who only uploads the
+  files to R2/S3 enters a Read only key. So that they can watch the state." (Hungarian:
+  "Runpodnál legyen olyan lehetőség, hogy Read only kulcsot ad meg az aki csak feltölti az
+  R2-re/S3-ra a fájlokat. Tehát, hogy tudja nézni az állapotot") And: "At the permission check,
+  should there be an 'are you sure you meant read-only?'" (Hungarian: "A jogosultság
+  ellenőrzésnél legyen az, hogy biztos benne,hogy read-only-t akart?") The architect agreed to
+  Claude's proposed defaults *(accepted proposal)*:
+  - The Runpod key field accepts a "Read Only" key. The permission check recognises it (every
+    read permission present, every write permission refused) and the app runs watch-only: the
+    Cloud page shows the status, the cloud machines, the progress, the elapsed time and cost and
+    other computers' jobs; start, stop, the volume delete and the other Runpod writes are
+    disabled with one explanation line ("needs a Runpod key with write permission").
+  - Settings, Accounts shows "Read-only key: status only" instead of a list of failed
+    permissions.
+  - The CLI refuses the same actions with the same message (the same refusal code of the
+    backend).
+  - When saving or testing finds a read-only key, a confirmation dialog explains what it allows
+    (watching the state) and what not (start, stop, volume delete), with "Keep read-only key"
+    and "Enter another key"; the latter does not store the new key, keeps the old one and
+    returns the focus to the field. It is asked once per key.
+  - The CLI does not ask: it prints the same notice after storing.
+  - R2 downloads are not affected. A read-only user cannot stop a run, and the app does not
+    suggest otherwise.
+  - A key that lacks some write permissions but is not read-only keeps today's
+    missing-permission behaviour.
 
 ## Name
 

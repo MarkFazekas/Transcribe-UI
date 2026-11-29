@@ -1,17 +1,18 @@
 """Run lint, typecheck and tests for every workspace member in parallel.
 
 Usage (from anywhere in the repo):
-`uv run scripts/check.py [--fix] [--only {lint,test}] [--slowest] [--split N/M] [target ...]`
+`uv run scripts/check.py [--fix] [--only {lint,test}] [--slowest] [--serial] [--split N/M] [target ...]`
 
 Targets (the repo tooling and each workspace member) run at the same time; the steps of one
 target run one after the other, and each target's output is printed as one block when it
 finishes, with each step's time. A failed step prints its output. `--fix` formats and applies
 safe ruff fixes first. `--only lint` runs ruff, flake8, mypy and the catalog check, `--only
-test` only pytest (default: both); the desktop and worker tests run on pytest-xdist workers.
-pytest reports the slowest tests; a failed run shows them in
-its output, and `--slowest` prints them for a passing run too and, in GitHub Actions, appends
-them to the job summary. `--split N/M` runs only shard N of M of each selected suite
-(pytest-split, by the durations file in the suite's folder). Exit code 1 if any step failed.
+test` only pytest (default: both). The desktop and worker tests run on pytest-xdist workers;
+when one call runs both, each gets at most half of the CPUs; `--serial` runs them without workers.
+pytest reports the slowest tests; a failed run shows them in its output, and `--slowest` prints
+them for a passing run too and, in GitHub Actions, appends them to the job summary. `--split
+N/M` runs only shard N of M of each selected suite (pytest-split, by the durations file in the
+suite's folder). Exit code 1 if any step failed.
 """
 
 import argparse
@@ -27,6 +28,8 @@ from enum import StrEnum
 from functools import partial
 from pathlib import Path
 
+from check_xdist import PARALLEL_ARGS, PARALLEL_TARGETS, xdist_args
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MEMBER_PARENTS = ("packages", "apps")
 TOOLING_PATHS = (".claude/hooks", "scripts")
@@ -36,11 +39,6 @@ TOOLING_TESTS = "scripts/tests"
 EXTRA_TYPED_FOLDER = "packaging"
 # Targets whose tests use Qt (pytest-qt is disabled for the others).
 QT_TARGETS = frozenset(("desktop",))
-# Targets whose tests run on pytest-xdist workers; the others' suites are too short to gain
-# (docs/ai/tooling.md has the measurements).
-PARALLEL_TARGETS = frozenset(("desktop", "worker"))
-# pytest-xdist: one worker per CPU, each test sent to the next free worker (`load`).
-PARALLEL_ARGS = ("-n", "auto", "--dist", "load")
 # pytest-split's durations file, in a target's test folder (docs/ai/tooling.md has the refresh).
 DURATIONS_FILE = ".test_durations"
 # Targets with translation catalogs, checked by `scripts/catalogs.py check`.
@@ -170,8 +168,12 @@ def build_steps(
     fix: bool,
     parts: frozenset[Part],
     split: Split | None = None,
+    xdist: tuple[str, ...] = PARALLEL_ARGS,
 ) -> list[Step]:
-    """Return the steps of one target's selected parts, in order; `split` runs one shard of the tests."""
+    """Return the steps of one target's selected parts, in order.
+
+    `split` runs one shard of the tests; `xdist` are the workers of a parallel target's tests.
+    """
     steps = lint_steps(target, fix=fix) if Part.LINT in parts else []
     tests = target.test_path
     if Part.TEST in parts and tests is not None:
@@ -179,7 +181,7 @@ def build_steps(
         # system libraries Qt loads (CI installs them for the desktop leg only).
         plugins = () if target.name in QT_TARGETS else ("-p", "no:pytest-qt")
         durations = f"--durations={SLOWEST_TESTS}"
-        parallel = PARALLEL_ARGS if target.name in PARALLEL_TARGETS else ()
+        parallel = xdist if target.name in PARALLEL_TARGETS else ()
         shard = () if split is None else split.pytest_args(tests)
         pytest_args = ("-q", durations, *parallel, *plugins, *shard, tests)
         steps.append(_tool(PYTEST_TITLE, "pytest", *pytest_args))
@@ -229,10 +231,17 @@ def mypy_steps(target: Target) -> list[Step]:
     ]
 
 
-def run_target(target: Target, *, fix: bool, parts: frozenset[Part], split: Split | None) -> TargetOutcome:
+def run_target(
+    target: Target,
+    *,
+    fix: bool,
+    parts: frozenset[Part],
+    split: Split | None,
+    xdist: tuple[str, ...],
+) -> TargetOutcome:
     """Run every selected step of a target, in order, and collect the outcomes."""
     started = time.monotonic()
-    steps = build_steps(target, fix=fix, parts=parts, split=split)
+    steps = build_steps(target, fix=fix, parts=parts, split=split, xdist=xdist)
     outcomes = tuple(_run_step(step) for step in steps)
     return TargetOutcome(target, outcomes, time.monotonic() - started)
 
@@ -320,6 +329,11 @@ def parse_arguments() -> argparse.Namespace:
         metavar="N/M",
         help="run only shard N of M of each selected test suite (pytest-split, by recorded durations)",
     )
+    parser.add_argument(
+        "--serial",
+        action="store_true",
+        help="run the desktop and worker tests without pytest-xdist workers (slower; one process to debug)",
+    )
     parser.add_argument("targets", nargs="*", help="limit to these targets (default: all)")
     args = parser.parse_args()
     if args.only is None:
@@ -352,6 +366,7 @@ def main() -> int:
         fix=args.fix,
         parts=args.parts,
         split=args.split,
+        xdist=xdist_args([target.name for target in targets], serial=args.serial),
     )
     show = partial(report, slowest=args.slowest)
     with ThreadPoolExecutor(max_workers=len(targets)) as pool:

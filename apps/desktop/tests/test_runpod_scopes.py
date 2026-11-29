@@ -7,7 +7,6 @@ failure, then the missing scopes; and no probe ever creates, changes or deletes 
 
 import json
 from pathlib import Path
-from urllib.parse import quote
 
 import pytest
 
@@ -27,6 +26,8 @@ from transcribe_ui.runpod.constants import (
 from transcribe_ui.runpod.errors import RunpodApiError
 from transcribe_ui.runpod.scopes import ScopeProbe, check_probe_set, judge, scope_probes
 
+# The probe id as it goes over the wire: one quoted path segment (written out, not derived).
+PROBE_WIRE_ID = "no%20such%20id%20%28transcribe-ui%20scope%20check%29"
 # The methods a probe may use: listings and deletes of an id no object has.
 PROBE_METHODS = frozenset(("GET", "DELETE"))
 GET = "GET"
@@ -42,6 +43,8 @@ POD_SECRET = "POD-ENV-SECRET-SENTINEL"  # noqa: S105 -- a fake value to look for
 GRANTED_WRITE_ERRORS = (400, 404, 409, 422)
 # A redirect: never a sign of the scope, for writes either.
 REDIRECT = 302
+# Where the redirected probe is sent (a host the key must never go to).
+REDIRECT_TARGET = "https://elsewhere.example.invalid/v2/pods"
 # Path of the fake API's template list.
 TEMPLATES = "/v2/templates"
 TOO_MANY = 429
@@ -89,6 +92,13 @@ def test_the_probes_are_the_required_scopes() -> None:
         check_probe_set({*REQUIRED_SCOPES, EXTRA_SCOPE}, set(REQUIRED_SCOPES))
 
 
+def test_scope_probes_checks_its_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`scope_probes` itself refuses a requirement it has no probe for."""
+    monkeypatch.setattr("transcribe_ui.runpod.constants.REQUIRED_SCOPES", (*REQUIRED_SCOPES, EXTRA_SCOPE))
+    with pytest.raises(ValueError, match="differ"):
+        scope_probes()
+
+
 def test_a_read_only_pods_key_lists_every_other_scope(tmp_path: Path) -> None:
     """A key with only pods:read fails with the eight others, in order, each shown with what it is for."""
     cloud = Cloud(settings=FakeSettings(scopes=frozenset((SCOPE_PODS_READ,))))
@@ -127,8 +137,7 @@ def test_a_full_key_passes_and_changes_nothing(tmp_path: Path) -> None:
     assert {request.method for request in seen} == PROBE_METHODS
     deletes = [request.raw_path for request in seen if request.method == "DELETE"]
     # Exactly four deletes, each of the id as one quoted path segment.
-    wire_id = quote(SCOPE_PROBE_ID, safe="")
-    expected = [f"/v2/{collection}/{wire_id}" for collection in DELETED_COLLECTIONS]
+    expected = [f"/v2/{collection}/{PROBE_WIRE_ID}" for collection in DELETED_COLLECTIONS]
     assert sorted(deletes) == sorted(expected)
     assert POD_SECRET not in checked.model_dump_json()
 
@@ -167,7 +176,7 @@ def test_a_rejection_wins_over_failures(tmp_path: Path, failure: int) -> None:
 def _redirected_delete() -> Cloud:
     """Return an account whose pod delete probe is answered with a 302."""
     cloud = Cloud()
-    cloud.api.fail("DELETE", f"{PODS}/{SCOPE_PROBE_ID}", Failure(status=REDIRECT))
+    cloud.api.fail("DELETE", f"{PODS}/{SCOPE_PROBE_ID}", Failure(redirect_to=REDIRECT_TARGET))
     return cloud
 
 
