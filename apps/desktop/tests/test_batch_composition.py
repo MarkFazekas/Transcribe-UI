@@ -67,6 +67,15 @@ def _modes(leg: Leg) -> dict[str, set[str]]:
     return {member["name"]: {job["mode"] for job in member["jobs"]} for member in batch["items"]}
 
 
+def _item_path(leg: Leg, name: str) -> str:
+    """Return the path a batch item has (as the scan reported it), by file name."""
+    batch = run_ok(leg, batch_request("get_batch"))["batch"]
+    assert isinstance(batch, dict)
+    paths = [member["path"] for member in batch["items"] if member["name"] == name]
+    assert len(paths) == 1, paths
+    return str(paths[0])
+
+
 def test_careful_choices_make_careful_jobs(batch_leg: Leg) -> None:
     """M8.9: `careful_paths` makes one file's jobs careful, `careful` every file's; stored, kept by the review."""
     podcast = f"{MEDIA_ROOT}/Audio/{PODCAST}"
@@ -74,7 +83,8 @@ def test_careful_choices_make_careful_jobs(batch_leg: Leg) -> None:
     modes = _modes(batch_leg)
     assert modes.pop(PODCAST) == {CAREFUL}
     assert {frozenset(found) for found in modes.values()} == {frozenset((NORMAL,))}
-    assert _stored(batch_leg).careful_paths == (batch_leg.document(podcast),)
+    # Stored as the scan spells the file: the podcast item's own path.
+    assert _stored(batch_leg).careful_paths == (_item_path(batch_leg, PODCAST),)
     every = composition(EN, careful=True, confirm_existing_languages=True)
     run_ok(batch_leg, json.dumps({"action": "edit_batch", "batch_id": FIRST_BATCH_ID, **every}))
     run_ok(batch_leg, batch_request("start_review"))
@@ -94,7 +104,7 @@ def test_delete_asks_then_deletes(batch_leg: Leg) -> None:
     deleted = run_ok(batch_leg, confirmed_document(batch_request("delete_batch"), asked))
     assert deleted["batch_id"] == FIRST_BATCH_ID
     listed = run_ok(batch_leg, json.dumps({"action": "list_batches", "include_hidden": True}))
-    assert listed["batches"] == []
+    assert not listed["batches"]
 
 
 def test_exclusion_asks_then_excludes(batch_leg: Leg) -> None:

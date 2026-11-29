@@ -44,8 +44,10 @@ def test_careful_files_reach_the_manifest_and_the_plan(world: RunsWorld) -> None
     weights = {True: CAREFUL_WEIGHT, False: 1}
     expected = sum(duration * weights[podcast] for podcast, duration, _ in jobs)
     assert plan_of(world).weighted_duration_s == pytest.approx(expected)
-    stored = run_ok(world.leg, batch_request("get_batch"))["batch"]["composition"]["careful_paths"]
-    assert stored == [world.leg.document(PODCAST_PATH)]
+    batch = run_ok(world.leg, batch_request("get_batch"))["batch"]
+    podcast_paths = [member["path"] for member in batch["items"] if member["name"] == PODCAST]
+    # Stored as the scan spells the file: the podcast item's own path.
+    assert batch["composition"]["careful_paths"] == podcast_paths
 
 
 def _manifest_jobs(world: RunsWorld) -> list[tuple[bool, float, str]]:
