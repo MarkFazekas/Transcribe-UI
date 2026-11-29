@@ -206,89 +206,85 @@ Sources: https://docs.runpod.io/api-reference-v2/templates/create-a-template.md 
 Pod start-up is billed. One observed run (the architect's pod log, image `schema-1` as of
 2026-11-28): created 1:16:57, first "Extracting" 1:19:14, "Pull complete" 1:22:56, worker up
 1:23:02: about 6 min, of which about 3.7 min fall between the first "Extracting" and "Pull
-complete". [I] Docker downloads up to three layers at a time while it unpacks them one by one in
-order, so the two phases overlap; the 3.7 min is unpacking plus whatever download of the last
-big layer had not finished. Which part of the first 2.3 min is scheduling and which is download
+complete". Docker downloads up to three layers at a time and unpacks them one by one in order,
+so the two phases overlap; which part of the first 2.3 min is scheduling and which is download
 the log does not say [?].
 
 ### The published image (registry API, anonymous, `latest` = digest `sha256:02cfb7d1b04d…`)
 
-- [V] Docker v2 schema 2 manifest, 16 layers, all `…layer.v1.tar+gzip`, 10,109 MB compressed.
-  Three layers matter (sizes from the manifest; uncompressed sizes and contents from the layer
-  tars, read with a streaming `tar` listing):
+- [V] Docker v2 schema 2 manifest, 16 layers, all `…layer.v1.tar+gzip`, 10,109 MB compressed,
+  about 14.5 GB unpacked. Two layers are 97% of it:
   - `RUN uv sync … --no-install-workspace` (the venv and the uv-managed Python): 4,378 MB
-    gzip, 7,997 MB uncompressed, 51,764 files. `site-packages/nvidia` 4,385 MB (cuDNN, cuBLAS,
+    gzip, 7,997 MB unpacked, 51,764 files. `site-packages/nvidia` 4,385 MB (cuDNN, cuBLAS,
     NCCL, cuSPARSE, cuSPARSELt, cuSOLVER, cuFFT, …), `torch` 1,731 MB, `triton` 566 MB, then
-    scipy, transformers, av, ctranslate2, onnxruntime, pandas, sympy (each ≤ 107 MB).
-  - `RUN python -m transcribe_worker.engine.bake`: 5,435 MB gzip, 6,029 MB uncompressed, 368
-    files. faster-whisper `large-v3` 3,091 MB; the Hungarian alignment model
-    (`jonatasgrosman/wav2vec2-large-xlsr-53-hungarian`) 2,524 MB, **twice the same weights**:
+    scipy, transformers, av, ctranslate2, onnxruntime, pandas, sympy (each ≤ 107 MB). Recompressed
+    as zstd (klauspost's default level, what BuildKit uses): 3,729 MB.
+  - `RUN python -m transcribe_worker.engine.bake`: 5,435 MB gzip, 6,029 MB unpacked, 368 files.
+    faster-whisper `large-v3` 3,091 MB; the Hungarian alignment model
+    (`jonatasgrosman/wav2vec2-large-xlsr-53-hungarian`) 2,524 MB, the same weights twice:
     `pytorch_model.bin` (revision `2bd0786…`, the one that is loaded) and `model.safetensors`
-    (revision `77b5aa0…`, the safetensors-conversion PR), 1,262 MB each; the English torchaudio
-    bundle 378 MB; Silero VAD repository 31 MB. Model weights barely compress (gzip saves 10%).
-  - `RUN apt-get … ffmpeg tini`: 170 MB gzip, 461 MB uncompressed. Everything else is < 65 MB.
-- [V] Why the Hungarian weights are there twice (transformers 4.57.6 `modeling_utils.py`,
+    (revision `77b5aa0…`, the Hub's safetensors-conversion PR), 1,262 MB each; the English
+    torchaudio bundle 378 MB; the Silero VAD repository 31 MB. Weights barely compress (gzip
+    saves 10%).
+  - `RUN apt-get … ffmpeg tini`: 170 MB gzip, 461 MB unpacked. Every other layer is < 65 MB.
+- [V] The second Hungarian copy (transformers 4.57.6 `modeling_utils.py`,
   `_get_resolved_checkpoint_files`): a repository without safetensors on `main` is loaded from
   `pytorch_model.bin`; when online, transformers then starts a background thread
-  `auto_conversion` that looks up (or opens) the Hub's safetensors-conversion PR and downloads
-  its `model.safetensors` into the cache. The loaded model never uses it. The thread is skipped
-  when `DISABLE_SAFETENSORS_CONVERSION=true` (or in offline mode).
-  [I] Without that variable, a worker whose image lacks the copy would download it again in the
-  background on every start, so the variable has to be set at run time too, not only at bake
-  time.
+  `auto_conversion` that looks up (or opens) the conversion PR and downloads its
+  `model.safetensors` into the cache. The loaded model never uses it. The thread is skipped
+  when `DISABLE_SAFETENSORS_CONVERSION=true` (or in offline mode); the image sets the variable,
+  so neither the bake nor a running worker fetches the copy (architecture §5.1).
 
 ### How Docker unpacks a layer
 
 - [V] Moby (`github.com/moby/go-archive`, `compression/compression.go`): gzip layers go through
   `unpigz -d -c` when `unpigz` is on dockerd's `PATH` (unless `MOBY_DISABLE_PIGZ` is set),
   otherwise Go's `compress/gzip`; zstd layers through `github.com/klauspost/compress/zstd`
-  in-process.
+  in-process. Moby picks the decompressor by the stream's magic bytes, on a pull and on
+  `docker load` alike.
 - [V] Docker Engine pulls zstd layers since 23.0 (moby#41759, moby#42862); older engines with
   the classic store download them and then fail with "invalid tar header". `docker push` from
   the classic store always pushes gzip, so a zstd image has to be pushed by BuildKit
   (`--output type=image,compression=zstd,force-compression=true,oci-mediatypes=true,push=true`)
-  or copied by a registry tool.
+  or copied by a registry tool (e.g. `skopeo copy --dest-compress-format zstd`).
 - [V] containerd unpacks zstd since 1.5 and, by default, one layer at a time. Vendor benchmark
-  (Crusoe, containerd 2.2, 13 GB image): cold pull 184 s with gzip, 95 s with zstd; CLI
-  decompression 95 MB/s gzip vs 681 MB/s zstd.
-- [?] Runpod's host runtime and its version: not documented. The pod log's "Extracting" /
-  "Pull complete" lines are Docker's pull progress, so the hosts run Docker (classic store or
-  containerd store unknown), version unknown, and whether `unpigz` is installed is unknown.
-  A zstd image therefore needs the architect's Runpod run as its compatibility test: on a
-  pre-23.0 Docker it would fail to start.
-- [?] Docker Hub stores OCI manifests with zstd layers (it accepts OCI media types); not yet
-  tried with this repository.
+  (Crusoe, containerd 2.2, 13 GB image): cold pull 184 s with gzip, 95 s with zstd.
+- [?] Runpod's host runtime: not documented. The pod log's "Extracting" / "Pull complete" lines
+  are Docker's pull progress, so the hosts run Docker; its version, its image store and whether
+  `unpigz` is installed are unknown, and may differ between hosts.
+- [?] Docker Hub serving OCI manifests with zstd layers for this repository: not tried (Docker
+  Hub accepts OCI media types).
 
-### Local measurements (stopped early: the workstation ran out of disk)
+### Measurements
 
-Method: the layer blobs fetched from the registry; a Go program decompressing with the same
-libraries Moby uses (Go `compress/gzip`, `klauspost/compress/zstd`) and hashing the output (the
-diffID check); `unpigz` 2.8 built from source; Intel i7-10750H laptop, one stream. Throughput is
-of uncompressed output.
+GitHub `ubuntu-24.04` runner, Docker with the classic store (overlay2), the published image as
+above, page cache dropped before each run. `docker load` of a docker-archive goes through the
+same decompress-and-apply code as a pull; its unpack time is the load minus the time to write
+the archive to Docker's disk first (measured separately per variant).
 
-| Layer | Go gzip | unpigz | klauspost gzip |
-|---|---:|---:|---:|
-| venv (8.0 GB) | 112 MB/s (72 s) | 218 MB/s (37 s) | |
-| apt (0.46 GB) | 123 MB/s | 238 MB/s | 136 MB/s |
+| Measurement | gzip, Go | gzip, unpigz | zstd -3 | zstd, plain model layer | all plain |
+|---|---:|---:|---:|---:|---:|
+| cold `docker pull` | 235 s | 149 s | | | |
+| `docker load` | 241 s | 151 s | 122 s | 123 s | 158 s |
+| archive write (baseline) | 50 s | 50 s | 46 s | 49 s | 73 s |
+| unpack (load − baseline) | **191 s** | **101 s** | **76 s** | 74 s | 86 s |
 
-- zstd: the venv layer recompressed with klauspost's default level (what BuildKit uses for
-  `compression=zstd`) is 3,729 MB (gzip 4,378 MB, 15% less). Its decompression speed was not
-  measured locally; the CI measurement below covers it.
-- Download from Docker Hub to the workstation: 20–37 MB/s per stream (not representative of a
-  Runpod host).
-- [I] At the observed Runpod pace (14.5 GB unpacked within at most 3.7 min, so at least
-  ~65 MB/s overall), a host without `unpigz` fits Go's gzip being the bottleneck; with `unpigz`
-  the bottleneck may be the disk.
-
-### CI measurement
-
-`.github/workflows/measure-worker-pull.yml` (branch `perf/m8.11-worker-image` only) runs on an
-`ubuntu-24.04` runner with Docker's classic store: a time-stamped cold `docker pull` of the
-published image with and without `unpigz` (per-layer download and unpack times), command-line
-decompression of the two big layers (`gzip -dc`, `unpigz -dc`, `zstd -dc` of a level-3
-recompression, plain read), and `docker load` of four variants of the same image (gzip with and
-without `unpigz`, zstd, zstd with a plain model layer, all plain tar) minus the time to write the
-archive, which isolates Docker's own unpacking per format. Results: pending.
+- All 16 layers fetched from Docker Hub with 4 parallel streams: 64.5 s (about 160 MB/s), so on
+  the runner the pull is unpack-bound, and the pull times match the unpack times.
+- Decompression alone, command-line tools, cold cache (venv 8.0 GB / bake 6.0 GB unpacked):
+  `gzip -dc` 53 s / 43 s; `unpigz -dc` 31 s / 26 s; `zstd -dc` of a level-3 recompression
+  10 s / 13 s; reading the plain tar 19 s / 14 s.
+- Workstation (i7-10750H laptop, one stream, Moby's libraries): venv layer Go gzip 112 MB/s,
+  unpigz 218 MB/s.
+- Reading: with zstd the unpack is bound by writing 14.5 GB of files (the plain variant is no
+  faster, and has 4.4 GB more to download). Go's gzip roughly doubles the unpack; `unpigz` adds
+  about a third.
+- [I] On Runpod: the observed 3.7 min (222 s) extraction window is close to the runner's Go-gzip
+  unpack (191 s) and far from its `unpigz` one (101 s), which suggests hosts without `unpigz` or
+  with slower cores. If the hosts decompress with Go's gzip, zstd layers would save about 2 min
+  per pod start (191 → 76 s on the runner, ×1.16 for the observed host); with `unpigz`, about
+  0.5 min. Dropping the duplicate Hungarian weights saves 1.26 GB of unpacking (about 20 s at the
+  observed pace) and about 1.1 GB of download.
 
 ## Items to test with a real key (cheap)
 1. Pod-scoped RUNPOD_API_KEY can DELETE its own pod (204)?
