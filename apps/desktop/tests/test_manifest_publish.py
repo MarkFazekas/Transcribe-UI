@@ -6,14 +6,8 @@ it waits for the next run. Only a pending withdrawal of a leftover manifest take
 `uploading` batch is seeded through the state store, its audio in moto.
 """
 
-import threading
-
 from support.runs import OUTAGE, READY, RUN_ID, UPLOADING, RunsWorld, app_pod_name, batch_state, seed_run, seed_uploaded
-
-# Seconds a test thread waits for an event at most.
-THREAD_TIMEOUT_S = 10
-# How long the simulated launch holds the runs lock: longer than the test backends' wait (0.5 s).
-LONG_HOLD_S = 2.0
+from support.runs_lock import runs_lock_held
 
 
 def test_published_during_a_run(runs_world: RunsWorld) -> None:
@@ -33,23 +27,11 @@ def test_published_while_runpod_is_unreachable(runs_world: RunsWorld) -> None:
     assert batch_state(runs_world) == READY
 
 
-def _simulated_launch(world: RunsWorld, entered: threading.Event, hold_s: float) -> None:
-    """Hold the runs lock like `launch_worker`: record the `launching` run, keep the lock a while."""
-    with world.ports.state.locks.runs():
-        seed_run(world, "launching")
-        entered.set()
-        threading.Event().wait(hold_s)
-
-
 def test_step_does_not_wait_for_a_launch(runs_world: RunsWorld) -> None:
     """Without a pending withdrawal the step takes no runs lock: a long launch does not delay it."""
     seed_uploaded(runs_world)
-    entered = threading.Event()
-    launch = threading.Thread(target=_simulated_launch, args=(runs_world, entered, LONG_HOLD_S))
-    launch.start()
-    assert entered.wait(THREAD_TIMEOUT_S)
-    before = batch_state(runs_world)
-    runs_world.step()
-    after = batch_state(runs_world)
-    launch.join(THREAD_TIMEOUT_S)
+    with runs_lock_held(runs_world, lambda: seed_run(runs_world, "launching")):
+        before = batch_state(runs_world)
+        runs_world.step()
+        after = batch_state(runs_world)
     assert (before, after) == (UPLOADING, READY)

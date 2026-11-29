@@ -7,7 +7,8 @@ Targets (the repo tooling and each workspace member) run at the same time; the s
 target run one after the other, and each target's output is printed as one block when it
 finishes, with each step's time. A failed step prints its output. `--fix` formats and applies
 safe ruff fixes first. `--only lint` runs ruff, flake8, mypy and the catalog check, `--only
-test` only pytest (default: both). pytest reports the slowest tests; a failed run shows them in
+test` only pytest (default: both); the desktop and worker tests run on pytest-xdist workers.
+pytest reports the slowest tests; a failed run shows them in
 its output, and `--slowest` prints them for a passing run too and, in GitHub Actions, appends
 them to the job summary. Exit code 1 if any step failed.
 """
@@ -34,6 +35,11 @@ TOOLING_TESTS = "scripts/tests"
 EXTRA_TYPED_FOLDER = "packaging"
 # Targets whose tests use Qt (pytest-qt is disabled for the others).
 QT_TARGETS = frozenset(("desktop",))
+# Targets whose tests run on pytest-xdist workers; the others' suites are too short to gain
+# (docs/ai/tooling.md has the measurements).
+PARALLEL_TARGETS = frozenset(("desktop", "worker"))
+# pytest-xdist: one worker per CPU, each test sent to the next free worker (`load`).
+PARALLEL_ARGS = ("-n", "auto", "--dist", "load")
 # Targets with translation catalogs, checked by `scripts/catalogs.py check`.
 CATALOG_TARGETS = frozenset(("desktop",))
 # The catalog check (current files, complete Hungarian texts).
@@ -131,7 +137,9 @@ def build_steps(target: Target, *, fix: bool, parts: frozenset[Part]) -> list[St
         # system libraries Qt loads (CI installs them for the desktop leg only).
         plugins = () if target.name in QT_TARGETS else ("-p", "no:pytest-qt")
         durations = f"--durations={SLOWEST_TESTS}"
-        steps.append(_tool(PYTEST_TITLE, "pytest", "-q", durations, *plugins, tests))
+        parallel = PARALLEL_ARGS if target.name in PARALLEL_TARGETS else ()
+        pytest_args = ("-q", durations, *parallel, *plugins, tests)
+        steps.append(_tool(PYTEST_TITLE, "pytest", *pytest_args))
     return steps
 
 
