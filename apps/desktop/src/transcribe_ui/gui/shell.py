@@ -27,7 +27,7 @@ from transcribe_ui.i18n.catalog import tr
 
 
 class MainWindow(QMainWindow):
-    """Left navigation of the four pages (Q33), the page area and the activity panel."""
+    """Left navigation of the four pages (Q33), the page area, the activity panel and the step bar at the bottom."""
 
     def __init__(self, context: GuiContext) -> None:
         """Build the shell with a placeholder per page."""
@@ -40,6 +40,8 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(central)
         layout.addWidget(self.pages, 1)
         layout.addWidget(self.activity_panel)
+        # The step header of the page shown, across the window's full width at its bottom.
+        layout.addWidget(self.pages.step_bar)
         self.setCentralWidget(central)
         self.closing = CloseGuard(self, context.executor, context.quit_now, self._run_active)
         self.dialog: ErrorDialog | ConfirmationDialog | None = None

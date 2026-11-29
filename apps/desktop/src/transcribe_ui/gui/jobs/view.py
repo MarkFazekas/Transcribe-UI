@@ -211,7 +211,10 @@ def _transcription_cells(row: TranscriptionRow) -> list[str]:
 
 
 class JobPageView(QWidget):
-    """One job: All jobs, the step header, the job's header, its transcriptions (Retry tick boxes) and buttons."""
+    """One job: All jobs, the job's header, its transcriptions (Retry tick boxes) and buttons.
+
+    Its step header is shown in the window's step bar (`gui/steps/dock.py`).
+    """
 
     def __init__(
         self,
@@ -232,7 +235,7 @@ class JobPageView(QWidget):
         self.table = row_table(_page_columns(), self)
         self.table.itemChanged.connect(self._tick_changed)
         self.button_row = ButtonRow(self)
-        for widget in (self.steps, self.header, self.banner, self.table, self.button_row):
+        for widget in (self.header, self.banner, self.table, self.button_row):
             layout.addWidget(widget, 1 if widget is self.table else 0)
         # The rows the table shows: a tick changes no row, so the table is not rebuilt under the click.
         self._shown: tuple[TranscriptionRow, ...] | None = None

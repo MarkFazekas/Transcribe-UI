@@ -58,7 +58,10 @@ def _call(on_click: Callable[[], object], *_ignored: object) -> None:
 
 
 class JobHeader(QWidget):
-    """The step header, the page's title, "Start a new job instead" while editing, and a settings error."""
+    """The page's title, "Start a new job instead" while editing, a settings error; the step header for the step bar.
+
+    The step header is shown in the window's step bar (`gui/steps/dock.py`), not in this header.
+    """
 
     def __init__(self, model: NewJobModel, parent: QWidget) -> None:
         """Bind to `model`."""
@@ -68,7 +71,6 @@ class JobHeader(QWidget):
         self.new_button = _button(tr("Start a new job instead"), model.start_new, self)
         self.settings_error = ErrorBanner(model.settings.load, self)
         rows = plain_box(self, QVBoxLayout)
-        rows.addWidget(self.steps)
         rows.addLayout(line_of((self.title, self.new_button), stretch=True))
         rows.addWidget(self.settings_error)
 

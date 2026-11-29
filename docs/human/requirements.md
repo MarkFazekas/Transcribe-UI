@@ -32,6 +32,11 @@ Two parts:
     next buttons.
 - During the conversion to audio, another file selection can be started (architect, with the
   Q33 answer).
+- From the architect's Windows trial *(architect, 2026-11-29; Hungarian originals in brackets)*:
+  - "In the menu, the batch-specific part should be indented." ("A menünél a batch specifikus
+    rész legyen beljebb kezdve.")
+  - "The stepper state / step should be visible at the bottom, filling the full width." ("A
+    stepper állapota/step lépés alul teljes szélességet kitöltően legyen látható.")
 - App icon *(Q36, accepted default)*: a simple icon made for the app: a speech bubble with two
   short text lines (standing for subtitles), in one strong colour on a transparent background,
   readable from 16×16 pixels up. It is kept in the repository as a source image, so a designed

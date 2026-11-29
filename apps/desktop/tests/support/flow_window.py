@@ -13,7 +13,7 @@ from pytestqt.qtbot import QtBot
 from transcribe_ui.gui.activity import ActivityEntry
 from transcribe_ui.gui.cloud.start_view import StartDialog
 from transcribe_ui.gui.cloud.view import CloudPage
-from transcribe_ui.gui.constants import PAGE_CLOUD, PAGE_JOBS, PAGES
+from transcribe_ui.gui.constants import PAGE_CLOUD, PAGE_JOBS
 from transcribe_ui.gui.jobs.constants import JobButtonKey
 from transcribe_ui.gui.jobs.view import JobsPage
 from transcribe_ui.gui.review.view import ReviewPage
@@ -51,9 +51,9 @@ def started(qtbot: QtBot, window: MainWindow) -> None:
 
 
 def navigate(qtbot: QtBot, window: MainWindow, key: str) -> None:
-    """Choose the page's row in the navigation list."""
-    keys = [page_key for page_key, _needs_database in PAGES]
-    window.pages.navigation.setCurrentRow(keys.index(key))
+    """Choose the page's own entry in the navigation list (Jobs: its list, leaving an open job)."""
+    navigation = window.pages.navigation
+    navigation.setCurrentRow(navigation.page_row(key))
     wait(qtbot, lambda: window.pages.current_page() == key)
 
 

@@ -362,7 +362,7 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   `main.py`, `constants.py`, `texts.py` (texts several modules show: page titles, fix labels,
   activity states), `colours.py`; Qt modules `bridge.py` (`QtExecutor`), `signals.py` (the bus and
   the start-up hooks), `shell.py` (main window, wiring), `pages.py` (navigation, pages, lock
-  notice), `closing.py` (Q30), `dialogs.py`, `activity_view.py`, `messages.py`, `context.py`,
+  notice; the navigation list and the open job's entry in `navigation/`), `closing.py` (Q30), `dialogs.py`, `activity_view.py`, `messages.py`, `context.py`,
   `language.py`, `smoke.py` (the smoke mode), `appearance.py`, `accent.py`, `application.py`,
   `app.py`. A test imports the Qt-free modules in a subprocess and checks that PySide6 stays
   unloaded; another parses every module outside `gui/` and refuses any import of `PySide6`,
@@ -424,13 +424,41 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   then registration order; each step calls `proceed` once when its request answered.
 - **Shell** (Q33): a left navigation of four pages (New job, Jobs, Cloud, Settings), each a
   placeholder until its part registers it (`PageArea.add_page` replaces it), the activity panel
-  below. Pages are marked whether they need the database (Settings does not).
-- **Step header** (`gui/steps/`; Qt-free `viewmodel.py`): the four steps 1 Files, 2 Review &
-  upload, 3 Transcription, 4 Download, rendered from the job's `stage` (steps before it done
-  with a check mark, its step bold, the step the page shows underlined; `done` is past every
-  step; no job yet is step 1). Back and Next show only when the placing page connects them.
-  The job page shows it at the job's stage; New job, review and upload, the start dialog and
-  download place it on their step.
+  below, and the step bar at the very bottom. Pages are marked whether they need the database
+  (Settings does not).
+  - The navigation (`gui/navigation/`, M8.12; the architect: "the batch-specific part should be
+    indented"): a page's entry can have one entry below it, indented by the style's tree
+    indentation (`PM_TreeViewIndentation`) and painted by `NavigationDelegate` like any entry
+    (the selected one's tint and mark move in with it). While the Jobs page shows a job (its
+    page or its review and upload), the job's id is that entry below Jobs
+    (`navigation/job_entry.py`, following the Jobs page's stack, `open_job` and
+    `open_review`), selected while the Jobs page shows; choosing Jobs itself shows the list (as
+    All jobs does; `NavigationList.page_entry_chosen`, emitted only for the user's choice, not
+    for the list's own moves of the selection), which removes the entry; `show_page(PAGE_JOBS)`
+    selects the job's entry while there is one. `PageArea` maps entries to pages by key, not by
+    row. Entries are never wider than the list (no sideways scrolling): a longer text
+    is elided in the middle, the job's id has its full text as tooltip.
+- **Step header** (`gui/steps/`; Qt-free `viewmodel.py`, `colours.py`): the four steps 1 Files, 2
+  Review & upload, 3 Transcription, 4 Download, rendered from the job's `stage` (steps before it
+  done with a check mark, its step bold, the step the page shows underlined; `done` is past every
+  step; no job yet is step 1). Back and Next show only when the placing page connects them, at
+  the header's ends. The job page shows it at the job's stage; New job, review and upload, the
+  start dialog and download place it on their step.
+  - Full width at the bottom (M8.12; the architect: "the stepper state / step should be visible
+    at the bottom, filling the full width"): each step is a track (a 4 px bar) above its title,
+    every step an equal share of the header's width. The tracks of the done steps and the
+    current one are the accent colour, mixed towards the window's text only as far as needed to
+    keep 3:1 against the window (WCAG 1.4.11; the window's text colour in high contrast); an
+    upcoming step's track is the window colour with 25 % of its text colour. The titles carry
+    the state too, so colour is never its only sign.
+  - The window's step bar (`steps/dock.py` `StepDock`, `PageArea.step_bar`, which the shell
+    places at the window's bottom): the pages keep
+    their own header and set its stage as before; `gui/areas.py` hands the headers of New job,
+    the job page and review and upload to the bar, which sits below the page area and the
+    activity panel across the window's full width and shows the header of the visible page
+    (it watches the pages' show and hide events); it is hidden on the jobs list, Cloud and
+    Settings. The start and download dialogs put their header at their own bottom, below the
+    buttons, across the dialog's width.
 - **Jobs** (`gui/jobs/`; Qt-free `constants.py`, `display.py`, `commands.py`, `viewmodel.py`;
   widgets `widgets.py`, `view.py`; `install.py`). The Jobs page is a list and a job page.
   - The list sends `list_batches` (backend order, newest first; "Show hidden jobs" sets
@@ -3366,6 +3394,9 @@ next step are in `docs/ai/status.md`.
 - **M8.7** (part of M8, `plans/m8.md`; **(built)**): appearance from the architect's Windows
   trial: the accent colour on primary buttons and the selected navigation item, accent-tinted
   backgrounds, the `appearance` setting applied live (§3.1 "GUI", "Appearance").
+- **M8.12** (part of M8, `plans/m8.md`; **(built)**): the open job indented below Jobs in the
+  navigation and the step header at the window's bottom across its full width, from the
+  architect's Windows trial (§3.1 "GUI", "Shell" and "Step header").
 - **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5 and M8.7): README for users (with
   `docs/cli.md`) and screenshots from a script that renders the GUI offscreen
   (`scripts/screenshots.py`, `tooling.md` "User docs and screenshots") **(built)**; the

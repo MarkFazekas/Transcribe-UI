@@ -1,18 +1,22 @@
 """The page area of the main window: left navigation, the pages, and the writer-lock notice.
 
 Each area registers its page under its key (`add_page` replaces the placeholder registered by
-the shell). While another process holds the writer lock, a page that needs the database is
-replaced by the notice with Retry; pages that need none (Settings) stay usable.
+the shell). A page can have an indented entry below its own in the navigation
+(`gui/navigation/`; the open job below Jobs), selected while the page shows. The step bar of the
+pages (`gui/steps/dock.py`) is created here and placed by the window. While another process
+holds the writer lock, a page that needs the database is replaced by the notice with Retry;
+pages that need none (Settings) stay usable.
 """
 
 from dataclasses import dataclass
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QPushButton, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
-from transcribe_ui.gui.accent import NavigationDelegate
 from transcribe_ui.gui.constants import PAGES
 from transcribe_ui.gui.dialogs import wrapped_label
+from transcribe_ui.gui.navigation.view import NavigationList
+from transcribe_ui.gui.steps.dock import StepDock
 from transcribe_ui.gui.texts import page_title
 from transcribe_ui.gui.writer_lock import WriterLockGate
 from transcribe_ui.i18n.catalog import tr
@@ -64,16 +68,19 @@ class _Page:
 
 
 class PageArea(QWidget):
-    """The navigation list and the visible page (or the writer-lock notice)."""
+    """The navigation list and the visible page (or the writer-lock notice); the bar of the pages' steps.
+
+    The step bar (`step_bar`) shows the step header of the visible page; the window places it at its
+    bottom, across its full width.
+    """
 
     def __init__(self, lock: WriterLockGate, parent: QWidget | None = None) -> None:
         """Start without pages; the notice follows `lock`."""
         super().__init__(parent)
         self._lock = lock
-        self.navigation = QListWidget(self)
-        # The selected page in the accent colour (`gui/appearance.py`).
-        self.navigation.setItemDelegate(NavigationDelegate(self.navigation))
+        self.navigation = NavigationList(self)
         self.stack = QStackedWidget(self)
+        self.step_bar = StepDock(self)
         self.notice = LockNotice(lock, self)
         self._body = QStackedWidget(self)
         self._body.addWidget(self.stack)
@@ -82,7 +89,6 @@ class PageArea(QWidget):
         layout.addWidget(self.navigation, 1)
         layout.addWidget(self._body, 4)
         self._pages: dict[str, _Page] = {}
-        self._order: list[str] = []
         self.navigation.currentRowChanged.connect(self._on_row)
         lock.subscribe(self._update)
 
@@ -91,9 +97,8 @@ class PageArea(QWidget):
         previous = self._pages.get(key)
         self._pages[key] = _Page(widget, needs_database)
         if previous is None:
-            self._order.append(key)
             self.stack.addWidget(widget)
-            self.navigation.addItem(title)
+            self.navigation.add_page(key, title)
             if self.navigation.currentRow() < 0:
                 self.navigation.setCurrentRow(0)
             return
@@ -101,19 +106,19 @@ class PageArea(QWidget):
         self.stack.removeWidget(previous.widget)
         previous.widget.deleteLater()
         self.stack.insertWidget(index, widget)
-        self.stack.setCurrentIndex(self.navigation.currentRow())
+        self.stack.setCurrentWidget(self._pages[self.current_page()].widget)
 
     def page(self, key: str) -> QWidget:
         """Return the page registered under `key`."""
         return self._pages[key].widget
 
     def current_page(self) -> str:
-        """Return the key of the selected page."""
-        return self._order[self.navigation.currentRow()]
+        """Return the key of the selected page (an entry below a page selects that page)."""
+        return self.navigation.key_at(self.navigation.currentRow())
 
     def show_page(self, key: str) -> None:
-        """Select the page of `key`."""
-        self.navigation.setCurrentRow(self._order.index(key))
+        """Select the page of `key`: the entry below it while it has one (the page shows what it names)."""
+        self.navigation.select_page(key)
 
     def notice_shown(self) -> bool:
         """Return whether the writer-lock notice is shown instead of the selected page."""
@@ -121,7 +126,8 @@ class PageArea(QWidget):
 
     def _on_row(self, row: int) -> None:
         if row >= 0:
-            self.stack.setCurrentIndex(row)
+            page = self._pages[self.navigation.key_at(row)]
+            self.stack.setCurrentWidget(page.widget)
             self._update()
 
     def _update(self) -> None:

@@ -26,10 +26,11 @@ the status change on the current branch. On a merge conflict in this file, re-de
 
 ## In progress
 
-- M8.6 (README for users, `docs/cli.md`, `scripts/screenshots.py` with its tour
-  `apps/desktop/tests/screenshots.py` and the PNGs in `docs/images/`, the docs link check) on
-  `docs/m8.6-readme` (#62): built, with `main` (M8.7) merged in and the screenshots showing
-  M8.7's look.
+- M8.12 (the open job indented below Jobs in the navigation, the step header across the
+  window's full width at its bottom; from the architect's Windows trial of 2026-11-29) on
+  `feat/m8.12-menu-and-stepper`: built, screenshots regenerated; review, then the architect
+  checks it on the pull request's Windows build artifact. The trial's third item (an editable
+  display name of a job) is not started.
 
 ## Waiting on humans
 
@@ -50,8 +51,9 @@ the status change on the current branch. On a merge conflict in this file, re-de
    architect present and their go.
 3. M8 (desktop release) is planned in `docs/ai/plans/m8.md` (merged, #51); M8.1 (#53,
    c43bf73), M8.2 (#56, c63861e), M8.4 (#57, 2e80fbe), M8.3 (#58, f3749d0), M8.5 (#60,
-   f58c463; the first pre-release is published) and M8.7 (#61, fa16e1c; appearance) are merged,
-   M8.6 is in review (above), and M8 does not wait for M7. Then the architect's Windows
+   f58c463; the first pre-release is published), M8.7 (#61, fa16e1c; appearance) and M8.6
+   (#62, 9b85acc; README, `docs/cli.md`, screenshots) are merged, M8.12 is in review (above),
+   and M8 does not wait for M7. Then the architect's Windows
    acceptance (A24) of the latest release's files, and then M8 is marked built (architecture
    §10). M7's completing PR turns `PRERELEASE` off in `scripts/release_desktop.py`, switches
    the README and `docs/cli.md` to `/releases/latest/download/` links and drops the README's
