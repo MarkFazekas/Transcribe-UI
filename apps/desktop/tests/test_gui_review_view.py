@@ -13,9 +13,9 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtTest import QAbstractItemModelTester
-from PySide6.QtWidgets import QComboBox, QPushButton
+from PySide6.QtWidgets import QComboBox, QPushButton, QStyle, QStyleOptionComboBox
 from pytestqt.qtbot import QtBot
 
 from support.batches import FILM, FIRST_BATCH_ID, SILENT
@@ -183,6 +183,15 @@ def test_remove_goes_through_the_confirmation_dialog(qtbot: QtBot, window: MainW
     assert not remove.isEnabled()
 
 
+def _combo_width(combo: QComboBox, labels: list[str]) -> int:
+    """Return the width the style needs to show the longest label in the combo box with its arrow."""
+    option = QStyleOptionComboBox()
+    combo.initStyleOption(option)
+    longest = max(combo.fontMetrics().horizontalAdvance(label) for label in labels)
+    needed = combo.style().sizeFromContents(QStyle.ContentsType.CT_ComboBox, option, QSize(longest, 1), combo)
+    return needed.width()
+
+
 def test_the_filters_narrow_the_tables(qtbot: QtBot, window: MainWindow, leg: Leg) -> None:
     """A language tick and a folder narrow the views through the backend."""
     page = _opened(qtbot, window)
@@ -192,6 +201,10 @@ def test_the_filters_narrow_the_tables(qtbot: QtBot, window: MainWindow, leg: Le
     wait_for(qtbot, lambda: _names(page.tabs.tables["tracks"]) == [(FILM, HU)])
     labels = [controls.folder.itemText(index) for index in range(controls.folder.count())]
     assert labels == ["All folders", "Audio", "Movies"]
+    layout = page.layout()
+    assert layout is not None
+    layout.activate()
+    assert controls.folder.width() >= _combo_width(controls.folder, labels)
     movies = labels.index("Movies")
     controls.folder.setCurrentIndex(movies)
     controls.folder.activated.emit(movies)

@@ -1844,7 +1844,7 @@ database):
 ### 3.6 Credentials
 
 - R2 access key/secret, R2 endpoint/bucket and the Runpod API key are stored with `keyring`
-  (Windows Credential Locker, macOS Keychain, Linux Secret Service) under the service
+  (Windows Credential Manager, macOS Keychain, Linux Secret Service) under the service
   `transcribe-ui`, one entry per credential (`r2_endpoint_url`, `r2_bucket`,
   `r2_access_key_id`, `r2_secret_access_key`, `runpod_api_key`). Non-secret settings live in a
   JSON config file in the user config dir. (`credentials/store.py`; the backend is injected:
@@ -3428,12 +3428,34 @@ next step are in `docs/ai/status.md`.
 - **M8.7** (part of M8, `plans/m8.md`; **(built)**): appearance from the architect's Windows
   trial: the accent colour on primary buttons and the selected navigation item, accent-tinted
   backgrounds, the `appearance` setting applied live (§3.1 "GUI", "Appearance").
-- **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5 and M8.7): README for users (with `docs/cli.md`) and screenshots
-  from a script that renders the GUI offscreen; after M8.5; the architect's Windows
-  acceptance (A24) of the latest release's files follows it and marks M8 built.
-- **M8.9** (part of M8, `plans/m8.md`): careful mode only by the user's choice: the worker
+- **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5 and M8.7): README for users (with
+  `docs/cli.md`) and screenshots from a script that renders the GUI offscreen
+  (`scripts/screenshots.py`, `tooling.md` "User docs and screenshots") **(built)**; the
+  architect's Windows acceptance (A24) of the latest release's files follows it and marks M8
+  built.
+- **M8.9** (part of M8, `plans/m8.md`; **(built)**): careful mode only by the user's choice: the worker
   reports repeats instead of re-running (contracts 1.2), the job page advises a careful retry
-  from them, New job starts chosen files carefully; a clearer worker log (§3.3, §5.3). Merged
-  only after an architect-run Runpod test of its worker image.
-- **Out of scope**: MCP (only on the architect's explicit request); the requests would be
-  reused.
+  from them, New job starts chosen files carefully; a clearer worker log (§3.3, §5.3). Its PR is
+  merged only after the architect's Runpod test of its worker image.
+- **M9** (not planned yet; no plan file; requirements "Architecture and code quality", S3
+  compatibility): storage on S3-compatible services beyond Cloudflare R2. Comes before MCP.
+  - Today only R2 is built and tested. Both sides sign with the region `auto`, which AWS S3
+    does not accept: the desktop (`storage/constants.py` `R2_REGION`, used by
+    `storage/client.py`) and the worker (`pipeline/constants.py` `R2_REGION`). The
+    conditional write (`If-None-Match: *`), used by the desktop (`storage/r2.py`) and the worker
+    (`pipeline/storage.py`), is not supported by every S3-compatible provider. The set-up wizard, the help texts and the README speak of R2,
+    with an R2 example endpoint.
+  - Scope: a configurable region on both sides. It has to reach the worker, which today gets
+    four Runpod secrets plus its environment: a new credential field, a `store_credentials`
+    change and a worker contract and image bump.
+  - The `r2_*` credential names, keyring entries and `R2_*` environment variables: rename or
+    alias them.
+  - The endpoint validator accepts only an https URL with a host, so a plain-http local MinIO
+    is refused: decide whether to allow it.
+  - The `r2_*` error codes and their texts (`i18n/error_texts.py`); provider-neutral texts and
+    README.
+  - A check that the provider supports the conditional write, else a clear error.
+  - Flow tests against moto with a region other than `auto`.
+  - A README note on egress costs (R2 has none; AWS S3 bills the pod's download of the audio).
+- **Out of scope**: MCP (only on the architect's explicit request; after M9); the requests
+  would be reused.
