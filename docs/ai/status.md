@@ -23,42 +23,41 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 
 ## In progress
 
-- A follow-up PR of the deferred low review findings.
+- The deferred low review findings: a follow-up PR on branch `fix/followup-lows-2`; then its
+  review, merge and a check of `main`'s runs.
 
 ## Waiting on the architect
 
-- The go for the full Runpod test (the architect present; one run at a time). It verifies the
-  worker image of M8.9 and M8.11: the pod pulls the zstd image (a shorter extraction in the
-  pod log; if the pull fails, the release goes back to gzip, `plans/m8.md` M8.11 "Revert
-  path"), the disk-use log lines (whether the image counts toward the container disk,
-  `research/runpod.md`), Hungarian transcription with alignment, careful mode only by the
-  user's choice and the clearer worker log.
-- The batch-size measurement.
+- The go for the next approved Runpod run from the desktop app (the architect present; one
+  run at a time). It verifies the worker image of M8.9 and M8.11: careful mode only by the
+  user's choice and the clearer worker log (M8.9), the zstd image pull (a shorter extraction
+  in the pod log; if the pull fails, the release goes back to gzip, `plans/m8.md` M8.11
+  "Revert path"), the disk-use log lines (whether the image counts toward the container disk,
+  `research/runpod.md` §11) and Hungarian transcription with alignment. M4's worker-only
+  checks (architecture §10) stay deferred until everything else works (architect) and are not
+  part of it.
+- The batch-size measurement: listed among the first app-flow test's findings (`plans/m8.md`
+  M8.8); raised in chat; details with the architect.
 - The Windows acceptance (A24, `plans/m8.md` §1 "Manual acceptance") of the latest
   pre-release's files. Every planned M8 part (M8.1-M8.13) is built; M8 itself is marked
   **(built)** in architecture §10 only after this acceptance, by the status PR that records it.
 - On the architect's machine: compacting the WSL vhdx and pruning the uv cache (the local disk
   is nearly full).
-- The boto3 client-reuse proposal. Proposed default: one client per bucket per thread, kept
-  for the app's lifetime, built as a separate PR.
-- Open questions: none in `questions-for-architect.md` (next: A27) or
-  `questions-for-product.md` (next: Q37).
+- Open questions: A27 (reuse boto3 S3 clients) in `questions-for-architect.md`; none in
+  `questions-for-product.md`.
 
 ## Next
 
-1. Finish the deferred-lows follow-up PR: review, merge, check `main`'s runs.
-2. After the architect's answer on boto3 client reuse: that PR (separate from other work).
-3. After the A24 acceptance: a status PR marks M8 **(built)** in architecture §10. M7's
+1. After the architect's answer to A27: the boto3 client-reuse PR (separate from other work).
+2. After the A24 acceptance: a status PR marks M8 **(built)** in architecture §10. M7's
    completing PR turns `PRERELEASE` off in `scripts/release_desktop.py`, switches the README
    and `docs/cli.md` to `/releases/latest/download/` links and drops the README's pre-release
    note. Windows is the focus platform; macOS work stays minimal (architect).
-4. Every database schema change, including any change of a stored payload's shape (an added
+3. Every database schema change, including any change of a stored payload's shape (an added
    field too), is a new Alembic revision (architecture §3.8); the initial revision is not
    edited.
-5. M9 (S3-compatible storage beyond R2; architecture §10) is recorded but not planned yet; it
+4. M9 (S3-compatible storage beyond R2; architecture §10) is recorded but not planned yet; it
    comes before MCP, which stays out of scope unless the architect asks.
-6. The M4 Runpod trial run is deferred until everything else works (architect); nothing waits
-   on it, and it needs the architect present and their go.
-7. The reaper runs on schedule (`RUNPOD_REAPER_API_KEY`, Pods read+write only, in the
+5. The reaper runs on schedule (`RUNPOD_REAPER_API_KEY`, Pods read+write only, in the
    `runpod-reaper` environment limited to `main`); `gh run list -L 3 --workflow reaper.yml`
    shows whether it keeps passing.
