@@ -67,6 +67,11 @@ CAREFUL_VAD_MIN_SILENCE_MS: Final = 500
 # Padding around each detected speech region in careful mode.
 CAREFUL_VAD_SPEECH_PAD_MS: Final = 400
 
+# Logger of WhisperX's `asr` module, which notes a model loaded without a language (WhisperX 3.8 `load_model`).
+WHISPERX_ASR_LOGGER: Final = "whisperx.asr"
+# Start of that notice; dropped, since every job forces its language (no detection runs).
+NO_LANGUAGE_NOTICE: Final = "No language specified"
+
 # Start of the ValueError message WhisperX raises when a language has no default alignment model.
 NO_ALIGN_MODEL_MESSAGE: Final = "No default align-model for language"
 

@@ -46,6 +46,17 @@ class BatchComposition(FrozenModel):
         default=(),
         description="Other target languages for single files.",
     )
+    careful: bool = Field(
+        default=False,
+        description=(
+            "Transcribe every selected file in careful mode: slower and stricter, about three times the GPU "
+            "time; worth it for hard audio (music, noise, long silences)."
+        ),
+    )
+    careful_paths: tuple[LocalPath, ...] = Field(
+        default=(),
+        description="Single files to transcribe in careful mode, each path exactly as the scan reported it.",
+    )
     confirm_existing_languages: bool = Field(
         default=False,
         description="Create jobs also for languages a file already has a subtitle in.",
@@ -55,6 +66,7 @@ class BatchComposition(FrozenModel):
     def _check_unique(self) -> Self:
         _unique(self.languages, "language")
         _unique(tuple(entry.path for entry in self.item_languages), "item_languages path")
+        _unique(self.careful_paths, "careful_paths path")
         return self
 
 

@@ -1,14 +1,19 @@
-"""A batch's items from a selection: scan (or the kept scan), select, assign target languages."""
+"""A batch's items from a selection: scan (or the kept scan), select, assign target languages and modes."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from transcribe_contracts.classes import PathFlavor
 from transcribe_ui.api.classes import Confirmation
 from transcribe_ui.api.ports import RequestContext
 from transcribe_ui.batches.classes import BatchComposition
-from transcribe_ui.batches.constants import CONFIRMATION_EXISTING_LANGUAGES, RELATIVE_SEPARATOR
+from transcribe_ui.batches.constants import (
+    CAREFUL_PATHS_FIELD,
+    CONFIRMATION_EXISTING_LANGUAGES,
+    ITEM_LANGUAGES_FIELD,
+    RELATIVE_SEPARATOR,
+)
 from transcribe_ui.batches.errors import NothingSelectedError, PathNotSelectedError
 from transcribe_ui.batches.payloads import ItemPayload
 from transcribe_ui.discovery.classes import ScanTreeResponse, ScanWarning, SelectedFile
@@ -26,10 +31,12 @@ type Languages = tuple[str, ...]
 
 @dataclass(frozen=True)
 class NewItem:
-    """A selected file with its target languages, ready to be stored."""
+    """A selected file with its target languages and mode, ready to be stored."""
 
     payload: ItemPayload
     languages: tuple[str, ...]
+    # Its transcriptions run in careful mode (`careful`, `careful_paths`).
+    careful: bool = False
 
     def existing_languages(self) -> tuple[str, ...]:
         """Return the target languages the file already has a (not forced) sidecar subtitle in."""
@@ -45,6 +52,8 @@ class Composition:
     path_flavor: PathFlavor
     members: tuple[NewItem, ...]
     warnings: tuple[ScanWarning, ...]
+    # The request's single careful files, as the scan spells them (stored with the selection).
+    careful_paths: tuple[str, ...] = ()
 
     def confirmation(self) -> Confirmation | None:
         """Return the confirmation of jobs in languages the files already have subtitles in, or None."""
@@ -99,24 +108,45 @@ def _languages(request: BatchComposition, rules: PathRules, paths: list[str]) ->
     for index, entry in enumerate(request.item_languages):
         selected = by_key.get(_path_key(rules, entry.path))
         if selected is None:
-            raise PathNotSelectedError(index)
+            raise PathNotSelectedError(ITEM_LANGUAGES_FIELD, index)
         languages[selected] = entry.languages
     return languages
+
+
+def _careful_paths(request: BatchComposition, rules: PathRules, paths: list[str]) -> tuple[str, ...]:
+    """Return the `careful_paths` entries as the scan spells the selected files, in the request's order, once each.
+
+    Entries are matched like `item_languages` (the path-flavour rule), and checked also with `careful`.
+
+    Raises:
+        PathNotSelectedError: If an entry names a file that is not selected.
+    """
+    by_key = {_path_key(rules, path): path for path in paths}
+    chosen: dict[str, None] = {}
+    for index, path in enumerate(request.careful_paths):
+        selected = by_key.get(_path_key(rules, path))
+        if selected is None:
+            raise PathNotSelectedError(CAREFUL_PATHS_FIELD, index)
+        chosen[selected] = None
+    return tuple(chosen)
 
 
 def _members(
     tree: ScanTreeResponse,
     selected_files: tuple[SelectedFile, ...],
     rules: PathRules,
-    languages: Mapping[str, Languages],
+    targets: tuple[Mapping[str, Languages], frozenset[str]],
 ) -> tuple[NewItem, ...]:
+    """Return the selected files as new items; `targets` holds each path's languages and the careful paths."""
+    languages, careful = targets
     mtime_by_path = {scanned.path: scanned.mtime_ns for scanned in tree.files}
     members = []
     for position, selected in enumerate(selected_files):
         path = selected.path
         relative = _relative(rules, tree.root, path)
         payload = _payload(position, selected, mtime_by_path[path], relative)
-        members.append(NewItem(payload, languages[path]))
+        is_careful = path in careful
+        members.append(NewItem(payload, languages[path], careful=is_careful))
     return tuple(members)
 
 
@@ -125,16 +155,20 @@ def compose(request: BatchComposition, context: RequestContext, action: str) -> 
 
     Raises:
         NothingSelectedError: If the selection selects no media file.
-        PathNotSelectedError: If an `item_languages` entry names a file that is not selected.
+        PathNotSelectedError: If an `item_languages` or `careful_paths` entry names a file that is not selected.
     """
     tree = _tree(request, context, action)
     preview = select(tree, request.operations, context)
     if not preview.files:
         raise NothingSelectedError
     rules = context.ports.path_rules
-    languages = _languages(request, rules, [selected.path for selected in preview.files])
-    members = _members(tree, preview.files, rules, languages)
-    return Composition(tree.root, rules.flavor, members, preview.warnings)
+    paths = [selected.path for selected in preview.files]
+    languages = _languages(request, rules, paths)
+    careful_paths = _careful_paths(request, rules, paths)
+    careful = frozenset(paths) if request.careful else frozenset(careful_paths)
+    members = _members(tree, preview.files, rules, (languages, careful))
+    composed = Composition(tree.root, rules.flavor, members, preview.warnings)
+    return replace(composed, careful_paths=careful_paths)
 
 
 def _payload(position: int, selected: SelectedFile, mtime_ns: int, relative_path: str) -> ItemPayload:

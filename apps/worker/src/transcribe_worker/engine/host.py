@@ -22,7 +22,9 @@ from transcribe_worker.engine.constants import (
     MESSAGE_OK,
     MESSAGE_READY,
     MESSAGE_START_FAILED,
+    NO_LANGUAGE_NOTICE,
     STOP_TIMEOUT_S,
+    WHISPERX_ASR_LOGGER,
 )
 from transcribe_worker.engine.interface import Transcriber
 
@@ -160,6 +162,7 @@ class EngineProcess:
 def serve(conn: Connection, factory: str) -> None:
     """Child process main loop: build the engine, then answer jobs until None arrives."""
     logging.basicConfig(level=logging.INFO)
+    logging.getLogger(WHISPERX_ASR_LOGGER).addFilter(drop_language_notice)
     try:
         transcriber = _build(factory)
         settings = _settings_of(transcriber)
@@ -175,6 +178,15 @@ def serve(conn: Connection, factory: str) -> None:
 
 
 type JobRequest = tuple[str, str, bool]
+
+
+def drop_language_notice(record: logging.LogRecord) -> bool:
+    """Drop WhisperX's notice that the model was loaded without a language (it would detect one).
+
+    The model is shared by every language, so it is loaded without one; each job then passes
+    its own language, and no detection runs. The engine logs that itself instead.
+    """
+    return not record.getMessage().startswith(NO_LANGUAGE_NOTICE)
 
 
 def describe(error: BaseException) -> str:

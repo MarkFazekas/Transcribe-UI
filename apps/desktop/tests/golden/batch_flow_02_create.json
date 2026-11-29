@@ -90,7 +90,9 @@
           "en",
           "hu"
         ],
-        "item_languages": []
+        "item_languages": [],
+        "careful": false,
+        "careful_paths": []
       },
       "items": [
         {
@@ -113,7 +115,10 @@
               "resolved": false,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             },
             {
               "language": "hu",
@@ -125,7 +130,10 @@
               "resolved": false,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             }
           ]
         },
@@ -149,7 +157,10 @@
               "resolved": false,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             },
             {
               "language": "hu",
@@ -161,7 +172,10 @@
               "resolved": false,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             }
           ]
         },
@@ -187,7 +201,10 @@
               "resolved": false,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             },
             {
               "language": "hu",
@@ -199,7 +216,10 @@
               "resolved": false,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             }
           ]
         },
@@ -223,7 +243,10 @@
               "resolved": false,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             },
             {
               "language": "hu",
@@ -235,11 +258,15 @@
               "resolved": false,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             }
           ]
         }
-      ]
+      ],
+      "careful_advised_jobs": 0
     },
     "warnings": []
   },

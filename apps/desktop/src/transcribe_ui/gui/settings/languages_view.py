@@ -18,6 +18,7 @@ from transcribe_ui.gui.settings.constants import (
     NAME_COLUMN,
 )
 from transcribe_ui.gui.settings.widgets import fit_texts
+from transcribe_ui.gui.tables import set_up_columns, size_columns
 from transcribe_ui.i18n.catalog import tr
 from transcribe_ui.i18n.language_names import language_names
 
@@ -51,7 +52,7 @@ def _table(parent: QWidget) -> QTableWidget:
     headers = [tr("Language"), tr("Code"), tr("Word timing")]
     table.setHorizontalHeaderLabels(headers)
     table.verticalHeader().setVisible(False)
-    table.horizontalHeader().setStretchLastSection(True)
+    set_up_columns(table, NAME_COLUMN)
     table.setMinimumHeight(LANGUAGE_TABLE_HEIGHT)
     return table
 
@@ -114,7 +115,7 @@ class LanguageTable(QWidget):
             self.table.setItem(row, NAME_COLUMN, _name_cell(language, name))
             self.table.setItem(row, CODE_COLUMN, _cell(language.code))
             self.table.setItem(row, ALIGNMENT_COLUMN, _cell(alignment))
-        self.table.resizeColumnsToContents()
+        size_columns(self.table)
         self._filter(self.filter_edit.text())
 
     def _changed(self, cell: QTableWidgetItem) -> None:

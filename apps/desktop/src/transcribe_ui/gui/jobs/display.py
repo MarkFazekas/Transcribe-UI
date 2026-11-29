@@ -2,8 +2,8 @@
 
 Qt-free. Everything shown comes from the backend's summaries and details: the stage, the
 phase, the labels (rendered generically from the catalog, so a new label code needs only its
-entry), the item and job states, the failure reasons, and the buttons, which follow the
-allowed actions alone. Only presentation is decided here: texts, number and date formats, and
+entry), the item and job states, the failure reasons, the careful advice (which transcriptions,
+and what repeats), and the buttons, which follow the allowed actions alone. Only presentation is decided here: texts, number and date formats, and
 which button an action shows as.
 """
 
@@ -11,9 +11,24 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 from transcribe_ui.batches.payloads import RetryJob
-from transcribe_ui.batches.responses import BatchDetail, BatchItem, BatchLabel, BatchStage, BatchSummary, JobView
-from transcribe_ui.gui.jobs.constants import ACTION_BUTTONS, CELL_SEPARATOR, CLEANUP_BUTTONS, JobButtonKey
-from transcribe_ui.i18n.catalog import tr
+from transcribe_ui.batches.responses import (
+    BatchDetail,
+    BatchItem,
+    BatchLabel,
+    BatchStage,
+    BatchSummary,
+    JobView,
+)
+from transcribe_ui.gui.jobs.constants import (
+    ACTION_BUTTONS,
+    CELL_SEPARATOR,
+    CLEANUP_BUTTONS,
+    MINUTES_PER_HOUR,
+    RATIO_DECIMALS,
+    SECONDS_PER_MINUTE,
+    JobButtonKey,
+)
+from transcribe_ui.i18n.catalog import ntr, tr
 from transcribe_ui.i18n.formats import format_datetime, format_number
 from transcribe_ui.i18n.texts import code_text
 
@@ -57,10 +72,13 @@ class TranscriptionRow:
     status: str
     # Why the transcription failed (the catalog text of its code, else the worker's own error), or "".
     reason: str
-    # It failed or found no speech.
+    # It failed or found no speech, or careful mode may help it.
     flagged: bool
     # What a Retry takes when this row is ticked; None when the row has no tick box.
     retry: RetryJob | None
+    # Its tick box starts ticked: it failed or found no speech. A transcription careful mode may
+    # help starts without the tick, since a careful retry costs about three times the GPU time.
+    ticked_first: bool = False
 
 
 def created_text(moment: datetime) -> str:
@@ -89,10 +107,75 @@ def job_row(summary: BatchSummary) -> JobRow:
 
 
 def reason_text(job: JobView) -> str:
-    """Return why a transcription failed: the catalog text of the desktop's code, else the worker's error as it is."""
+    """Return why a transcription failed (the catalog text of the desktop's code, else the worker's error as it is).
+
+    A finished transcription with advice gets what makes careful mode advisable instead.
+    """
     if job.result_error_code is not None:
         return code_text("result_error", job.result_error_code, {}, job.result_error)
-    return job.result_error or ""
+    return job.result_error or advice_text(job)
+
+
+def advice_text(job: JobView) -> str:
+    """Return what makes careful mode advisable: the repeat with the most repetitions, else the loop-like text."""
+    if not job.repeats:
+        if job.compression_ratio is None:
+            return ""
+        ratio = format_number(job.compression_ratio, RATIO_DECIMALS)
+        return tr("The text repeats itself (it compresses {ratio}x)").format(ratio=ratio)
+    top = job.repeats[0]
+    count = format_number(top.count)
+    fields = {"text": top.text, "count": count, "at": clock_text(top.start_s)}
+    shown = tr("“{text}” repeats {count} times in a row at {at}").format_map(fields)
+    others = len(job.repeats) - 1
+    if not others:
+        return shown
+    more = ntr("and {count} more place", "and {count} more places", others)
+    more = more.format(count=format_number(others))
+    return f"{shown} ({more})"
+
+
+def clock_text(seconds: float) -> str:
+    """Return a moment of the media as a player shows it: `m:ss`, or `h:mm:ss` from an hour on."""
+    minutes, secs = divmod(int(seconds), SECONDS_PER_MINUTE)
+    hours, minutes = divmod(minutes, MINUTES_PER_HOUR)
+    if hours:
+        return f"{hours}:{minutes:02d}:{secs:02d}"
+    return f"{minutes}:{secs:02d}"
+
+
+def advice_summary(detail: BatchDetail | None) -> str:
+    """Return the job page's note on the transcriptions careful mode may help, or "" when there is none.
+
+    The Retry advice is given only while the job allows a retry (its audio is still in the cloud).
+    """
+    advised = 0 if detail is None else detail.careful_advised_jobs
+    if detail is None or not advised:
+        return ""
+    head = ntr(
+        "Careful mode may help {count} transcription: its text repeats itself many times in a row.",
+        "Careful mode may help {count} transcriptions: their text repeats itself many times in a row.",
+        advised,
+    ).format(count=format_number(advised))
+    why = tr(
+        "This is often a transcription error over music, noise or silence, but it can be real speech; the "
+        "Reason column says what repeats and where.",
+    )
+    if "create_retry_batch" not in detail.summary.actions:
+        return f"{head} {why}"
+    retry = tr(
+        "Tick them and use Retry ticked files to transcribe them again in careful mode, which takes about three "
+        "times the GPU time. Download the retry job with overwriting to replace the subtitles placed before.",
+    )
+    return f"{head} {why} {retry}"
+
+
+def kind_text(job: JobView) -> str:
+    """Return a job's kind, with its mode when it transcribes carefully."""
+    kind = code_text("job_kind", job.kind)
+    if job.kind == "transcribe" and job.mode == "careful":
+        return tr("{kind} (careful)").format(kind=kind)
+    return kind
 
 
 def _problem_text(member: BatchItem) -> str:
@@ -103,8 +186,8 @@ def _problem_text(member: BatchItem) -> str:
 
 
 def _retry_job(member: BatchItem, job: JobView, *, retry_open: bool) -> RetryJob | None:
-    """Return what a Retry of this job takes, or None when it gets no tick box (not flagged, or no retry allowed)."""
-    if not retry_open or not job.flagged:
+    """Return what a Retry of this job takes, or None when it gets no tick box (not flagged or advised, or no retry)."""
+    if not retry_open or not (job.flagged or job.careful_advised):
         return None
     return RetryJob(item_id=member.item_id, language=job.language)
 
@@ -116,11 +199,12 @@ def _transcription_row(member: BatchItem, job: JobView, *, retry_open: bool) -> 
         file_status=code_text("item_phase", member.phase),
         problem=_problem_text(member),
         language=job.language,
-        kind=code_text("job_kind", job.kind),
+        kind=kind_text(job),
         status=code_text("job_status", job.status),
         reason=reason_text(job),
-        flagged=job.flagged,
+        flagged=job.flagged or job.careful_advised,
         retry=_retry_job(member, job, retry_open=retry_open),
+        ticked_first=job.flagged,
     )
 
 

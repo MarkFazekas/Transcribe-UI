@@ -255,8 +255,8 @@ def test_another_runs_result(world: RunsWorld, worker: Worker) -> None:
     assert _progress(_reported(worker)) == expected
 
 
-def test_careful_jobs_count_twice(world: RunsWorld) -> None:
-    """A `careful` job weighs twice in the followed audio, the done share, the launch factors and the pace."""
+def test_careful_jobs_are_weighted(world: RunsWorld) -> None:
+    """A `careful` job is weighted (`CAREFUL_WEIGHT`) in the followed audio, the done share, the factors and the pace."""
     make_careful(world, SEEDED_IDS[FILM])
     run_id = launch_run(world).run_id
     worker = Worker(world, run_id)

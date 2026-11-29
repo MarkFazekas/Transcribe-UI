@@ -66,7 +66,10 @@
               "resolved": true,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             }
           ],
           "suggestions": [
@@ -107,7 +110,10 @@
               "resolved": true,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             }
           ],
           "suggestions": [
@@ -176,7 +182,10 @@
               "resolved": true,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             }
           ],
           "suggestions": [
@@ -219,7 +228,10 @@
               "resolved": true,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             }
           ],
           "suggestions": [

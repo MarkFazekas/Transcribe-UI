@@ -124,6 +124,11 @@
       "additionalProperties": false,
       "description": "A batch with its items and jobs.",
       "properties": {
+        "careful_advised_jobs": {
+          "minimum": 0,
+          "title": "Careful Advised Jobs",
+          "type": "integer"
+        },
         "composition": {
           "anyOf": [
             {
@@ -156,7 +161,8 @@
         "scan_root",
         "path_flavor",
         "composition",
-        "items"
+        "items",
+        "careful_advised_jobs"
       ],
       "title": "BatchDetail",
       "type": "object"
@@ -237,6 +243,7 @@
         "removed_from_cloud",
         "subtitles_ready",
         "flagged_jobs",
+        "careful_advised",
         "audio_deleted",
         "adopted",
         "hidden"
@@ -361,6 +368,19 @@
       "additionalProperties": false,
       "description": "The selection a batch was composed from: send it back as an `edit_batch` to reopen it.",
       "properties": {
+        "careful": {
+          "default": false,
+          "title": "Careful",
+          "type": "boolean"
+        },
+        "careful_paths": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/LocalPath"
+          },
+          "title": "Careful Paths",
+          "type": "array"
+        },
         "item_languages": {
           "items": {
             "$ref": "#/$defs/ItemLanguages"
@@ -387,7 +407,9 @@
         "scan",
         "operations",
         "languages",
-        "item_languages"
+        "item_languages",
+        "careful",
+        "careful_paths"
       ],
       "title": "BatchSelection",
       "type": "object"
@@ -1990,10 +2012,68 @@
       ],
       "type": "string"
     },
+    "JobRepeat": {
+      "additionalProperties": false,
+      "description": "A repeat in a transcript that reaches the advice thresholds (`batches/advice.py`).",
+      "properties": {
+        "count": {
+          "exclusiveMinimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "words",
+            "segments"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "start_s": {
+          "minimum": 0,
+          "title": "Start S",
+          "type": "number"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "words": {
+          "exclusiveMinimum": 0,
+          "title": "Words",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "text",
+        "words",
+        "count",
+        "start_s"
+      ],
+      "title": "JobRepeat",
+      "type": "object"
+    },
     "JobView": {
       "additionalProperties": false,
       "description": "One target language of an item.",
       "properties": {
+        "careful_advised": {
+          "title": "Careful Advised",
+          "type": "boolean"
+        },
+        "compression_ratio": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Compression Ratio"
+        },
         "flagged": {
           "title": "Flagged",
           "type": "boolean"
@@ -2007,6 +2087,13 @@
         },
         "mode": {
           "$ref": "#/$defs/TranscriptionMode"
+        },
+        "repeats": {
+          "items": {
+            "$ref": "#/$defs/JobRepeat"
+          },
+          "title": "Repeats",
+          "type": "array"
         },
         "resolved": {
           "title": "Resolved",
@@ -2072,7 +2159,10 @@
         "resolved",
         "result_error",
         "result_error_code",
-        "flagged"
+        "flagged",
+        "repeats",
+        "compression_ratio",
+        "careful_advised"
       ],
       "title": "JobView",
       "type": "object"
@@ -3171,6 +3261,41 @@
       "title": "ReviewSuggestion",
       "type": "object"
     },
+    "RunDownload": {
+      "additionalProperties": false,
+      "description": "A job of a final run whose subtitles can be downloaded now (the Cloud page's next step).",
+      "properties": {
+        "batch_id": {
+          "title": "Batch Id",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "files": {
+          "minimum": 0,
+          "title": "Files",
+          "type": "integer"
+        },
+        "languages": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Languages",
+          "type": "array"
+        }
+      },
+      "required": [
+        "batch_id",
+        "created_at",
+        "files",
+        "languages"
+      ],
+      "title": "RunDownload",
+      "type": "object"
+    },
     "RunDownloadResponse": {
       "additionalProperties": false,
       "description": "The batch after the download (`downloaded` once every job has an outcome), and what was placed.",
@@ -3290,7 +3415,7 @@
     },
     "RunProgress": {
       "additionalProperties": false,
-      "description": "A run as the last `refresh_status` left it, with what the app shows while it runs.\n\nBuilt from the stored run only: elapsed time and cost are measured to `elapsed_until` (the\nrun's end, else its last refresh), never to the moment of the request; the progress fields\nare as the last refresh computed them.",
+      "description": "A run as the last `refresh_status` left it, with what the app shows while it runs.\n\nBuilt from the stored run only: elapsed time and cost are measured to `elapsed_until` (the\nrun's end, else its last refresh), never to the moment of the request (a frontend may count a\nrun that is not final on from `pod_created_at` at `price_per_hour_usd`, `runs/elapsed.py`);\nthe progress fields are as the last refresh computed them.",
       "properties": {
         "cost_so_far_usd": {
           "anyOf": [
@@ -3308,6 +3433,14 @@
           "format": "date-time",
           "title": "Deadline",
           "type": "string"
+        },
+        "downloadable_batches": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RunDownload"
+          },
+          "title": "Downloadable Batches",
+          "type": "array"
         },
         "elapsed_s": {
           "anyOf": [
@@ -3380,6 +3513,19 @@
             }
           ],
           "title": "First Running At"
+        },
+        "pod_created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pod Created At"
         },
         "pod_status": {
           "anyOf": [
@@ -3488,6 +3634,7 @@
         "worker",
         "first_running_at",
         "deadline",
+        "pod_created_at",
         "elapsed_s",
         "price_per_hour_usd",
         "cost_so_far_usd",
@@ -3499,7 +3646,8 @@
         "worker_log",
         "progress_fraction",
         "remaining_estimate_s",
-        "estimated_finish_at"
+        "estimated_finish_at",
+        "downloadable_batches"
       ],
       "title": "RunProgress",
       "type": "object"

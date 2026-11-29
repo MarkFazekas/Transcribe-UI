@@ -1,17 +1,23 @@
-"""Regression tests of the WhisperX result conversion (shapes as WhisperX 3.8.6 returns them)."""
+"""Regression tests of the WhisperX result conversion (shapes as WhisperX 3.8.6 returns them) and its log."""
 
+import logging
 import math
+from contextlib import ExitStack
 
 import pytest
 
 from transcribe_worker.engine.classes import Transcript
+from transcribe_worker.engine.constants import WHISPERX_ASR_LOGGER
 from transcribe_worker.engine.convert import build_transcript, same_text
+from transcribe_worker.engine.host import drop_language_notice, serve
 
 LANGUAGE = "hu"
 SCORE = 0.912
 AVG_LOG_PROB = -0.21
 NUMBER = "1984"
 TEXT_FIELD = "text"
+# The fake engine, as the worker names it (`pipeline.constants.ENGINE_FACTORIES`).
+FAKE_FACTORY = "transcribe_worker.engine.fake:FakeTranscriber"
 
 type Span = tuple[object, object]
 type Raw = dict[str, object]
@@ -149,3 +155,41 @@ def test_alignment_text_check(parts: list[str], expected: bool) -> None:  # noqa
     """Aligned parts must keep every letter of the segment; spacing and case may change."""
     as_segments = [{TEXT_FIELD: part} for part in parts]
     assert same_text(as_segments, [{TEXT_FIELD: "Hello there. How are you?"}]) is expected
+
+
+@pytest.mark.parametrize(
+    ("message", "kept"),
+    [
+        ("No language specified, language will be detected for each audio file (increases inference time)", False),
+        ("Performing voice activity detection using Silero...", True),
+    ],
+)
+def test_language_notice_is_dropped(message: str, *, kept: bool) -> None:
+    """Regression (M8.9): WhisperX's start-up notice about no language is dropped; every job forces one."""
+    record = logging.LogRecord(WHISPERX_ASR_LOGGER, logging.INFO, __file__, 1, message, None, None)
+
+    assert drop_language_notice(record) is kept
+
+
+class _ClosedConnection:
+    """The parent's end of the pipe as `serve` sees it: no job, then the stop message."""
+
+    def __init__(self) -> None:
+        self.sent: list[object] = []
+
+    def send(self, message: object) -> None:
+        self.sent.append(message)
+
+    def recv(self) -> None:
+        """Answer the stop message (None) at once."""
+
+
+def test_the_engine_process_drops_the_notice() -> None:
+    """The engine process attaches the notice filter to WhisperX's `asr` logger before it builds the engine."""
+    connection = _ClosedConnection()
+    whisperx_asr = logging.getLogger(WHISPERX_ASR_LOGGER)
+    with ExitStack() as stack:
+        stack.callback(whisperx_asr.removeFilter, drop_language_notice)
+        serve(connection, FAKE_FACTORY)  # type: ignore[arg-type]  # a duck-typed pipe end
+        assert drop_language_notice in whisperx_asr.filters
+    assert [message[0] for message in connection.sent if isinstance(message, tuple)] == ["ready"]

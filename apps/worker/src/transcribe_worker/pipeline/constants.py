@@ -42,6 +42,10 @@ ENGINE_FACTORIES: Final[Mapping[str, str]] = MappingProxyType(
 LOCAL_POD_ID: Final = "local"
 # Bytes per GB for the cache limit.
 BYTES_PER_GB: Final = 1024**3
+# File system whose use is logged next to the work folder's (the container's root).
+DISK_USAGE_ROOT: Final = "/"
+# Bytes per GB in the disk usage log (decimal, like the pod's disk size in the Runpod console).
+DISK_LOG_BYTES_PER_GB: Final = 1000**3
 
 # R2 region name (R2 ignores it, botocore needs one).
 R2_REGION: Final = "auto"

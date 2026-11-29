@@ -200,8 +200,6 @@ def test_setup_wizard(qtbot: QtBot, tmp_path: Path) -> None:
         wizard = window.findChild(SetupWizard)
         assert isinstance(wizard, SetupWizard)
         wait(qtbot, wizard.isVisible)
-        # Offscreen it opens at its minimum height, which squeezes the R2 permission line.
-        wizard.resize(wizard.sizeHint())
         picture(wizard, "setup-wizard")
         wizard.reject()
         settled_and_closed(qtbot, window)

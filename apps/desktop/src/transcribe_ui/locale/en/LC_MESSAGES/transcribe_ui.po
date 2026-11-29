@@ -74,7 +74,7 @@ msgid ""
 msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
-msgid "A file with its own languages is not in the selection."
+msgid "A file with its own languages or careful mode is not in the selection."
 msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
@@ -347,6 +347,37 @@ msgstr ""
 
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Cantonese"
+msgstr ""
+
+#: src/transcribe_ui/gui/selection/display.py
+msgid ""
+"Careful mode decodes more strictly, so it repeats and makes up less over "
+"music, noise and long silences, but it takes about three times the GPU "
+"time (and cost). Use it for files known to be hard, or for files a "
+"finished job's page suggests. Normal mode is right for most files."
+msgstr ""
+
+#: src/transcribe_ui/i18n/state_texts.py
+msgid "Careful mode may help some transcriptions"
+msgstr ""
+
+#: src/transcribe_ui/gui/jobs/display.py
+#, python-brace-format
+msgid ""
+"Careful mode may help {count} transcription: its text repeats itself many"
+" times in a row."
+msgid_plural ""
+"Careful mode may help {count} transcriptions: their text repeats itself "
+"many times in a row."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/transcribe_ui/gui/selection/widgets.py
+msgid "Careful transcription"
+msgstr ""
+
+#: src/transcribe_ui/gui/selection/view.py
+msgid "Careful transcription for every file"
 msgstr ""
 
 #: src/transcribe_ui/i18n/language_names.py
@@ -750,6 +781,10 @@ msgstr ""
 msgid "Download subtitles of job {batch_id}"
 msgstr ""
 
+#: src/transcribe_ui/gui/cloud/download_step.py
+msgid "Download subtitles..."
+msgstr ""
+
 #: src/transcribe_ui/gui/download/others_view.py
 msgid "Download..."
 msgstr ""
@@ -1096,6 +1131,13 @@ msgstr ""
 msgid "Job"
 msgstr ""
 
+#: src/transcribe_ui/gui/cloud/download_display.py
+#, python-brace-format
+msgid "Job of {created}: {count} file ({languages})"
+msgid_plural "Job of {created}: {count} files ({languages})"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/transcribe_ui/gui/navigation/job_entry.py
 #, python-brace-format
 msgid "Job {batch_id}"
@@ -1376,6 +1418,10 @@ msgstr ""
 msgid "No media file is at or below this path."
 msgstr ""
 
+#: src/transcribe_ui/gui/cloud/sections.py
+msgid "No run yet."
+msgstr ""
+
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "No speech"
 msgstr ""
@@ -1478,7 +1524,9 @@ msgid ""
 msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
-msgid "Only transcriptions that failed or found no speech can be retried."
+msgid ""
+"Only transcriptions that failed, found no speech or may be better in "
+"careful mode can be retried."
 msgstr ""
 
 #: src/transcribe_ui/gui/jobs/view.py
@@ -2175,6 +2223,10 @@ msgid "Stopped"
 msgstr ""
 
 #: src/transcribe_ui/i18n/state_texts.py
+msgid "Stopped before its end"
+msgstr ""
+
+#: src/transcribe_ui/i18n/state_texts.py
 msgid "Stopped by the user."
 msgstr ""
 
@@ -2802,6 +2854,11 @@ msgid ""
 "replace it."
 msgstr ""
 
+#: src/transcribe_ui/gui/jobs/display.py
+#, python-brace-format
+msgid "The text repeats itself (it compresses {ratio}x)"
+msgstr ""
+
 #: src/transcribe_ui/gui/settings/about.py
 msgid "The third-party licences are included only in release builds."
 msgstr ""
@@ -2884,6 +2941,12 @@ msgstr ""
 msgid "This is not possible for a job uploaded from another computer."
 msgstr ""
 
+#: src/transcribe_ui/gui/jobs/display.py
+msgid ""
+"This is often a transcription error over music, noise or silence, but it "
+"can be real speech; the Reason column says what repeats and where."
+msgstr ""
+
 #: src/transcribe_ui/gui/download/others_view.py
 msgid "This job is being added to this computer's jobs."
 msgstr ""
@@ -2911,6 +2974,12 @@ msgid ""
 "environment variables instead, then restart the app."
 msgstr ""
 
+#: src/transcribe_ui/i18n/error_texts.py
+msgid ""
+"This transcription is already in a retry job; open that job, or clean it "
+"up first to retry again."
+msgstr ""
+
 #: src/transcribe_ui/gui/settings/account_texts.py
 #: src/transcribe_ui/gui/settings/texts.py
 msgid "This value is not valid."
@@ -2926,6 +2995,13 @@ msgstr ""
 
 #: src/transcribe_ui/gui/selection/display.py
 msgid "Tick the files to transcribe."
+msgstr ""
+
+#: src/transcribe_ui/gui/jobs/display.py
+msgid ""
+"Tick them and use Retry ticked files to transcribe them again in careful "
+"mode, which takes about three times the GPU time. Download the retry job "
+"with overwriting to replace the subtitles placed before."
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/form.py
@@ -3237,6 +3313,13 @@ msgstr ""
 #: src/transcribe_ui/gui/review/viewmodel.py
 msgid "Your review choices are not applied yet; open Review to apply them."
 msgstr ""
+
+#: src/transcribe_ui/gui/jobs/display.py
+#, python-brace-format
+msgid "and {count} more place"
+msgid_plural "and {count} more places"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/transcribe_ui/cli/parser.py
 msgid ""
@@ -3670,9 +3753,19 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/transcribe_ui/gui/jobs/display.py
+#, python-brace-format
+msgid "{kind} (careful)"
+msgstr ""
+
 #: src/transcribe_ui/gui/selection/display.py
 #, python-brace-format
 msgid "{languages} (this file)"
+msgstr ""
+
+#: src/transcribe_ui/gui/selection/display.py
+#, python-brace-format
+msgid "{languages}, careful"
 msgstr ""
 
 #: src/transcribe_ui/gui/selection/display.py
@@ -3766,4 +3859,9 @@ msgid "{unknown_batches} of the jobs was uploaded from another computer."
 msgid_plural "{unknown_batches} of the jobs were uploaded from another computer."
 msgstr[0] ""
 msgstr[1] ""
+
+#: src/transcribe_ui/gui/jobs/display.py
+#, python-brace-format
+msgid "“{text}” repeats {count} times in a row at {at}"
+msgstr ""
 

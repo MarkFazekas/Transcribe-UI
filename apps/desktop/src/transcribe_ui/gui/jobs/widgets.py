@@ -1,11 +1,10 @@
-"""Widgets the jobs list and the job page share: read-only tables, a row of buttons, an error banner."""
+"""Widgets the jobs list and the job page share: a row of buttons, an error banner."""
 
 from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QPushButton, QTableWidget, QTableWidgetItem, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget
 
 from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.dialogs import wrapped_label
@@ -19,32 +18,6 @@ if TYPE_CHECKING:
 
 # Called with the button that was clicked.
 type OnPress = Callable[[JobButton], None]
-
-
-def read_only_cell(text: str) -> QTableWidgetItem:
-    """Return a table cell the user can select but neither edit nor tick."""
-    cell = QTableWidgetItem(text)
-    cell.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-    return cell
-
-
-def fill_table(table: QTableWidget, rows: list[list[str]]) -> None:
-    """Replace the table's rows with read-only cells."""
-    table.setRowCount(len(rows))
-    for row_index, row in enumerate(rows):
-        for column_index, text in enumerate(row):
-            table.setItem(row_index, column_index, read_only_cell(text))
-
-
-def row_table(columns: list[str], parent: QWidget) -> QTableWidget:
-    """Return a table of whole-row single selection with these column titles."""
-    table = QTableWidget(parent)
-    table.setColumnCount(len(columns))
-    table.setHorizontalHeaderLabels(columns)
-    table.verticalHeader().setVisible(False)
-    table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-    table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
-    return table
 
 
 class ButtonRow(QWidget):

@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import AwareDatetime, Field, NonNegativeInt
+from pydantic import AwareDatetime, Field, NonNegativeFloat, NonNegativeInt, PositiveInt
 
 from transcribe_contracts.classes import BatchId, MediaKind, TranscriptionMode, Ulid
 from transcribe_ui.api.base import FrozenModel, LocalPath, PathFlavor
@@ -46,6 +46,7 @@ type BatchLabel = Literal[
     "removed_from_cloud",
     "subtitles_ready",
     "flagged_jobs",
+    "careful_advised",
     "audio_deleted",
     "adopted",
     "hidden",
@@ -56,6 +57,20 @@ class OkResponse(FrozenModel):
     """Base of the success responses of this package (`status` "ok", written first)."""
 
     status: Literal["ok"] = "ok"
+
+
+class JobRepeat(FrozenModel):
+    """A repeat in a transcript that reaches the advice thresholds (`batches/advice.py`)."""
+
+    # A word or phrase inside one segment (`words`), or segments with the same text (`segments`).
+    kind: Literal["words", "segments"]
+    # The repeated word, phrase or segment text, as the worker reported it (case-folded, no punctuation).
+    text: str
+    words: PositiveInt
+    # Times it repeats in a row.
+    count: PositiveInt
+    # Where it starts, in seconds from the start of the audio.
+    start_s: NonNegativeFloat
 
 
 class JobView(FrozenModel):
@@ -78,6 +93,15 @@ class JobView(FrozenModel):
     # It failed or found no speech: a retry batch can take it (while the batch lists
     # `create_retry_batch`).
     flagged: bool
+    # What makes careful mode advisable for its transcript (M8.9, `batches/advice.py`): the repeats
+    # that reach the thresholds, the most repetitions first, and the text's highest compression
+    # ratio when it is over the limit (the text repeats itself), else None. Empty and None when
+    # nothing does, or when its worker reported nothing (no result yet, a failure, an older worker).
+    repeats: tuple[JobRepeat, ...]
+    compression_ratio: NonNegativeFloat | None
+    # A finished `ok` transcription in normal mode with such a repeat or ratio: a careful retry
+    # batch can take it (while the batch lists `create_retry_batch`).
+    careful_advised: bool
 
 
 class BatchItem(FrozenModel):
@@ -133,6 +157,8 @@ class BatchSelection(FrozenModel):
     operations: tuple[SelectionOperation, ...] = Field(min_length=1)
     languages: TargetLanguages
     item_languages: tuple[ItemLanguages, ...]
+    careful: bool = False
+    careful_paths: tuple[LocalPath, ...] = ()
 
 
 class BatchDetail(FrozenModel):
@@ -145,6 +171,8 @@ class BatchDetail(FrozenModel):
     # batch and for a batch created before the app kept it.
     composition: BatchSelection | None
     items: tuple[BatchItem, ...]  # noqa: WPS110 -- the batch's items
+    # How many of its finished transcriptions careful mode may help (their `careful_advised`).
+    careful_advised_jobs: NonNegativeInt
 
 
 class ReviewSuggestion(FrozenModel):

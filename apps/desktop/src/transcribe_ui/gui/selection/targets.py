@@ -1,9 +1,10 @@
-"""The languages a new job transcribes into: the job's, and other ones for single files (§3.3).
+"""The languages a new job transcribes into, and in which mode: the job's, and single files' (§3.3).
 
 Qt-free. The job's languages apply to every selected file; a file can have its own instead
 (`item_languages`). A file's own languages are kept while it is unticked, so ticking it again
 brings them back, but a request names only the files the latest preview selected (the
-backend refuses an entry for a file outside the selection).
+backend refuses an entry for a file outside the selection). Careful mode works the same way:
+every file (`careful`), or single files (`careful_paths`), normal mode otherwise.
 """
 
 from collections.abc import Callable, Iterable, Mapping
@@ -13,17 +14,62 @@ from transcribe_ui.batches.classes import ItemLanguages
 from transcribe_ui.gui.selection.constants import Languages
 
 
-class TargetModel:
-    """The job's target languages and each file's own ones."""
+class CarefulChoice:
+    """Which files are transcribed in careful mode: every file (the job's choice), or single files."""
 
     def __init__(self, notify: Callable[[], None]) -> None:
-        """Start without languages; `notify` tells the page about a change."""
+        """Start with normal mode for every file; `notify` tells about a change."""
+        self._notify = notify
+        self.every = False
+        # The files chosen one by one, in the order they were chosen.
+        self._files: dict[str, None] = {}
+
+    def use_every(self, *, careful: bool) -> None:
+        """Transcribe every file carefully, or only the files chosen one by one."""
+        self.every = careful
+        self._notify()
+
+    def use_file(self, path: str, *, careful: bool) -> None:
+        """Choose careful mode for a single file, or take it back."""
+        self._files.pop(path, None)
+        if careful:
+            self._files[path] = None
+        self._notify()
+
+    def chosen(self, path: str) -> bool:
+        """Return whether the file itself is chosen for careful mode."""
+        return path in self._files
+
+    def of(self, path: str) -> bool:
+        """Return whether a file is transcribed carefully (every file, or this one)."""
+        return self.every or path in self._files
+
+    def files(self) -> frozenset[str]:
+        """Return the files chosen one by one."""
+        return frozenset(self._files)
+
+    def paths(self, selected: frozenset[str]) -> tuple[str, ...]:
+        """Return the request's `careful_paths`: the selected files chosen one by one."""
+        return tuple(path for path in self._files if path in selected)
+
+    def reset(self, *, every: bool, paths: Iterable[str]) -> None:
+        """Start again with these choices (no notification: the caller notifies)."""
+        self.every = every
+        self._files = dict.fromkeys(paths)
+
+
+class TargetModel:
+    """The job's target languages and modes, and each file's own ones."""
+
+    def __init__(self, notify: Callable[[], None]) -> None:
+        """Start without languages, in normal mode; `notify` tells the page about a change."""
         self._notify = notify
         self.languages: tuple[str, ...] = ()
         # Counts the changes, so the tree's language column repaints only then.
         self.version = 0
         # Own languages per file path, in the order they were set.
         self._own: dict[str, tuple[str, ...]] = {}
+        self.careful = CarefulChoice(self._changed)
 
     def use_languages(self, languages: tuple[str, ...]) -> None:
         """Set the job's languages."""
@@ -57,10 +103,20 @@ class TargetModel:
                 entries.append(ItemLanguages(path=path, languages=languages))
         return tuple(entries)
 
-    def reset(self, languages: tuple[str, ...], own: Iterable[ItemLanguages] = ()) -> None:
-        """Start again with these languages (a reopened job's, or the ones kept for a new job)."""
+    def reset(
+        self,
+        languages: tuple[str, ...],
+        own: Iterable[ItemLanguages] = (),
+        careful: tuple[bool, Iterable[str]] = (False, ()),
+    ) -> None:
+        """Start again with these languages and modes (a reopened job's, or the languages kept for a new job).
+
+        `careful`: whether every file is transcribed carefully, and the single files that are.
+        """
         self.languages = languages
         self._own = {entry.path: entry.languages for entry in own}
+        every, paths = careful
+        self.careful.reset(every=every, paths=paths)
         self._changed()
 
     def _changed(self) -> None:

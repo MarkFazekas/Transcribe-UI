@@ -67,6 +67,8 @@
         ]
       }
     ],
+    "careful": false,
+    "careful_paths": [],
     "confirm_existing_languages": true,
     "action": "create_batch"
   },
@@ -147,6 +149,8 @@
         ]
       }
     ],
+    "careful": false,
+    "careful_paths": [],
     "confirm_existing_languages": false,
     "action": "edit_batch",
     "batch_id": "batch_20261127_120000"
@@ -228,6 +232,8 @@
         ]
       }
     ],
+    "careful": false,
+    "careful_paths": [],
     "confirm_existing_languages": true,
     "action": "edit_batch",
     "batch_id": "batch_20261127_120000"

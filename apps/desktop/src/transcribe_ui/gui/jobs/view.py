@@ -20,15 +20,13 @@ from PySide6.QtWidgets import (
 )
 
 from transcribe_ui.gui.dialogs import wrapped_label
-from transcribe_ui.gui.jobs.constants import CELL_SEPARATOR
-from transcribe_ui.gui.jobs.display import JobButton, JobRow, TranscriptionRow
+from transcribe_ui.gui.jobs.constants import CELL_SEPARATOR, FILE_COLUMN, NOTES_COLUMN, PATH_COLUMN, RETRY_COLUMN
+from transcribe_ui.gui.jobs.display import JobButton, JobRow, TranscriptionRow, advice_summary
 from transcribe_ui.gui.jobs.viewmodel import JobPageModel, JobsListModel
-from transcribe_ui.gui.jobs.widgets import ButtonRow, ErrorBanner, fill_table, row_table
+from transcribe_ui.gui.jobs.widgets import ButtonRow, ErrorBanner
 from transcribe_ui.gui.steps.view import StepHeader
+from transcribe_ui.gui.tables import fill_table, row_table, size_columns
 from transcribe_ui.i18n.catalog import tr
-
-# Column of the job page's table that holds the Retry tick box.
-RETRY_COLUMN = 0
 
 
 def _list_columns() -> list[str]:
@@ -69,7 +67,7 @@ class JobsListView(QWidget):
         layout.addWidget(self.show_hidden)
         self.banner = ErrorBanner(model.reload, self)
         layout.addWidget(self.banner)
-        self.table = row_table(_list_columns(), self)
+        self.table = row_table(_list_columns(), self, stretch=NOTES_COLUMN)
         # A double click first selects its row, so it opens the selected job.
         self.table.cellDoubleClicked.connect(self._open_selected)
         self.table.itemSelectionChanged.connect(self._selection_changed)
@@ -97,7 +95,7 @@ class JobsListView(QWidget):
                 self.table.clearSelection()
                 if self._selected is not None:
                     self.table.selectRow(batch_ids.index(self._selected))
-            self.table.resizeColumnsToContents()
+            size_columns(self.table)
         self._show_buttons()
 
     def selected(self) -> str | None:
@@ -147,7 +145,7 @@ class JobsListView(QWidget):
 
 
 class JobHeaderView(QWidget):
-    """The job's title, its status and counts, and its labels."""
+    """The job's title, its status and counts, its labels, and the careful advice."""
 
     def __init__(self, parent: QWidget) -> None:
         """Start empty."""
@@ -160,6 +158,15 @@ class JobHeaderView(QWidget):
         layout.addWidget(self.summary)
         self.labels = wrapped_label("", self)
         layout.addWidget(self.labels)
+        # The note on the transcriptions careful mode may help (hidden without one).
+        self.advice = wrapped_label("", self)
+        self.advice.hide()
+        layout.addWidget(self.advice)
+
+    def show_advice(self, advice: str) -> None:
+        """Show the note on the transcriptions careful mode may help; "" hides it."""
+        self.advice.setText(advice)
+        self.advice.setVisible(bool(advice))
 
     def show_job(self, header: JobRow | None, batch_id: str | None) -> None:
         """Show a loaded job, or only the id of one still loading."""
@@ -232,7 +239,12 @@ class JobPageView(QWidget):
         self.steps = StepHeader(self)
         self.header = JobHeaderView(self)
         self.banner = ErrorBanner(model.reload, self)
-        self.table = row_table(_page_columns(), self)
+        self.table = row_table(
+            _page_columns(),
+            self,
+            stretch=PATH_COLUMN,
+            middle=frozenset((FILE_COLUMN, PATH_COLUMN)),
+        )
         self.table.itemChanged.connect(self._tick_changed)
         self.button_row = ButtonRow(self)
         for widget in (self.header, self.banner, self.table, self.button_row):
@@ -248,12 +260,13 @@ class JobPageView(QWidget):
         header = model.header
         self.steps.show_stage(None if header is None else header.stage)
         self.header.show_job(header, model.batch_id)
+        self.header.show_advice(advice_summary(model.detail))
         self.banner.show_error(model.error)
         if model.rows != self._shown:
             self._shown = model.rows
             with QSignalBlocker(self.table):
                 self._fill_rows()
-            self.table.resizeColumnsToContents()
+            size_columns(self.table)
         self.button_row.show_buttons(model.batch_id, model.buttons, self._press)
 
     def _fill_rows(self) -> None:

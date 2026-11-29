@@ -1,37 +1,35 @@
 """The Cloud page's current run: its state, progress and countdown, Start, Stop or Cancel, Refresh now.
 
 Binds to the view-models and decides nothing: the shown values are the display data of
-`gui/cloud/display.py`, the countdown is repainted each second from the backend's
-`estimated_finish_at`, and a click calls a view-model or the page's callback.
+`gui/cloud/display.py`; each second, while the run is not final, the countdown to the backend's
+`estimated_finish_at` and the elapsed time and cost so far (from the pod's creation, by the
+backend's rule) are repainted; a click calls a view-model or the page's callback. The progress
+bar keeps its row while the run is not final (empty while the progress is unknown), so the rows
+below it do not move.
 """
 
 from collections.abc import Callable
 from functools import partial
 from html import escape
-from pathlib import Path
 
-from PySide6.QtCore import QTimer, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFormLayout, QGroupBox, QHBoxLayout, QLabel, QProgressBar, QPushButton, QWidget
 
 from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.cloud.area import CloudModels
-from transcribe_ui.gui.cloud.constants import COUNTDOWN_TICK_MS, PROGRESS_SCALE
-from transcribe_ui.gui.cloud.display import RunView, countdown_text, run_view
+from transcribe_ui.gui.cloud.clock import RunClock, clock_moves
+from transcribe_ui.gui.cloud.constants import CLOCK_FIELDS, COUNTDOWN_TICK_MS, PROGRESS_SCALE
+from transcribe_ui.gui.cloud.display import RunView, run_view
+from transcribe_ui.gui.cloud.download_step import DownloadStep
 from transcribe_ui.gui.cloud.key import needs_key_hint
-from transcribe_ui.gui.cloud.ports import Clock
-from transcribe_ui.gui.dialogs import wrapped_label
+from transcribe_ui.gui.cloud.ports import Clock, RunLinks
+from transcribe_ui.gui.dialogs import open_file, wrapped_label
 from transcribe_ui.i18n.catalog import tr
 
 # Opens a job's page (its batch id).
 type OpenJob = Callable[[str], object]
 # What a button does.
 type Action = Callable[[], object]
-
-
-def open_file(path: Path) -> None:
-    """Open a file (a kept worker log) with the system's viewer."""
-    QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
 
 def _call(action: Action, *_qt_arguments: object) -> None:
@@ -42,6 +40,13 @@ def push_button(text: str, on_click: Action, parent: QWidget, *, primary: bool =
     """Return a button that calls `on_click` (without Qt's `checked` argument; `primary`: in the accent colour)."""
     button = PrimaryButton(text, parent) if primary else QPushButton(text, parent)
     button.clicked.connect(partial(_call, on_click))
+    return button
+
+
+def _start_button(on_start: Action, parent: QWidget) -> PrimaryButton:
+    """Return Start transcription: the next step, except while subtitles wait for their download."""
+    button = PrimaryButton(tr("Start transcription..."), parent)
+    button.clicked.connect(partial(_call, on_start))
     return button
 
 
@@ -87,8 +92,6 @@ def _texts(view: RunView) -> dict[str, str]:
         "file": view.current_file,
         "job": _job_link(view.current_job),
         "done": view.done,
-        "elapsed": view.elapsed,
-        "cost": view.cost,
         "deadline": view.deadline if ongoing else "",
         "updated": view.updated if ongoing else "",
         "end": view.end_reason,
@@ -98,18 +101,19 @@ def _texts(view: RunView) -> dict[str, str]:
 
 
 class RunButtons(QWidget):
-    """Start transcription, Stop or Cancel (Q34), Refresh now."""
+    """Download subtitles... after a final run, Start transcription, Stop or Cancel (Q34), Refresh now."""
 
-    def __init__(self, models: CloudModels, on_start: Action, parent: QWidget) -> None:
-        """Start transcription calls `on_start`; Stop and Refresh now call the view-models."""
+    def __init__(self, models: CloudModels, links: RunLinks, parent: QWidget) -> None:
+        """Start transcription and Download subtitles... call `links`; Stop and Refresh now call the view-models."""
         super().__init__(parent)
         self._models = models
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.start_button = push_button(tr("Start transcription..."), on_start, self, primary=True)
+        self.download_button = DownloadStep(links.open_download, self)
+        self.start_button = _start_button(links.on_start, self)
         self.stop_button = push_button(tr("Stop"), models.actions.stop, self)
         self.refresh_button = push_button(tr("Refresh now"), models.poll.refresh_now, self)
-        for button in (self.start_button, self.stop_button, self.refresh_button):
+        for button in (self.download_button, self.start_button, self.stop_button, self.refresh_button):
             layout.addWidget(button)
         layout.addStretch()
 
@@ -128,6 +132,12 @@ class RunButtons(QWidget):
         self.stop_button.setEnabled(not models.actions.stopping and not missing)
         self.stop_button.setToolTip(no_key)
         self.refresh_button.setEnabled(not models.poll.checking)
+        self._show_downloads()
+
+    def _show_downloads(self) -> None:
+        self.download_button.show_run(self._models.runs.current)
+        # One next step at a time: while subtitles wait for their download, that is the next step.
+        self.start_button.mark_next_step(not self.download_button.offers)
 
 
 class RunFields(QWidget):
@@ -155,19 +165,21 @@ class RunFields(QWidget):
         self._view = view
         texts = {} if view is None else _texts(view)
         for key, label in self.labels.items():
-            if key != "remaining":
+            if key not in CLOCK_FIELDS:
                 self._show(label, texts.get(key, ""))
-        progress = None if view is None or view.final else view.progress
-        self._form.setRowVisible(self.progress, progress is not None)
-        if view is not None and progress is not None:
-            self.progress.setValue(progress)
+        ongoing = view is not None and not view.final
+        # The bar keeps its row while the run is not final: empty until the progress is known.
+        self._form.setRowVisible(self.progress, ongoing)
+        if view is not None and ongoing:
+            self.progress.setValue(view.progress or 0)
             self.progress.setFormat(view.progress_text)
         log = None if view is None else view.worker_log
         self._form.setRowVisible(self.log_button, log is not None)
 
-    def show_countdown(self, text: str) -> None:
-        """Show the remaining time (hidden when unknown)."""
-        self._show(self.labels["remaining"], text)
+    def show_clock(self, remaining: str, elapsed: str, cost: str) -> None:
+        """Show the remaining time, the elapsed time and the cost so far (each hidden when unknown)."""
+        for key, text in zip(CLOCK_FIELDS, (remaining, elapsed, cost), strict=True):
+            self._show(self.labels[key], text)
 
     def _show(self, label: QLabel, text: str) -> None:
         label.setText(text)
@@ -186,22 +198,22 @@ class RunPanel(QGroupBox):
         self,
         models: CloudModels,
         clock: Clock,
-        on_start: Action,
-        on_open_job: OpenJob,
+        links: RunLinks,
         parent: QWidget | None = None,
     ) -> None:
-        """Bind to the view-models; Start transcription calls `on_start`, a job's link `on_open_job`."""
+        """Bind to the view-models; the buttons and the job's link lead to `links`."""
         super().__init__(tr("Transcription in the cloud"), parent)
         self._models = models
         self._clock = clock
-        self.buttons = RunButtons(models, on_start, self)
+        self.buttons = RunButtons(models, links, self)
         self.note = wrapped_label("", self)
         self._empty = wrapped_label(
             tr("No transcription has run yet. Start transcription sends every uploaded job to a cloud machine."),
             self,
         )
-        self.fields = RunFields(on_open_job, self)
+        self.fields = RunFields(links.open_job, self)
         self.countdown = QTimer(self)
+        self._run_clock = RunClock()
         self._view: RunView | None = None
         self._build()
 
@@ -216,13 +228,14 @@ class RunPanel(QGroupBox):
         self.note.setText(note if error is None else error.message)
         self.fields.show_run(self._view)
         self.buttons.show_run(self._view)
-        self.show_countdown()
+        self.show_clock()
 
-    def show_countdown(self) -> None:
-        """Repaint the remaining time; the timer runs only while there is one to count down."""
-        finish = None if self._view is None else self._view.finish_at
-        self.fields.show_countdown(countdown_text(finish, self._clock()))
-        if finish is None:
+    def show_clock(self) -> None:
+        """Repaint the remaining time, the elapsed time and the cost; the timer runs only while one of them moves."""
+        current = self._models.runs.current
+        texts = self._run_clock.texts(current, self._clock())
+        self.fields.show_clock(*texts)
+        if not clock_moves(current):
             self.countdown.stop()
         elif not self.countdown.isActive():
             self.countdown.start()
@@ -232,7 +245,7 @@ class RunPanel(QGroupBox):
         for widget in (self.buttons, self.note, self._empty, self.fields):
             column.addRow(widget)
         self.countdown.setInterval(COUNTDOWN_TICK_MS)
-        self.countdown.timeout.connect(self.show_countdown)
+        self.countdown.timeout.connect(self.show_clock)
         models = self._models
         for model in (models.runs, models.poll, models.actions, models.key):
             model.subscribe(self.refresh)

@@ -33,16 +33,16 @@
         "fingerprint": "0281069c66367147b1d9bc2c3a90ef89b1cf9b4c8b88e8b71242274ea68be908"
       },
       "test_mode": false,
-      "weighted_duration_s": 240.0,
-      "max_runtime_s": 1536,
+      "weighted_duration_s": 360.0,
+      "max_runtime_s": 1704,
       "cost": {
         "low_usd": 0.02,
-        "high_usd": 0.09,
+        "high_usd": 0.1,
         "price_per_hour_usd": 0.27,
         "price_source": "catalog",
         "note": null
       },
-      "fingerprint": "f4bc0bb91363ff07f50c14cf9bb5129abd08b3b7f0a390992a6661d9af0dcd9e",
+      "fingerprint": "ebae5d7bc5dbc6f0320d5a4234abf8c90425c22cbf2cce60b1d88b4571d7d3d1",
       "wait": {
         "default_s": 3600,
         "min_s": 300,

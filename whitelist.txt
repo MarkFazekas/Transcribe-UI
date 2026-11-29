@@ -104,6 +104,7 @@ finditer
 flac
 fmpeg
 fmt
+focusframehmargin
 formatter
 fromkeys
 fromtimestamp
@@ -137,6 +138,8 @@ gpus
 groupby
 hashable
 hdiutil
+headermargin
+headersection
 hhmmss
 hiddenimports
 hoc
@@ -275,11 +278,13 @@ pofile
 popen
 popitem
 popleft
+pos
 posix
 prefetch
 prefetcher
 preprocess
 preselected
+pretrained
 prog
 pthreads
 pushbutton
@@ -327,6 +332,7 @@ rrggbb
 runnable
 runnables
 runpod
+safetensors
 samefile
 sdk
 selectable
@@ -481,3 +487,4 @@ gh
 prerelease
 a25
 checksums
+addfinalizer

@@ -27,8 +27,14 @@ from PySide6.QtWidgets import (
 from transcribe_ui.discovery.constants import NAME_FILTER_MAX_LENGTH
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.selection.choices import LanguageChoice
-from transcribe_ui.gui.selection.constants import LANGUAGE_SEPARATOR, NAME_FILTER_DELAY_MS, Languages
+from transcribe_ui.gui.selection.constants import (
+    LANGUAGE_SEPARATOR,
+    NAME_FILTER_DELAY_MS,
+    WARNING_PATH_COLUMN,
+    Languages,
+)
 from transcribe_ui.gui.selection.filters import FilterInput
+from transcribe_ui.gui.tables import set_up_columns, size_columns
 from transcribe_ui.i18n.catalog import tr
 
 # Told the languages ticked, in the order offered.
@@ -37,6 +43,8 @@ type OnLanguages = Callable[[Languages], None]
 type OwnLanguages = Languages | None
 # Told a file's own languages.
 type OnOwnLanguages = Callable[[OwnLanguages], None]
+# Told whether a file is transcribed carefully.
+type OnCareful = Callable[[bool], None]
 # The languages a chooser offers.
 type Offered = tuple[LanguageChoice, ...]
 # The choices of a combo box: the value it stands for and its label.
@@ -287,22 +295,27 @@ class FilterBar(QWidget):
 
 
 class FileLanguages(QWidget):
-    """The languages of the file selected in the tree: the job's, or its own.
+    """The languages of the file selected in the tree (the job's, or its own), and its careful mode.
 
     Unticking "Same as the job" lets the user tick the file's own languages; until one is
     ticked the file keeps the job's, and the box stays unticked (even when the job has none).
     """
 
-    def __init__(self, on_change: OnOwnLanguages, parent: QWidget) -> None:
-        """Hidden until a selected file is shown; a change calls `on_change` (None: the job's languages)."""
+    def __init__(self, on_change: OnOwnLanguages, on_careful: OnCareful, parent: QWidget) -> None:
+        """Hidden until a selected file is shown; a change calls `on_change` (None: the job's languages).
+
+        Its careful box calls `on_careful`.
+        """
         super().__init__(parent)
         self._on_change = on_change
         self.title = QLabel(self)
         self.same = QCheckBox(tr("Same as the job"), self)
         self.same.toggled.connect(self._same_toggled)
         self.checks = LanguageChecks(self._picked, self)
+        self.careful = QCheckBox(tr("Careful transcription"), self)
+        self.careful.toggled.connect(on_careful)
         layout = plain_box(self)
-        add_all(layout, (self.title, self.same, self.checks))
+        add_all(layout, (self.title, self.same, self.checks, self.careful))
         layout.addStretch()
         self._job: Languages = ()
         # The file shown, and whether its own languages are being chosen (none ticked yet).
@@ -335,6 +348,13 @@ class FileLanguages(QWidget):
         self.checks.show_languages(offered, ticked)
         self.checks.setEnabled(not same)
 
+    def show_careful(self, *, own: bool, every: bool, tooltip: str) -> None:
+        """Show the file's careful box: ticked when the file or every file is careful, fixed for every file."""
+        with QSignalBlocker(self.careful):
+            self.careful.setChecked(own or every)
+        self.careful.setEnabled(not every)
+        self.careful.setToolTip(tooltip)
+
     def _same_toggled(self, same: bool) -> None:  # noqa: FBT001 -- a Qt slot gets the state positionally
         self._choosing = not same and not self._job
         self.checks.setEnabled(not same)
@@ -346,6 +366,15 @@ class FileLanguages(QWidget):
         self._on_change(languages or None)
 
 
+def _warnings_table(parent: QWidget) -> QTreeWidget:
+    """Return the list of warnings: a warning and its path (elided in the middle, taking the width left) per row."""
+    table = QTreeWidget(parent)
+    table.setHeaderLabels([tr("Warning"), tr("Path")])
+    table.setRootIsDecorated(False)
+    set_up_columns(table, WARNING_PATH_COLUMN, frozenset((WARNING_PATH_COLUMN,)))
+    return table
+
+
 class WarningsBox(QWidget):
     """The scan's and the selection's warnings, collapsed behind a button; hidden while there are none."""
 
@@ -354,9 +383,7 @@ class WarningsBox(QWidget):
         super().__init__(parent)
         self.toggle = QToolButton(self)
         self.toggle.setCheckable(True)
-        self.table = QTreeWidget(self)
-        self.table.setHeaderLabels([tr("Warning"), tr("Path")])
-        self.table.setRootIsDecorated(False)
+        self.table = _warnings_table(self)
         self.toggle.toggled.connect(self.table.setVisible)
         add_all(plain_box(self, QVBoxLayout), (self.toggle, self.table))
         self._rows: tuple[tuple[str, str], ...] = ()
@@ -373,3 +400,4 @@ class WarningsBox(QWidget):
         self.toggle.setText(tr("Warnings ({count})").format(count=count))
         self.table.clear()
         self.table.addTopLevelItems([QTreeWidgetItem(list(row)) for row in rows])
+        size_columns(self.table)

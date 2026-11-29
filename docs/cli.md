@@ -365,7 +365,8 @@ returns `needs_confirmation` is sent again with the confirmations set.
 3. **Look at the folder** (optional): [`scan_tree`](#scan_tree) lists the media files and their
    subtitles; [`preview_selection`](#preview_selection) shows what a selection would pick.
 4. **Create the batch**: [`create_batch`](#create_batch) with the folder, the selection
-   operations and the target languages. If a selected file already has a subtitle in a target
+   operations and the target languages (and `careful` or `careful_paths` for files known to be
+   hard to transcribe, below). If a selected file already has a subtitle in a target
    language, the answer is `needs_confirmation` (exit code 3) with `confirm_existing_languages`;
    send the request again with it set to `true`. Keep `batch.summary.batch_id`.
 5. **Review**: [`start_review`](#start_review), then [`review_batch`](#review_batch), which
@@ -387,9 +388,11 @@ returns `needs_confirmation` is sent again with the confirmations set.
    still waits.
 9. **Place the subtitles**: [`plan_download`](#plan_download) shows where each subtitle would go
    (optional), then [`run_download`](#run_download) downloads and places them. If it asks to
-   confirm replacing existing files, set `confirm_overwrite`. Jobs that failed or found no speech
-   can be retried with [`create_retry_batch`](#create_retry_batch), which goes through steps 7
-   to 9 again.
+   confirm replacing existing files, set `confirm_overwrite`. Jobs that failed or found no speech,
+   and finished jobs whose text repeats itself (`careful_advised` in
+   [`get_batch`](#get_batch)), can be retried in careful mode with
+   [`create_retry_batch`](#create_retry_batch), which goes through steps 7 to 9 again (place the
+   retried subtitles with `overwrite` to replace the earlier ones).
 10. **Clean up the cloud**: [`cleanup_cloud`](#cleanup_cloud) with the scope `audio` or
     `everything` deletes what the batch left in R2 (it asks for `confirm`).
 
@@ -919,8 +922,18 @@ The selection fields of `create_batch` and [`edit_batch`](#edit_batch):
 - `item_languages`: other target languages for single files (default: none). Each entry has
   `path`, the file's path exactly as the scan reported it, and `languages`, at least one language,
   none twice. A path that is not in the selection is refused with `path_not_selected`.
+- `careful`: transcribe every selected file in careful mode (default `false`).
+- `careful_paths`: single files to transcribe in careful mode (default: none), each path exactly
+  as the scan reported it, none twice; a path that is not in the selection is refused with
+  `path_not_selected`. The batch's `composition` keeps them as the scan spells them.
 - `confirm_existing_languages`: create jobs also for languages a file already has a (not forced)
   sidecar subtitle in (default `false`; without it such a request needs a confirmation).
+
+Careful mode decodes more strictly (beam search, temperature fallback, a stricter voice
+detection), so it repeats and makes up less over music, noise and long silences, but it takes
+about three times the GPU time and cost; [`plan_launch`](#plan_launch) counts a careful job three
+times. Normal mode is the default and right for most files; use careful mode for files known to
+be hard, or the ones a finished batch advises (`careful_advised`, [`get_batch`](#get_batch)).
 
 - Request fields: the batch selection above.
 - Response: `batch`, a batch with its `summary` (`batch_id`, `phase`, counts, `languages`,
@@ -931,7 +944,8 @@ The selection fields of `create_batch` and [`edit_batch`](#edit_batch):
   `warnings`, the scan's.
 - Confirmations: `existing_languages` (field `confirm_existing_languages`, `set_to` `true`):
   `details.files` lists the files and their languages.
-- Notable errors: `nothing_selected`, `path_not_selected`, the scan's errors.
+- Notable errors: `nothing_selected`, `path_not_selected` (`details.field`, `item_languages` or
+  `careful_paths`, and `details.index`, the entry), the scan's errors.
 
 ```json
 {
@@ -968,7 +982,7 @@ The selection fields of `create_batch` and [`edit_batch`](#edit_batch):
     },
     "scan_root": "/home/anna/media",
     "path_flavor": "posix",
-    "composition": {"scan": {"…": "…"}, "operations": ["…"], "languages": ["en", "hu"], "item_languages": ["…"]},
+    "composition": {"scan": {"…": "…"}, "operations": ["…"], "languages": ["en", "hu"], "item_languages": ["…"], "careful": false, "careful_paths": []},
     "items": [
       {
         "item_id": "01M8EE0VG07JXP9GC4Z94AFJ15",
@@ -980,12 +994,13 @@ The selection fields of `create_batch` and [`edit_batch`](#edit_batch):
         "subtitle_languages": [],
         "problem": null,
         "jobs": [
-          {"language": "en", "kind": "transcribe", "mode": "normal", "track_index": null, "stream_index": null, "status": "pending", "resolved": false, "result_error": null, "result_error_code": null, "flagged": false},
-          {"language": "hu", "kind": "transcribe", "mode": "normal", "track_index": null, "stream_index": null, "status": "pending", "resolved": false, "result_error": null, "result_error_code": null, "flagged": false}
+          {"language": "en", "kind": "transcribe", "mode": "normal", "track_index": null, "stream_index": null, "status": "pending", "resolved": false, "result_error": null, "result_error_code": null, "flagged": false, "repeats": [], "compression_ratio": null, "careful_advised": false},
+          {"language": "hu", "kind": "transcribe", "mode": "normal", "track_index": null, "stream_index": null, "status": "pending", "resolved": false, "result_error": null, "result_error_code": null, "flagged": false, "repeats": [], "compression_ratio": null, "careful_advised": false}
         ]
       },
       "… 2 more"
-    ]
+    ],
+    "careful_advised_jobs": 0
   },
   "warnings": []
 }
@@ -996,11 +1011,12 @@ The selection fields of `create_batch` and [`edit_batch`](#edit_batch):
 Replaces the items of a batch in the phase `composing` with a new selection. Needs the database.
 
 - Request fields: `batch_id` (required), and the [batch selection](#batch-selection): `scan`,
-  `scan_id`, `operations`, `languages`, `item_languages`, `confirm_existing_languages`.
+  `scan_id`, `operations`, `languages`, `item_languages`, `careful`, `careful_paths`,
+  `confirm_existing_languages`.
 - Response: the same as [`create_batch`](#create_batch).
 - Confirmations: `existing_languages`, as in `create_batch`.
 - Notable errors: `batch_not_found`, `wrong_phase` (the batch is no longer `composing`),
-  `nothing_selected`.
+  `nothing_selected`, `path_not_selected`.
 
 ```json
 {
@@ -1214,8 +1230,17 @@ Returns one batch with its items and jobs. Needs the database.
 - Request fields: `batch_id` (required).
 - Response: `batch`, as in [`create_batch`](#create_batch): `summary`, `scan_root`,
   `path_flavor`, `composition` and `items` with the state of every job (`status` `pending`,
-  `ok`, `no_speech` or `failed`; `result_error` when it failed; `flagged` for a job that can be
-  retried).
+  `ok`, `no_speech` or `failed`; `result_error` when it failed; `flagged` for a job that failed or
+  found no speech) and `careful_advised_jobs`.
+- Careful advice: the worker reports what repeats in each transcript, and every job shows what
+  of it may be a transcription error: `repeats`, each repeat that reaches a threshold (`kind`
+  `words` or `segments`, `text`, `words`, `count` in a row, `start_s`), most repetitions first:
+  one word 8 or more times in a row, a phrase of 2 to 6 words 5 or more times, or the same
+  segment 4 or more times; and `compression_ratio` when the text compresses more than 2.4 times
+  (it repeats itself). A finished `ok` job in normal mode with either is `careful_advised`: it
+  may be better in careful mode (it can also be real speech), and
+  [`create_retry_batch`](#create_retry_batch) takes it. Such a batch has the label
+  `careful_advised`. A job a retry batch already retries is not advised again.
 - Notable errors: `batch_not_found`.
 
 ```json
@@ -1390,9 +1415,19 @@ read).
   batches (default `false`).
 - Response: `runs`, every run that was not final before, as it is now, each with its `run`, its
   `stage` (`launching`, `waiting`, `starting`, `transcribing`, `stopping`, `finished`, `failed`,
-  `cancelled`, `launch_failed`), the `worker`'s own report (`state`, `current`, `done_jobs`,
-  `total_jobs`, `error`), the times and the cost so far, `end_reason`, and the estimate of the
-  remaining time (`progress_fraction`, `remaining_estimate_s`, `estimated_finish_at`);
+  `cancelled`, `launch_failed`), the `pod_status` Runpod reported, the `worker`'s own report
+  (`state`, `current`, `done_jobs`, `total_jobs`, `error`), the times, `end_reason`, and the
+  estimate of the remaining time (`progress_fraction`, `remaining_estimate_s`,
+  `estimated_finish_at`). The elapsed time (`elapsed_s`) and the cost so far (`cost_so_far_usd`)
+  count from the machine's creation (`pod_created_at`) at its `price_per_hour_usd` up to
+  `elapsed_until`: the run's end, else this refresh. The response is a snapshot: it does not count
+  on afterwards (the window counts a run that is not final on each second from `pod_created_at`
+  by the same rule; a script can do the same). A final run shows nothing live: `pod_status` is
+  `null`, the worker has no `current` job, and a worker that had not reported its end shows the
+  state `stopped`; `downloadable_batches` lists the run's jobs whose subtitles can be
+  downloaded now, each with its `batch_id`, `created_at`, `files` and `languages` (see
+  [`plan_download`](#plan_download)), empty while the run is not final ([`list_runs`](#list_runs)
+  fills it for its newest final run only);
   `batches`, each `ready` batch with its `phase` and the counts of its jobs by result (`ok`,
   `no_speech`, `failed`, `pending`); `busy`, batches skipped because something else works on
   them; `awaiting_results`, `true` while a batch still waits for results; `finished_cleanups`.
@@ -1410,13 +1445,19 @@ read).
     {
       "run": {"run_id": "01M8EE0VG0SF0HC9WMQZPAKEPH", "status": "finished", "…": "…"},
       "stage": "finished",
-      "pod_status": "RUNNING",
+      "pod_status": null,
       "worker": {"state": "finished", "updated_at": "2026-11-28T12:20:00Z", "current": null, "done_jobs": 6, "total_jobs": 6, "error": null},
+      "pod_created_at": "2026-11-28T12:00:00Z",
       "elapsed_s": 1260.0,
+      "price_per_hour_usd": 0.27,
       "cost_so_far_usd": 0.09,
+      "elapsed_until": "2026-11-28T12:21:00Z",
       "ended_at": "2026-11-28T12:21:00Z",
       "end_reason": "worker_finished",
       "progress_fraction": 1.0,
+      "downloadable_batches": [
+        {"batch_id": "batch_20261128_101500", "created_at": "2026-11-28T10:15:00Z", "files": 6, "languages": ["en"]}
+      ],
       "…": "…"
     }
   ],
@@ -1433,7 +1474,7 @@ read).
 
 Lists the latest runs as stored, newest first. It reads only the database and makes no call to R2
 or Runpod, so the elapsed time and cost are as of each run's end, or of its last
-[`refresh_status`](#refresh_status). Needs the database.
+[`refresh_status`](#refresh_status) (`elapsed_until`), never of the request. Needs the database.
 
 - Request fields: `limit`: how many runs to return at most, 1 to 1000 (default 20).
 - Response: `runs`, each as in [`refresh_status`](#refresh_status).
@@ -1711,8 +1752,8 @@ output folder. Nothing is written if the plan has an error. Needs the database a
 
 ### `create_retry_batch`
 
-Retries jobs that failed or found no speech, in a new batch with the mode `careful` (a slower,
-two-pass transcription), copying the existing audio inside R2 instead of uploading it again. The
+Retries jobs that failed or found no speech, or are `careful_advised`, in a new batch with the
+mode `careful` (slower and stricter, about three times the GPU time), copying the existing audio inside R2 instead of uploading it again. The
 retry batch is created in `uploading` and finished like an upload. Sending the same request again
 returns that retry batch and resumes it. It reports progress (`upload_item`). Needs the database
 and R2; the source batch's audio must not be deleted yet.
@@ -1724,7 +1765,9 @@ and R2; the source batch's audio must not be deleted yet.
   or `past_upload` when the existing retry batch had already moved on); `copied_objects`;
   `deleted_objects`; `sweep_skipped`.
 - Notable errors: `audio_deleted` (the audio was deleted, so it cannot be retried),
-  `retry_job_invalid` (only failed or no-speech jobs), `retry_copying`, `copy_source_missing`,
+  `retry_job_invalid` (only failed, no-speech or careful-advised jobs; `details.reason`
+  `not_flagged`, or `already_retried` for an advised job another retry batch already retries),
+  `retry_copying`, `copy_source_missing`,
   `credentials_missing`.
 
 ```json
@@ -1815,7 +1858,8 @@ Batches:
 - `batch_not_found`: no batch with that id on this computer.
 - `wrong_phase`: the request is not possible in the batch's phase; `details.phase` and
   `details.allowed` say which. `phase_conflict`: the batch moved on while the request ran.
-- `nothing_selected`, `path_not_selected`, `item_not_found`, `last_item`, `choice_invalid`,
+- `nothing_selected`, `path_not_selected` (`details.field` and `details.index` name the entry),
+  `item_not_found`, `last_item`, `choice_invalid`,
   `review_incomplete`: the selection or the review choices do not fit.
 - `root_not_found`, `root_not_a_folder`, `root_unreadable`, `root_not_absolute`,
   `path_outside_root`: the folder to scan, or a selection path, is not usable.
