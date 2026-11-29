@@ -11,7 +11,7 @@ import pytest
 
 from support.batches import batch_ports, build_batch_tree
 from support.credentials import NEVER_SHOWN, TEST_BUCKET, TEST_ENDPOINT, moto_bucket, store_request
-from support.discovery import LARGE_TREE_FIXTURE, LARGE_TREE_GROUP, large_tree_names, media_dir
+from support.discovery import large_tree_names, media_dir
 from support.parity import Leg
 from support.runpod import Cloud, ManualClock
 from support.runs import RunsWorld, installation, runs_ports
@@ -30,19 +30,6 @@ def pytest_configure() -> None:
     """
     os.environ["MOTO_S3_CUSTOM_ENDPOINTS"] = TEST_ENDPOINT
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
-
-@pytest.hookimpl(tryfirst=True)
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:  # noqa: WPS110 -- pytest's hook argument name
-    """Put the tests of the large tree in one xdist group, so `--dist loadgroup` builds the tree on one worker only.
-
-    The tree is a session fixture, and each xdist worker is a session of its own. `tryfirst`:
-    the xdist worker reads the groups in its own hook of this name, registered after this
-    conftest (and so called before it otherwise).
-    """
-    for test in items:
-        if isinstance(test, pytest.Function) and LARGE_TREE_FIXTURE in test.fixturenames:
-            test.add_marker(pytest.mark.xdist_group(LARGE_TREE_GROUP))
 
 
 @pytest.fixture(autouse=True)
