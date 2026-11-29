@@ -1,10 +1,15 @@
 """The main window over the seeded scenarios, with the pages of a job's steps shown in turn (plan m8 M8.12)."""
 
+import sys
+
+import pytest
+from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QWidget
+from pytestqt import exceptions
 from pytestqt.qtbot import QtBot
 
 from support.actions import scenario_batch_id
-from support.gated import wait_for
+from support.gated import WAIT_MS, wait_for
 from transcribe_ui.gui.constants import PAGE_JOBS, PAGE_NEW_JOB
 from transcribe_ui.gui.jobs.view import JobsPage
 from transcribe_ui.gui.review.view import ReviewPage
@@ -53,3 +58,28 @@ def show_step_page(qtbot: QtBot, window: MainWindow, page: QWidget) -> None:
     else:
         window.pages.show_page(PAGE_NEW_JOB)
     wait_for(qtbot, lambda: page.isVisible() and not window.busy())
+
+
+def least_size(window: MainWindow) -> QSize:
+    """Return the window's least size: its minimum size, or its layout's where that needs more."""
+    return window.minimumSize().expandedTo(window.minimumSizeHint())
+
+
+def screen_room(window: MainWindow) -> QSize:
+    """Return the available size of the window's screen."""
+    return window.screen().availableGeometry().size()
+
+
+def resize_window(qtbot: QtBot, window: MainWindow, size: tuple[int, int]) -> None:
+    """Resize the window to `size`; fail, naming its least size and the screen's room, when it does not get it.
+
+    Both are also written to the output (`pytest -rA` shows it), so every platform's log has them.
+    """
+    wanted = QSize(*size)
+    sys.stdout.write(f"Resizing to {size}: least size {least_size(window)}, screen room {screen_room(window)}\n")
+    window.resize(wanted)
+    try:
+        qtbot.waitUntil(lambda: window.size() == wanted, timeout=WAIT_MS)
+    except exceptions.TimeoutError:
+        found = f"least size {least_size(window)}, screen room {screen_room(window)}"
+        pytest.fail(f"The window is {window.size()}, not {wanted} ({found}).")

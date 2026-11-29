@@ -6,12 +6,10 @@ It follows the job shown (another job, the review), the arrow keys reach it, and
 choice of Jobs (a click or Enter), All jobs and a deleted job remove it.
 """
 
-from collections.abc import Iterator
-from contextlib import ExitStack, closing
-from pathlib import Path
+from contextlib import ExitStack
 
 import pytest
-from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QListWidget, QPushButton, QStyle
@@ -20,19 +18,14 @@ from pytestqt.qtbot import QtBot
 from support.actions import scenario_batch_id
 from support.flow_window import navigate
 from support.gated import wait_for
-from support.gui import window_over
-from support.jobs import scenario_ports
-from transcribe_ui.api.backend import Backend
+from support.step_window import resize_window
 from transcribe_ui.api.classes import AppearanceChoice, AppearanceSetting
-from transcribe_ui.api.ports import Ports
 from transcribe_ui.gui.application import use_appearance
-from transcribe_ui.gui.constants import FALLBACK_ACCENT, PAGE_CLOUD, PAGE_JOBS
+from transcribe_ui.gui.constants import FALLBACK_ACCENT, MINIMUM_WINDOW_SIZE, PAGE_CLOUD, PAGE_JOBS
 from transcribe_ui.gui.dialogs import ConfirmationDialog
 from transcribe_ui.gui.jobs.view import JobsPage
 from transcribe_ui.gui.shell import MainWindow
 
-# Size of the window, in pixels: the navigation is too narrow for a job's id.
-NARROW = (640, 480)
 # A job at step 3 (Transcription).
 READY = "ready"
 # A job whose next step is the review (step 2).
@@ -49,20 +42,9 @@ JOB_ROW = 2
 
 
 @pytest.fixture
-def ports(tmp_path: Path) -> Iterator[Ports]:
-    """Return ports over a database holding every scenario's batch (closed afterwards)."""
-    created = scenario_ports(tmp_path)
-    with closing(created.state):
-        yield created
-
-
-@pytest.fixture
-def window(qtbot: QtBot, ports: Ports, tmp_path: Path) -> Iterator[MainWindow]:
-    """Return the window over the seeded backend, its start-up steps run; drained afterwards."""
-    created = window_over(qtbot, Backend(ports), tmp_path)
-    created.context.hooks.run()
-    yield created
-    wait_for(qtbot, lambda: not created.busy())
+def window(scenario_window: MainWindow) -> MainWindow:
+    """Return the window over the seeded scenarios (`conftest.scenario_window`)."""
+    return scenario_window
 
 
 def _open(qtbot: QtBot, window: MainWindow, name: str) -> JobsPage:
@@ -130,9 +112,8 @@ def test_the_open_job_is_indented_below_jobs(qtbot: QtBot, window: MainWindow, s
 
 def test_a_long_id_is_elided_without_scrolling(qtbot: QtBot, window: MainWindow) -> None:
     """In a narrow navigation the job's entry is as wide as the list: no sideways scroll bar; its tooltip and name."""
-    narrow = QSize(*NARROW)
-    window.resize(narrow)
-    wait_for(qtbot, lambda: window.size() == narrow)
+    # At its least size the navigation is too narrow for a job's id.
+    resize_window(qtbot, window, MINIMUM_WINDOW_SIZE)
     _open(qtbot, window, READY)
     navigation = window.pages.navigation
     entry = navigation.item(JOB_ROW)

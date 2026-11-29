@@ -43,6 +43,8 @@ class MainWindow(QMainWindow):
         # The step header of the page shown, across the window's full width at its bottom.
         layout.addWidget(self.pages.step_bar)
         self.setCentralWidget(central)
+        # Usable at its least size: the pages scroll below their own size (`pages.scrolled`).
+        self.setMinimumSize(*constants.MINIMUM_WINDOW_SIZE)
         self.closing = CloseGuard(self, context.executor, context.quit_now, self._run_active)
         self.dialog: ErrorDialog | ConfirmationDialog | None = None
         self._handled: set[str] = set()
@@ -128,6 +130,30 @@ def _apply_fix(context: GuiContext, retry: Callable[[], object] | None, fix: Fix
         if retry is not None:
             retry()
         context.lock.retry()
+
+
+def _opening_side(index: int, room: int) -> int:
+    inside = room - constants.WINDOW_FRAME_ROOM[index]
+    fitting = min(constants.DEFAULT_WINDOW_SIZE[index], inside)
+    return max(fitting, constants.MINIMUM_WINDOW_SIZE[index])
+
+
+def opening_size(available: tuple[int, int]) -> tuple[int, int]:
+    """Return the size the window opens at on a screen with `available` room (width, height), in pixels.
+
+    `DEFAULT_WINDOW_SIZE`, smaller where the screen leaves less (its frame and title bar get
+    `WINDOW_FRAME_ROOM`), never below `MINIMUM_WINDOW_SIZE`.
+    """
+    width, height = available
+    return _opening_side(0, width), _opening_side(1, height)
+
+
+def show_on_screen(window: QWidget) -> None:
+    """Show the window at its opening size on its screen (`opening_size`)."""
+    room = window.screen().availableGeometry()
+    width, height = opening_size((room.width(), room.height()))
+    window.resize(width, height)
+    window.show()
 
 
 def _connect_navigation(window: MainWindow) -> None:

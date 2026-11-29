@@ -8,27 +8,19 @@ scheme, and a narrow bar cuts its titles instead of widening the window. The sta
 dialogs put their header last.
 """
 
-import sys
-from collections.abc import Iterator
-from contextlib import ExitStack, closing
-from pathlib import Path
+from contextlib import ExitStack
 
 import pytest
-from PySide6.QtCore import QRect, QSize
+from PySide6.QtCore import QRect
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QWidget
-from pytestqt import exceptions
 from pytestqt.qtbot import QtBot
 
 from support.actions import scenario_batch_id
 from support.flow_window import navigate
-from support.gated import WAIT_MS, wait_for
-from support.gui import window_over
-from support.jobs import scenario_ports
-from support.step_window import READY, open_scenario_job
-from transcribe_ui.api.backend import Backend
+from support.gated import wait_for
+from support.step_window import READY, open_scenario_job, resize_window
 from transcribe_ui.api.classes import AppearanceChoice, AppearanceSetting
-from transcribe_ui.api.ports import Ports
 from transcribe_ui.gui.application import use_appearance
 from transcribe_ui.gui.cloud.view import CloudPage
 from transcribe_ui.gui.colours import contrast
@@ -58,20 +50,9 @@ ACCENTS: tuple[Rgb, ...] = ((255, 235, 59), (0, 120, 212), (0, 40, 90), (0, 183,
 
 
 @pytest.fixture
-def ports(tmp_path: Path) -> Iterator[Ports]:
-    """Return ports over a database holding every scenario's batch (closed afterwards)."""
-    created = scenario_ports(tmp_path)
-    with closing(created.state):
-        yield created
-
-
-@pytest.fixture
-def window(qtbot: QtBot, ports: Ports, tmp_path: Path) -> Iterator[MainWindow]:
-    """Return the window over the seeded backend, its start-up steps run; drained afterwards."""
-    created = window_over(qtbot, Backend(ports), tmp_path)
-    created.context.hooks.run()
-    yield created
-    wait_for(qtbot, lambda: not created.busy())
+def window(scenario_window: MainWindow) -> MainWindow:
+    """Return the window over the seeded scenarios (`conftest.scenario_window`)."""
+    return scenario_window
 
 
 def _inner(widget: QWidget) -> QRect:
@@ -86,31 +67,11 @@ def _in(widget: QWidget, ancestor: QWidget) -> QRect:
     return QRect(widget.mapTo(ancestor, widget.rect().topLeft()), widget.size())
 
 
-def _least(window: MainWindow) -> QSize:
-    return window.minimumSize().expandedTo(window.minimumSizeHint())
-
-
-def _resized(qtbot: QtBot, window: MainWindow, size: tuple[int, int]) -> None:
-    """Resize the window to `size`; fail, naming the window's least size, when it does not get it.
-
-    The least size is also written to the output (`pytest -rA` shows it), so every platform's log
-    has the real value.
-    """
-    wanted = QSize(*size)
-    least = _least(window)
-    sys.stdout.write(f"Least size of the main window before {size}: {least.width()}x{least.height()}\n")
-    window.resize(wanted)
-    try:
-        qtbot.waitUntil(lambda: window.size() == wanted, timeout=WAIT_MS)
-    except exceptions.TimeoutError:
-        pytest.fail(f"The window is {window.size()}, not {wanted}; its least size is {_least(window)}.")
-
-
 @pytest.mark.parametrize("size", SIZES)
 def test_the_step_bar_spans_the_window_at_its_bottom(qtbot: QtBot, window: MainWindow, size: tuple[int, int]) -> None:
     """The job page's steps fill the window's full width below the pages, each step an equal share."""
     jobs = open_scenario_job(qtbot, window, READY)
-    _resized(qtbot, window, size)
+    resize_window(qtbot, window, size)
     central = window.centralWidget()
     assert central is not None
     step_bar = window.pages.step_bar
@@ -139,7 +100,7 @@ def test_the_step_bar_follows_the_page_at_one_height(qtbot: QtBot, window: MainW
     new_job = window.pages.page(PAGE_NEW_JOB)
     assert isinstance(new_job, NewJobPage)
     wait_for(qtbot, lambda: step_bar.shown_header() is new_job.header.steps and not window.busy())
-    _resized(qtbot, window, SIZES[1])
+    resize_window(qtbot, window, SIZES[1])
     height = window.pages.height()
     others = [_shown(qtbot, window, key) for key in (PAGE_CLOUD, PAGE_SETTINGS, PAGE_JOBS)]
     assert all(shown == (None, height) for shown in others)

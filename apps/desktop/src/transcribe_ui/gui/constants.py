@@ -309,3 +309,10 @@ FALLBACK_PALETTES: Final[Mapping[Scheme, RolePalette]] = MappingProxyType(
 )
 # Text colour of disabled widgets in the fallback palettes, by scheme.
 FALLBACK_DISABLED_TEXT: Final[Mapping[Scheme, str]] = MappingProxyType({LIGHT: "#A0A0A0", DARK: "#787878"})
+# Size the main window opens at, in pixels; smaller on a smaller screen (`shell.opening_size`).
+DEFAULT_WINDOW_SIZE: Final = (1200, 760)
+# Least size of the main window, in pixels: every page stays usable (scrolling below its own
+# size) and the window fits a screen of 1280 by 720 with its frame and the taskbar.
+MINIMUM_WINDOW_SIZE: Final = (800, 560)
+# Room left for the window's frame and title bar when it opens on a small screen, in pixels.
+WINDOW_FRAME_ROOM: Final = (16, 48)

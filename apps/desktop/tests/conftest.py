@@ -8,15 +8,21 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from pytestqt.qtbot import QtBot
 
 from support.batches import batch_ports, build_batch_tree
 from support.credentials import NEVER_SHOWN, TEST_BUCKET, TEST_ENDPOINT, moto_bucket, store_request
 from support.discovery import large_tree_names, media_dir
+from support.gated import wait_for
+from support.gui import window_over
+from support.jobs import scenario_ports
 from support.parity import Leg
 from support.runpod import Cloud, ManualClock
 from support.runs import RunsWorld, installation, runs_ports
 from support.storage import PART_BYTES, store_client
 from support.trees import build_tree
+from transcribe_ui.api.backend import Backend
+from transcribe_ui.gui.shell import MainWindow
 from transcribe_ui.i18n import system
 from transcribe_ui.i18n.catalog import activate
 from transcribe_ui.storage.r2 import R2ObjectStore
@@ -110,3 +116,18 @@ def keyed_world(runs_world: RunsWorld, tmp_path: Path) -> Iterator[RunsWorld]:
     """Return another installation over the same bucket and fake Runpod account, with every credential."""
     with installation(runs_world.cloud, tmp_path / "keyed", runpod_key=True) as world:
         yield world
+
+
+@pytest.fixture
+def scenario_window(qtbot: QtBot, tmp_path: Path) -> Iterator[MainWindow]:
+    """Return the shown main window over a database of every scenario's batch (`support.actions`).
+
+    Its start-up steps are run; afterwards the calls still running are waited for and the
+    database is closed.
+    """
+    ports = scenario_ports(tmp_path)
+    with closing(ports.state):
+        window = window_over(qtbot, Backend(ports), tmp_path)
+        window.context.hooks.run()
+        yield window
+        wait_for(qtbot, lambda: not window.busy())

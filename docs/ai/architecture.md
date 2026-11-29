@@ -430,9 +430,14 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     screen area): `PageArea` shows every page in a frameless scroll area (`pages.scrolled`; a page
     that is a scroll area itself, Cloud, as it is). A page fills the area while the window is large
     enough and scrolls when it is smaller, so no page sets the window's least size; the scroll
-    area is no Tab stop. Measured offscreen: the least size went from 950x650 (the New job page's
-    width, the Settings page's height) to 357x252, and 357x266 with Windows-like padded controls;
-    a test prints it and checks it against 1280x720 with Qt's style and the padded one.
+    area is no Tab stop. Measured offscreen, the pages' own least size went from 950x650 (the New
+    job page's width, the Settings page's height) to 357x252, and 357x266 with Windows-like
+    padded controls. The window's least size is then `MINIMUM_WINDOW_SIZE`, 800x560 (usable with
+    the pages scrolling, inside 1280x720 with the frame and the taskbar); it opens at
+    `DEFAULT_WINDOW_SIZE`, 1200x760, less on a smaller screen (its available area minus
+    `WINDOW_FRAME_ROOM` for the frame), never below the least size (`shell.opening_size`,
+    `show_on_screen` in `run_gui`). A test checks the least size with Qt's style and a padded
+    one, and writes the measured sizes and the screen's room to its output.
   - The navigation (`gui/navigation/`, M8.12; the architect: "the batch-specific part should be
     indented"): a page's entry can have one entry below it, indented by the style's tree
     indentation (`PM_TreeViewIndentation`) and painted by `NavigationDelegate` like any entry
@@ -476,8 +481,10 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     pages. Back and Next follow the page's own controls in the Tab order: Qt leaves a moved
     widget at its old place in the window's focus chain and appends the controls a page builds
     later (a job's buttons) at the chain's end, so `StepDock.order_tabs` chains the shown page's
-    widgets one after the other (in their chain order), then Back and Next, whenever the bar
-    changes page and before every Tab (`MainWindow.focusNextPrevChild`). The start and download dialogs put their header at their own
+    Tab stops (`steps/dock.py` `tab_stops`: Tab focus, no focus proxy; the Tab order test uses
+    the same function) one after the other in their chain order, then Back and Next, whenever
+    the bar changes page and before every Tab (`MainWindow.focusNextPrevChild`); a chain with
+    no other Tab stop between its widgets is left as it is. The start and download dialogs put their header at their own
     bottom, below the buttons, across the dialog's width.
 - **Jobs** (`gui/jobs/`; Qt-free `constants.py`, `display.py`, `commands.py`, `viewmodel.py`;
   widgets `widgets.py`, `view.py`; `install.py`). The Jobs page is a list and a job page.
