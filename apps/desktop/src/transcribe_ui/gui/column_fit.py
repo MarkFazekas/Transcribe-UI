@@ -11,12 +11,15 @@ is resized (and after each sizing), the fitter gives the stretched column at lea
 `STRETCH_MIN_CHARS` and, when the natural widths do not fit in the rest, narrows the widest
 columns first (one common cap) but none below its floor: its title's text with the header's
 margins and one character more, or its whole natural width for a column of buttons, tick boxes
-or icons, which cannot be elided. A drag below the floor lowers it while the drag lasts. Text
+or icons, which cannot be elided. The floors are kept as measured: a dragged column, which
+`size_columns` leaves alone, keeps the floor of its last measure, and a drag below the floor
+lowers it only while that drag lasts. Text
 that no longer fits is elided. Only a view too narrow even for the floors scrolls sideways.
 
 A fit never nests: a fit asked for while one runs (its writes resized the viewport, as a scroll
-bar that appears) makes the running fit fit again, and one asked for while `size_columns`
-measures waits for the fit that follows the measuring.
+bar that appears) makes the running fit fit again (at most `FIT_PASSES` times, then once more
+in the next event loop pass, no further), and one asked for while `size_columns` measures waits
+for the fit that follows the measuring.
 """
 
 from collections.abc import Iterator
@@ -111,6 +114,20 @@ def _remembered(view: RowView, index: int) -> Column:
     return Column(index, natural, min(natural, _title_width(view, index)))
 
 
+def _measured(view: RowView, index: int, earlier: Column | None, *, dragged: bool) -> Column:
+    """Return a column as measured at a fill; a dragged one (`size_columns` left it alone) keeps its earlier measure.
+
+    A dragged column's width is the drag, never its measure: its floor stays the one measured
+    before (or, never measured, its title's), so a drag below the floor does not outlive itself.
+    """
+    if not dragged:
+        return _remembered(view, index)
+    if earlier is not None:
+        return earlier
+    width = column_header(view).sectionSize(index)
+    return Column(index, width, min(width, _title_width(view, index)))
+
+
 def _with_width(column: Column, width: int) -> Column:
     """Return the column with `width` as its natural width (its floor lowered to it if wider)."""
     return replace(column, natural=width, floor=min(column.floor, width))
@@ -153,6 +170,12 @@ class Depth:
         self.count -= 1
 
 
+def fit_into(view: RowView, columns: list[Column]) -> None:
+    """Size the columns for the view's width as it is now (narrowed to the common cap where needed)."""
+    budget = view.viewport().width() - stretch_room(view)
+    _apply(column_header(view), columns, capped(columns, budget))
+
+
 def _apply(header: QHeaderView, columns: list[Column], widths: list[int]) -> None:
     for column, width in zip(columns, widths, strict=True):
         if header.sectionSize(column.index) != width:
@@ -179,11 +202,14 @@ class ColumnFitter(QObject):
         # `size_columns` measures: no fit until it is done (`remember` fits).
         self._measuring = Depth()
         self._refit = False
+        # One more fit is scheduled (a fit stayed unsettled); none is scheduled from that one.
+        self._retry_pending = False
+        self._retrying = False
         view.viewport().installEventFilter(self)
         column_header(view).sectionResized.connect(self._resized)
 
     def reset(self, stretch: int) -> None:
-        """Start afresh (the table is set up again): `stretch` stretches, no dragged width is kept."""
+        """Start afresh (the table is set up again): `stretch` stretches, no dragged width or measure is kept."""
         self._stretch = stretch
         self._measured = []
         self._columns = []
@@ -197,6 +223,8 @@ class ColumnFitter(QObject):
         hidden = [index for index in self._drags if header.isSectionHidden(index)]
         for index in hidden:
             self._drags.pop(index)
+        # Measured afresh too (its earlier measure is not kept for it).
+        self._measured = [column for column in self._measured if column.index not in hidden]
         with self._writing.inside(), self._measuring.inside():
             yield frozenset(self._drags)
 
@@ -204,8 +232,14 @@ class ColumnFitter(QObject):
         """Take the columns' current widths as their natural ones (after sizing to contents), then fit."""
         view = self._view
         kept = _shown_columns(column_header(view), self._stretch)
-        self._measured = [_remembered(view, index) for index in kept]
-        self._columns = _dragged(self._measured, self._drags)
+        earlier = {column.index: column for column in self._measured}
+        measured = []
+        for index in kept:
+            dragged = index in self._drags
+            column = _measured(view, index, earlier.get(index), dragged=dragged)
+            measured.append(column)
+        self._measured = measured
+        self._columns = _dragged(measured, self._drags)
         self.fit()
 
     def natural_width(self, index: int) -> int | None:
@@ -235,10 +269,12 @@ class ColumnFitter(QObject):
             while self._refit and passes < FIT_PASSES:
                 self._refit = False
                 passes += 1
-                self._fit_once()
-        if self._refit:
-            # Still unsettled after its passes (a scroll bar that comes and goes): fit once more later.
-            QTimer.singleShot(0, self, self.fit)
+                fit_into(self._view, self._columns)
+        if self._refit and not self._retrying and not self._retry_pending:
+            # Still unsettled after its passes (a scroll bar that comes and goes): one more fit later,
+            # and no further one from that (a layout that never settles keeps its sideways scroll bar).
+            self._retry_pending = True
+            QTimer.singleShot(0, self, self._retry)
 
     @override
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
@@ -247,10 +283,11 @@ class ColumnFitter(QObject):
             self.fit()
         return False
 
-    def _fit_once(self) -> None:
-        view = self._view
-        budget = view.viewport().width() - stretch_room(view)
-        _apply(column_header(view), self._columns, capped(self._columns, budget))
+    def _retry(self) -> None:
+        self._retry_pending = False
+        self._retrying = True
+        self.fit()
+        self._retrying = False
 
     def _resized(self, index: int, old: int, new: int) -> None:
         """A width the user gave a column becomes its natural width; a column hidden or shown forgets its drag."""

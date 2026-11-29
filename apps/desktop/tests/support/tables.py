@@ -82,16 +82,15 @@ def job_rows() -> list[list[str]]:
     ]
 
 
-def job_table(qtbot: QtBot, *, padding: int | None = NO_PADDING, fit: bool = False) -> RowTable:
+def job_table(qtbot: QtBot, *, padding: int = NO_PADDING, fit: bool = False) -> RowTable:
     """Return the job page's table with 32 long paths, shown at a normal window's size.
 
     `padding`: drawn with a `PaddedStyle` of that padding (Fusion: the same sizes on every
-    platform); None: the native style. `fit`: the table fits its rows (`fit_rows`).
+    platform). `fit`: the table fits its rows (`fit_rows`).
     """
     middle = frozenset((FILE_COLUMN, PATH_COLUMN))
     table = row_table(list(JOB_COLUMNS), None, stretch=PATH_COLUMN, middle=middle, fit=fit)
-    if padding is not None:
-        padded(table, padding)
+    padded(table, padding)
     qtbot.addWidget(table)
     fill_table(table, job_rows())
     table.resize(TABLE_WIDTH, TABLE_HEIGHT)

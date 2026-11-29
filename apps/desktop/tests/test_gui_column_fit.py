@@ -7,6 +7,8 @@ their floors, keeps widths the user dragged (also across refills), never narrows
 buttons, tick boxes or icons, does not nest, and the start dialog's least width is what it needs.
 """
 
+from collections.abc import Callable
+
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon, QPixmap
@@ -14,13 +16,19 @@ from PySide6.QtWidgets import QApplication, QPushButton, QTableWidgetItem
 from pytestqt.qtbot import QtBot
 
 from support.tables import NO_PADDING, TABLE_HEIGHT, TABLE_WIDTH, WINDOWS_PADDING, job_rows, job_table, padded
-from transcribe_ui.gui.column_fit import ColumnFitter, fitter_of, stretch_room
-from transcribe_ui.gui.constants import TABLE_MAX_ROWS
+from transcribe_ui.gui.column_fit import Column, ColumnFitter, RowView, fit_into, fitter_of, stretch_room
+from transcribe_ui.gui.constants import FIT_PASSES, TABLE_MAX_ROWS
 from transcribe_ui.gui.jobs.constants import FILE_COLUMN, PATH_COLUMN
 from transcribe_ui.gui.tables import RowTable, fill_table, keep_columns_shown, row_table, set_up_columns, size_columns
 
 # Room left beyond the natural widths when a table is widened to show them whole, in pixels.
 SLACK = 40
+# The fitter's pass over a view, as the tests replace it.
+FIT_INTO = "transcribe_ui.gui.column_fit.fit_into"
+# Passes of a fit whose own write resized the viewport: the first and the one it asked for.
+NESTED_PASSES = 2
+# Milliseconds the event loop runs for a fit scheduled later.
+SETTLE_MS = 100
 # Width of a table too narrow for anything but the columns' floors, in pixels.
 NARROW_WIDTH = 300
 # A column dragged by the user, and the width it is dragged to (it fits a normal window).
@@ -72,6 +80,25 @@ def _wide_enough(table: RowTable) -> int:
     return outside + sum(_naturals(table).values()) + stretch_room(table) + SLACK
 
 
+def _narrowed(table: RowTable) -> None:
+    _resized(table, NARROW_WIDTH)
+
+
+def _floor(table: RowTable, column: int) -> int:
+    """Return the column's width in a narrow table (its floor), then give the table a normal width back."""
+    _narrowed(table)
+    narrowed = table.horizontalHeader().sectionSize(column)
+    _resized(table, TABLE_WIDTH)
+    return narrowed
+
+
+def _widen(table: RowTable) -> None:
+    """Widen the table until every column shows at its natural width (failing clearly if the platform clamps it)."""
+    wide = _wide_enough(table)
+    _resized(table, wide)
+    assert table.width() == wide, f"the platform kept the window at {table.width()} px, not {wide} px"
+
+
 def _refilled(table: RowTable) -> None:
     fill_table(table, job_rows())
     size_columns(table)
@@ -92,10 +119,10 @@ def test_a_wider_table_gives_the_widths_back(qtbot: QtBot) -> None:
     """Widened, every narrowed column has its natural width again; very narrow, they stop at their floors."""
     table = job_table(qtbot, padding=WINDOWS_PADDING)
     narrowed = _widths(table)
-    _resized(table, _wide_enough(table))
+    _widen(table)
     widened = _widths(table)
     assert (widened, widened == narrowed) == (_naturals(table), False)
-    _resized(table, NARROW_WIDTH)
+    _narrowed(table)
     floors = _widths(table)
     _resized(table, NARROW_WIDTH // 2)
     assert floors == _widths(table)
@@ -114,7 +141,7 @@ def test_a_dragged_width_is_kept(qtbot: QtBot, padding: int) -> None:
     _resized(table, TABLE_WIDTH + 1)
     _resized(table, TABLE_WIDTH)
     _refilled(table)
-    _resized(table, _wide_enough(table))
+    _widen(table)
     shown = table.horizontalHeader().sectionSize(DRAGGED_COLUMN)
     assert (shown, _natural(table, DRAGGED_COLUMN)) == (DRAGGED_WIDTH, DRAGGED_WIDTH)
 
@@ -125,7 +152,7 @@ def test_a_drag_below_the_floor_lowers_it(qtbot: QtBot) -> None:
     header = table.horizontalHeader()
     tiny = header.minimumSectionSize()
     header.resizeSection(FILE_STATUS_COLUMN, tiny)
-    _resized(table, NARROW_WIDTH)
+    _narrowed(table)
     assert header.sectionSize(FILE_STATUS_COLUMN) == tiny
 
 
@@ -180,7 +207,7 @@ def test_buttons_ticks_and_icons_are_never_narrowed(qtbot: QtBot) -> None:
     table = _special_table(qtbot)
     whole = (ACTION_COLUMN, TICK_COLUMN, ICON_COLUMN)
     naturals = [_natural(table, column) for column in whole]
-    _resized(table, NARROW_WIDTH)
+    _narrowed(table)
     assert [table.horizontalHeader().sectionSize(column) for column in whole] == naturals
 
 
@@ -192,6 +219,55 @@ def test_set_up_again_keeps_one_fitter(qtbot: QtBot) -> None:
     set_up_columns(table, PATH_COLUMN)
     _refilled(table)
     assert (len(table.findChildren(ColumnFitter)), _natural(table, DRAGGED_COLUMN)) == (1, measured)
+
+
+class CountedPasses:
+    """Counts the fitter's passes over a view (`_fit_into`), passing each one on."""
+
+    def __init__(self, passed: Callable[[RowView, list[Column]], None]) -> None:
+        """Count the passes, then run them with `passed`."""
+        self._passed = passed
+        self.calls = 0
+
+    def __call__(self, view: RowView, columns: list[Column]) -> None:
+        """Count a pass and run it."""
+        self.calls += 1
+        self._passed(view, columns)
+
+
+class Unsettled:
+    """A pass that never settles: each one asks for another fit, as a scroll bar that keeps coming and going."""
+
+    def __init__(self, table: RowTable) -> None:
+        """Ask `table`'s fitter again at every pass."""
+        self._table = table
+        self.calls = 0
+
+    def __call__(self, _view: RowView, _columns: list[Column]) -> None:
+        """Count the pass and ask for another fit."""
+        self.calls += 1
+        _fitter(self._table).fit()
+
+
+def test_an_unsettled_fit_stops(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A fit that never settles runs its passes, one more fit later, and no further: the event loop goes on."""
+    table = job_table(qtbot)
+    unsettled = Unsettled(table)
+    monkeypatch.setattr(FIT_INTO, unsettled)
+    _fitter(table).fit()
+    qtbot.wait(SETTLE_MS)
+    assert unsettled.calls == 2 * FIT_PASSES
+
+
+def test_a_refill_keeps_the_measured_floor(qtbot: QtBot) -> None:
+    """Dragged below its floor, filled again, then dragged wider: a narrow table keeps the column at its title."""
+    table = job_table(qtbot)
+    header = table.horizontalHeader()
+    floor = _floor(table, FILE_STATUS_COLUMN)
+    header.resizeSection(FILE_STATUS_COLUMN, header.minimumSectionSize())
+    _refilled(table)
+    header.resizeSection(FILE_STATUS_COLUMN, DRAGGED_WIDTH)
+    assert _floor(table, FILE_STATUS_COLUMN) == floor
 
 
 class Nudge:
@@ -209,21 +285,24 @@ class Nudge:
             _resized(self._table, self._table.width() - 1)
 
 
-def test_a_fit_caused_by_a_fit_does_not_nest(qtbot: QtBot) -> None:
+def test_a_fit_caused_by_a_fit_does_not_nest(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
     """A viewport resized while a fit writes (as a scroll bar appearing) refits; no write is taken for a drag."""
     table = job_table(qtbot, padding=WINDOWS_PADDING)
     naturals = _naturals(table)
+    passes = CountedPasses(fit_into)
+    monkeypatch.setattr(FIT_INTO, passes)
     nudge = Nudge(table)
     table.horizontalHeader().sectionResized.connect(nudge)
-    _resized(table, NARROW_WIDTH)
+    _narrowed(table)
     table.horizontalHeader().sectionResized.disconnect(nudge)
-    _resized(table, _wide_enough(table))
+    # The fit nudged by its own write ran a second pass instead of nesting.
+    assert passes.calls >= NESTED_PASSES
+    _widen(table)
     assert (nudge.done, _naturals(table), _widths(table)) == (True, naturals, naturals)
 
 
-def _at_least_width(qtbot: QtBot, rows: int) -> tuple[bool, bool, int]:
-    """Return, for a padded table fitting `rows` rows at its least width: vertical bar, no horizontal bar, the width."""
-    table = job_table(qtbot, padding=WINDOWS_PADDING, fit=True)
+def _at_least_width(table: RowTable, rows: int) -> tuple[bool, bool, int]:
+    """Return, for the table fitting `rows` rows at its least width: vertical bar, no horizontal bar, the width."""
     fill_table(table, job_rows()[:rows])
     size_columns(table)
     keep_columns_shown(table)
@@ -235,8 +314,9 @@ def _at_least_width(qtbot: QtBot, rows: int) -> tuple[bool, bool, int]:
 
 def test_the_least_width_shows_every_column(qtbot: QtBot) -> None:
     """At its least width a table needs no sideways scrolling, also when its rows pass the cap and a vertical bar shows."""
-    few = _at_least_width(qtbot, TABLE_MAX_ROWS)
-    many = _at_least_width(qtbot, TABLE_MAX_ROWS + 1)
+    tables = [job_table(qtbot, padding=WINDOWS_PADDING, fit=True) for _rows in range(2)]
+    few = _at_least_width(tables[0], TABLE_MAX_ROWS)
+    many = _at_least_width(tables[1], TABLE_MAX_ROWS + 1)
     assert (few[:2], many[:2], many[2] > few[2]) == ((False, True), (True, True), True)
 
 
@@ -244,10 +324,7 @@ def test_a_drag_back_restores_the_floor(qtbot: QtBot) -> None:
     """Dragged below its floor and back, a column is again never narrowed below its title."""
     table = job_table(qtbot)
     header = table.horizontalHeader()
-    _resized(table, NARROW_WIDTH)
-    floor = header.sectionSize(FILE_STATUS_COLUMN)
-    _resized(table, TABLE_WIDTH)
+    floor = _floor(table, FILE_STATUS_COLUMN)
     header.resizeSection(FILE_STATUS_COLUMN, header.minimumSectionSize())
     header.resizeSection(FILE_STATUS_COLUMN, DRAGGED_WIDTH)
-    _resized(table, NARROW_WIDTH)
-    assert header.sectionSize(FILE_STATUS_COLUMN) == floor
+    assert _floor(table, FILE_STATUS_COLUMN) == floor
