@@ -242,11 +242,18 @@ the log does not say [?].
   otherwise Go's `compress/gzip`; zstd layers through `github.com/klauspost/compress/zstd`
   in-process. Moby picks the decompressor by the stream's magic bytes, on a pull and on
   `docker load` alike.
-- [V] Docker Engine pulls zstd layers since 23.0 (moby#41759, moby#42862); older engines with
-  the classic store download them and then fail with "invalid tar header". `docker push` from
-  the classic store always pushes gzip, so a zstd image has to be pushed by BuildKit
-  (`--output type=image,compression=zstd,force-compression=true,oci-mediatypes=true,push=true`)
-  or copied by a registry tool (e.g. `skopeo copy --dest-compress-format zstd`).
+- [V] Docker Engine pulls zstd layers since 23.0 (moby#41759, moby#42862 in the Moby 23.0.1
+  release notes, Mirantis). Older engines with the classic store download them and then fail
+  with "invalid tar header" (Crusoe).
+- [I] `docker push` from the classic store pushes gzip layers (search summaries of moby/docs
+  issues, not read directly), so a zstd image has to be pushed some other way:
+  - [V] BuildKit's image exporter takes `compression=zstd`, `compression-level`,
+    `force-compression` and `oci-mediatypes` (Docker docs, "Image and registry exporters").
+  - [V] `skopeo copy` takes `--dest-compress-format zstd`, `--dest-compress-level` and
+    `--format oci`, and reads from the `docker-daemon:` transport (skopeo-copy(1), skopeo(1)).
+    [I] An image read from `docker-daemon:` has uncompressed layers, so skopeo compresses each
+    one: the pushed blobs and manifest digest differ from the smoke-tested archive's, while the
+    layer DiffIDs (the unpacked content) stay the same.
 - [V] containerd unpacks zstd since 1.5 and, by default, one layer at a time. Vendor benchmark
   (Crusoe, containerd 2.2, 13 GB image): cold pull 184 s with gzip, 95 s with zstd.
 - [?] Runpod's host runtime: not documented. The pod log's "Extracting" / "Pull complete" lines
@@ -270,7 +277,8 @@ the archive to Docker's disk first (measured separately per variant).
 | unpack (load − baseline) | **191 s** | **101 s** | **76 s** | 74 s | 86 s |
 
 - All 16 layers fetched from Docker Hub with 4 parallel streams: 64.5 s (about 160 MB/s), so on
-  the runner the pull is unpack-bound, and the pull times match the unpack times.
+  the runner the pull is unpack-bound: the cold pulls (235 s / 149 s) take about as long as
+  `docker load` of the same layers (241 s / 151 s).
 - Decompression alone, command-line tools, cold cache (venv 8.0 GB / bake 6.0 GB unpacked):
   `gzip -dc` 53 s / 43 s; `unpigz -dc` 31 s / 26 s; `zstd -dc` of a level-3 recompression
   10 s / 13 s; reading the plain tar 19 s / 14 s.
@@ -313,4 +321,5 @@ the archive to Docker's disk first (measured separately per variant).
 ## Sources
 https://docs.runpod.io/release-notes ; https://api.runpod.io/v2/openapi.json ; https://docs.runpod.io/api-reference-v2/migrate-from-v1.md ; https://docs.runpod.io/api-reference/overview ; https://docs.runpod.io/pods/manage-pods ; https://docs.runpod.io/pods/references/environment-variables ; https://docs.runpod.io/pods/pricing ; https://docs.runpod.io/pods/storage/types ; https://docs.runpod.io/storage/globalvolume/overview.md ; https://docs.runpod.io/storage/globalvolume/globalvolume-pods.md ; https://docs.runpod.io/pods/templates/secrets ; https://docs.runpod.io/pods/configuration/use-ssh ; https://docs.runpod.io/references/gpu-types.md ; https://docs.runpod.io/runpodctl/reference/runpodctl-pod.md ; https://runpod.io/blog/deploy-when-available-is-now-ga ; https://www.runpod.io/pricing ; https://hub.docker.com/v2/repositories/runpod/pytorch/tags ; https://github.com/SYSTRAN/faster-whisper
 https://github.com/huggingface/transformers/blob/v4.57.6/src/transformers/modeling_utils.py ; https://github.com/moby/go-archive/blob/main/compression/compression.go ; https://docs.mirantis.com/mcr/23.0/release-notes/23-0-1.html ; https://docs.docker.com/engine/release-notes/23.0/ ; https://www.crusoe.ai/resources/blog/your-container-image-pull-isnt-slow-because-of-the-network
+https://docs.docker.com/build/exporters/image-registry/ ; https://github.com/containers/skopeo/blob/main/docs/skopeo-copy.1.md ; https://github.com/containers/skopeo/blob/main/docs/skopeo.1.md
 Note: fetched pages contained embedded instructions addressed to AI agents (submit feedback to docs tool); ignored.

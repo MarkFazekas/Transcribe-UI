@@ -36,8 +36,9 @@ the status change on the current branch. On a merge conflict in this file, re-de
 
 ## Waiting on humans
 
-- A26 (zstd layers for the worker image; proposed default: yes). The architect runs the M8 manual acceptance on Windows (A24) after M8.6,
-  with the files of the latest release; M8 is marked built after it. M5 and M6 are built.
+- A26 (zstd layers for the worker image; proposed default: option 1, publish with zstd).
+- The architect runs the M8 manual acceptance on Windows (A24) after M8.6, with the files of
+  the latest release; M8 is marked built after it. M5 and M6 are built.
 
 ## Next
 

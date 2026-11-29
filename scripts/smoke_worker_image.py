@@ -3,13 +3,14 @@
 Usage: `uv run scripts/smoke_worker_image.py <image>`
 
 Starts an S3 server (moto, in Docker) and a fake Runpod API on localhost, uploads one batch
-with a short tone and the run's lease listing it, and runs the image as a pod would (entry → worker → self-termination) with
-`TRANSCRIBE_ENGINE=fake`. Checks: the container exited 0 and the pod was deleted through the
+with a short tone and the run's lease listing it, and runs the image as a pod would
+(entry → worker → self-termination) with `TRANSCRIBE_ENGINE=fake`. Checks: the container exited 0 and the pod was deleted through the
 API; the job result and `_done.json` exist and the run status is "finished". Then, inside the
 image: the CUDA libraries of the torch wheels load (no GPU needed), and without any network the
 GPU stack imports, the Whisper model resolves the way the engine loads it
-(`local_files_only`), the baked hu/en aligners load, WhisperX's Silero VAD is built and run
-on silence exactly as the engine does, and no baked Hugging Face model holds its weights twice
+(`local_files_only`), the baked aligners of the default languages load, WhisperX's Silero VAD
+is built and run on silence exactly as the engine does, the Whisper model's and the Hugging Face
+aligners' repositories are in the cache, and none of them holds its weights twice
 (`pytorch_model.bin` and a converted `model.safetensors`).
 """
 
@@ -45,23 +46,36 @@ THROWAWAY_CREDENTIAL = "smoke"
 # Python run in the image: the CUDA libraries of the torch wheels load (no GPU needed), so a
 # wrong library path fails here.
 CUDA_LIBRARY_CHECK = "import ctypes; ctypes.CDLL('libcublas.so.12'); ctypes.CDLL('libcudnn.so.9')"
-# Python run in the image without network, through the same calls as the engine: the Whisper
-# model with local_files_only, the baked aligners, and the VAD built and run on silence; then no
-# baked Hugging Face model may hold its weights twice (transformers' safetensors conversion). The
-# check relies on the bake caching models through `from_pretrained`, which fetches one weight
-# format; a bake that snapshot-downloaded whole repositories would need allow-patterns to pass.
+# Python run in the image without network, through the same calls as the engine and the bake:
+# the Whisper model with local_files_only, the aligners of the default languages, and the VAD
+# built and run on silence. Then the Whisper and Hugging Face aligner repositories must be in the
+# cache (so the next check cannot pass on an empty one) and no baked model may hold its weights
+# twice (transformers' safetensors conversion). That check relies on the bake caching models
+# through `from_pretrained`, which fetches one weight format; a bake that snapshot-downloaded
+# whole repositories would need allow-patterns to pass.
 OFFLINE_MODEL_CHECK = """
 import os
 import pathlib
 import whisperx
 from faster_whisper.utils import download_model
+from whisperx.alignment import DEFAULT_ALIGN_MODELS_HF, DEFAULT_ALIGN_MODELS_TORCH
+from transcribe_contracts.constants import DEFAULT_LANGUAGES
+from transcribe_worker.engine import constants
 from transcribe_worker.engine.silero import check_vad
 import transcribe_worker.engine.whisperx_engine
-download_model("large-v3", local_files_only=True)
-whisperx.load_align_model(language_code="hu", device="cpu")
-whisperx.load_align_model(language_code="en", device="cpu")
+whisper = pathlib.Path(download_model(constants.MODEL, local_files_only=True)).parents[1].name
+for language in DEFAULT_LANGUAGES:
+    whisperx.load_align_model(language_code=language, device="cpu")
 check_vad()
-for repo in pathlib.Path(os.environ["HF_HOME"], "hub").glob("models--*"):
+expected = {whisper} | {
+    "models--" + DEFAULT_ALIGN_MODELS_HF[language].replace("/", "--")
+    for language in DEFAULT_LANGUAGES
+    if language not in DEFAULT_ALIGN_MODELS_TORCH
+}
+repos = list(pathlib.Path(os.environ["HF_HOME"], "hub").glob("models--*"))
+missing = expected - {repo.name for repo in repos}
+assert not missing, f"not in the cache: {sorted(missing)}"
+for repo in repos:
     names = {path.name for path in repo.glob("snapshots/*/*")}
     torch_weights = names & {"pytorch_model.bin", "pytorch_model.bin.index.json"}
     safetensors = names & {"model.safetensors", "model.safetensors.index.json"}
