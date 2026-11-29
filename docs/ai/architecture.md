@@ -3412,7 +3412,7 @@ Few unit tests; mostly regression and flow tests:
 - `ci.yml` runs on every pull request and push to `main` (no workflow-level path filter, so
   required checks always report). A first job detects which members changed; lint, typecheck
   and test jobs per member run only when needed (the desktop member on Ubuntu and on
-  `windows-2025`); one aggregate `ci-ok` job is the single
+  `windows-2025`, the latter as two pytest-split shards); one aggregate `ci-ok` job is the single
   required status check. gitlint checks PR commits.
 - `release-desktop.yml` on pushes to `main` that touch the desktop app (not its test-only
   changes, except the tests that run the real ffmpeg), the contracts, the lock file, the root
