@@ -781,6 +781,10 @@ msgstr ""
 msgid "Download subtitles of job {batch_id}"
 msgstr ""
 
+#: src/transcribe_ui/gui/cloud/download_step.py
+msgid "Download subtitles..."
+msgstr ""
+
 #: src/transcribe_ui/gui/download/others_view.py
 msgid "Download..."
 msgstr ""
@@ -1127,6 +1131,13 @@ msgstr ""
 msgid "Job"
 msgstr ""
 
+#: src/transcribe_ui/gui/cloud/download_display.py
+#, python-brace-format
+msgid "Job of {created}: {count} file ({languages})"
+msgid_plural "Job of {created}: {count} files ({languages})"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/transcribe_ui/gui/jobs/view.py
 #, python-brace-format
 msgid "Job {batch_id}, created {created}"
@@ -1400,6 +1411,10 @@ msgstr ""
 
 #: src/transcribe_ui/i18n/code_texts.py
 msgid "No media file is at or below this path."
+msgstr ""
+
+#: src/transcribe_ui/gui/cloud/sections.py
+msgid "No run yet."
 msgstr ""
 
 #: src/transcribe_ui/i18n/state_texts.py
@@ -2200,6 +2215,10 @@ msgstr ""
 
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Stopped"
+msgstr ""
+
+#: src/transcribe_ui/i18n/state_texts.py
+msgid "Stopped before its end"
 msgstr ""
 
 #: src/transcribe_ui/i18n/state_texts.py

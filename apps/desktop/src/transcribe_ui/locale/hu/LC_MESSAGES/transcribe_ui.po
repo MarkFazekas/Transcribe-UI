@@ -853,6 +853,10 @@ msgstr "Feladat letöltése: {batch_id}"
 msgid "Download subtitles of job {batch_id}"
 msgstr "Feladat feliratainak letöltése: {batch_id}"
 
+#: src/transcribe_ui/gui/cloud/download_step.py
+msgid "Download subtitles..."
+msgstr "Feliratok letöltése..."
+
 #: src/transcribe_ui/gui/download/others_view.py
 msgid "Download..."
 msgstr "Letöltés..."
@@ -1209,6 +1213,13 @@ msgstr "Jávai"
 msgid "Job"
 msgstr "Feladat"
 
+#: src/transcribe_ui/gui/cloud/download_display.py
+#, python-brace-format
+msgid "Job of {created}: {count} file ({languages})"
+msgid_plural "Job of {created}: {count} files ({languages})"
+msgstr[0] "{created} feladat: {count} fájl ({languages})"
+msgstr[1] "{created} feladat: {count} fájl ({languages})"
+
 #: src/transcribe_ui/gui/jobs/view.py
 #, python-brace-format
 msgid "Job {batch_id}, created {created}"
@@ -1488,6 +1499,10 @@ msgstr "A feladat egyik fájlja sem vár ellenőrzésre."
 #: src/transcribe_ui/i18n/code_texts.py
 msgid "No media file is at or below this path."
 msgstr "Ezen az útvonalon és alatta nincs médiafájl."
+
+#: src/transcribe_ui/gui/cloud/sections.py
+msgid "No run yet."
+msgstr "Még nem volt futás."
 
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "No speech"
@@ -2344,6 +2359,10 @@ msgstr ""
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Stopped"
 msgstr "Leállítva"
+
+#: src/transcribe_ui/i18n/state_texts.py
+msgid "Stopped before its end"
+msgstr "A vége előtt leállt"
 
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Stopped by the user."

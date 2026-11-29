@@ -3,14 +3,15 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTableWidget, QVBoxLayout, QWidget
 
 from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.feedback import ErrorView
 from transcribe_ui.gui.settings.cloud_setup import CloudObjectRow, CloudSetupViewModel
-from transcribe_ui.gui.settings.constants import CLOUD_COLUMNS
+from transcribe_ui.gui.settings.constants import CLOUD_NAME_COLUMN
 from transcribe_ui.gui.settings.widgets import show_text
+from transcribe_ui.gui.tables import fill_table, row_table, size_columns
 from transcribe_ui.i18n.catalog import tr
 
 # Shows an error in the generic error dialog.
@@ -31,13 +32,8 @@ class CloudControls:
 
 
 def _table(parent: QWidget) -> QTableWidget:
-    table = QTableWidget(0, CLOUD_COLUMNS, parent)
     headers = [tr("Object"), tr("Name"), tr("State")]
-    table.setHorizontalHeaderLabels(headers)
-    table.verticalHeader().setVisible(False)
-    table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-    table.horizontalHeader().setStretchLastSection(True)
-    return table
+    return row_table(headers, parent, stretch=CLOUD_NAME_COLUMN, fit=True)
 
 
 def _key_note() -> str:
@@ -69,11 +65,9 @@ def _buttons(controls: CloudControls) -> QHBoxLayout:
 
 
 def _fill(table: QTableWidget, rows: tuple[CloudObjectRow, ...]) -> None:
-    table.setRowCount(len(rows))
-    for row_index, row in enumerate(rows):
-        for column, text in enumerate((row.kind, row.name, row.state)):
-            table.setItem(row_index, column, QTableWidgetItem(text))
-    table.resizeColumnsToContents()
+    cells = [[row.kind, row.name, row.state] for row in rows]
+    fill_table(table, cells)
+    size_columns(table)
 
 
 def _state_text(model: CloudSetupViewModel) -> str:

@@ -65,3 +65,5 @@ CHOICE_COLUMN: Final = 4
 STATUS_COLUMN: Final = 5
 # Column of what the file holds (its subtitle streams or audio tracks).
 DETAILS_COLUMN: Final = 6
+# Columns of a review table elided in the middle: the file's name and its folder.
+MIDDLE_COLUMNS: Final = frozenset((FILE_COLUMN, FOLDER_COLUMN))
