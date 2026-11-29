@@ -106,6 +106,9 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.legs) }}
     runs-on: ${{ matrix.os }}
+    env:
+      # release-desktop.yml's cached ffmpeg build (relative, as there; Windows legs only).
+      FFMPEG_DIR: build/ffmpeg/dist
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
@@ -121,13 +124,47 @@ jobs:
         run: >-
           sudo apt-get install -y -qq --no-install-recommends
           libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
-      - name: Install ffmpeg (desktop media tests)
+      # Windows: the static LGPL ffmpeg and ffprobe the desktop release ships, restored (never
+      # saved) from release-desktop.yml's cache, so no package feed is needed. Path, key and the
+      # cross-OS flag must equal the ones that workflow saves with (the entry is made on Linux).
+      # A pull request restores its base branch's entries, so the entry normally comes from main's
+      # release-desktop runs; restores keep it from being evicted. Chocolatey is the fallback for a
+      # miss: an evicted entry, or a key no main run has built yet (a change to the build scripts).
+      - id: ffmpeg-pins
+        name: Cache key of the shipped Windows ffmpeg build (as release-desktop.yml computes it)
         if: runner.os == 'Windows'
+        shell: bash
+        run: uv run --no-project scripts/build_ffmpeg.py pins --platform windows-x64 | tee -a "$GITHUB_OUTPUT"
+      - id: ffmpeg-cache
+        name: Restore the shipped Windows ffmpeg build (restore only)
+        if: runner.os == 'Windows'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ env.FFMPEG_DIR }}
+          key: ${{ steps.ffmpeg-pins.outputs.key }}
+          enableCrossOsArchive: true
+      - name: Put the shipped ffmpeg build first on PATH (desktop media tests)
+        if: steps.ffmpeg-cache.outputs.cache-hit == 'true'
+        shell: bash
+        run: cygpath -w "$PWD/$FFMPEG_DIR" >> "$GITHUB_PATH"
+      - name: Check the shipped ffmpeg build (-buildconf against the configure line, -L LGPL, first on PATH)
+        if: steps.ffmpeg-cache.outputs.cache-hit == 'true'
+        shell: bash
+        env:
+          KEY: ${{ steps.ffmpeg-pins.outputs.key }}
+        run: |
+          uv run --no-project scripts/build_ffmpeg.py verify --platform windows-x64 --first-on-path "$FFMPEG_DIR"
+          echo "::notice::ffmpeg source: the shipped build from the release-desktop cache ($KEY)"
+      - name: Install ffmpeg from Chocolatey (desktop media tests; fallback without the shipped build)
+        if: runner.os == 'Windows' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
         shell: pwsh
+        env:
+          KEY: ${{ steps.ffmpeg-pins.outputs.key }}
         # Up to three attempts. Chocolatey can exit 0 without installing anything (a feed
         # 504 did), so an attempt only counts once the ffmpeg and ffprobe shims run. The
         # shims live in the Chocolatey bin directory, which is put on PATH for later steps.
         run: |
+          Write-Host "::notice::ffmpeg source: Chocolatey (no release-desktop cache entry $env:KEY for this branch or main)"
           $bin = Join-Path $env:ChocolateyInstall 'bin'
           for ($attempt = 1; $attempt -le 3; $attempt++) {
             $force = @()

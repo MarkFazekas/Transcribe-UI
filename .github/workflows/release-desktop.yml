@@ -52,6 +52,8 @@ env:
   # The oldest Ubuntu LTS the Linux build supports (`linux-floor`).
   FLOOR_IMAGE: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
   # The cached ffmpeg build of a platform (relative, so the Windows entry made on Linux restores).
+  # ci.yml's Windows test leg restores main's Windows entry with the same path, key (`pins`) and
+  # cross-OS flag: change them there too.
   FFMPEG_DIR: build/ffmpeg/dist
 
 jobs:
@@ -62,7 +64,7 @@ jobs:
     # to this job's commands needs a CACHE_SALT bump in scripts/build_ffmpeg_pins.py. It runs on
     # every workflow run, so an entry evicted after a week unused is rebuilt before a build leg
     # needs it. Windows is cross-compiled on Linux, so nothing here runs the programs; the build
-    # legs do.
+    # legs do. The entries saved on main also give ci.yml's Windows desktop tests their ffmpeg.
     name: ffmpeg (${{ matrix.platform }})
     strategy:
       fail-fast: false
