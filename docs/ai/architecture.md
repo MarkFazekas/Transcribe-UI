@@ -3360,6 +3360,14 @@ Few unit tests; mostly regression and flow tests:
     `<root>`, separators → `/`; the flavour → `<flavor>`. Test trees get fixed mtimes, and the
     clock, time zone and ULID randomness are fixed, so the normalised JSON is byte-identical on
     every OS.
+  - Interruption tests (`support/interrupt.py`): a `Tripwire` fires a simulated kill or a
+    cancel before or after call number `at` of R2 (`TripStore`) or the media tools
+    (`TripMedia`); the test loops `at` = 1, 2, ... until the wire no longer fires, each attempt
+    on its own bucket. The longest loops (`run_upload`, `cleanup_cloud`) seed the world every
+    attempt starts from once, as a `support/templates.py` `Template`, and copy it (local state
+    folder, bucket objects) per attempt; the attempts share one boto3 client per connection
+    settings (`shared_r2_clients`; the app builds one per request, which loads the S3 service
+    model).
   - Golden files live in `apps/desktop/tests/golden/` and are compared byte for byte;
     `UPDATE_SNAPSHOTS=1` regenerates them and the schema snapshots. On a rebase conflict in a
     golden or snapshot file, regenerate it; never merge it by hand.

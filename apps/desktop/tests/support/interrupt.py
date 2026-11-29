@@ -147,26 +147,42 @@ class TripMedia:
 
 
 def trip_media(ports: Ports) -> Ports:
-    """Wrap the ports' media tools in `TripMedia` (its wire is replaced per attempt), with shared R2 clients.
+    """Wrap the ports' media tools in `TripMedia` (its wire is replaced per attempt), with shared R2 clients."""
+    return replace(shared_r2_clients(ports), media=TripMedia(ports.media))
+
+
+def shared_r2_clients(ports: Ports) -> Ports:
+    """Make the ports reuse one R2 client per connection settings, whatever the bucket.
 
     Building a boto3 client loads the S3 service model (the app builds one per request); the
-    interruption tests send hundreds of requests, so they reuse one client per bucket.
+    interruption tests send hundreds of requests, each attempt on its own bucket, so they reuse
+    the clients. A client is not tied to a bucket: the object store names the bucket per call.
     """
-    return replace(ports, media=TripMedia(ports.media), r2_clients=_shared_client)
+    return replace(ports, r2_clients=_shared_client)
+
+
+# What a client is built from: the endpoint, the key pair and the limits (not the bucket).
+type _ClientKey = tuple[str, str, str, ClientLimits]
 
 
 class _ClientCache:
-    """R2 clients of the interruption tests, by bucket (single-threaded tests only)."""
+    """R2 clients of the interruption tests, by connection settings (single-threaded tests only)."""
 
     def __init__(self) -> None:
         """Start empty."""
-        self.clients: dict[str, S3Client] = {}
+        self.clients: dict[_ClientKey, S3Client] = {}
 
     def __call__(self, credentials: R2Credentials, limits: ClientLimits) -> "S3Client":
-        """Return the bucket's client, built on first use."""
-        if credentials.bucket not in self.clients:
-            self.clients[credentials.bucket] = r2_client(credentials, limits)
-        return self.clients[credentials.bucket]
+        """Return the client of the settings, built on first use."""
+        key = (
+            str(credentials.endpoint_url),
+            credentials.access_key_id.get_secret_value(),
+            credentials.secret_access_key.get_secret_value(),
+            limits,
+        )
+        if key not in self.clients:
+            self.clients[key] = r2_client(credentials, limits)
+        return self.clients[key]
 
 
 # The shared clients.
