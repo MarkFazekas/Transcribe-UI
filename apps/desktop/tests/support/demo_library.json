@@ -1,0 +1,16 @@
+{
+  "media": [
+    {"path": "Documentaries/Ocean Life.mkv", "megabytes": 2140, "minutes": 52, "video": true},
+    {"path": "Documentaries/Mountains at Night.mkv", "megabytes": 1830, "minutes": 47, "video": true},
+    {"path": "Family/Birthday party 2024.mp4", "megabytes": 640, "minutes": 18, "video": true},
+    {"path": "Family/Summer holiday 2025.mov", "megabytes": 1210, "minutes": 34, "video": true},
+    {"path": "Lectures/Physics 101 - Lecture 01.mp4", "megabytes": 480, "minutes": 75, "video": true},
+    {"path": "Lectures/Physics 101 - Lecture 02.mp4", "megabytes": 465, "minutes": 72, "video": true},
+    {"path": "Lectures/Physics 101 - Lecture 03.mp4", "megabytes": 502, "minutes": 78, "video": true},
+    {"path": "Podcasts/Episode 12.mp3", "megabytes": 46, "minutes": 48, "video": false},
+    {"path": "Podcasts/Episode 13.mp3", "megabytes": 49, "minutes": 51, "video": false}
+  ],
+  "subtitles": [
+    {"path": "Lectures/Physics 101 - Lecture 01.en.srt", "size_bytes": 61000}
+  ]
+}

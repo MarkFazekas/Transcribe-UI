@@ -99,10 +99,15 @@ def write_result(  # noqa: PLR0913, WPS211 -- the job's key parts, its run, its 
     store.write(result_json_key(batch_id, item_id, "en"), job_result.model_dump_json().encode(), JSON_TYPE)
 
 
-def write_done(store: R2ObjectStore, batch_id: str, run_id: str, now: datetime) -> None:
-    """Write the batch summary the worker writes after the batch's last job."""
+def write_done(
+    store: R2ObjectStore, batch_id: str, run_id: str, now: datetime, counts: JobCounts | None = None
+) -> None:
+    """Write the batch summary the worker writes after the batch's last job (one `ok` job unless `counts` says)."""
     summary = BatchSummary(
-        batch_id=batch_id, run_id=run_id, finished_at=now, counts=JobCounts(ok=1, no_speech=0, failed=0)
+        batch_id=batch_id,
+        run_id=run_id,
+        finished_at=now,
+        counts=JobCounts(ok=1, no_speech=0, failed=0) if counts is None else counts,
     )
     store.write(done_key(batch_id), summary.model_dump_json().encode(), JSON_TYPE)
 

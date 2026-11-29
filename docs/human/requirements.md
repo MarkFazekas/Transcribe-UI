@@ -309,6 +309,8 @@ Naming and conflicts:
   whether it came from the UI, CLI or (later) FastMCP. This must be testable.
 - MCP is out of scope *(architect, 2026-11-28)*: "Write MCP down separately as out of scope:
   only if I explicitly say so."
+- S3 compatibility *(architect, 2026-11-29)*: "By the way, the thing is compatible with S3 too,
+  right?" Then: "Let's write S3 compatibility down before the MCP server."
 - Tests for both the backend and the deployed app: few unit tests, mostly regression and flow
   tests.
 - Managed with uv, as one workspace (`packages/contracts`, `apps/desktop`, `apps/worker`);

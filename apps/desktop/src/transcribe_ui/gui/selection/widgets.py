@@ -4,8 +4,9 @@ They hold no rule: each shows display data and passes the user's input to a call
 """
 
 from collections.abc import Callable, Iterable
+from typing import override
 
-from PySide6.QtCore import QSignalBlocker, QTimer
+from PySide6.QtCore import QSignalBlocker, QSize, QTimer
 from PySide6.QtWidgets import (
     QBoxLayout,
     QCheckBox,
@@ -15,6 +16,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMenu,
     QPushButton,
+    QStyle,
     QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
@@ -119,6 +121,13 @@ class LanguageMenu(QToolButton):
         self.setMenu(QMenu(self))
         self._offered: tuple[LanguageChoice, ...] | None = None
         self.show_languages(())
+
+    @override
+    def sizeHint(self) -> QSize:
+        """Leave room for the menu arrow: the style draws it over the text of an instant-popup button."""
+        hint = super().sizeHint()
+        arrow = self.style().pixelMetric(QStyle.PixelMetric.PM_MenuButtonIndicator, None, self)
+        return QSize(hint.width() + arrow, hint.height())
 
     def show_languages(self, offered: tuple[LanguageChoice, ...]) -> None:
         """Offer these languages (the ticked ones still offered stay ticked)."""

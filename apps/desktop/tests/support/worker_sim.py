@@ -6,6 +6,8 @@ and the result JSON, `_done.json`, the final heartbeat and the log, after which 
 """
 
 import json
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -13,7 +15,7 @@ from support.monitor import ENGINE, SUBTITLE, write_done, write_log, write_statu
 from support.parity import Exchange
 from support.runpod import Cloud
 from support.runs import JSON_TYPE
-from transcribe_contracts.classes import JobRef, JobResult, TranscriptionMode
+from transcribe_contracts.classes import JobCounts, JobRef, JobResult, TranscriptionMode
 from transcribe_contracts.classes import JobStatus as ResultStatus
 from transcribe_contracts.layout import result_json_key, result_srt_key, run_lease_key
 from transcribe_contracts.reading import read_run_lease
@@ -21,8 +23,10 @@ from transcribe_ui.storage.r2 import R2ObjectStore
 
 # Seconds the simulated worker transcribes before the next refresh.
 TRANSCRIBING_S = 1200
-# Audio duration every simulated result reports.
+# Audio duration a simulated result reports unless told otherwise.
 RESULT_AUDIO_S = 60
+# Time a simulated result reports the worker spent on it unless told otherwise.
+RESULT_SPENT = timedelta(minutes=1)
 
 
 @dataclass(frozen=True)
@@ -35,8 +39,20 @@ class SimulatedJob:
     mode: TranscriptionMode = "normal"
 
 
-def write_job_result(store: R2ObjectStore, batch_id: str, job: SimulatedJob, run_id: str, now: datetime) -> None:
-    """Write a job's subtitle (empty unless `ok`), then its result JSON (the worker's order)."""
+def write_job_result(  # noqa: PLR0913, WPS211 -- the job, where it goes, and its timing
+    store: R2ObjectStore,
+    batch_id: str,
+    job: SimulatedJob,
+    run_id: str,
+    now: datetime,
+    *,
+    audio_s: float = RESULT_AUDIO_S,
+    spent: timedelta = RESULT_SPENT,
+) -> None:
+    """Write a job's subtitle (empty unless `ok`), then its result JSON (the worker's order).
+
+    The result reports `audio_s` of audio, transcribed in the `spent` time up to `now`.
+    """
     succeeded = job.status == "ok"
     store.write(
         result_srt_key(batch_id, job.item_id, job.language), SUBTITLE if succeeded else b"", "application/x-subrip"
@@ -51,8 +67,8 @@ def write_job_result(store: R2ObjectStore, batch_id: str, job: SimulatedJob, run
         error="decoding failed" if job.status == "failed" else None,
         aligned=succeeded,
         cue_count=1 if succeeded else 0,
-        audio_duration_s=RESULT_AUDIO_S,
-        started_at=now - timedelta(minutes=1),
+        audio_duration_s=audio_s,
+        started_at=now - spent,
         finished_at=now,
         engine=ENGINE,
     )
@@ -81,8 +97,24 @@ def finished(cloud: Cloud, store: R2ObjectStore, run_id: str, batch_id: str, job
     now = cloud.clock.now()
     for job in jobs:
         write_job_result(store, batch_id, job, run_id, now)
-    write_done(store, batch_id, run_id, now)
-    write_status(store, run_id, "finished", now, done_jobs=len(jobs), total_jobs=len(jobs))
+    end_run(cloud, store, run_id, batch_id, job_counts(jobs))
+
+
+def job_counts(jobs: Iterable[SimulatedJob]) -> JobCounts:
+    """Return how many of the jobs ended `ok`, `no_speech` and `failed` (the counts of `_done.json`)."""
+    ended = Counter(job.status for job in jobs)
+    return JobCounts(ok=ended["ok"], no_speech=ended["no_speech"], failed=ended["failed"])
+
+
+def end_run(cloud: Cloud, store: R2ObjectStore, run_id: str, batch_id: str, counts: JobCounts) -> None:
+    """Write `_done.json` with the batch's `counts`, the final heartbeat (all of them done) and the log; the pod ends.
+
+    Every pod and queued pod record goes, listed yet or not (list lag), so nothing of the run lives on.
+    """
+    now = cloud.clock.now()
+    write_done(store, batch_id, run_id, now, counts)
+    total_jobs = counts.ok + counts.no_speech + counts.failed
+    write_status(store, run_id, "finished", now, done_jobs=total_jobs, total_jobs=total_jobs)
     write_log(store, run_id)
     cloud.api.pods.records.clear()
     cloud.api.queued_pods.records.clear()

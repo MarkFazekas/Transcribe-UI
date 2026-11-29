@@ -8,7 +8,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QSignalBlocker
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.jobs.widgets import ErrorBanner
@@ -86,6 +86,8 @@ class ReviewControls(QWidget):
         self.banner = ErrorBanner(model.loader.load_review, self)
         self.languages = LanguageChecks(self._filter_languages, self)
         self.folder = WheelSafeCombo(self)
+        # As wide as its longest folder: the default sizes it once, when it is first shown and still empty.
+        self.folder.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.folder.activated.connect(self._filter_folder)
         self._folders: tuple[FolderChoice, ...] = ()
         self._lay_out()
