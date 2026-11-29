@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from transcribe_worker.engine.host import EngineProcess, describe
-from transcribe_worker.pipeline.audio import AudioCache
+from transcribe_worker.pipeline.audio import AudioCache, log_disk_usage
 from transcribe_worker.pipeline.backup import Backup
 from transcribe_worker.pipeline.config import WorkerConfig
 from transcribe_worker.pipeline.constants import EXIT_FAILED, EXIT_OK, PREFETCH_DEPTH
@@ -66,6 +66,7 @@ def run_worker(config: WorkerConfig, ports: WorkerPorts) -> int:
     readable lease, storage unreachable, engine not starting) or left jobs without a result in R2 for the next run. An interruption (KeyboardInterrupt, SystemExit)
     is recorded as a failed run and propagates.
     """
+    log_disk_usage("at start", config.work_dir)
     status = start_status(ports.store, config, ports.now)
     backup = Backup(config.backup_dir)
     run = _Run(config=config, ports=ports, backup=backup, status=status)
@@ -77,6 +78,7 @@ def run_worker(config: WorkerConfig, ports: WorkerPorts) -> int:
         logger.exception("the run failed")
         error = describe(failure)
     finally:
+        log_disk_usage("at the end", config.work_dir)
         _shut_down(ports.engine, status, error)
     return EXIT_FAILED if error else EXIT_OK
 
@@ -110,10 +112,15 @@ def _process_plan(run: _Run, plan: RunPlan) -> None:
 def _transcribe_all(run: _Run, remaining: dict[str, int], to_transcribe: list[PlannedJob]) -> None:
     with run.prefetcher(to_transcribe) as prefetcher:
         run.ports.engine.start()  # after the prefetcher, so downloads overlap the model load
-        for planned in to_transcribe:
+        following = [*to_transcribe[1:], None]
+        for planned, upcoming in zip(to_transcribe, following, strict=True):
             run.status.job_started(planned.ref)
             stored = _transcribe(run, planned, prefetcher)
             _record(run, remaining, planned, stored=stored)
+            if upcoming is None or upcoming.batch_id != planned.batch_id:
+                # The end of a batch's language pass: the audio cache is at its fullest here.
+                moment = f"after batch {planned.batch_id} ({planned.job.language})"
+                log_disk_usage(moment, run.config.work_dir)
 
 
 def _check_nothing_left(run: _Run) -> None:
