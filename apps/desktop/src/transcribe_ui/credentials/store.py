@@ -3,6 +3,12 @@
 A credential comes from the keyring when it has an entry, else from its environment variable
 (`ENVIRONMENT_VARIABLES`, the names of `.env`). Values never leave this module except to the
 client that needs them: errors and logs name credentials and variables, never values.
+
+Storing a credential first deletes every entry it has, so exactly one remains: Windows'
+Credential Manager backend keeps a credential under the bare service name, or under
+`<name>@<service>` once another credential took the bare one, and `set_password` copies the
+bare entry's old value to its compound target before overwriting it, so a key stored twice
+would leave a stale copy behind (one `delete_password` removes both targets of a name).
 """
 
 import logging
@@ -12,7 +18,7 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Protocol
 
-from keyring.errors import NoKeyringError
+from keyring.errors import NoKeyringError, PasswordDeleteError
 from pydantic import ConfigDict, JsonValue, SecretStr, TypeAdapter, ValidationError
 
 from transcribe_ui.api.errors import Details, DomainError
@@ -31,6 +37,7 @@ from transcribe_ui.credentials.constants import (
     ERROR_CREDENTIALS_MISSING,
     ERROR_KEYRING_FAILED,
     ERROR_KEYRING_UNAVAILABLE,
+    KEYRING_CLEAR_ROUNDS,
     KEYRING_FAILED,
     KEYRING_SERVICE,
     R2_CREDENTIALS,
@@ -49,6 +56,10 @@ class SecretBackend(Protocol):
 
     def set_password(self, service: str, username: str, password: str) -> None:  # noqa: WPS615 -- keyring's API.
         """Store the value."""
+        ...
+
+    def delete_password(self, service: str, username: str) -> None:
+        """Delete the stored value (`PasswordDeleteError` when there is none)."""
         ...
 
 
@@ -265,6 +276,7 @@ class CredentialStore:
     def _write(self, credentials: Mapping[CredentialName, str], written: list[CredentialName]) -> None:
         backend = self._keyring()
         for name, secret in credentials.items():
+            _clear(backend, name)
             backend.set_password(KEYRING_SERVICE, name, secret)
             written.append(name)
 
@@ -286,6 +298,21 @@ class CredentialStore:
             if entry:
                 entries[name] = entry
         return entries
+
+
+def _clear(backend: SecretBackend, name: CredentialName) -> None:
+    """Delete every keyring entry of the credential, so the value stored next is its only one.
+
+    A delete with nothing left raises `PasswordDeleteError`; Secret Service deletes one duplicate
+    per call, so it is repeated, at most `KEYRING_CLEAR_ROUNDS` times. A failure between this and
+    the store leaves the credential unset; the store's error says what was written, and storing
+    again sets it.
+    """
+    for _ in range(KEYRING_CLEAR_ROUNDS):
+        try:
+            backend.delete_password(KEYRING_SERVICE, name)
+        except PasswordDeleteError:
+            return
 
 
 def _status(name: CredentialName, lookup: Lookup) -> CredentialStatus:
