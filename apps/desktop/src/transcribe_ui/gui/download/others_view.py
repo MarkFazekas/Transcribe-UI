@@ -20,10 +20,12 @@ from PySide6.QtWidgets import (
 )
 
 from transcribe_ui.gui.dialogs import wrapped_label
+from transcribe_ui.gui.download.constants import OTHERS_STATUS_COLUMN
 from transcribe_ui.gui.download.others import OtherJobsModel
 from transcribe_ui.gui.download.others_display import CloudJobRow
 from transcribe_ui.gui.download.others_table import OtherJobsTableModel
 from transcribe_ui.gui.feedback import ConfirmationView, ErrorView
+from transcribe_ui.gui.tables import fit_rows, set_up_columns, size_columns
 from transcribe_ui.i18n.catalog import tr
 
 if TYPE_CHECKING:
@@ -42,6 +44,8 @@ class OtherJobsTable(QTableView):
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        set_up_columns(self, OTHERS_STATUS_COLUMN)
+        fit_rows(self)
 
     def selected(self) -> str | None:
         """Return the selected job's batch id, or None."""
@@ -59,7 +63,7 @@ class OtherJobsTable(QTableView):
         row = None if kept is None else self.rows.row_of(kept)
         if row is not None:
             self.selectRow(row)
-        self.resizeColumnsToContents()
+        size_columns(self)
 
 
 class OthersWindowOutlet:

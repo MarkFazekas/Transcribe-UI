@@ -30,12 +30,14 @@ from support.worker_sim import SimulatedJob, finished, transcribing
 from transcribe_contracts.classes import JobRef
 from transcribe_ui.api.classes import ErrorBody, ErrorResponse, Request
 from transcribe_ui.gui.activity import Activity
+from transcribe_ui.gui.cloud.clock import clock_texts
 from transcribe_ui.gui.cloud.display import RunView, countdown_text, run_view
 from transcribe_ui.gui.cloud.startup import register_startup
 from transcribe_ui.gui.cloud.status import status_items
 from transcribe_ui.gui.executor import SyncExecutor
 from transcribe_ui.gui.signals import StartupHooks
 from transcribe_ui.i18n.catalog import activate
+from transcribe_ui.runs.classes import RefreshStatusRequest
 from transcribe_ui.state.models import BatchRow
 
 SUBPROCESS_TIMEOUT_S = 60
@@ -57,6 +59,7 @@ LATE_BATCH_ID = "batch_20260102_090000"
 # The Qt-free modules of the Cloud area.
 QT_FREE_MODULES = (
     "transcribe_ui.gui.cloud.area",
+    "transcribe_ui.gui.cloud.clock",
     "transcribe_ui.gui.cloud.commands",
     "transcribe_ui.gui.cloud.constants",
     "transcribe_ui.gui.cloud.display",
@@ -172,8 +175,8 @@ def _transcribe(world: CloudWorld, area: CloudArea, run_id: str) -> None:
         FIRST_BATCH_ID,
         "0/2",
     )
-    remaining = countdown_text(shown.finish_at, world.now())
-    assert (remaining.endswith(" left"), shown.elapsed, shown.cost, area.outlet.alerts) == (
+    remaining, elapsed, cost = clock_texts(area.models.runs.current, world.now())
+    assert (remaining.endswith(" left"), elapsed, cost, area.outlet.alerts) == (
         True,
         "20 min 0 s",
         "0.09 USD",
@@ -263,7 +266,11 @@ def test_another_check_error_shows_in_the_page(world: CloudWorld) -> None:
 
 
 def test_stop_and_cancel_ask_the_backend_first(world: CloudWorld, area: CloudArea) -> None:
-    """Cancel while waiting: declined, nothing changes; confirmed, the run is cancelled and the poll stops."""
+    """Cancel while waiting: declined, nothing changes; confirmed, the run is cancelled and the cloud checked.
+
+    The check right after the stop finds the job still `ready` (its results are awaited, as from
+    another computer's run), so the poll goes on.
+    """
     world.cloud.settings.capacity = False
     _launch(area)
     outlet = area.outlet
@@ -273,7 +280,9 @@ def test_stop_and_cancel_ask_the_backend_first(world: CloudWorld, area: CloudAre
     assert (_stage(area), _queued_status(world)) == ("waiting", "QUEUED")
     outlet.accept = True
     area.models.actions.stop()
-    assert (_stage(area), area.timers.poll.active, area.models.actions.stopping) == ("cancelled", False, False)
+    assert (_stage(area), area.timers.poll.active, area.models.actions.stopping) == ("cancelled", True, False)
+    # A plain check, as a timed one sends (not the fuller start-up or Refresh now check).
+    assert _picked(area, REFRESH)[-1] == RefreshStatusRequest(action="refresh_status", recheck=False)
     assert_golden("gui_cloud_cancel.json", documents(_picked(area, PLAN, LAUNCH, CANCEL)))
 
 

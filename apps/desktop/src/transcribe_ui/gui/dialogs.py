@@ -18,12 +18,12 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QTableWidget,
-    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 from transcribe_ui.gui.feedback import ConfirmationView, Details, ErrorView, Fix
+from transcribe_ui.gui.tables import fill_table, row_table, size_columns
 from transcribe_ui.i18n.catalog import tr
 
 # Carries out the fix of an error (open a page, retry the request).
@@ -41,18 +41,37 @@ def wrapped_label(text: str, parent: QWidget) -> QLabel:
     return label
 
 
+def keep_wrapped_lines(window: QWidget) -> None:
+    """Make the window's minimum height what its wrapped lines need at its minimum width.
+
+    Qt's minimum of a window ignores that a wrapped label needs more lines when narrower, so at its
+    minimum size the lines would overlap. A wrapped text needs less height when wider, so the
+    height at the minimum width holds at every allowed width. Call it again when the contents change.
+    """
+    layout = window.layout()
+    if layout is None:
+        return
+    layout.activate()
+    needed = layout.totalMinimumHeightForWidth(window.minimumSizeHint().width())
+    if needed != window.minimumHeight():
+        window.setMinimumHeight(needed)
+
+
+def keep_space(widget: QWidget, *, kept: bool) -> None:
+    """Make the widget keep its space in the layout while hidden (`kept`), so the widgets around it do not move."""
+    policy = widget.sizePolicy()
+    policy.setRetainSizeWhenHidden(kept)
+    widget.setSizePolicy(policy)
+
+
 def read_only_table(columns: tuple[str, ...], rows: Rows, parent: QWidget) -> QTableWidget:
     """Return a table of texts the user cannot edit."""
-    table = QTableWidget(parent)
-    table.setColumnCount(len(columns))
-    table.setRowCount(len(rows))
-    table.setHorizontalHeaderLabels(list(columns))
-    table.verticalHeader().setVisible(False)
-    table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-    for row_index, row in enumerate(rows):
-        for column_index, text in enumerate(row):
-            table.setItem(row_index, column_index, QTableWidgetItem(text))
-    table.resizeColumnsToContents()
+    # The last column (a detail's value) takes the width the others leave.
+    last = len(columns) - 1
+    table = row_table(list(columns), parent, stretch=last, fit=True)
+    cells = [list(row) for row in rows]
+    fill_table(table, cells)
+    size_columns(table)
     return table
 
 
@@ -64,6 +83,11 @@ def add_details(layout: QVBoxLayout, details: Details, parent: QWidget) -> None:
     for detail_table in details.tables:
         layout.addWidget(QLabel(detail_table.title, parent))
         layout.addWidget(read_only_table(detail_table.columns, detail_table.rows, parent))
+
+
+def open_file(path: Path) -> None:
+    """Open a file (a kept worker log) with the system's viewer."""
+    QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
 
 def open_folder(folder: Path) -> None:

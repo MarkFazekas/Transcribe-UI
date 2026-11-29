@@ -7,7 +7,7 @@ from transcribe_ui.gui.cloud.machines import MachinesModel
 from transcribe_ui.gui.cloud.poll import CloudPoll
 from transcribe_ui.gui.cloud.ports import CloudOutlet, TimerFactory
 from transcribe_ui.gui.cloud.run_actions import RunActions
-from transcribe_ui.gui.cloud.runs import RunList
+from transcribe_ui.gui.cloud.runs import RunList, reload_if_offered
 from transcribe_ui.gui.cloud.start import StartModel
 from transcribe_ui.gui.executor import Executor
 from transcribe_ui.gui.feedback import ErrorView
@@ -28,6 +28,11 @@ class CloudModels:
     def machines_error(self) -> ErrorView | None:
         """Return the machines check's error, unless no Runpod key is set (then no check applies)."""
         return None if self.key.missing else self.machines.error
+
+    def on_batches_changed(self, batch_ids: object) -> None:
+        """Jobs changed elsewhere: poll again, and reload the runs when the current run offered one to download."""
+        self.poll.start(batch_ids)
+        reload_if_offered(self.runs, batch_ids)
 
 
 def build_models(executor: Executor, outlet: CloudOutlet, timers: TimerFactory) -> CloudModels:

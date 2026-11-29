@@ -3261,6 +3261,41 @@
       "title": "ReviewSuggestion",
       "type": "object"
     },
+    "RunDownload": {
+      "additionalProperties": false,
+      "description": "A job of a final run whose subtitles can be downloaded now (the Cloud page's next step).",
+      "properties": {
+        "batch_id": {
+          "title": "Batch Id",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "files": {
+          "minimum": 0,
+          "title": "Files",
+          "type": "integer"
+        },
+        "languages": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Languages",
+          "type": "array"
+        }
+      },
+      "required": [
+        "batch_id",
+        "created_at",
+        "files",
+        "languages"
+      ],
+      "title": "RunDownload",
+      "type": "object"
+    },
     "RunDownloadResponse": {
       "additionalProperties": false,
       "description": "The batch after the download (`downloaded` once every job has an outcome), and what was placed.",
@@ -3380,7 +3415,7 @@
     },
     "RunProgress": {
       "additionalProperties": false,
-      "description": "A run as the last `refresh_status` left it, with what the app shows while it runs.\n\nBuilt from the stored run only: elapsed time and cost are measured to `elapsed_until` (the\nrun's end, else its last refresh), never to the moment of the request; the progress fields\nare as the last refresh computed them.",
+      "description": "A run as the last `refresh_status` left it, with what the app shows while it runs.\n\nBuilt from the stored run only: elapsed time and cost are measured to `elapsed_until` (the\nrun's end, else its last refresh), never to the moment of the request (a frontend may count a\nrun that is not final on from `pod_created_at` at `price_per_hour_usd`, `runs/elapsed.py`);\nthe progress fields are as the last refresh computed them.",
       "properties": {
         "cost_so_far_usd": {
           "anyOf": [
@@ -3398,6 +3433,14 @@
           "format": "date-time",
           "title": "Deadline",
           "type": "string"
+        },
+        "downloadable_batches": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RunDownload"
+          },
+          "title": "Downloadable Batches",
+          "type": "array"
         },
         "elapsed_s": {
           "anyOf": [
@@ -3470,6 +3513,19 @@
             }
           ],
           "title": "First Running At"
+        },
+        "pod_created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pod Created At"
         },
         "pod_status": {
           "anyOf": [
@@ -3578,6 +3634,7 @@
         "worker",
         "first_running_at",
         "deadline",
+        "pod_created_at",
         "elapsed_s",
         "price_per_hour_usd",
         "cost_so_far_usd",
@@ -3589,7 +3646,8 @@
         "worker_log",
         "progress_fraction",
         "remaining_estimate_s",
-        "estimated_finish_at"
+        "estimated_finish_at",
+        "downloadable_batches"
       ],
       "title": "RunProgress",
       "type": "object"

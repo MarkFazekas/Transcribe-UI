@@ -62,3 +62,5 @@ LANGUAGE_SEPARATOR: Final = ", "
 BYTES_PER_UNIT_STEP: Final = 1000
 # Wait after the last keystroke in the name filter before it applies, in milliseconds.
 NAME_FILTER_DELAY_MS: Final = 300
+# Column of the warnings list with the path: elided in the middle, it takes the width the warning leaves.
+WARNING_PATH_COLUMN: Final = 1

@@ -26,6 +26,7 @@
         "worker": null,
         "first_running_at": null,
         "deadline": "2026-11-27T15:22:00Z",
+        "pod_created_at": null,
         "elapsed_s": null,
         "price_per_hour_usd": null,
         "cost_so_far_usd": null,
@@ -37,7 +38,8 @@
         "worker_log": null,
         "progress_fraction": 0.0,
         "remaining_estimate_s": null,
-        "estimated_finish_at": null
+        "estimated_finish_at": null,
+        "downloadable_batches": []
       }
     ],
     "batches": [

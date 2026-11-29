@@ -59,6 +59,8 @@ class UploadView:
     """A job's upload on the review page."""
 
     state: str
+    # The upload runs: the current file's line and bar keep their space between two files.
+    running: bool
     files: str
     part: str
     # The share of the current object sent, in percent (None: no object is being sent).
@@ -250,6 +252,7 @@ def upload_view(model: ReviewModel) -> UploadView | None:
     state = buttons(model)
     return UploadView(
         state=_state_text(model, status),
+        running=running,
         files=_files_text(status) if running else "",
         part=part,
         percent=percent,

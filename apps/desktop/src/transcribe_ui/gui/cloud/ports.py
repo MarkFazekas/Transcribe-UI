@@ -1,4 +1,4 @@
-"""The ports of the Cloud area's view-models: the timer, the clock and the outlet to the window.
+"""The ports of the Cloud area's view-models: the timer, the clock, the outlet to the window, the run panel's links.
 
 Qt-free. The poll's timer is injected (`QtTimer` in the window, a manual one in tests), so poll
 timing is tested without sleeping; the clock only drives the remaining-time countdown, which is
@@ -6,6 +6,7 @@ display, never a request.
 """
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
@@ -15,6 +16,18 @@ from transcribe_ui.gui.feedback import ConfirmationView, ErrorView, Fix
 type Clock = Callable[[], datetime]
 # Called at each interval of a timer.
 type Tick = Callable[[], None]
+
+
+@dataclass(frozen=True)
+class RunLinks:
+    """Where the run panel's buttons and links lead outside it."""
+
+    # Start transcription (opens the start dialog).
+    on_start: Callable[[], object]
+    # A click on the current job's link (its batch id).
+    open_job: Callable[[str], object]
+    # Download subtitles... after a final run (a job's batch id).
+    open_download: Callable[[str], object]
 
 
 class Timer(Protocol):
