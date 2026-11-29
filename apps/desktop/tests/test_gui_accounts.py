@@ -245,7 +245,7 @@ def test_a_fresh_test_after_a_stale_one_is_shown(backend: Backend) -> None:
     executor.answer("check_credentials")
     area.accounts.test()
     executor.answer("check_credentials")
-    assert len(area.accounts.shown.checks) == len(("r2", "runpod"))
+    assert [check.service for check in area.accounts.shown.checks] == ["R2 storage", "Runpod"]
 
 
 def test_a_refused_typed_value_is_marked_on_test(backend: Backend) -> None:
