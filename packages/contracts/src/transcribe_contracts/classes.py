@@ -21,6 +21,7 @@ from pydantic import (
     NonNegativeInt,
     PositiveInt,
     StringConstraints,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -245,11 +246,13 @@ class TranscriptChecks(ContractModel):
         ),
     )
 
-    @model_validator(mode="after")
-    def _check_total(self) -> Self:
-        if self.total is not None and self.total < len(self.repeats):
+    @field_validator("total")
+    @classmethod
+    def _check_total(cls, total: int | None, validation: ValidationInfo) -> int | None:
+        listed = validation.data.get("repeats", ())
+        if total is not None and total < len(listed):
             _fail("total is smaller than the repeats listed")
-        return self
+        return total
 
 
 class JobResult(ContractModel):

@@ -61,6 +61,8 @@ READERS: tuple[tuple[Reader, str, str], ...] = (
 )
 READER_PARAMETERS = ("reader", "fixture", "key")
 CHANGES_AND_MESSAGE = ("changes", "message")
+# The validation message of a string that does not have the required shape.
+MATCH_PATTERN = "should match pattern"
 
 
 def _load(name: str) -> dict[str, Any]:
@@ -162,13 +164,13 @@ DUPLICATE_AUDIO = _load(MANIFEST_FIXTURE)["items"][0]["audio"][0]
         ({"items.0.audio.1": DUPLICATE_AUDIO}, "same audio object twice"),
         ({"items.0.audio.1.track_index": None}, "one audio object per distinct track"),
         ({"items.1.audio.0.track_index": 0}, "exactly one audio object without a track"),
-        ({"items.0.jobs.1.language": "hun1"}, "should match pattern"),
+        ({"items.0.jobs.1.language": "hun1"}, MATCH_PATTERN),
         ({"items.0.jobs.1.language": HUNGARIAN}, "more than one job for the same language"),
         ({"items.0.jobs.1.audio_object_key": f"{BATCH_ID}/audio/{ITEM_ID}.a9.mka"}, "does not list"),
         ({"items.1.item_id": ITEM_ID}, "item ids are not unique"),
-        ({"items.1.item_id": AUDIO_ITEM_ID.lower()}, "should match pattern"),
-        ({"items.0.audio.0.extension": "MKA"}, "should match pattern"),
-        ({"batch_id": "batch_2026112\N{ARABIC-INDIC DIGIT SIX}_143005"}, "should match pattern"),
+        ({"items.1.item_id": AUDIO_ITEM_ID.lower()}, MATCH_PATTERN),
+        ({"items.0.audio.0.extension": "MKA"}, MATCH_PATTERN),
+        ({"batch_id": "batch_2026112\N{ARABIC-INDIC DIGIT SIX}_143005"}, MATCH_PATTERN),
         ({"created_at": "2026-11-26T14:30:05"}, "timezone"),
         ({"scan_root": "Media"}, "not an absolute windows path"),
         ({"items.1.original_path": r"E:\Other\Ep 12.mp3"}, "not under scan_root"),
@@ -206,7 +208,7 @@ def test_inconsistent_job_result_is_refused(changes: dict[str, object], message:
     [
         ({"checks.repeats.0.count": 1}, "greater than or equal to 2"),
         ({"checks.repeats.0.text": ""}, "at least 1 character"),
-        ({"checks.repeats.0.kind": "Not A Kind"}, "should match pattern"),
+        ({"checks.repeats.0.kind": "Not A Kind"}, MATCH_PATTERN),
         ({"checks.total": 1}, "total is smaller"),
         ({"checks.compression_ratio": -1}, "greater than or equal to 0"),
     ],
@@ -295,7 +297,7 @@ def test_manifest_without_installation_id_reads() -> None:
     [
         ({"batch_ids": []}, "at least 1 item"),
         ({"batch_ids.1": BATCH_ID}, "batch ids are not unique"),
-        ({"batch_ids.0": "batch_x"}, "should match pattern"),
+        ({"batch_ids.0": "batch_x"}, MATCH_PATTERN),
         ({"deadline_at": "2026-11-27T17:00:00"}, "timezone"),
     ],
 )
