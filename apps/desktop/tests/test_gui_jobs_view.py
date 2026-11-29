@@ -20,6 +20,7 @@ from support.gui import window_over
 from support.jobs import scenario_ports
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.ports import Ports
+from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.constants import PAGE_JOBS
 from transcribe_ui.gui.dialogs import ConfirmationDialog
 from transcribe_ui.gui.jobs.view import JobsPage
@@ -123,6 +124,14 @@ def test_review_opens_the_review_page(qtbot: QtBot, window: MainWindow) -> None:
     assert emitted.args == [scenario_batch_id("reviewing_open")]
     assert isinstance(jobs.currentWidget(), ReviewPage)
     assert window.statusBar().currentMessage() != "Not available yet."
+
+
+def test_the_next_step_button_stands_out(qtbot: QtBot, window: MainWindow) -> None:
+    """The job's next step (Review here) is the page's next-step button; Delete stays a plain button."""
+    jobs = _open(qtbot, window, "reviewing_open")
+    buttons = jobs.page_view.button_row.buttons
+    kinds = {key: isinstance(button, PrimaryButton) for key, button in buttons.items()}
+    assert kinds == {"delete": False, "review": True}
 
 
 def test_clearing_the_last_tick_disables_retry(qtbot: QtBot, window: MainWindow) -> None:

@@ -221,10 +221,12 @@ SECONDARY_TEXT_CONTRAST: Final = 4.5
 PLATFORM_CONTRAST_SHARE: Final = 0.95
 # Least contrast of the preferred text colour on a primary button (WCAG 2.2 AA, 4.5:1); else the better of black and white.
 ACCENT_TEXT_CONTRAST: Final = 4.5
-# Share of the accent in a primary button's fill while the mouse is over it (WinUI's secondary accent fill, 90 %).
-PRIMARY_HOVER_STRENGTH: Final = 0.9
-# Share of the accent in a primary button's fill while it is pressed (WinUI's tertiary accent fill, 80 %).
-PRIMARY_PRESSED_STRENGTH: Final = 0.8
+# Share of the accent mixed into a next-step (primary) button's face, by scheme: a soft accent, not a fill.
+PRIMARY_TINT: Final[Mapping[Scheme, float]] = MappingProxyType({LIGHT: 0.2, DARK: 0.32})
+# Accent share added to that face while the mouse is over the button.
+PRIMARY_HOVER_EXTRA: Final = 0.08
+# Accent share added to that face while the button is pressed.
+PRIMARY_PRESSED_EXTRA: Final = 0.16
 # Step by which a tint is weakened until its text reads.
 TINT_STEP: Final = 0.01
 # Width of the accent mark of the selected navigation item, in pixels.

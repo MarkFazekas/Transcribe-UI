@@ -24,61 +24,68 @@ from transcribe_ui.gui import constants
 from transcribe_ui.gui.appearance import (
     active,
     high_contrast,
-    on_accent_preferred,
     qt_colour,
     rgb,
     scheme_of,
     text_need,
 )
-from transcribe_ui.gui.colours import is_dark, mix, readable_tint, text_on
+from transcribe_ui.gui.colours import readable_tint
 
 # A model index as a delegate receives it.
 type ItemIndex = QModelIndex | QPersistentModelIndex
 
 
-def _press_strength(button: QPushButton) -> float:
+def _face_strength(button: QPushButton, scheme: constants.Scheme) -> float:
+    strength = constants.PRIMARY_TINT[scheme]
     if button.isDown():
-        return constants.PRIMARY_PRESSED_STRENGTH
+        return strength + constants.PRIMARY_PRESSED_EXTRA
     if button.underMouse():
-        return constants.PRIMARY_HOVER_STRENGTH
-    return 1
+        return strength + constants.PRIMARY_HOVER_EXTRA
+    return strength
 
 
 def primary_palette(button: QPushButton) -> QPalette | None:
-    """Return the palette a primary button is painted with: the accent fill and readable text; None: native."""
+    """Return the palette a next-step button is painted with: a soft accent face; None: native.
+
+    The face is the field background (`Base`) tinted with the accent, stronger while hovered or
+    pressed, weakened until the button's text keeps 7:1.
+    """
     # The OS's own answer; only `Appearance` takes an injected one (for its tests), painters have none.
     if not button.isEnabled() or high_contrast():
         return None
     palette = QPalette(button.palette())
-    window = rgb(active(palette, QPalette.ColorRole.Window))
+    base = active(palette, QPalette.ColorRole.Base)
     accent = rgb(active(palette, QPalette.ColorRole.Accent))
-    fill = mix(window, accent, _press_strength(button))
-    scheme = constants.DARK if is_dark(window) else constants.LIGHT
-    text = text_on(fill, on_accent_preferred(scheme))
+    need = text_need(palette, QPalette.ColorRole.ButtonText, constants.SURFACE_TEXT_CONTRAST)
+    strength = _face_strength(button, scheme_of(base))
+    face = readable_tint(rgb(base), accent, strength, (need,))
     for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
-        palette.setColor(group, QPalette.ColorRole.Button, qt_colour(fill))
-        palette.setColor(group, QPalette.ColorRole.ButtonText, qt_colour(text))
+        palette.setColor(group, QPalette.ColorRole.Button, qt_colour(face))
     return palette
 
 
 class PrimaryButton(QPushButton):
-    """A push button filled with the accent colour: the one main action of its page, step or dialog.
+    """The next-step button of its page, step or dialog: a soft accent face, an accent border, bold text.
 
-    The style paints it as any button (its shape, focus and states stay native); only its palette
-    has the accent as the button colour, lighter while hovered or pressed. A disabled one, and
-    every one in high contrast mode, is painted as a normal button. Styles that ignore the
-    palette (the native macOS style) show it as a normal button.
+    The style paints it as any button (its shape, focus and states stay native); it is handed
+    the soft accent as the button colour (`primary_palette`) and drawn as a default button, which
+    native styles outline (the windows11 style with the accent). A disabled one, and every one
+    in high contrast mode, is painted as a normal button (with its bold text). Styles that
+    ignore the palette (the native macOS style) show it as their default button.
     """
 
     def __init__(self, text: str, parent: QWidget | None = None) -> None:
-        """A primary button with `text`."""
+        """A next-step button with `text` (bold, so it also stands out without colour)."""
         super().__init__(text, parent)
+        font = self.font()
+        font.setBold(True)
+        self.setFont(font)
         # Repainted when the mouse enters or leaves it (its hover colour).
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
 
     @override
     def paintEvent(self, event: QPaintEvent) -> None:
-        """Paint as a plain push button paints itself, with the accent palette."""
+        """Paint as a plain push button paints itself, with the soft accent and the default button's border."""
         palette = primary_palette(self)
         if palette is None:
             super().paintEvent(event)
@@ -86,6 +93,7 @@ class PrimaryButton(QPushButton):
         option = QStyleOptionButton()
         self.initStyleOption(option)
         option.palette = palette
+        option.features |= QStyleOptionButton.ButtonFeature.DefaultButton
         painter = QStylePainter(self)
         painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
         painter.end()

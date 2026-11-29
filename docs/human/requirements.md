@@ -365,6 +365,10 @@ After trying the build of `main` on Windows *(architect, 2026-11-28)*:
 - On the options shown (`docs/ai/plans/m8.md`, M8.7): "Does B contain A?" and "Maybe
   the icon + A will be enough."
 - Later: "Look at option B too." and "The grey background may not be so good."
+- Looking at the job page of the build 0.1.0+20261128.f58c463, where "Edit selection",
+  "Continue to review" and "Delete" look the same *(2026-11-29)*: "It could be clearer which one
+  is the next-step button. Its face could be a different colour, not such a strong turquoise,
+  but at least a secondary style."
 - "In Settings, on General, can we move the language selector to the bottom?" Asked which
   selector was meant: "You understand it right."
 - "In option B, how much hassle is it to turn off the background tint?" To the proposal "B as

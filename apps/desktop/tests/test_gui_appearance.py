@@ -23,7 +23,6 @@ from transcribe_ui.gui.appearance import Appearance, active, rgb, scheme_of
 from transcribe_ui.gui.application import application
 from transcribe_ui.gui.colours import TextNeed, contrast, mix, readable_tint, shown_on, text_on
 from transcribe_ui.gui.constants import (
-    ACCENT_TEXT_CONTRAST,
     BLACK,
     DARK,
     LIGHT,
@@ -185,17 +184,19 @@ def test_the_background_is_tinted_with_the_accent(app: QApplication) -> None:
     assert rgb(_window_colour()) == platform
 
 
-def test_a_primary_button_has_the_accent(appearance: Appearance, qtbot: QtBot) -> None:
-    """Filled with the accent, readable and painted by the style; disabled, it is a normal button."""
-    appearance.apply(painted(LIGHT))
+def test_a_next_step_button_has_a_soft_accent(appearance: Appearance, qtbot: QtBot) -> None:
+    """A soft accent face (not the accent itself) with readable text and bold; disabled, a normal button."""
+    appearance.apply(painted(LIGHT, tinted=False))
     button = PrimaryButton("Save")
     qtbot.addWidget(button)
     palette = primary_palette(button)
     assert palette is not None
-    fill = rgb(palette.color(QPalette.ColorRole.Button))
+    face = rgb(palette.color(QPalette.ColorRole.Button))
+    base = rgb(palette.color(QPalette.ColorRole.Base))
     text = rgb(palette.color(QPalette.ColorRole.ButtonText))
-    readable = contrast(fill, text) >= ACCENT_TEXT_CONTRAST
-    assert (fill, readable, button.grab().isNull()) == (rgb(TEAL_DARK), True, False)
+    readable = contrast(face, text) >= SURFACE_TEXT_CONTRAST
+    assert (face not in {base, rgb(TEAL_DARK)}, readable, button.font().bold()) == (True, True, True)
+    assert not button.grab().isNull()
     button.setEnabled(False)
     assert primary_palette(button) is None
 

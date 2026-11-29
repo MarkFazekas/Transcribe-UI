@@ -335,18 +335,22 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   (`QAccessibilityHints` `contrastPreference`, which Qt's Windows theme reports whatever scheme
   the app requested, and on Windows also the scheme `Unknown`) is left alone: no scheme request, no palette, and the
   two accent details below paint natively; turning it off applies the setting again.
-  - Primary buttons (`PrimaryButton`): the one action that completes the task of its page,
-    wizard step or dialog is filled with the accent: Create job (New job), Upload (review),
-    Start transcription (Cloud page), Start (start dialog), Download (download dialog), Save
-    (Settings: preferences, accounts), Set up (Settings: cloud setup), Next / Finish (set-up
-    wizard; its accounts page's Save is not primary there, Next stores), Restart now (language
-    restart). Destructive actions (delete, clean up, stop) and secondary ones (Back, Cancel,
-    Retry, Test, Browse, Details) are never primary. The button is painted by the style with its
-    own palette's `Button`/`ButtonText`: the accent, mixed over the window colour at 90 % while
-    hovered and 80 % while pressed (WinUI's steps), and the text white in light and black in
-    dark (Windows' convention) while that keeps 4.5:1, else the better of black and white. A
-    disabled primary button looks like any disabled button; macOS's native style ignores the
-    fill.
+  - Next-step (primary) buttons (`PrimaryButton`): the one action that completes the task of
+    its page, wizard step or dialog, or moves a job to its next step, stands out: Create job
+    (New job), Upload (review), Start transcription (Cloud page), Start (start dialog),
+    Download (download dialog), Save (Settings: preferences, accounts), Set up (Settings: cloud
+    setup), Next / Finish (set-up wizard; its accounts page's Save is not primary there, Next
+    stores), Restart now (language restart), and on the job page Continue to review, Review,
+    Upload and Download (`gui/jobs/constants.py` `NEXT_STEP_BUTTONS`). Destructive actions
+    (delete, clean up, stop) and secondary ones (Edit selection, Back, Cancel, Retry, Test,
+    Browse, Details) stay plain. The style (one helper, `primary_palette`; the architect asked
+    for "not such a strong turquoise, but at least a secondary style") is a soft accent: the
+    button's own palette has `Button` = `Base` tinted with the accent (20 % light, 32 % dark;
+    8 and 16 points more while hovered and pressed; weakened until the button's text keeps
+    7:1), the style draws it as a default button (the windows11 style outlines that in the
+    accent), and its text is bold. It does not depend on the background tint setting. A
+    disabled one looks like any disabled button; high contrast keeps the native look (only the
+    bold text stays); macOS's native style shows its default button.
   - Left navigation (`NavigationDelegate`): the selected page is drawn by the style as an
     unselected item with a background of `Base` tinted with the accent (22 % light, 35 % dark,
     weakened to keep 7:1 for the text) and a 3 px accent mark at its leading edge; the windows11
