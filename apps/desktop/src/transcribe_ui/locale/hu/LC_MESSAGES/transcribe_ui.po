@@ -1263,6 +1263,11 @@ msgid_plural "Job of {created}: {count} files ({languages})"
 msgstr[0] "{created} feladat: {count} fájl ({languages})"
 msgstr[1] "{created} feladat: {count} fájl ({languages})"
 
+#: src/transcribe_ui/gui/navigation/job_entry.py
+#, python-brace-format
+msgid "Job {batch_id}"
+msgstr "{batch_id} feladat"
+
 #: src/transcribe_ui/gui/jobs/view.py
 #, python-brace-format
 msgid "Job {batch_id}, created {created}"
