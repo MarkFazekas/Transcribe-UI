@@ -2773,7 +2773,10 @@ How names are compared (sidecar stems, selection paths) is the path-flavour rule
   `cu1281-torch280` image fits but keeps Python/torch outside `uv.lock`.
 - Baked models: `large-v3` (CT2 fp16, 3.09 GB), the alignment models for `hu` (HF) and
   `en` (a torchaudio bundle, which lives in the torch hub cache, not the HF cache). `HF_HOME`
-  and `TORCH_HOME` point to the same fixed paths at build time and run time. WhisperX 3.8
+  and `TORCH_HOME` point to the same fixed paths at build time and run time.
+  `DISABLE_SAFETENSORS_CONVERSION=true` (image ENV, so bake and run time) stops transformers'
+  background safetensors conversion, which otherwise caches a second, unused 1.26 GB copy of the
+  `hu` weights (`research/runpod.md` §11). WhisperX 3.8
   defaults to pyannote VAD; the worker uses Silero. WhisperX's own Silero loader calls
   `torch.hub.load("snakers4/silero-vad")`, which contacts GitHub on every start, so
   `engine/silero.py` builds WhisperX's own `Silero` while `torch.hub.load` is temporarily
@@ -2795,9 +2798,22 @@ How names are compared (sidecar stems, selection paths) is the path-flavour rule
   and the entry runs as `tini -- transcribe-worker-entry`. Both base images are pinned by digest.
 - The CI image build frees runner disk space first (the image is roughly 10 GB).
 - Published to public Docker Hub as `markfazekasgh/transcribe-ui-worker` by CI with tags
-  `sha-<short>`, `latest` and `schema-<contracts major>`. The desktop app uses the
-  `schema-<major>` tag of the contracts version it was built with, so it always gets a
-  compatible worker even when a desktop-only change did not rebuild the image.
+  `sha-<short>`, `latest` and `schema-<contracts major>`, as an OCI image with zstd layers
+  (A26): Docker unpacks them about 2.5 times faster than gzip with Go's decompressor
+  (`research/runpod.md` §11), and pulls them from Docker Engine 23.0.0 on. `docker push` is not
+  used: the push job copies the smoke-tested image from the Docker daemon with `skopeo copy
+  --format oci --dest-compress-format zstd` (skopeo from its official image, pinned by digest,
+  since the runner's packaged skopeo cannot talk to Docker 25+) to `sha-<short>` only, reads it
+  back and fails unless every layer is zstd and the image is the smoke-tested one (same layer
+  DiffIDs and run settings: entrypoint, command, environment, user, working folder and labels;
+  skopeo rewrites the config as an OCI config, so its digest is not the Docker image id). Only
+  then do `schema-<major>` and `latest` move to the same manifest (`--preserve-digests`), and
+  all three tags are read back again: same checks, one digest. The build job runs the same
+  conversion and checks into a local OCI layout on every run, pull requests included. The pushed
+  digest is new (skopeo compresses the daemon's uncompressed layers and rewrites the config);
+  nothing pins it. The desktop app uses the `schema-<major>` tag of the contracts version it was
+  built with, so it always gets a compatible worker even when a desktop-only change did not
+  rebuild the image.
 
 ### 5.2 Process model
 
@@ -2982,6 +2998,10 @@ pods-only key is passed as a Runpod secret.
 - Run status: `status.json` and the JSON-lines log are uploaded at start, on every job change
   and every 30 s (`starting` → `transcribing` → `finished`, or `failed` with the error when the
   run itself fails, e.g. R2 unreachable).
+- Disk use (`pipeline/audio.py`): total, used and free GB of `/` and of the work folder's
+  filesystem are logged at start, after each batch's language pass (the audio cache at its
+  fullest) and at the end, so a Runpod run shows whether the image counts toward the container
+  disk (`research/runpod.md` §11). Reading the usage never fails the run.
 - Configuration (environment; values are never logged, and a validation error names only the
   field): `TRANSCRIBE_RUN_ID` (ULID from the desktop app; generated when missing),
   `R2_ENDPOINT_URL`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and optional
