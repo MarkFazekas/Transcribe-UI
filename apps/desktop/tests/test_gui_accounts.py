@@ -224,6 +224,30 @@ def test_a_test_answering_after_typing_is_not_shown(backend: Backend) -> None:
     assert (shown.checks, shown.checking) == ((), False)
 
 
+def test_a_test_answering_after_a_discard_is_not_shown(backend: Backend) -> None:
+    """A test still running when the typed values are discarded: its results are dropped."""
+    executor = Deferred(backend)
+    area = _area(backend, executor)
+    area.accounts.type_value(BUCKET, TEST_BUCKET)
+    area.accounts.test()
+    area.accounts.discard_typed()
+    executor.answer("check_credentials")
+    shown = area.accounts.shown
+    assert (shown.checks, shown.checking) == ((), False)
+
+
+def test_a_fresh_test_after_a_stale_one_is_shown(backend: Backend) -> None:
+    """After a dropped answer, a new test of the current values shows its results."""
+    executor = Deferred(backend)
+    area = _area(backend, executor)
+    area.accounts.test()
+    area.accounts.type_value(BUCKET, TEST_BUCKET)
+    executor.answer("check_credentials")
+    area.accounts.test()
+    executor.answer("check_credentials")
+    assert len(area.accounts.shown.checks) == len(("r2", "runpod"))
+
+
 def test_a_refused_typed_value_is_marked_on_test(backend: Backend) -> None:
     """A typed value the request's validator refuses is marked; nothing is sent."""
     area = _typed_area(backend, {"r2_endpoint_url": "http://not-https.example"})

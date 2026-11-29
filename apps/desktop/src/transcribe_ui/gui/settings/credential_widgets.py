@@ -70,14 +70,14 @@ class RevealAction(QAction):
         super().__init__(field)
         self._field = field
         self.setCheckable(True)
-        self.toggled.connect(self._show)
-        # Emptied (stored, discarded, or deleted by hand): hidden again.
-        field.textChanged.connect(self._text_changed)
         field.addAction(self, QLineEdit.ActionPosition.TrailingPosition)
         self.button = _action_button(field, self)
         # Reachable with Tab and Space, as the field's own buttons are not by default.
         self.button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._show(shown=False)
+        self.toggled.connect(self._show)
+        # Emptied (stored, discarded, or deleted by hand): hidden again.
+        field.textChanged.connect(self._text_changed)
 
     def hide_value(self) -> None:
         """Hide the value again (its field was emptied)."""

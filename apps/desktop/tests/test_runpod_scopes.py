@@ -30,6 +30,10 @@ from transcribe_ui.runpod.scopes import ScopeProbe, check_probe_set, judge, scop
 # The methods a probe may use: listings and deletes of an id no object has.
 PROBE_METHODS = frozenset(("GET", "DELETE"))
 GET = "GET"
+# A scope the app does not need (a probe or a requirement too many).
+EXTRA_SCOPE = "endpoints:write"
+# The collections a probe deletes from (an id no object has).
+DELETED_COLLECTIONS = ("pods", "templates", "account/secrets", "global-volumes")
 # Path of the fake API's pod list.
 PODS = "/v2/pods"
 # A secret value a seeded pod carries in its `env` (never read by the check).
@@ -80,7 +84,9 @@ def test_the_probes_are_the_required_scopes() -> None:
     """One probe per required scope, no other; a scope added to one list only fails at once."""
     assert set(scope_probes()) == set(REQUIRED_SCOPES)
     with pytest.raises(ValueError, match="differ"):
-        check_probe_set(set(REQUIRED_SCOPES), {*REQUIRED_SCOPES, "endpoints:write"})
+        check_probe_set(set(REQUIRED_SCOPES), {*REQUIRED_SCOPES, EXTRA_SCOPE})
+    with pytest.raises(ValueError, match="differ"):
+        check_probe_set({*REQUIRED_SCOPES, EXTRA_SCOPE}, set(REQUIRED_SCOPES))
 
 
 def test_a_read_only_pods_key_lists_every_other_scope(tmp_path: Path) -> None:
@@ -120,11 +126,10 @@ def test_a_full_key_passes_and_changes_nothing(tmp_path: Path) -> None:
     seen = cloud.api.seen()
     assert {request.method for request in seen} == PROBE_METHODS
     deletes = [request.raw_path for request in seen if request.method == "DELETE"]
-    # The id goes out as one quoted path segment.
+    # Exactly four deletes, each of the id as one quoted path segment.
     wire_id = quote(SCOPE_PROBE_ID, safe="")
-    assert all(
-        path.endswith(f"/{wire_id}") and path.count("/") == path.removesuffix(wire_id).count("/") for path in deletes
-    )
+    expected = [f"/v2/{collection}/{wire_id}" for collection in DELETED_COLLECTIONS]
+    assert sorted(deletes) == sorted(expected)
     assert POD_SECRET not in checked.model_dump_json()
 
 
@@ -157,6 +162,18 @@ def test_a_rejection_wins_over_failures(tmp_path: Path, failure: int) -> None:
     cloud.api.fail(GET, PODS, Failure(status=UNAUTHORIZED))
     cloud.api.fail(GET, TEMPLATES, *(Failure(status=failure),) * 2)
     assert _checked(tmp_path, cloud).code == "runpod_key_rejected"
+
+
+def _redirected_delete() -> Cloud:
+    """Return an account whose pod delete probe is answered with a 302."""
+    cloud = Cloud()
+    cloud.api.fail("DELETE", f"{PODS}/{SCOPE_PROBE_ID}", Failure(status=REDIRECT))
+    return cloud
+
+
+def test_a_redirected_write_probe_fails_the_check(tmp_path: Path) -> None:
+    """A 302 answering a delete probe is no sign of the scope: the check fails as unreachable."""
+    assert _checked(tmp_path, _redirected_delete()).code == "cloud_unreachable"
 
 
 def test_a_failure_wins_over_missing_scopes(tmp_path: Path) -> None:
