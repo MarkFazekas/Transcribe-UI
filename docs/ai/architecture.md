@@ -2774,7 +2774,8 @@ directories, the settings store, the locks and the lazily opened database.
   database with `database_too_new` instead): the revision rewrites the stored JSON, since readers do not migrate
   it (only the probe cache treats an unreadable row as a miss). A test asserts that the
   migrated schema equals the models (Alembic `compare_metadata`).
-- **Database**: WAL mode, `synchronous=FULL` (a commit survives a power loss), foreign keys
+- **Database**: WAL mode, `synchronous=FULL` (a commit survives a power loss; the test ports
+  pass `power_safe=False` for `NORMAL`, which an app crash cannot tell apart), foreign keys
   enforced, the driver's legacy transaction control stated explicitly with its implicit BEGIN
   turned off, and every transaction started with `BEGIN IMMEDIATE`, so threads queue on
   SQLite's busy timeout (30 s) instead of failing on a read-to-write upgrade; a transaction
@@ -3510,6 +3511,16 @@ Few unit tests; mostly regression and flow tests:
     `<root>`, separators → `/`; the flavour → `<flavor>`. Test trees get fixed mtimes, and the
     clock, time zone and ULID randomness are fixed, so the normalised JSON is byte-identical on
     every OS.
+  - Interruption tests (`support/interrupt.py`): a `Tripwire` fires a simulated kill or a
+    cancel before or after call number `at` of R2 (`TripStore`) or the media tools
+    (`TripMedia`); the test loops `at` = 1, 2, ... until the wire no longer fires, each attempt
+    on its own bucket. The longest loops (`run_upload`, `cleanup_cloud`, `create_retry_batch`)
+    seed the world every attempt starts from once, as a `support/templates.py` `Template`, and
+    copy it (local state folder, bucket objects) per attempt; the attempts share one boto3
+    client per connection settings (`support/buckets.py` `shared_r2_clients`; the app builds
+    one per request, which loads the S3 service model).
+  - The copies share the template's media tree read-only (`RunsWorld.tree_root`); the loops
+    assert at the end that its files' names, sizes and mtimes are unchanged.
   - Golden files live in `apps/desktop/tests/golden/` and are compared byte for byte;
     `UPDATE_SNAPSHOTS=1` regenerates them and the schema snapshots. On a rebase conflict in a
     golden or snapshot file, regenerate it; never merge it by hand.

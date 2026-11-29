@@ -54,13 +54,14 @@ def seeded_ports(
 
     Fixed clock, seeded ULIDs, fake media tools (or `media`), an empty in-memory keyring and a
     fake Runpod API (never the real one); local times (batch ids) are in `local_zone` (UTC
-    unless given). The local state lives under `root`.
+    unless given). The local state lives under `root`; its commits are not flushed to disk
+    (`power_safe` off: no test cuts the power, and a flush per commit is slow on Windows).
 
     Close `ports.state` when done (it may hold the database and its writer lock).
     """
     clock = FixedClock()
     generator = random.Random(seed)  # noqa: S311 -- reproducible test ids, not cryptography.
-    state = LocalState(app_paths_under(root), runs_lock_wait_s=TEST_RUNS_LOCK_WAIT_S)
+    state = LocalState(app_paths_under(root), runs_lock_wait_s=TEST_RUNS_LOCK_WAIT_S, power_safe=False)
     return Ports(
         clock=clock,
         ids=UlidSource(clock, generator.getrandbits),

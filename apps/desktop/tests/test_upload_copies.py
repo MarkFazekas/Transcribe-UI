@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from support.batch_backend import error_code, error_of
 from support.batches import FILM, FIRST_BATCH_ID, SECOND_BATCH_ID, batch_request, seeded_keys
-from support.buckets import create_bucket
+from support.buckets import create_bucket, shared_r2_clients
 from support.credentials import TEST_BUCKET, moto_bucket
 from support.fakes import FIXED_NOW
 from support.interrupt import Crash, TripStore, Tripwire, patch_upload_store
@@ -123,7 +123,7 @@ def _killed_then_resumed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wire: 
     """Seed a retry batch on a fresh bucket, kill its upload at the wire, resume; return whether the wire fired."""
     bucket = f"retry-{wire.at}-{int(wire.after)}"
     create_bucket(bucket)
-    with upload_world(tmp_path / bucket, bucket) as world:
+    with upload_world(tmp_path / bucket, bucket, wrap=shared_r2_clients) as world:
         _seed_retry(world)
         patch_upload_store(monkeypatch, lambda store: TripStore(store, wire))
         with contextlib.suppress(Crash):

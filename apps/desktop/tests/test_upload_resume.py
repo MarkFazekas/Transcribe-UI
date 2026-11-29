@@ -32,11 +32,11 @@ from support.interrupt import (
 from support.parity import RecordingProgress
 from support.runs import RunsWorld
 from support.storage import LARGE_SIZE, PART_BYTES, make_file, store_client
+from support.templates import Template
 from support.trees import FIXED_MTIME_NS
 from support.upload import (
     audio_keys,
     bucket_state,
-    copied_world,
     extracted_count,
     open_uploads,
     outcome_of,
@@ -66,27 +66,14 @@ FILM_OBJECTS = 2
 RESEND_LIMIT = 3
 
 
-# Folder (under the test's temp folder) of the reviewed batch every trip starts from.
+# Folder (under the test's temp folder) and bucket of the reviewed batch every trip starts from.
 TEMPLATE = "template"
 
 
-def _template(tmp_path: Path) -> Path:
-    """Build the reviewed batch once (inside `moto_bucket()`); return its root, its state closed.
-
-    Its installation id is created now, so every copy of the state uploads as the same installation.
-    """
-    create_bucket(TEMPLATE)
-    with upload_world(tmp_path / TEMPLATE, TEMPLATE) as world:
-        review(world)
-        world.ports.installation.current()
-    return tmp_path / TEMPLATE
-
-
 @contextmanager
-def _world(tmp_path: Path, name: str) -> Iterator[RunsWorld]:
+def _world(template: Template, tmp_path: Path, name: str) -> Iterator[RunsWorld]:
     """A copy of the reviewed batch on its own bucket, with media tools that go through a tripwire."""
-    create_bucket(name)
-    with copied_world(tmp_path / TEMPLATE, tmp_path / name, name, wrap=trip_media) as world:
+    with template.copy(tmp_path / name, name, wrap=trip_media) as world:
         yield world
 
 
@@ -132,14 +119,14 @@ def test_interrupt_after_every_step_then_resume(
 ) -> None:
     """Killed (before or after a call) or cancelled at every call: re-sending reaches the uninterrupted state."""
     with moto_bucket():
-        _template(tmp_path)
-        with _world(tmp_path, "reference") as world:
+        template = Template.prepare(tmp_path / TEMPLATE, TEMPLATE, review)
+        with _world(template, tmp_path, "reference") as world:
             assert _resumed(world, monkeypatch) == READY
             reference = _final(world, "reference")
         endings: set[str] = set()
         for at in itertools.count(1):
             name = f"trip-{at}"
-            with _world(tmp_path, name) as world:
+            with _world(template, tmp_path, name) as world:
                 wire = Tripwire(at=at, after=after, cancel=CancelFlag() if cancel else None)
                 ending = _interrupted(world, monkeypatch, wire)
                 if not wire.fired:
@@ -149,6 +136,7 @@ def test_interrupt_after_every_step_then_resume(
                     # A cancel after the last check comes too late: the upload finished.
                     assert _resumed(world, monkeypatch) == READY, at
                 assert _final(world, name) == reference, at
+    template.assert_tree_unchanged()
     assert at > MIN_CALLS
     interrupted = "cancelled" if cancel else "crashed"
     assert endings - {READY} == {interrupted}

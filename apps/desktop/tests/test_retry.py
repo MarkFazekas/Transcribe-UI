@@ -14,7 +14,6 @@ import pytest
 
 from support.batch_backend import error_code, error_of
 from support.batches import FIRST_BATCH_ID, SECOND_BATCH_ID, batch_request
-from support.buckets import create_bucket
 from support.cleanup import (
     AUDIO,
     EVERYTHING,
@@ -34,6 +33,7 @@ from support.credentials import moto_bucket
 from support.interrupt import Crash, TripStore, Tripwire
 from support.launch import ok_as
 from support.runs import RunsWorld
+from support.templates import Template
 from support.upload import set_phase, upload_world
 from transcribe_contracts.layout import audio_key, manifest_key
 from transcribe_contracts.reading import read_manifest
@@ -62,6 +62,8 @@ RETRY_KEYS = 2
 SOURCE_NAME = "Lectures, autumn"
 # The source's ids: the retry batch's id comes next.
 BOTH_BATCHES = (FIRST_BATCH_ID, SECOND_BATCH_ID)
+# Folder (under the test's temp folder) and bucket of the seeded world every interrupted retry copies.
+TEMPLATE = "template"
 
 
 @pytest.fixture
@@ -175,12 +177,10 @@ def test_retry_skips_an_id_taken_in_r2(world: RunsWorld) -> None:
     assert keys_under(world.store, SECOND_BATCH_ID) == [foreign]
 
 
-def _killed_then_resumed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wire: Tripwire) -> bool:
-    """Kill a retry at the wire on a fresh bucket, then repeat the request; return whether the wire fired."""
+def _killed_then_resumed(template: Template, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wire: Tripwire) -> bool:
+    """Kill a retry at the wire on a fresh copy of the seeded world, then repeat the request; return whether it fired."""
     bucket = f"retry-{wire.at}-{int(wire.after)}"
-    create_bucket(bucket)
-    with upload_world(tmp_path / bucket, bucket) as world:
-        seed_world(world)
+    with template.copy(tmp_path / bucket, bucket) as world:
         patch_store(monkeypatch, "services", lambda store: TripStore(store, wire))
         with contextlib.suppress(Crash):
             _retry(world)
@@ -201,10 +201,12 @@ def test_retry_interrupted_at_every_call_resumes(
     """A kill before or after any R2 call: repeating the request finishes the one retry batch."""
     fired = 0
     with moto_bucket():
+        template = Template.prepare(tmp_path / TEMPLATE, TEMPLATE, seed_world)
         for at in itertools.count(1):
-            if not _killed_then_resumed(tmp_path, monkeypatch, Tripwire(at=at, after=after)):
+            if not _killed_then_resumed(template, tmp_path, monkeypatch, Tripwire(at=at, after=after)):
                 break
             fired += 1
+    template.assert_tree_unchanged()
     assert fired >= MIN_RETRY_CALLS
 
 
