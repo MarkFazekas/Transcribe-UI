@@ -30,6 +30,10 @@ the status change on the current branch. On a merge conflict in this file, re-de
   `apps/desktop/tests/screenshots.py` and the PNGs in `docs/images/`, the docs link check) on
   `docs/m8.6-readme` (#62): built, with `main` (M8.7) merged in and the screenshots showing
   M8.7's look.
+- M8.11 (worker pod start-up, `plans/m8.md`) on `perf/m8.11-worker-image`: the duplicate
+  Hungarian weights are dropped; `measure-worker-pull.yml` (branch only, removed before the
+  merge) measures gzip vs zstd vs plain layers; part 2 (zstd publishing) follows its numbers.
+  The architect's next Runpod run tests the image.
 
 ## Waiting on humans
 

@@ -256,6 +256,12 @@ Naming and conflicts:
   language, including Chinese and Japanese (Hungarian and English are the main languages);
   revisit if Chinese or Japanese subtitles are actually used.
 - Model weights are baked into the Docker image so the pod starts faster.
+- Pod start-up time (architect, 2026-11-29): "I looked at these back then, I saw that a lot of
+  time went into the decompression." Measure it, and if there is a clear fix with a cost
+  reduction, implement it; if there is no clear cost-reducing version, wait for the architect.
+  No network volume for the model: "I don't think putting the model on a local network volume
+  is a good idea... at a cold start we are in the same place or slower." Asked whether the
+  model layer can be just a tar, i.e. uncompressed.
 - No SSH server in the image: SSH goes through Runpod's own system.
 - R2 credentials reach the pod as Runpod secrets.
 - Several cloud backup volumes with the app's name *(Q29, accepted default; architect: "This

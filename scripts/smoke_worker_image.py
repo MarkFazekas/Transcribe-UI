@@ -8,8 +8,9 @@ with a short tone and the run's lease listing it, and runs the image as a pod wo
 API; the job result and `_done.json` exist and the run status is "finished". Then, inside the
 image: the CUDA libraries of the torch wheels load (no GPU needed), and without any network the
 GPU stack imports, the Whisper model resolves the way the engine loads it
-(`local_files_only`), the baked hu/en aligners load, and WhisperX's Silero VAD is built and run
-on silence exactly as the engine does.
+(`local_files_only`), the baked hu/en aligners load, WhisperX's Silero VAD is built and run
+on silence exactly as the engine does, and no baked Hugging Face model holds its weights twice
+(`pytorch_model.bin` and a converted `model.safetensors`).
 """
 
 import argparse
@@ -45,8 +46,11 @@ THROWAWAY_CREDENTIAL = "smoke"
 # wrong library path fails here.
 CUDA_LIBRARY_CHECK = "import ctypes; ctypes.CDLL('libcublas.so.12'); ctypes.CDLL('libcudnn.so.9')"
 # Python run in the image without network, through the same calls as the engine: the Whisper
-# model with local_files_only, the baked aligners, and the VAD built and run on silence.
+# model with local_files_only, the baked aligners, and the VAD built and run on silence; then no
+# baked Hugging Face model may hold its weights twice (transformers' safetensors conversion).
 OFFLINE_MODEL_CHECK = """
+import os
+import pathlib
 import whisperx
 from faster_whisper.utils import download_model
 from transcribe_worker.engine.silero import check_vad
@@ -55,6 +59,9 @@ download_model("large-v3", local_files_only=True)
 whisperx.load_align_model(language_code="hu", device="cpu")
 whisperx.load_align_model(language_code="en", device="cpu")
 check_vad()
+for repo in pathlib.Path(os.environ["HF_HOME"], "hub").glob("models--*"):
+    names = {path.name for path in repo.glob("snapshots/*/*")}
+    assert not {"pytorch_model.bin", "model.safetensors"} <= names, f"{repo.name}: weights twice"
 """
 
 

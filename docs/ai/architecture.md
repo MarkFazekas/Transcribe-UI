@@ -2773,7 +2773,10 @@ How names are compared (sidecar stems, selection paths) is the path-flavour rule
   `cu1281-torch280` image fits but keeps Python/torch outside `uv.lock`.
 - Baked models: `large-v3` (CT2 fp16, 3.09 GB), the alignment models for `hu` (HF) and
   `en` (a torchaudio bundle, which lives in the torch hub cache, not the HF cache). `HF_HOME`
-  and `TORCH_HOME` point to the same fixed paths at build time and run time. WhisperX 3.8
+  and `TORCH_HOME` point to the same fixed paths at build time and run time.
+  `DISABLE_SAFETENSORS_CONVERSION=true` (image ENV, so bake and run time) stops transformers'
+  background safetensors conversion, which otherwise caches a second, unused 1.26 GB copy of the
+  `hu` weights (`research/runpod.md` §11). WhisperX 3.8
   defaults to pyannote VAD; the worker uses Silero. WhisperX's own Silero loader calls
   `torch.hub.load("snakers4/silero-vad")`, which contacts GitHub on every start, so
   `engine/silero.py` builds WhisperX's own `Silero` while `torch.hub.load` is temporarily

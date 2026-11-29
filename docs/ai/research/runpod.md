@@ -201,6 +201,95 @@ Sources: https://docs.runpod.io/api-reference-v2/templates/create-a-template.md 
   or 4xx but 401, 403 and 429 as "has the scope" (for a listing only a 2xx). The probe id has
   spaces (`no such id (transcribe-ui scope check)`), so no Runpod id or name can match it.
 
+## 11. Worker image start-up (M8.11, 2026-11-29)
+
+Pod start-up is billed. One observed run (the architect's pod log, image `schema-1` as of
+2026-11-28): created 1:16:57, first "Extracting" 1:19:14, "Pull complete" 1:22:56, worker up
+1:23:02: about 6 min, of which about 3.7 min fall between the first "Extracting" and "Pull
+complete". [I] Docker downloads up to three layers at a time while it unpacks them one by one in
+order, so the two phases overlap; the 3.7 min is unpacking plus whatever download of the last
+big layer had not finished. Which part of the first 2.3 min is scheduling and which is download
+the log does not say [?].
+
+### The published image (registry API, anonymous, `latest` = digest `sha256:02cfb7d1b04d…`)
+
+- [V] Docker v2 schema 2 manifest, 16 layers, all `…layer.v1.tar+gzip`, 10,109 MB compressed.
+  Three layers matter (sizes from the manifest; uncompressed sizes and contents from the layer
+  tars, read with a streaming `tar` listing):
+  - `RUN uv sync … --no-install-workspace` (the venv and the uv-managed Python): 4,378 MB
+    gzip, 7,997 MB uncompressed, 51,764 files. `site-packages/nvidia` 4,385 MB (cuDNN, cuBLAS,
+    NCCL, cuSPARSE, cuSPARSELt, cuSOLVER, cuFFT, …), `torch` 1,731 MB, `triton` 566 MB, then
+    scipy, transformers, av, ctranslate2, onnxruntime, pandas, sympy (each ≤ 107 MB).
+  - `RUN python -m transcribe_worker.engine.bake`: 5,435 MB gzip, 6,029 MB uncompressed, 368
+    files. faster-whisper `large-v3` 3,091 MB; the Hungarian alignment model
+    (`jonatasgrosman/wav2vec2-large-xlsr-53-hungarian`) 2,524 MB, **twice the same weights**:
+    `pytorch_model.bin` (revision `2bd0786…`, the one that is loaded) and `model.safetensors`
+    (revision `77b5aa0…`, the safetensors-conversion PR), 1,262 MB each; the English torchaudio
+    bundle 378 MB; Silero VAD repository 31 MB. Model weights barely compress (gzip saves 10%).
+  - `RUN apt-get … ffmpeg tini`: 170 MB gzip, 461 MB uncompressed. Everything else is < 65 MB.
+- [V] Why the Hungarian weights are there twice (transformers 4.57.6 `modeling_utils.py`,
+  `_get_resolved_checkpoint_files`): a repository without safetensors on `main` is loaded from
+  `pytorch_model.bin`; when online, transformers then starts a background thread
+  `auto_conversion` that looks up (or opens) the Hub's safetensors-conversion PR and downloads
+  its `model.safetensors` into the cache. The loaded model never uses it. The thread is skipped
+  when `DISABLE_SAFETENSORS_CONVERSION=true` (or in offline mode).
+  [I] Without that variable, a worker whose image lacks the copy would download it again in the
+  background on every start, so the variable has to be set at run time too, not only at bake
+  time.
+
+### How Docker unpacks a layer
+
+- [V] Moby (`github.com/moby/go-archive`, `compression/compression.go`): gzip layers go through
+  `unpigz -d -c` when `unpigz` is on dockerd's `PATH` (unless `MOBY_DISABLE_PIGZ` is set),
+  otherwise Go's `compress/gzip`; zstd layers through `github.com/klauspost/compress/zstd`
+  in-process.
+- [V] Docker Engine pulls zstd layers since 23.0 (moby#41759, moby#42862); older engines with
+  the classic store download them and then fail with "invalid tar header". `docker push` from
+  the classic store always pushes gzip, so a zstd image has to be pushed by BuildKit
+  (`--output type=image,compression=zstd,force-compression=true,oci-mediatypes=true,push=true`)
+  or copied by a registry tool.
+- [V] containerd unpacks zstd since 1.5 and, by default, one layer at a time. Vendor benchmark
+  (Crusoe, containerd 2.2, 13 GB image): cold pull 184 s with gzip, 95 s with zstd; CLI
+  decompression 95 MB/s gzip vs 681 MB/s zstd.
+- [?] Runpod's host runtime and its version: not documented. The pod log's "Extracting" /
+  "Pull complete" lines are Docker's pull progress, so the hosts run Docker (classic store or
+  containerd store unknown), version unknown, and whether `unpigz` is installed is unknown.
+  A zstd image therefore needs the architect's Runpod run as its compatibility test: on a
+  pre-23.0 Docker it would fail to start.
+- [?] Docker Hub stores OCI manifests with zstd layers (it accepts OCI media types); not yet
+  tried with this repository.
+
+### Local measurements (stopped early: the workstation ran out of disk)
+
+Method: the layer blobs fetched from the registry; a Go program decompressing with the same
+libraries Moby uses (Go `compress/gzip`, `klauspost/compress/zstd`) and hashing the output (the
+diffID check); `unpigz` 2.8 built from source; Intel i7-10750H laptop, one stream. Throughput is
+of uncompressed output.
+
+| Layer | Go gzip | unpigz | klauspost gzip |
+|---|---:|---:|---:|
+| venv (8.0 GB) | 112 MB/s (72 s) | 218 MB/s (37 s) | |
+| apt (0.46 GB) | 123 MB/s | 238 MB/s | 136 MB/s |
+
+- zstd: the venv layer recompressed with klauspost's default level (what BuildKit uses for
+  `compression=zstd`) is 3,729 MB (gzip 4,378 MB, 15% less). Its decompression speed was not
+  measured locally; the CI measurement below covers it.
+- Download from Docker Hub to the workstation: 20–37 MB/s per stream (not representative of a
+  Runpod host).
+- [I] At the observed Runpod pace (14.5 GB unpacked within at most 3.7 min, so at least
+  ~65 MB/s overall), a host without `unpigz` fits Go's gzip being the bottleneck; with `unpigz`
+  the bottleneck may be the disk.
+
+### CI measurement
+
+`.github/workflows/measure-worker-pull.yml` (branch `perf/m8.11-worker-image` only) runs on an
+`ubuntu-24.04` runner with Docker's classic store: a time-stamped cold `docker pull` of the
+published image with and without `unpigz` (per-layer download and unpack times), command-line
+decompression of the two big layers (`gzip -dc`, `unpigz -dc`, `zstd -dc` of a level-3
+recompression, plain read), and `docker load` of four variants of the same image (gzip with and
+without `unpigz`, zstd, zstd with a plain model layer, all plain tar) minus the time to write the
+archive, which isolates Docker's own unpacking per format. Results: pending.
+
 ## Items to test with a real key (cheap)
 1. Pod-scoped RUNPOD_API_KEY can DELETE its own pod (204)?
 2. `{{ RUNPOD_SECRET_x }}` in direct-create `env`.
@@ -227,4 +316,5 @@ Sources: https://docs.runpod.io/api-reference-v2/templates/create-a-template.md 
 
 ## Sources
 https://docs.runpod.io/release-notes ; https://api.runpod.io/v2/openapi.json ; https://docs.runpod.io/api-reference-v2/migrate-from-v1.md ; https://docs.runpod.io/api-reference/overview ; https://docs.runpod.io/pods/manage-pods ; https://docs.runpod.io/pods/references/environment-variables ; https://docs.runpod.io/pods/pricing ; https://docs.runpod.io/pods/storage/types ; https://docs.runpod.io/storage/globalvolume/overview.md ; https://docs.runpod.io/storage/globalvolume/globalvolume-pods.md ; https://docs.runpod.io/pods/templates/secrets ; https://docs.runpod.io/pods/configuration/use-ssh ; https://docs.runpod.io/references/gpu-types.md ; https://docs.runpod.io/runpodctl/reference/runpodctl-pod.md ; https://runpod.io/blog/deploy-when-available-is-now-ga ; https://www.runpod.io/pricing ; https://hub.docker.com/v2/repositories/runpod/pytorch/tags ; https://github.com/SYSTRAN/faster-whisper
+https://github.com/huggingface/transformers/blob/v4.57.6/src/transformers/modeling_utils.py ; https://github.com/moby/go-archive/blob/main/compression/compression.go ; https://docs.mirantis.com/mcr/23.0/release-notes/23-0-1.html ; https://docs.docker.com/engine/release-notes/23.0/ ; https://www.crusoe.ai/resources/blog/your-container-image-pull-isnt-slow-because-of-the-network
 Note: fetched pages contained embedded instructions addressed to AI agents (submit feedback to docs tool); ignored.

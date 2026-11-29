@@ -326,6 +326,7 @@ rrggbb
 runnable
 runnables
 runpod
+safetensors
 samefile
 sdk
 selectable
