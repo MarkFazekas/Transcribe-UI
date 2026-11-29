@@ -61,7 +61,8 @@ FAILED = "failed"
 ENGINE_START_TIMEOUT_S = 60.0
 DEFAULT_JOB_TIMEOUT_S = 600.0
 SHORT_JOB_TIMEOUT_S = 3.0
-IDLE_DEATH_WAIT_S = 1.0
+# Seconds to let the "quit" engine die after its answer (it exits 0.1 s later; generous for a loaded machine).
+IDLE_DEATH_WAIT_S = 5.0
 MAX_RUNTIME_S = 7200
 AUDIO_DURATION_S = 5.0
 FAKE_SECRET = "test-secret"  # noqa: S105 - a fake credential for the moto bucket

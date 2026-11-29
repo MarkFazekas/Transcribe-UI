@@ -9,11 +9,12 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from functools import partial
 from http.client import IncompleteRead
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import override
 from unittest.mock import Mock
 
@@ -43,6 +44,11 @@ POST = "POST"
 EXIT_CODE = 3
 DEADLINE_S = 120
 E2E_TIMEOUT_S = 60
+# MAX_RUNTIME_S of the end-to-end entry runs: long enough for the worker child to start and fail on
+# its own on a loaded machine (1 s could kill it at the deadline instead), well within E2E_TIMEOUT_S.
+E2E_MAX_RUNTIME_S = 30
+# File name of the end-to-end entry's stderr.
+ENTRY_LOG = "entry.log"
 E2E_POLL_S = 0.05
 CLOCK_START_S = 5.0
 ELAPSED_S = 30.0
@@ -475,7 +481,7 @@ def _clean_env(base_url: str) -> dict[str, str]:
         "RUNPOD_POD_ID": POD_ID,
         "RUNPOD_API_KEY": API_KEY,
         "RUNPOD_API_BASE_URL": base_url,
-        "MAX_RUNTIME_S": "1",
+        "MAX_RUNTIME_S": str(E2E_MAX_RUNTIME_S),
     }
 
 
@@ -490,20 +496,34 @@ def _kill_watchdog(stderr: str) -> None:
         return
 
 
-def test_entry_process_terminates_the_pod(fake_runpod: tuple[FakeRunpod, str]) -> None:
+@contextmanager
+def _entry_process(base_url: str, log: Path) -> Iterator[subprocess.Popen[bytes]]:
+    """Start the real entry with its stderr in `log`; afterwards kill it if still running and its watchdog.
+
+    A file, not a pipe: the watchdog inherits stderr and sleeps until MAX_RUNTIME_S, so reading a
+    pipe to its end would wait for the watchdog, not for the entry.
+    """
+    with log.open("wb") as stderr:
+        process = subprocess.Popen(
+            [sys.executable, "-m", "transcribe_worker.entry.supervisor"],
+            env=_clean_env(base_url),
+            stderr=stderr,
+        )
+    with ExitStack() as cleanup:
+        cleanup.callback(lambda: _kill_watchdog(log.read_text(encoding="utf-8")))
+        cleanup.callback(process.kill)
+        yield process
+
+
+def test_entry_process_terminates_the_pod(fake_runpod: tuple[FakeRunpod, str], tmp_path: Path) -> None:
     """End to end: the real entry runs the (failing) worker child and terminates the pod."""
     state, base_url = fake_runpod
-    completed = subprocess.run(
-        [sys.executable, "-m", "transcribe_worker.entry.supervisor"],
-        env=_clean_env(base_url),
-        capture_output=True,
-        text=True,
-        timeout=E2E_TIMEOUT_S,
-        check=False,
-    )
-    _kill_watchdog(completed.stderr)
-    assert completed.returncode == 1, completed.stderr
-    assert "terminating the pod" in completed.stderr
+    log = tmp_path / ENTRY_LOG
+    with _entry_process(base_url, log) as process:
+        returncode = process.wait(timeout=E2E_TIMEOUT_S)
+    stderr = log.read_text(encoding="utf-8")
+    assert returncode == 1, stderr
+    assert "terminating the pod" in stderr
     assert DELETE in state.methods()
 
 
@@ -513,21 +533,14 @@ def _wait_until(condition: Callable[[], bool]) -> None:
         time.sleep(E2E_POLL_S)
 
 
-def test_sigterm_does_not_interrupt_termination(fake_runpod: tuple[FakeRunpod, str]) -> None:
+def test_sigterm_does_not_interrupt_termination(fake_runpod: tuple[FakeRunpod, str], tmp_path: Path) -> None:
     """A SIGTERM during the terminate retries is ignored; the pod is still terminated."""
     state, base_url = fake_runpod
     state.delete_failures = 1
-    process = subprocess.Popen(
-        [sys.executable, "-m", "transcribe_worker.entry.supervisor"],
-        env=_clean_env(base_url),
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    with ExitStack() as cleanup:
-        cleanup.callback(process.kill)
+    log = tmp_path / ENTRY_LOG
+    with _entry_process(base_url, log) as process:
         _wait_until(lambda: DELETE in state.methods())
         process.send_signal(signal.SIGTERM)
-        _, stderr = process.communicate(timeout=E2E_TIMEOUT_S)
-    _kill_watchdog(stderr)
-    assert process.returncode == 1, stderr
+        returncode = process.wait(timeout=E2E_TIMEOUT_S)
+    assert returncode == 1, log.read_text(encoding="utf-8")
     assert state.status == "TERMINATED"

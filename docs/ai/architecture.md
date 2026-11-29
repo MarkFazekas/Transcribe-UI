@@ -3461,8 +3461,8 @@ next step are in `docs/ai/status.md`.
   built.
 - **M8.9** (part of M8, `plans/m8.md`; **(built)**): careful mode only by the user's choice: the worker
   reports repeats instead of re-running (contracts 1.2), the job page advises a careful retry
-  from them, New job starts chosen files carefully; a clearer worker log (§3.3, §5.3). Its PR is
-  merged only after the architect's Runpod test of its worker image.
+  from them, New job starts chosen files carefully; a clearer worker log (§3.3, §5.3). The
+  architect's next Runpod run verifies its worker image.
 - **M9** (not planned yet; no plan file; requirements "Architecture and code quality", S3
   compatibility): storage on S3-compatible services beyond Cloudflare R2. Comes before MCP.
   - Today only R2 is built and tested. Both sides sign with the region `auto`, which AWS S3
