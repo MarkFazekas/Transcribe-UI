@@ -1111,9 +1111,10 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (`gui/settings/key_hashes.py`, HMAC-SHA-256 with a random salt per window). The probe runs on
     a latest channel (the long pool): a key changed or discarded ("Set up later") while it runs
     cancels it and drops its answer, a cancelled probe (the window closing) stores nothing, and
-    Test waits for it. A key Runpod rejects (401) is stored as typed, and the message says so. A
-    question that arrives while the section is hidden is asked once it is shown; the dialogs are
-    deleted when closed. After a Runpod key is stored, the shared `RunpodAccess` forgets the
+    Test waits for it. A key Runpod rejects (401) is stored as typed, and the message of a store
+    that wrote that key says so (the rejected key is remembered by its hash, so the warning
+    follows the key stored). A question that arrives while the section is hidden is asked once it
+    is shown; the dialogs are deleted when closed. After a Runpod key is stored, the shared `RunpodAccess` forgets the
     access (unknown: nothing disabled) and probes the new key (`recheck`), so a failed probe
     never keeps an earlier key's lock-out.
   - Cloud setup: Check (`cloud_setup_status`: a row per object with its state, outdated

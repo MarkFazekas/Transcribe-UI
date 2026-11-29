@@ -6,8 +6,10 @@ stores nothing; a newer probe of the stored key replaces an older one, and a key
 read-only one is not known until its own probe answers (a failed probe enables everything again,
 the backend refusing a write itself). The question dialog: Enter another key is the default (Esc
 too) and empties and focuses the field; Keep read-only key then Save stores the key; a question
-that arrives while the section is hidden is asked when it is shown. A key Runpod rejects is stored
-as typed, and the message says so. The destructive button is red only where its face is painted.
+that arrives while the section is hidden is asked when it is shown, and one no longer asked closes
+without an answer. A key Runpod rejects is stored as typed, and the message of a store that wrote
+that key says so (also when its field changed meanwhile), never that of another store (after a
+refused or a skipped one). The destructive button is red only where its face is painted.
 """
 
 from collections.abc import Iterator
@@ -24,6 +26,7 @@ from support.gui_settings import Deferred, Heard, Recorded
 from support.runpod import READ_ONLY_SCOPES, Cloud, key_cloud
 from support.runpod_api import FAKE_API_KEY, Failure, FakeSettings
 from transcribe_ui.api.backend import Backend
+from transcribe_ui.api.classes import ErrorBody, ErrorResponse
 from transcribe_ui.credentials.classes import StoreCredentialsRequest
 from transcribe_ui.gui.accent import DestructiveButton, destructive_palette
 from transcribe_ui.gui.constants import DESTRUCTIVE_FACE, DESTRUCTIVE_TEXT
@@ -43,6 +46,8 @@ STATUS = "credentials_status"
 # A key the fake API does not accept (401).
 WRONG_KEY = "rpa_WRONGKEY0123456789"
 SERVICE_UNAVAILABLE = 503
+# How the message of a store starts when Runpod rejected the key stored.
+REJECTED_MESSAGE = "Saved. Runpod rejected the Runpod API key"
 
 
 def _backend(cloud: Cloud, root: Path) -> Iterator[Backend]:
@@ -132,7 +137,7 @@ def test_a_rejected_key_is_stored_with_a_warning(tmp_path: Path) -> None:
         accounts.type_value(RUNPOD_KEY, WRONG_KEY)
         accounts.save()
         assert [request.given() for request in _stores(executor)] == [{RUNPOD_KEY: WRONG_KEY}]
-        assert accounts.shown.message.startswith("Saved. Runpod rejected the Runpod API key")
+        assert accounts.shown.message.startswith(REJECTED_MESSAGE)
 
 
 def _typed_view(qtbot: QtBot, accounts: AccountsViewModel) -> AccountsView:
@@ -214,15 +219,54 @@ def test_the_destructive_face(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> 
     assert destructive_palette(button) is None
 
 
-def test_a_dropped_probe_forgets_the_rejection(tmp_path: Path) -> None:
-    """Runpod rejects the key, then the key is retyped before its store answers: no warning on that store."""
+def _rejected_key_saving(accounts: AccountsViewModel, deferred: Deferred) -> None:
+    """Type a bucket and a key Runpod rejects, Save, and let the probe answer: the store is on its way."""
+    accounts.type_value(BUCKET, OTHER_BUCKET)
+    accounts.type_value(RUNPOD_KEY, WRONG_KEY)
+    accounts.save()
+    deferred.answer(PROBE)
+    assert deferred.actions() == [STORE]
+
+
+def test_the_warning_follows_the_stored_key(tmp_path: Path) -> None:
+    """The rejected key's store answers after its field changed (not reachable in the GUI, which waits): it still warns."""
     for backend in _backend(key_cloud(read_only=False), tmp_path):
         accounts, deferred = _deferred_accounts(backend)
-        accounts.type_value(BUCKET, OTHER_BUCKET)
+        _rejected_key_saving(accounts, deferred)
+        accounts.type_value(RUNPOD_KEY, "")
+        deferred.answer(STORE)
+        assert accounts.shown.message.startswith(REJECTED_MESSAGE)
+
+
+def _refuse(deferred: Deferred, action: str) -> None:
+    """Answer the held request of `action` with a refusal (the keyring refused the store)."""
+    request, on_done = deferred.held.pop(deferred.actions().index(action))
+    on_done(ErrorResponse(action=request.action, error=ErrorBody(code="keyring_failed", message="Refused.")))
+
+
+def test_a_refused_store_leaves_no_warning(tmp_path: Path) -> None:
+    """The rejected key's store is refused; the key is cleared and Save stores the bucket: no warning."""
+    for backend in _backend(key_cloud(read_only=False), tmp_path):
+        accounts, deferred = _deferred_accounts(backend)
+        _rejected_key_saving(accounts, deferred)
+        _refuse(deferred, STORE)
+        accounts.type_value(RUNPOD_KEY, "")
+        accounts.save()
+        deferred.answer(STORE)
+        assert accounts.shown.message == "Saved."
+
+
+def test_a_skipped_store_leaves_no_warning(tmp_path: Path) -> None:
+    """A bucket typed while the rejected key's probe runs skips that store; the key cleared, Save warns of nothing."""
+    for backend in _backend(key_cloud(read_only=False), tmp_path):
+        accounts, deferred = _deferred_accounts(backend)
         accounts.type_value(RUNPOD_KEY, WRONG_KEY)
         accounts.save()
+        accounts.type_value(BUCKET, OTHER_BUCKET)
         deferred.answer(PROBE)
+        assert deferred.actions() == []
         accounts.type_value(RUNPOD_KEY, "")
+        accounts.save()
         deferred.answer(STORE)
         assert accounts.shown.message == "Saved."
 
@@ -238,8 +282,13 @@ def test_a_question_no_longer_asked_is_closed(qtbot: QtBot, read_only_backend: B
     accounts = AccountsViewModel(executor, Heard().hooks())
     view = _typed_view(qtbot, accounts)
     view.controls.save_button.click()
-    assert isinstance(view.question, ReadOnlyQuestion)
+    question = view.question
+    assert isinstance(question, ReadOnlyQuestion)
     accounts.key_check.drop()
     accounts.changed()
-    assert (_open_question(view), accounts.shown.read_only_question) == (None, False)
+    # Closed, deleted only later (`deleteLater`).
+    assert (question.isVisible(), _open_question(view), accounts.shown.read_only_question) == (False, None, False)
+    # Neither answer ran: the typed key stays (no Enter another key), and Save asks again (no Keep).
     assert (RUNPOD_KEY in accounts.shown.typed, _stores(executor)) == (True, [])
+    view.controls.save_button.click()
+    assert (isinstance(view.question, ReadOnlyQuestion), _stores(executor)) == (True, [])
