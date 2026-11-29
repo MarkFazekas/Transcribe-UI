@@ -6,6 +6,7 @@ advised job like a failed or no-speech one.
 """
 
 import json
+import logging
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -30,6 +31,8 @@ from transcribe_ui.batches.responses import GetBatchResponse, ListBatchesRespons
 from transcribe_ui.cleanup.classes import CreateRetryBatchResponse
 from transcribe_ui.state.models import BatchRow, JobRow
 
+# Requests of the corrupt-origin test that read the retry origins (`get_batch`, `list_batches`).
+REQUESTS_READING_ORIGINS = 2
 # The label of a batch with an advised job.
 CAREFUL_ADVISED = "careful_advised"
 # Item ids of the batch `seed_ready` seeds.
@@ -134,7 +137,7 @@ def test_a_retried_job_is_not_advised_again(transcribed: RunsWorld) -> None:
     assert error_of(both) == ("retry_job_invalid", {"job": 1, "reason": "already_retried"})
 
 
-def test_a_corrupt_retry_origin_breaks_nothing(transcribed: RunsWorld) -> None:
+def test_a_corrupt_retry_origin_breaks_nothing(transcribed: RunsWorld, caplog: pytest.LogCaptureFixture) -> None:
     """A retry batch whose stored origin cannot be read is skipped (logged): the lists still answer."""
     _set_checks(transcribed, PODCAST_ID, ADVICE_MIN_WORD_REPEATS)
     send(transcribed, retry_document(PODCAST_ID))
@@ -142,9 +145,12 @@ def test_a_corrupt_retry_origin_breaks_nothing(transcribed: RunsWorld) -> None:
         retry = session.get(BatchRow, SECOND_BATCH_ID)
         assert retry is not None
         retry.payload = {**retry.payload, "retry_of": {"source_batch_id": FIRST_BATCH_ID, "jobs": "broken"}}
-    detail = ok_as(send(transcribed, batch_request("get_batch")), GetBatchResponse).batch
-    listed = send(transcribed, json.dumps({"action": "list_batches"}))
+    with caplog.at_level(logging.WARNING, logger="transcribe_ui.batches.advice"):
+        detail = ok_as(send(transcribed, batch_request("get_batch")), GetBatchResponse).batch
+        listed = send(transcribed, json.dumps({"action": "list_batches"}))
     assert (detail.careful_advised_jobs, listed.status) == (1, "ok")
+    warned = [record.getMessage() for record in caplog.records if "stored origin cannot be read" in record.getMessage()]
+    assert len(warned) == REQUESTS_READING_ORIGINS, "one warning per request"
 
 
 def test_retry_refuses_an_ok_job_below_the_thresholds(transcribed: RunsWorld) -> None:

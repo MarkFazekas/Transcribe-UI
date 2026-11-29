@@ -101,7 +101,7 @@ MAX_SEGMENT_REPEATS: Final = 3
 MAX_NGRAM_WORDS: Final = 6
 # Fewest repetitions in a row a repeat needs to be reported (the desktop judges with its own, larger ones).
 MIN_REPORTED_REPEATS: Final = 3
-# Most repeats reported per job (the longest first), so a looping file keeps its result small.
+# Most repeats reported per job (most repetitions first), so a looping file keeps its result small.
 MAX_REPORTED_REPEATS: Final = 20
 # Longest repeated text reported, in characters (a repeated segment can be long).
 MAX_REPEAT_TEXT_CHARS: Final = 120

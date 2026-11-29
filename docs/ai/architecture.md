@@ -2979,9 +2979,10 @@ pods-only key is passed as a Runpod secret.
   its first segment; at each place the run covering most words, the shortest n-gram on a tie,
   so "no no no no" is 'no' 4 times; in unspaced scripts such as CJK and Thai words are not
   split, so these repeats are not found there, and only the compression ratio and the
-  identical-segment runs cover them); at most 20, most repetitions first, with `total` counting them all; and the highest
-  zlib compression ratio of 500-character windows 250 characters apart (so a loop across a
-  window edge is whole in one), each window coded one byte per distinct character, so Thai
+  identical-segment runs cover them); at most 20, most repetitions first, with `total`
+  counting them all; and the highest zlib compression ratio of 500-character windows 250
+  characters apart (so a loop across a window edge is whole in one), each window coded one
+  byte per distinct character, so Thai
   or CJK text (3 UTF-8 bytes per character) reads like Latin text. A checker error loses
   only the checks (logged), never the transcription. They go into the result's `checks` (§4)
   → empty segments dropped
