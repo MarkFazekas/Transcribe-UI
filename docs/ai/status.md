@@ -30,7 +30,7 @@ the status change on the current branch. On a merge conflict in this file, re-de
   window's full width at its bottom; from the architect's Windows trial of 2026-11-29) on
   `feat/m8.12-menu-and-stepper`: built, screenshots regenerated; review, then the architect
   checks it on the pull request's Windows build artifact. The trial's third item (an editable
-  display name of a job) is not started.
+  display name of a job, requirements "Main window") is planned, not started.
 
 ## Waiting on humans
 

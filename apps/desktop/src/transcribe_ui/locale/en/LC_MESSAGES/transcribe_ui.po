@@ -1096,6 +1096,11 @@ msgstr ""
 msgid "Job"
 msgstr ""
 
+#: src/transcribe_ui/gui/navigation/job_entry.py
+#, python-brace-format
+msgid "Job {batch_id}"
+msgstr ""
+
 #: src/transcribe_ui/gui/jobs/view.py
 #, python-brace-format
 msgid "Job {batch_id}, created {created}"

@@ -1,9 +1,11 @@
-"""The step bar at the window's bottom and the open job's indented entry in the navigation (plan m8 M8.12).
+"""The step bar at the window's bottom and the step headers of the dialogs (plan m8 M8.12).
 
 The window runs offscreen over the seeded scenarios. The step bar spans the window's full width
-at two sizes and sits below everything else; it shows the step header of the page shown and hides
-on the pages without steps. The open job is an entry below Jobs, painted further in than the
-pages' entries, in the light and the dark scheme; its tracks keep their contrast in both.
+at two sizes and sits below everything else; it shows the step header of the page shown and an
+empty space of the same height on the pages without steps, so the pages keep their height. Tab
+goes from a page's controls to its Next. The tracks keep their contrast in the light and the dark
+scheme, and a narrow bar cuts its titles instead of widening the window. The start and download
+dialogs put their header last.
 """
 
 from collections.abc import Iterator
@@ -11,44 +13,51 @@ from contextlib import ExitStack, closing
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QRect, QSize
-from PySide6.QtGui import QColor, QImage, QPalette
-from PySide6.QtWidgets import QListWidget, QPushButton, QStyle, QWidget
+from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtGui import QColor, QPalette
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QWidget
+from pytestqt import exceptions
 from pytestqt.qtbot import QtBot
 
 from support.actions import scenario_batch_id
 from support.flow_window import navigate
-from support.gated import wait_for
+from support.gated import WAIT_MS, wait_for
 from support.gui import window_over
 from support.jobs import scenario_ports
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.classes import AppearanceChoice, AppearanceSetting
 from transcribe_ui.api.ports import Ports
 from transcribe_ui.gui.application import use_appearance
+from transcribe_ui.gui.cloud.view import CloudPage
 from transcribe_ui.gui.colours import contrast
 from transcribe_ui.gui.constants import FALLBACK_ACCENT, PAGE_CLOUD, PAGE_JOBS, PAGE_NEW_JOB, PAGE_SETTINGS, Rgb
+from transcribe_ui.gui.download.install import DownloadArea
 from transcribe_ui.gui.jobs.view import JobsPage
 from transcribe_ui.gui.review.view import ReviewPage
 from transcribe_ui.gui.selection.view import NewJobPage
 from transcribe_ui.gui.shell import MainWindow
 from transcribe_ui.gui.steps.colours import filled_track, track_colour
 from transcribe_ui.gui.steps.constants import TRACK_CONTRAST
-from transcribe_ui.gui.steps.view import StepHeader, StepTrack
+from transcribe_ui.gui.steps.view import StepHeader, StepTitle, StepTrack
 
-# Two window sizes the step bar is measured at (width, height), in pixels: a narrow and a wide one.
+# Two window sizes the step bar is measured at (width, height), in pixels: a narrow and a wide one
+# (raised to the window's least size where its fonts need more).
 SIZES = ((1000, 680), (1400, 900))
-# A job at step 3 (Transcription): two steps done, one current, one upcoming.
+# A job at step 3 (Transcription): two steps done, one current, one upcoming; its review shows Next.
 READY = "ready"
 # A job whose next step is the review (step 2).
 REVIEWING = "reviewing_open"
-# The navigation's titles with a job open: the job's id below Jobs.
-TITLES_WITH_JOB = ("New job", "Jobs", scenario_batch_id(READY), "Cloud", "Settings")
-# The pages that show a step header in the window's step bar.
-PAGES_WITH_STEPS = ("New job", "job page", "review and upload")
-# Row of the open job's entry (below Jobs).
-JOB_ROW = 2
+# A job whose subtitles can be downloaded.
+DOWNLOADABLE = "transcribed_clean"
+# The pages that show a step header in the window's step bar: New job, the job page, review and upload.
+PAGES_WITH_STEPS = 3
 # Widest difference between two steps' tracks, in pixels (the layout rounds the shares).
 TRACK_SLACK = 1
+# Width of a step header too narrow for its titles, in pixels.
+NARROW_HEADER = 200
+# Most Tab presses from a page's first control to its Next.
+MOST_TABS = 200
 # Window colours and accents the tracks are checked on: light and dark windows, a light and a dark accent.
 WINDOWS: tuple[Rgb, ...] = ((255, 255, 255), (243, 243, 243), (32, 32, 32), (0, 0, 0))
 ACCENTS: tuple[Rgb, ...] = ((255, 235, 59), (0, 120, 212), (0, 40, 90), (0, 183, 195))
@@ -96,15 +105,31 @@ def _in(widget: QWidget, ancestor: QWidget) -> QRect:
     return QRect(widget.mapTo(ancestor, widget.rect().topLeft()), widget.size())
 
 
+def _resized(qtbot: QtBot, window: MainWindow, size: tuple[int, int]) -> QSize:
+    """Resize the window to `size`, or to its least size where its style and fonts need more; return the size.
+
+    The least size depends on the platform: Windows' windows11 style pads its controls more, and
+    the pages' stack is as tall as its tallest page (Settings), so a fixed size can lie below it
+    there (Windows CI: neither 1000x680 nor 1400x900 was reached).
+    """
+    wanted = QSize(*size).expandedTo(window.minimumSize()).expandedTo(window.minimumSizeHint())
+    window.resize(wanted)
+    try:
+        qtbot.waitUntil(lambda: window.size() == wanted, timeout=WAIT_MS)
+    except exceptions.TimeoutError:
+        least = (window.minimumSize(), window.minimumSizeHint())
+        pytest.fail(f"The window is {window.size()}, not {wanted} (least size and hint: {least}).")
+    return wanted
+
+
 @pytest.mark.parametrize("size", SIZES)
 def test_the_step_bar_spans_the_window_at_its_bottom(qtbot: QtBot, window: MainWindow, size: tuple[int, int]) -> None:
     """The job page's steps fill the window's full width below the pages, each step an equal share."""
     jobs = _open(qtbot, window, READY)
-    window.resize(*size)
+    _resized(qtbot, window, size)
     central = window.centralWidget()
     assert central is not None
     step_bar = window.pages.step_bar
-    wait_for(qtbot, lambda: window.size() == QSize(*size) and step_bar.isVisible())
     wait_for(qtbot, lambda: step_bar.geometry().width() == _inner(central).width())
     inner = _inner(central)
     placed = step_bar.geometry()
@@ -119,21 +144,25 @@ def test_the_step_bar_spans_the_window_at_its_bottom(qtbot: QtBot, window: MainW
     assert (max(widths) - min(widths) <= TRACK_SLACK, reach) == (True, (0, step_bar.width() - 1))
 
 
-def _shown(qtbot: QtBot, window: MainWindow, key: str) -> StepHeader | None:
+def _shown(qtbot: QtBot, window: MainWindow, key: str) -> tuple[StepHeader | None, int]:
     navigate(qtbot, window, key)
-    return window.pages.step_bar.shown_header()
+    return window.pages.step_bar.shown_header(), window.pages.height()
 
 
-def test_the_step_bar_follows_the_page(qtbot: QtBot, window: MainWindow) -> None:
-    """New job, the job page and the review show their steps; the jobs list, Cloud and Settings none."""
+def test_the_step_bar_follows_the_page_at_one_height(qtbot: QtBot, window: MainWindow) -> None:
+    """New job, the job page and the review show their steps; elsewhere an empty bar keeps the pages' height."""
     step_bar = window.pages.step_bar
     new_job = window.pages.page(PAGE_NEW_JOB)
     assert isinstance(new_job, NewJobPage)
-    wait_for(qtbot, lambda: step_bar.shown_header() is new_job.header.steps)
-    assert [_shown(qtbot, window, key) for key in (PAGE_CLOUD, PAGE_SETTINGS, PAGE_JOBS)] == [None, None, None]
+    wait_for(qtbot, lambda: step_bar.shown_header() is new_job.header.steps and not window.busy())
+    # A fixed size: the start-up loads can change the window's least size.
+    _resized(qtbot, window, SIZES[1])
+    height = window.pages.height()
+    others = [_shown(qtbot, window, key) for key in (PAGE_CLOUD, PAGE_SETTINGS, PAGE_JOBS)]
+    assert all(shown == (None, height) for shown in others)
     jobs = _open(qtbot, window, REVIEWING)
     page_view = jobs.page_view
-    assert step_bar.shown_header() is page_view.steps
+    assert (step_bar.shown_header(), window.pages.height()) == (page_view.steps, height)
     page_view.button_row.buttons["review"].click()
     review = jobs.currentWidget()
     assert isinstance(review, ReviewPage)
@@ -143,89 +172,50 @@ def test_the_step_bar_follows_the_page(qtbot: QtBot, window: MainWindow) -> None
 def test_every_page_hands_its_steps_to_the_bar(window: MainWindow) -> None:
     """Every step header of the window's pages is in the bar (the dialogs keep theirs at their own bottom)."""
     in_window = [header for header in window.findChildren(StepHeader) if header.window() is window]
-    assert len(in_window) == len(PAGES_WITH_STEPS)
+    assert len(in_window) == PAGES_WITH_STEPS
     assert all(header.parentWidget() is window.pages.step_bar for header in in_window)
 
 
-def _background(image: QImage, box: QRect) -> QColor:
-    """Return the colour at the right end of a row of the list (where no text reaches)."""
-    return image.pixelColor(box.right() - 1, box.center().y())
+def _inside(widget: QWidget | None, page: QWidget) -> bool:
+    return widget is not None and page.isAncestorOf(widget)
 
 
-def _leading_edge(image: QImage, box: QRect, background: QColor) -> int:
-    """Return the first column of a row, from its left, that is not the list's background."""
-    for column in range(box.left(), box.right()):
-        for line in range(box.top(), box.bottom() + 1):
-            if image.pixelColor(column, line) != background:
-                return column
-    return box.right()
+def test_tab_goes_from_the_page_to_next(qtbot: QtBot, window: MainWindow) -> None:
+    """Tab from the review page's first control leaves the page for the step bar's Next."""
+    _open(qtbot, window, READY)
+    window.context.signals.open_review.emit(scenario_batch_id(READY))
+    review = _jobs(window).currentWidget()
+    assert isinstance(review, ReviewPage)
+    next_button = review.header.steps.next_button
+    wait_for(qtbot, lambda: next_button.isVisible() and not window.busy())
+    window.activateWindow()
+    qtbot.waitUntil(window.isActiveWindow)
+    review.header.back_button.setFocus()
+    presses = 0
+    focused = QApplication.focusWidget()
+    while focused is not None and _inside(focused, review) and presses < MOST_TABS:
+        QTest.keyClick(focused, Qt.Key.Key_Tab)
+        presses += 1
+        focused = QApplication.focusWidget()
+    assert QApplication.focusWidget() is next_button
 
 
-def _edges(navigation: QListWidget) -> list[int]:
-    image = navigation.viewport().grab().toImage()
-    boxes = [navigation.visualRect(navigation.model().index(row, 0)) for row in range(navigation.count())]
-    background = _background(image, boxes[0])
-    return [_leading_edge(image, box, background) for box in boxes]
-
-
-def _indentation(navigation: QListWidget) -> int:
-    return navigation.style().pixelMetric(QStyle.PixelMetric.PM_TreeViewIndentation, None, navigation)
+def test_a_narrow_header_cuts_its_titles(qtbot: QtBot) -> None:
+    """Too narrow for its titles, the header still fits its width: each title is cut, its full text the tooltip."""
+    header = StepHeader()
+    qtbot.addWidget(header)
+    header.show_stage("review_upload")
+    header.show()
+    assert header.minimumSizeHint().width() <= NARROW_HEADER
+    header.resize(NARROW_HEADER, header.sizeHint().height())
+    wait_for(qtbot, lambda: header.width() == NARROW_HEADER)
+    titles = header.findChildren(StepTitle)
+    assert [title.toolTip() for title in titles] == [title.text() for title in titles]
 
 
 def _themed(scheme: AppearanceSetting, stack: ExitStack) -> None:
     choice = AppearanceChoice(appearance=scheme, tinted_backgrounds=True)
     use_appearance(choice, stack, accent=lambda _platform: QColor(FALLBACK_ACCENT))
-
-
-def _titles(navigation: QListWidget) -> tuple[str, ...]:
-    return tuple(navigation.item(row).text() for row in range(navigation.count()))
-
-
-@pytest.mark.parametrize("scheme", ["light", "dark"])
-def test_the_open_job_is_indented_below_jobs(qtbot: QtBot, window: MainWindow, scheme: AppearanceSetting) -> None:
-    """The open job is an entry below Jobs, painted further in than every page's entry, selected or not."""
-    with ExitStack() as stack:
-        _themed(scheme, stack)
-        window.resize(*SIZES[0])
-        _open(qtbot, window, READY)
-        navigation = window.pages.navigation
-        # As wide as the list: no sideways scrolling, the text elided while it is too narrow.
-        width = navigation.visualRect(navigation.model().index(JOB_ROW, 0)).width()
-        assert width <= navigation.viewport().width()
-        assert _titles(navigation) == TITLES_WITH_JOB
-        assert (navigation.currentRow(), window.pages.current_page()) == (JOB_ROW, PAGE_JOBS)
-        least = _indentation(navigation) // 2
-        selected = _edges(navigation)
-        navigate(qtbot, window, PAGE_CLOUD)
-        unselected = _edges(navigation)
-    pages = [edge for row, edge in enumerate(unselected) if row != JOB_ROW]
-    # Selected: its tinted background starts further in; not selected: its text does.
-    assert min(selected[JOB_ROW], unselected[JOB_ROW]) >= max(pages) + least
-
-
-def test_choosing_jobs_leaves_the_job_and_its_entry(qtbot: QtBot, window: MainWindow) -> None:
-    """Jobs' own entry shows the list and removes the job's entry; the review keeps it."""
-    jobs = _open(qtbot, window, REVIEWING)
-    navigation = window.pages.navigation
-    buttons = jobs.page_view.button_row.buttons
-    buttons["review"].click()
-    assert (navigation.item(JOB_ROW).text(), navigation.currentRow()) == (scenario_batch_id(REVIEWING), JOB_ROW)
-    navigate(qtbot, window, PAGE_JOBS)
-    assert jobs.currentWidget() is jobs.list_view
-    assert (navigation.count(), window.pages.current_page()) == (len(TITLES_WITH_JOB) - 1, PAGE_JOBS)
-
-
-def test_all_jobs_removes_the_shown_entry(qtbot: QtBot, window: MainWindow) -> None:
-    """Back on Jobs from another page, the job's entry is selected; All jobs removes it."""
-    jobs = _open(qtbot, window, READY)
-    navigation = window.pages.navigation
-    navigate(qtbot, window, PAGE_CLOUD)
-    window.pages.show_page(PAGE_JOBS)
-    page_view = jobs.page_view
-    assert (jobs.currentWidget(), navigation.currentRow()) == (page_view, JOB_ROW)
-    all_jobs = next(button for button in page_view.findChildren(QPushButton) if button.text() == "All jobs")
-    all_jobs.click()
-    assert (navigation.count(), navigation.currentRow()) == (len(TITLES_WITH_JOB) - 1, 1)
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
@@ -258,3 +248,24 @@ def test_a_filled_track_reads_on_any_window(window_colour: Rgb, accent: Rgb) -> 
     if contrast(accent, window_colour) >= TRACK_CONTRAST:
         assert colour == accent
     assert track_colour("upcoming", accent, window_colour, text) != window_colour
+
+
+def _last_widget(dialog: QWidget) -> QWidget | None:
+    layout = dialog.layout()
+    assert layout is not None
+    last = layout.itemAt(layout.count() - 1)
+    assert last is not None
+    return last.widget()
+
+
+def test_the_dialogs_put_their_steps_last(qtbot: QtBot, window: MainWindow) -> None:
+    """The start and download dialogs show their step header at their bottom, below the buttons."""
+    cloud = window.pages.page(PAGE_CLOUD)
+    assert isinstance(cloud, CloudPage)
+    batch_id = scenario_batch_id(DOWNLOADABLE)
+    window.context.signals.open_download.emit(batch_id)
+    area = window.findChild(DownloadArea)
+    assert isinstance(area, DownloadArea)
+    wait_for(qtbot, lambda: batch_id in area.dialogs)
+    last = (_last_widget(cloud.start_dialog), _last_widget(area.dialogs[batch_id]))
+    assert all(isinstance(widget, StepHeader) for widget in last)

@@ -10,14 +10,22 @@ stage is the backend's, the navigation the page's.
 from collections.abc import Callable
 from typing import override
 
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QPainter, QPaintEvent, QPalette
+from PySide6.QtCore import QRectF, QSize, Qt
+from PySide6.QtGui import QFont, QPainter, QPaintEvent, QPalette, QResizeEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from transcribe_ui.batches.responses import BatchStage
 from transcribe_ui.gui.appearance import active, high_contrast, qt_colour, rgb
 from transcribe_ui.gui.steps.colours import track_colour
-from transcribe_ui.gui.steps.constants import DONE_MARK, STEPS, TRACK_GAP, TRACK_HEIGHT, TRACK_RADIUS, StepState
+from transcribe_ui.gui.steps.constants import (
+    DONE_MARK,
+    STEPS,
+    TITLE_LEAST_TEXT,
+    TRACK_GAP,
+    TRACK_HEIGHT,
+    TRACK_RADIUS,
+    StepState,
+)
 from transcribe_ui.gui.steps.viewmodel import StepView, step_views
 from transcribe_ui.i18n.catalog import tr
 
@@ -67,6 +75,52 @@ class StepTrack(QWidget):
         painter.end()
 
 
+class StepTitle(QLabel):
+    """A step's title, centred; cut at its end with "…" while its share of the width is too narrow.
+
+    It never makes the header (and so the window) wider than its share: its least width is
+    `TITLE_LEAST_TEXT`. A cut title has its full text as tooltip.
+    """
+
+    def show_title(self, text: str, font: QFont) -> None:
+        """Show `text` in `font`."""
+        self.setText(text)
+        self.setFont(font)
+        self._update_tooltip()
+
+    @override
+    def minimumSizeHint(self) -> QSize:
+        """Return the least size: the width of `TITLE_LEAST_TEXT`, the full height."""
+        hint = super().minimumSizeHint()
+        return QSize(self.fontMetrics().horizontalAdvance(TITLE_LEAST_TEXT), hint.height())
+
+    @override
+    def paintEvent(self, event: QPaintEvent) -> None:
+        """Paint the title, cut to the width it has."""
+        area = self.contentsRect()
+        metrics = self.fontMetrics()
+        cut_at = Qt.TextElideMode.ElideRight
+        shown = metrics.elidedText(self.text(), cut_at, area.width())
+        painter = QPainter(self)
+        colour = self.palette().color(self.foregroundRole())
+        painter.setPen(colour)
+        flags = int(self.alignment().value)
+        painter.drawText(area, flags, shown)
+        painter.end()
+
+    @override
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        """Keep the tooltip: the full text while the title is cut."""
+        super().resizeEvent(event)
+        self._update_tooltip()
+
+    def _update_tooltip(self) -> None:
+        text = self.text()
+        width = self.contentsRect().width()
+        cut = self.fontMetrics().horizontalAdvance(text) > width
+        self.setToolTip(text if cut else "")
+
+
 class StepHeader(QWidget):
     """A track and a title per step, sharing its full width (the current one bold, the shown one underlined).
 
@@ -81,12 +135,14 @@ class StepHeader(QWidget):
         self.back_button = self._button(tr("Back"), self._go_back)
         layout.addWidget(self.back_button)
         self.tracks: list[StepTrack] = []
-        self.step_labels: list[QLabel] = []
+        self.step_labels: list[StepTitle] = []
         for key in STEPS:
             # Every step gets the same share of the width.
             layout.addWidget(self._step(key), 1)
         self.next_button = self._button(tr("Next"), self._go_next)
         layout.addWidget(self.next_button)
+        # As tall with Back or Next as without: the step bar keeps its height on every page.
+        self.setMinimumHeight(self.next_button.sizeHint().height())
         self._back: Navigate = None
         self._next: Navigate = None
         self.steps: tuple[StepView, ...] = ()
@@ -98,11 +154,10 @@ class StepHeader(QWidget):
         self.steps = step_views(stage, shown)
         for index, step in enumerate(self.steps):
             label = self.step_labels[index]
-            label.setText(step_text(step))
             font = label.font()
             font.setBold(step.state == "current")
             font.setUnderline(step.shown)
-            label.setFont(font)
+            label.show_title(step_text(step), font)
             self.tracks[index].show_state(step.state)
 
     def set_navigation(self, back: Navigate, forward: Navigate) -> None:
@@ -125,7 +180,7 @@ class StepHeader(QWidget):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(TRACK_GAP)
         track = StepTrack(step)
-        label = QLabel(step)
+        label = StepTitle(step)
         label.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
         column.addWidget(track)
         column.addWidget(label)

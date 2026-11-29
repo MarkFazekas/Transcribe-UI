@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 01:29+0100\n"
+"POT-Creation-Date: 2026-11-29 16:46+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1092,6 +1092,11 @@ msgstr ""
 #: src/transcribe_ui/gui/download/others_table.py
 #: src/transcribe_ui/gui/jobs/view.py
 msgid "Job"
+msgstr ""
+
+#: src/transcribe_ui/gui/navigation/job_entry.py
+#, python-brace-format
+msgid "Job {batch_id}"
 msgstr ""
 
 #: src/transcribe_ui/gui/jobs/view.py

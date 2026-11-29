@@ -9,6 +9,8 @@ type StepState = Literal["done", "current", "upcoming"]
 STEPS: Final = ("files", "review_upload", "transcription", "download")
 # Shown before the title of a step that is done.
 DONE_MARK: Final = "✓"
+# The least a step's title shows while its share of the width is too narrow (wider: the full title).
+TITLE_LEAST_TEXT: Final = "✓ 1. …"
 # Height of a step's track (the bar above its title), in pixels.
 TRACK_HEIGHT: Final = 4
 # Corner radius of a track, in pixels.

@@ -4,15 +4,13 @@ The Jobs page's entry gets the open job below it (`gui/navigation/job_entry.py`)
 part of the navigation reads as a level of its own under Jobs. The indentation is the style's
 tree indentation; the selected entry keeps the accent look of `NavigationDelegate` (its tint and
 mark follow the indented entry). The list never scrolls sideways: an entry wider than the list
-is elided in the middle (an entry below a page has its full text as tooltip).
+is elided in the middle (an entry below a page has its full text as tooltip and an accessible
+name of its own).
 """
 
-from collections.abc import Iterator
-from contextlib import contextmanager
-from dataclasses import dataclass
 from typing import override
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QSize, Qt, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -26,23 +24,6 @@ from PySide6.QtWidgets import (
 
 from transcribe_ui.gui.accent import ItemIndex, NavigationDelegate
 from transcribe_ui.gui.navigation.constants import KEY_ROLE, LEVEL_ROLE, PAGE_LEVEL, SUB_LEVEL
-
-
-@dataclass
-class _Flag:
-    """A flag raised for the duration of a block (`_raised`)."""
-
-    up: bool = False
-
-
-@contextmanager
-def _raised(flag: _Flag) -> Iterator[None]:
-    before = flag.up
-    flag.up = True
-    try:
-        yield
-    finally:
-        flag.up = before
 
 
 def _level(index: ItemIndex) -> int:
@@ -91,8 +72,10 @@ class IndentedNavigationDelegate(NavigationDelegate):
 class NavigationList(QListWidget):
     """The pages' entries in order; below a page's entry, at most one indented entry (`show_sub_entry`).
 
-    Choosing a page's own entry while an entry below it is shown emits `page_entry_chosen`; the
-    list's own moves of the selection (`select_page`, `show_sub_entry`) emit nothing.
+    Choosing a page's own entry (a click, or Enter, the platform's activation) while an entry
+    below it is shown emits `page_entry_chosen`. Moving the current entry (the arrow keys, or the
+    list's own `select_page` and `show_sub_entry`) only shows its page, so the entry below a page
+    stays reachable by keyboard.
     """
 
     # The user chose the page's own entry (its key) while an entry below it is shown.
@@ -107,9 +90,8 @@ class NavigationList(QListWidget):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setResizeMode(QListView.ResizeMode.Adjust)
         self.setTextElideMode(Qt.TextElideMode.ElideMiddle)
-        # Raised while the list moves the selection itself.
-        self._moving = _Flag()
-        self.currentRowChanged.connect(self._chosen)
+        self.clicked.connect(self._chosen)
+        self.activated.connect(self._chosen)
 
     def add_page(self, key: str, title: str) -> None:
         """Add the entry of the page `key` at the end."""
@@ -141,40 +123,41 @@ class NavigationList(QListWidget):
     def select_page(self, key: str) -> None:
         """Select the page `key`: the entry below it while it has one."""
         row = self.sub_row(key)
-        with _raised(self._moving):
-            self.setCurrentRow(self.page_row(key) if row is None else row)
+        self.setCurrentRow(self.page_row(key) if row is None else row)
 
-    def show_sub_entry(self, key: str, title: str | None) -> None:
+    def show_sub_entry(self, key: str, title: str | None, accessible_name: str = "") -> None:
         """Show `title` as the entry below the page `key` (None removes it); a selected page keeps its selection.
 
-        While the page is selected, the entry is selected once it shows, and the page's own entry
-        before the entry goes.
+        `accessible_name` is what screen readers say for it (default: its title). While the page is
+        selected, the entry is selected once it shows, and the page's own entry before the entry
+        goes.
         """
         current = self.currentRow()
         selected = current >= 0 and self.key_at(current) == key
-        with _raised(self._moving):
-            if title is None and selected:
-                self.setCurrentRow(self.page_row(key))
-            self._put(key, title)
-            row = self.sub_row(key)
-            if row is not None and selected:
-                self.setCurrentRow(row)
+        if title is None and selected:
+            self.setCurrentRow(self.page_row(key))
+        self._put(key, title, accessible_name)
+        row = self.sub_row(key)
+        if row is not None and selected:
+            self.setCurrentRow(row)
 
-    def _put(self, key: str, title: str | None) -> None:
+    def _put(self, key: str, title: str | None, accessible_name: str) -> None:
         row = self.sub_row(key)
         if title is None:
             if row is not None:
                 self.takeItem(row)
-        elif row is None:
-            below = self.page_row(key) + 1
-            self.insertItem(below, _entry(key, title, SUB_LEVEL))
-        else:
-            entry = self.item(row)
-            entry.setText(title)
-            entry.setToolTip(title)
+            return
+        if row is None:
+            row = self.page_row(key) + 1
+            self.insertItem(row, _entry(key, title, SUB_LEVEL))
+        entry = self.item(row)
+        entry.setText(title)
+        entry.setToolTip(title)
+        entry.setData(Qt.ItemDataRole.AccessibleTextRole, accessible_name or title)
 
-    def _chosen(self, row: int) -> None:
-        if row < 0 or self._moving.up or self.is_sub_entry(row):
+    def _chosen(self, index: QModelIndex | QPersistentModelIndex) -> None:
+        row = index.row()
+        if row < 0 or self.is_sub_entry(row):
             return
         key = self.key_at(row)
         if self.sub_row(key) is not None:
@@ -185,6 +168,4 @@ def _entry(key: str, title: str, level: int) -> QListWidgetItem:
     entry = QListWidgetItem(title)
     entry.setData(KEY_ROLE, key)
     entry.setData(LEVEL_ROLE, level)
-    if level == SUB_LEVEL:
-        entry.setToolTip(title)
     return entry

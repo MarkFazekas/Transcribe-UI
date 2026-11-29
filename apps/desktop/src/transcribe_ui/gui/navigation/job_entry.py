@@ -1,15 +1,17 @@
 """The open job's entry in the navigation: indented below Jobs while the Jobs page shows a job.
 
 The Jobs page shows its list, a job's page or a job's review and upload. While it shows a job
-(its page or its review), the navigation has the job's id as an entry below Jobs, selected while
-the Jobs page is shown; choosing Jobs itself goes back to the list (as All jobs does), which
-removes the entry. It decides nothing: the job is the one the pages opened.
+(its page or its review), the navigation has the job's id as an entry below Jobs ("Job <id>" for
+screen readers), selected while the Jobs page is shown; choosing Jobs itself (a click or Enter)
+goes back to the list (as All jobs does), which removes the entry. It decides nothing: the job
+is the one the pages opened.
 """
 
 from functools import partial
 from typing import TYPE_CHECKING
 
 from transcribe_ui.gui.constants import PAGE_JOBS
+from transcribe_ui.i18n.catalog import tr
 
 if TYPE_CHECKING:
     from transcribe_ui.gui.jobs.view import JobsPage
@@ -28,7 +30,12 @@ def shown_job(jobs: "JobsPage", review: "ReviewPage") -> str | None:
 
 
 def _refresh(window: "MainWindow", jobs: "JobsPage", review: "ReviewPage", *_ignored: object) -> None:
-    window.pages.navigation.show_sub_entry(PAGE_JOBS, shown_job(jobs, review))
+    batch_id = shown_job(jobs, review)
+    # Screen readers say what the entry is, not only the id.
+    spoken = ""
+    if batch_id is not None:
+        spoken = tr("Job {batch_id}").format(batch_id=batch_id)
+    window.pages.navigation.show_sub_entry(PAGE_JOBS, batch_id, spoken)
 
 
 def _chosen(jobs: "JobsPage", key: str) -> None:

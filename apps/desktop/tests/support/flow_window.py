@@ -7,6 +7,8 @@ page's list and its Open button, the job page's buttons, the Cloud page's Start 
 
 from collections.abc import Callable
 
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QPushButton
 from pytestqt.qtbot import QtBot
 
@@ -16,7 +18,6 @@ from transcribe_ui.gui.cloud.view import CloudPage
 from transcribe_ui.gui.constants import PAGE_CLOUD, PAGE_JOBS
 from transcribe_ui.gui.jobs.constants import JobButtonKey
 from transcribe_ui.gui.jobs.view import JobsPage
-from transcribe_ui.gui.review.view import ReviewPage
 from transcribe_ui.gui.shell import MainWindow
 
 # How long the flow waits for the event loop at one point, in milliseconds.
@@ -25,8 +26,6 @@ WAIT_MS = 10_000
 FINISHED = "finished"
 # States of an entry of the activity panel that ended (only `finished` lets the flow go on).
 ENDED = frozenset((FINISHED, "failed", "stopped"))
-# The job page's button that shows the Jobs page's list.
-ALL_JOBS = "All jobs"
 
 
 def _always() -> bool:
@@ -51,9 +50,10 @@ def started(qtbot: QtBot, window: MainWindow) -> None:
 
 
 def navigate(qtbot: QtBot, window: MainWindow, key: str) -> None:
-    """Choose the page's own entry in the navigation list (Jobs: its list, leaving an open job)."""
+    """Click the page's own entry in the navigation list (Jobs: its list, leaving an open job)."""
     navigation = window.pages.navigation
-    navigation.setCurrentRow(navigation.page_row(key))
+    entry = navigation.visualRect(navigation.model().index(navigation.page_row(key), 0))
+    QTest.mouseClick(navigation.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, entry.center())
     wait(qtbot, lambda: window.pages.current_page() == key)
 
 
@@ -96,22 +96,11 @@ def job_button(qtbot: QtBot, window: MainWindow, batch_id: str, key: JobButtonKe
     return view.button_row.buttons[key]
 
 
-def _leave_review(jobs: JobsPage) -> None:
-    shown = jobs.currentWidget()
-    if isinstance(shown, ReviewPage):
-        shown.header.back_button.click()
-
-
 def open_job(qtbot: QtBot, window: MainWindow, batch_id: str) -> None:
-    """Show the job's page from the Jobs page's list (leaving the review or another job's page first)."""
+    """Show the job's page from the Jobs page's list (choosing Jobs leaves an open job or review)."""
     navigate(qtbot, window, PAGE_JOBS)
     jobs = jobs_page(window)
-    _leave_review(jobs)
     page = jobs.page_view
-    if jobs.currentWidget() is page:
-        if page.model.batch_id == batch_id:
-            return
-        next(button for button in page.findChildren(QPushButton) if button.text() == ALL_JOBS).click()
     listed = jobs.list_view
     wait(qtbot, lambda: batch_id in [row.batch_id for row in listed.model.rows])
     listed.table.selectRow([row.batch_id for row in listed.model.rows].index(batch_id))

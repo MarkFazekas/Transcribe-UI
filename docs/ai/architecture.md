@@ -432,12 +432,14 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (the selected one's tint and mark move in with it). While the Jobs page shows a job (its
     page or its review and upload), the job's id is that entry below Jobs
     (`navigation/job_entry.py`, following the Jobs page's stack, `open_job` and
-    `open_review`), selected while the Jobs page shows; choosing Jobs itself shows the list (as
-    All jobs does; `NavigationList.page_entry_chosen`, emitted only for the user's choice, not
-    for the list's own moves of the selection), which removes the entry; `show_page(PAGE_JOBS)`
-    selects the job's entry while there is one. `PageArea` maps entries to pages by key, not by
-    row. Entries are never wider than the list (no sideways scrolling): a longer text
-    is elided in the middle, the job's id has its full text as tooltip.
+    `open_review`), selected while the Jobs page shows. Choosing Jobs itself (a click, or Enter:
+    the list's `clicked` and `activated`, `NavigationList.page_entry_chosen`) shows the list (as
+    All jobs does), which removes the entry; moving the current entry (the arrow keys,
+    `show_page`) only shows the page, so the job's entry stays reachable by keyboard and
+    `show_page(PAGE_JOBS)` selects it while there is one. `PageArea` maps entries to pages by
+    key, not by row. Entries are never wider than the list (no sideways scrolling): a longer
+    text is elided in the middle; the job's entry has its id as tooltip and "Job <id>" as its
+    accessible name.
 - **Step header** (`gui/steps/`; Qt-free `viewmodel.py`, `colours.py`): the four steps 1 Files, 2
   Review & upload, 3 Transcription, 4 Download, rendered from the job's `stage` (steps before it
   done with a check mark, its step bold, the step the page shows underlined; `done` is past every
@@ -450,15 +452,19 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     current one are the accent colour, mixed towards the window's text only as far as needed to
     keep 3:1 against the window (WCAG 1.4.11; the window's text colour in high contrast); an
     upcoming step's track is the window colour with 25 % of its text colour. The titles carry
-    the state too, so colour is never its only sign.
+    the state too, so colour is never its only sign. A title too long for its share (Hungarian
+    titles are longer) is cut with "…" and has its full text as tooltip, so the header never
+    makes the window wider; the header is as tall with Back or Next as without.
   - The window's step bar (`steps/dock.py` `StepDock`, `PageArea.step_bar`, which the shell
     places at the window's bottom): the pages keep
     their own header and set its stage as before; `gui/areas.py` hands the headers of New job,
     the job page and review and upload to the bar, which sits below the page area and the
     activity panel across the window's full width and shows the header of the visible page
-    (it watches the pages' show and hide events); it is hidden on the jobs list, Cloud and
-    Settings. The start and download dialogs put their header at their own bottom, below the
-    buttons, across the dialog's width.
+    (it watches the pages' show and hide events); on the jobs list, Cloud and Settings it shows
+    an empty space of the same height, so the pages keep their height when the user switches
+    pages. Back and Next follow the page's own controls in the Tab order (`setTabOrder` when the
+    bar takes the header). The start and download dialogs put their header at their own
+    bottom, below the buttons, across the dialog's width.
 - **Jobs** (`gui/jobs/`; Qt-free `constants.py`, `display.py`, `commands.py`, `viewmodel.py`;
   widgets `widgets.py`, `view.py`; `install.py`). The Jobs page is a list and a job page.
   - The list sends `list_batches` (backend order, newest first; "Show hidden jobs" sets
