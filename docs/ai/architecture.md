@@ -1267,7 +1267,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     operations as their JSON, `languages`, `item_languages`, `careful`, `careful_paths`; not
     `scan_id` or the confirmation). The paths of `item_languages` (one entry per file, the
     later of two spellings winning) and `careful_paths` are stored as the scan spells the files,
-    so a reopened job finds them whatever the request's case and separators.
+    so a reopened job finds them whatever the request's case and separators (the GUI keys a
+    file's own languages and mode by the scanned path); the scan options and the operations stay
+    as sent, since the backend resolves them again by the path rule.
     Stored payloads use their own plain models (strings, JSON values, unknown keys ignored, no
     request validators), so a later change of the request models never makes a stored batch
     unreadable. `BatchDetail.composition` (`BatchSelection`, the request models) maps it at the
