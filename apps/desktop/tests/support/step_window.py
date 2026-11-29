@@ -1,9 +1,10 @@
 """The main window over the seeded scenarios, with the pages of a job's steps shown in turn (plan m8 M8.12)."""
 
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import closing, contextmanager
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 from PySide6.QtCore import QSize
@@ -22,20 +23,30 @@ from transcribe_ui.gui.review.view import ReviewPage
 from transcribe_ui.gui.selection.view import NewJobPage
 from transcribe_ui.gui.shell import MainWindow
 from transcribe_ui.gui.steps.view import StepHeader
+from transcribe_ui.state.models import BatchRow
 
 # A job at step 3 (Transcription): two steps done, one current, one upcoming; its review shows Next.
 READY = "ready"
+# No scenario with a name of its own.
+NO_NAMES: Mapping[str, str] = MappingProxyType({})
 
 
 @contextmanager
-def scenario_window(qtbot: QtBot, tmp_path: Path) -> Iterator[MainWindow]:
+def scenario_window(qtbot: QtBot, tmp_path: Path, names: Mapping[str, str] = NO_NAMES) -> Iterator[MainWindow]:
     """Show the main window over a database of every scenario's batch (`support.actions`) for the block.
 
-    Its start-up steps are run; afterwards the calls still running are waited for and the
-    database is closed. A GUI test module's `window` fixture wraps it (the desktop `conftest.py`
-    stays free of Qt: the release's media tests load it on a runner without Qt's libraries).
+    `names` gives scenarios (by scenario name) a name of their own; the others show their default
+    name, the same for every scenario (one date, one scan folder). Its start-up steps are run;
+    afterwards the calls still running are waited for and the database is closed. A GUI test
+    module's `window` fixture wraps it (the desktop `conftest.py` stays free of Qt: the release's
+    media tests load it on a runner without Qt's libraries).
     """
     ports = scenario_ports(tmp_path)
+    with ports.state.session() as session:
+        for scenario, name in names.items():
+            row = session.get(BatchRow, scenario_batch_id(scenario))
+            assert row is not None
+            row.name = name
     with closing(ports.state):
         window = window_over(qtbot, Backend(ports), tmp_path)
         window.context.hooks.run()

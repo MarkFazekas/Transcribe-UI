@@ -502,17 +502,18 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     indented"): a page's entry can have one entry below it, indented by the style's tree
     indentation (`PM_TreeViewIndentation`) and painted by `NavigationDelegate` like any entry
     (the selected one's tint and mark move in with it). While the Jobs page shows a job (its
-    page or its review and upload), the job's id is that entry below Jobs
-    (`navigation/job_entry.py`, following the Jobs page's stack, `open_job` and
-    `open_review`), selected while the Jobs page shows. Choosing Jobs itself (a click, or Enter:
+    page or its review and upload), the job's name (M8.13: `BatchSummary.name` as the page or the
+    review loaded it, the id while it loads) is that entry below Jobs
+    (`navigation/job_entry.py`, following the Jobs page's stack, `open_job`, `open_review` and
+    the two pages' loads, so also a rename), selected while the Jobs page shows. Choosing Jobs itself (a click, or Enter:
     the list's `clicked` and `activated`, `NavigationList.page_entry_chosen`; on macOS the
     activation key is Cmd+O, Return does not activate) shows the list (as
     All jobs does), which removes the entry; moving the current entry (the arrow keys,
     `show_page`) only shows the page, so the job's entry stays reachable by keyboard and
     `show_page(PAGE_JOBS)` selects it while there is one. `PageArea` maps entries to pages by
     key, not by row. Entries are never wider than the list (no sideways scrolling): a longer
-    text is elided in the middle; the job's entry has its id as tooltip and "Job <id>" as its
-    accessible name.
+    text is elided in the middle; the job's entry has its name and id as tooltip and
+    "Job <name>" as its accessible name.
 - **Step header** (`gui/steps/`; Qt-free `viewmodel.py`, `colours.py`): the four steps 1 Files, 2
   Review & upload, 3 Transcription, 4 Download, rendered from the job's `stage` (steps before it
   done with a check mark, its step bold, the step the page shows underlined; `done` is past every
@@ -550,12 +551,17 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   widgets `widgets.py`, `view.py`; `install.py`). The Jobs page is a list and a job page.
   - The list sends `list_batches` (backend order, newest first; "Show hidden jobs" sets
     `include_hidden`) at start-up (slot `batches`) and on every `batches_changed`; each row
-    shows the creation time (local), id, stage, phase, file and transcription counts, languages
-    and labels; Open or a double click emits `open_job`; Hide or Show for the selected job. The
+    shows the creation time (local), name, id, stage, phase, file and transcription counts,
+    languages and labels; Open or a double click emits `open_job`; Hide or Show for the selected job. The
     selection is kept by batch id across reloads (cleared once the job is no longer listed),
     and the table is rebuilt only when its rows changed.
   - The job page (`open_job`) sends `get_batch` and reloads on `batches_changed` naming its job
-    (or any job); it shows the step header, the phase, counts, languages and labels, and one
+    (or any job); it shows the job's name in a field with Rename (`NameLine`, M8.13: Rename or
+    Enter sends `rename_batch` while the typed name differs from the shown one and makes a
+    request, `commands.rename_request`; an empty name gives the default back; a reload keeps a
+    name being typed until the backend stored it, and opening a job starts afresh; the answer
+    emits `batches_changed`), the id and the creation time, the
+    step header, the phase, counts, languages and labels, and one
     row per transcription: file, language, kind, status, the reason of a failure (the catalog
     text of `result_error_code`, else the worker's own `result_error`), the file's phase and
     problem, its path. A careful-advised transcription's reason is what repeats most ("“blah”
@@ -1217,6 +1223,29 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
 
 - **Batch id**: `batch_YYYYMMDD_HHmmss` (local time of creation; on collision a `_2`, `_3`
   suffix). It is also the R2 prefix.
+- **Names** (M8.13; requirements "Batches": an editable display name, by default the folder's
+  name after the date): `BatchSummary.name` is shown instead of the id. The default
+  (`batches/names.py`) is the batch's local creation date from its id, `_`, and the name of its
+  scan folder (`20261127_Videos`); a drive or share root gives its letter or share name, `/` the
+  date alone. The default always passes the name checks, so a frontend can send it back as it
+  is: a character a name may not hold becomes a space, and a long folder's name is cut to keep
+  the name within 80 characters. A summary reads the scan folder from the stored payload without
+  validating the whole payload (`actions.stored_name`), so a payload of an odd shape still lists,
+  with the date alone. The name the user gave is the column `batches.name` (null: the default),
+  set by `create_batch` (`name`, default empty) and `rename_batch` (`batches/naming.py`), a
+  request allowed in every phase; a retry batch (`create_retry_batch`) copies its source's (null
+  stays null). A name is one line without control characters or line and paragraph separators
+  (`BATCH_NAME_REFUSED_CATEGORIES`) and without bidirectional controls (directional marks,
+  embedding, override and isolate controls: `BATCH_NAME_REFUSED_CHARACTERS`); other format
+  characters stay allowed (the zero-width joiners of Persian, Indic scripts and emoji sequences,
+  the soft hyphen, variation selectors). It has at most 80 characters (`BATCH_NAME_LENGTH`, in
+  code points; the GUI's field sets no length of its own, since Qt counts UTF-16 units), the
+  spaces around it dropped (`BatchName`, `invalid_request` otherwise); an empty name stores null,
+  so the default follows the batch again (also after `edit_batch` changes its scan folder).
+  Names need not be unique: the id stays the key, also in R2, and only this computer knows the
+  name (a batch adopted from another computer shows its default name). A rename is one
+  conditional `UPDATE` of its own column and takes no batch lock, so a batch is renamed while
+  its upload runs; no other request writes the column.
 - **One batch per selection**: each item carries its target languages; its audio is
   converted and uploaded once and transcribed once per language. The worker orders the work by
   language so each per-language alignment model is loaded once (§5.3).
@@ -2619,7 +2648,9 @@ directories, the settings store, the locks and the lazily opened database.
   null, the table `known_leases`: the live run leases the last refresh read, `state/leases.py`,
   §3.9 "Run scope", and the table `pending_cleanups`, §3.3 "Unknown batch") and
   `careful_by_choice` (M8.9: adds `result_checks` to job payloads as null, and `careful` (false)
-  and `careful_paths` (empty) to stored selections, §3.3 "Careful advice", "Composition"). The data dir also holds
+  and `careful_paths` (empty) to stored selections, §3.3 "Careful advice", "Composition") and
+  `batch_name` (M8.13: adds the nullable column `batches.name`, null for every stored batch: its
+  default name, §3.3 "Names"). The data dir also holds
   the file `installation_id` (§3.9 "Downloading twice"). Every change
   is a new revision, including any change of a stored payload's shape (a field added, removed,
   renamed or retyped, a literal value dropped; the payload models forbid unknown fields, so an
@@ -3423,11 +3454,15 @@ Few unit tests; mostly regression and flow tests:
 - `ci.yml` runs on every pull request and push to `main` (no workflow-level path filter, so
   required checks always report). A first job detects which members changed; lint, typecheck
   and test jobs per member run only when needed (the desktop member on Ubuntu and on
-  `windows-2025`); one aggregate `ci-ok` job is the single
+  `windows-2025`, the latter as two pytest-split shards); one aggregate `ci-ok` job is the single
   required status check. gitlint checks PR commits.
-- `release-desktop.yml` on pull requests and pushes to `main` that touch the desktop app (not
-  its test-only changes, except the tests that run the real ffmpeg), the contracts, the lock
-  file, the root configuration or the build, smoke and release scripts; and on manual dispatch.
+- `release-desktop.yml` on pushes to `main` that touch the desktop app (not its test-only
+  changes, except the tests that run the real ffmpeg), the contracts, the lock file, the root
+  configuration or the build, smoke and release scripts; on manual dispatch; and on a pull
+  request only when it changes packaging-relevant files (the build inputs besides the app's
+  ordinary code: dependencies, the build, smoke and release scripts, `apps/desktop/packaging/`,
+  the bundled package data and the code only a release build runs) or has the `release-build`
+  label (`tooling.md` "CI/CD").
   PyInstaller builds, two per platform: the GUI (with Qt; a windowed one-file executable on
   Windows, a one-file binary on Linux, and on macOS, per A23, a onedir `Transcribe-UI.app`
   in a compressed disk image, below) and the one-file CLI
@@ -3541,8 +3576,9 @@ Few unit tests; mostly regression and flow tests:
   in the GUI only, the window icon). Each leg
   uploads only its two files (`actions/upload-artifact` with `archive: false`, 7 days; names
   `transcribe-ui-<os>-<arch>-<variant>[.exe]`, the macOS GUI
-  `transcribe-ui-macos-<arch>-gui.dmg`). Pull requests build and smoke-test the eight
-  files and publish nothing. `release-check` (every run, read-only, after every build leg
+  `transcribe-ui-macos-<arch>-gui.dmg`). Pull requests that change packaging-relevant files (or
+  carry the `release-build` label) build and smoke-test the eight files and publish nothing.
+  `release-check` (every run that builds, read-only, after every build leg
   passed) checks that the legs delivered exactly the eight files, downloads the pinned FFmpeg
   source tarball from the pin's first URL and checks its SHA-256, renders the release notes into
   the job summary and reads what a publication would do. On `main` only (a push or a dispatch),
@@ -3639,6 +3675,8 @@ next step are in `docs/ai/status.md`.
 - **M8.12** (part of M8, `plans/m8.md`; **(built)**): the open job indented below Jobs in the
   navigation and the step header at the window's bottom across its full width, from the
   architect's Windows trial (§3.1 "GUI", "Shell" and "Step header").
+- **M8.13** (part of M8, `plans/m8.md`; **(built)**): an editable job name, by default the
+  scan folder's name after the creation date (§3.3 "Names", §3.1 "Jobs").
 - **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5 and M8.7): README for users (with
   `docs/cli.md`) and screenshots from a script that renders the GUI offscreen
   (`scripts/screenshots.py`, `tooling.md` "User docs and screenshots") **(built)**; the

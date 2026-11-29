@@ -5,9 +5,9 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, Field, NonNegativeInt
 
 from transcribe_contracts.classes import BatchId
-from transcribe_ui.api.base import FrozenModel, check_distinct
+from transcribe_ui.api.base import FrozenModel, OkResponse, check_distinct
 from transcribe_ui.batches.payloads import CleanupScope, RetryJob
-from transcribe_ui.batches.responses import BatchSummary, OkResponse
+from transcribe_ui.batches.responses import BatchSummary
 from transcribe_ui.upload.responses import UploadOutcome
 
 # The jobs of a retry: at least one, each once.

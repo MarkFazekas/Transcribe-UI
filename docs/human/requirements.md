@@ -35,8 +35,6 @@ Two parts:
 - From the architect's Windows trial *(architect, 2026-11-29)*:
   - "In the menu, the batch-specific part should be indented."
   - "The stepper state / step should be visible at the bottom, filling the full width."
-  - A job's (batch's) display name should be editable; by default it is the name of the
-    selected parent folder with a `YYYYMMDD_` prefix.
 - App icon *(Q36, accepted default)*: a simple icon made for the app: a speech bubble with two
   short text lines (standing for subtitles), in one strong colour on a transparent background,
   readable from 16×16 pixels up. It is kept in the repository as a source image, so a designed
@@ -136,6 +134,8 @@ folder, another for another folder).
   jobs are interrupted or have subtitles ready.
 - Job history is kept forever, with an option to hide finished and cleaned-up jobs. History
   only contains file names, paths and statuses (no audio) *(accepted proposal)*.
+- A job's (batch's) display name can be edited; by default it is the name of the selected
+  parent folder with a `YYYYMMDD_` prefix *(architect, 2026-11-29)*.
 
 ## Cloud cleanup
 

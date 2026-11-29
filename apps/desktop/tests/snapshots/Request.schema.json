@@ -40,6 +40,10 @@
       "pattern": "^batch_[0-9]{8}_[0-9]{6}(?:_[2-9]|_[1-9][0-9]+)?$",
       "type": "string"
     },
+    "BatchName": {
+      "maxLength": 80,
+      "type": "string"
+    },
     "BucketName": {
       "type": "string"
     },
@@ -273,6 +277,11 @@
         "languages": {
           "$ref": "#/$defs/TargetLanguages",
           "description": "Target languages of every selected file."
+        },
+        "name": {
+          "$ref": "#/$defs/BatchName",
+          "default": "",
+          "description": "The batch's name, shown instead of its id; empty: the default, the scan folder's name after the creation date (YYYYMMDD_<folder>). `rename_batch` changes it later."
         },
         "operations": {
           "items": {
@@ -1078,6 +1087,31 @@
       "title": "RefreshStatusRequest",
       "type": "object"
     },
+    "RenameBatchRequest": {
+      "additionalProperties": false,
+      "description": "Give a batch a name, in any phase; an empty name gives it back its default name.",
+      "properties": {
+        "action": {
+          "const": "rename_batch",
+          "title": "Action",
+          "type": "string"
+        },
+        "batch_id": {
+          "$ref": "#/$defs/BatchId"
+        },
+        "name": {
+          "$ref": "#/$defs/BatchName",
+          "description": "The new name, one line of at most 80 characters (the spaces around it are dropped); empty: the default, the scan folder's name after the creation date (YYYYMMDD_<folder>)."
+        }
+      },
+      "required": [
+        "action",
+        "batch_id",
+        "name"
+      ],
+      "title": "RenameBatchRequest",
+      "type": "object"
+    },
     "ResetSettingsRequest": {
       "additionalProperties": false,
       "description": "Replace the stored settings with the defaults (needs no database; offered when they cannot be read).",
@@ -1879,6 +1913,7 @@
       "preview_selection": "#/$defs/PreviewSelectionRequest",
       "reconcile_cloud": "#/$defs/ReconcileCloudRequest",
       "refresh_status": "#/$defs/RefreshStatusRequest",
+      "rename_batch": "#/$defs/RenameBatchRequest",
       "reset_settings": "#/$defs/ResetSettingsRequest",
       "resolve_review": "#/$defs/ResolveReviewRequest",
       "review_batch": "#/$defs/ReviewBatchRequest",
@@ -1966,6 +2001,9 @@
     },
     {
       "$ref": "#/$defs/SetBatchHiddenRequest"
+    },
+    {
+      "$ref": "#/$defs/RenameBatchRequest"
     },
     {
       "$ref": "#/$defs/RunUploadRequest"

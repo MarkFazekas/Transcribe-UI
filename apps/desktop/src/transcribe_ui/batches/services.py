@@ -64,6 +64,8 @@ def create_batch(request: CreateBatchRequest, context: RequestContext) -> Create
             phase=COMPOSING,
             audio_deleted=False,
             hidden=False,
+            # The default name (None) unless the request names the batch.
+            name=request.name or None,
             created_at=now,
             updated_at=now,
             payload=batch_payload(composition, request),
