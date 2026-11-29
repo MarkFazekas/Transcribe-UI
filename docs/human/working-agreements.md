@@ -79,6 +79,11 @@ translated to English.
   there (architect, A25: "Put in a tarball, with a note on why it is there.", 2026-11-28).
 - Local lint, typecheck and tests run in parallel (UI app and deployed app at the same time),
   but no parallelism without real gain (e.g. no pytest-xdist).
+- CI speed-up (architect, 2026-11-29):
+  - Lint and tests run as two separate CI jobs.
+  - If ruff, mypy and flake8 have no point on Windows, run them on Linux only.
+  - The tests get a measurement that shows the 10 slowest tests.
+  - pytest-xdist only as the last resort, and only with the architect's manual approval.
 - Finished fixes are not thrown away even if the experiment they belonged to is dropped.
 
 ## Secrets and data

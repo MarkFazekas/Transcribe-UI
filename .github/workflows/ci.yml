@@ -22,8 +22,8 @@ jobs:
       contents: read
       pull-requests: read  # paths-filter lists PR files through the API
     outputs:
-      targets: ${{ steps.filter.outputs.changes }}
-      legs: ${{ steps.legs.outputs.legs }}
+      targets: ${{ steps.matrix.outputs.targets }}
+      legs: ${{ steps.matrix.outputs.legs }}
     steps:
       - uses: actions/checkout@v7
       - id: filter
@@ -63,20 +63,44 @@ jobs:
               - apps/desktop/**
               # The CLI reference's coverage test (apps/desktop/tests/test_cli_reference.py).
               - docs/cli.md
-      # One check leg per changed target on Ubuntu; the desktop target also on Windows (the app
-      # ships there; paths, line ends and the entry point differ).
-      - id: legs
+      # `targets`: one lint job per changed target, on Ubuntu only (mypy checks the Windows and
+      # macOS branches there with `--platform`). `legs`: one test leg per changed target on
+      # Ubuntu; the desktop target also on Windows (the app ships there; paths, line ends and
+      # the entry point differ).
+      - id: matrix
         env:
-          TARGETS: ${{ steps.filter.outputs.changes }}
+          CHANGES: ${{ steps.filter.outputs.changes }}
         run: |
-          legs=$(jq -c '[.[] | select(. != "shared") | {target: ., os: "ubuntu-24.04"}]
-            + [.[] | select(. == "desktop") | {target: ., os: "windows-2025"}]' <<<"$TARGETS")
+          targets=$(jq -c '[.[] | select(. != "shared")]' <<<"$CHANGES")
+          legs=$(jq -c '[.[] | {target: ., os: "ubuntu-24.04"}]
+            + [.[] | select(. == "desktop") | {target: ., os: "windows-2025"}]' <<<"$targets")
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "legs=$legs" >> "$GITHUB_OUTPUT"
 
-  check:
+  # ruff, flake8, mypy (desktop and tooling once per platform) and the catalog check. No system
+  # libraries or ffmpeg: nothing here runs the code.
+  lint:
+    needs: changes
+    if: needs.changes.outputs.targets != '[]'
+    name: lint (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.changes.outputs.targets) }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked --all-packages
+      - run: uv run scripts/check.py --only lint ${{ matrix.target }}
+
+  # pytest per target and OS; the 10 slowest tests go to the log and the job summary.
+  test:
     needs: changes
     if: needs.changes.outputs.legs != '[]'
-    name: check (${{ matrix.target }}, ${{ matrix.os }})
+    name: test (${{ matrix.target }}, ${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -128,7 +152,7 @@ jobs:
           Write-Host "::error::ffmpeg and ffprobe are not usable after 3 Chocolatey attempts"
           exit 1
       - run: uv sync --locked --all-packages
-      - run: uv run scripts/check.py ${{ matrix.target }}
+      - run: uv run scripts/check.py --only test --slowest ${{ matrix.target }}
       - name: Render the README's screenshots into a temporary folder (the tour must pass; no pixel check)
         if: runner.os == 'Linux' && matrix.target == 'desktop'
         run: uv run scripts/screenshots.py --out "$RUNNER_TEMP/screenshots"
@@ -151,18 +175,19 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, check, gitlint]
+    needs: [changes, lint, test, gitlint]
     runs-on: ubuntu-24.04
     steps:
-      - name: Change detection succeeded; checks and gitlint succeeded or were skipped
+      - name: Change detection succeeded; lint, tests and gitlint succeeded or were skipped
         env:
           CHANGES: ${{ needs.changes.result }}
-          CHECK: ${{ needs.check.result }}
+          LINT: ${{ needs.lint.result }}
+          TEST: ${{ needs.test.result }}
           GITLINT: ${{ needs.gitlint.result }}
         run: |
-          echo "changes=$CHANGES check=$CHECK gitlint=$GITLINT"
+          echo "changes=$CHANGES lint=$LINT test=$TEST gitlint=$GITLINT"
           [ "$CHANGES" = success ] || exit 1
-          for result in "$CHECK" "$GITLINT"; do
+          for result in "$LINT" "$TEST" "$GITLINT"; do
             case "$result" in
               success|skipped) ;;
               *) exit 1 ;;
