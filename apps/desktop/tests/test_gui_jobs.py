@@ -93,6 +93,7 @@ QT_FREE_MODULES = (
     "transcribe_ui.gui.jobs.constants",
     "transcribe_ui.gui.jobs.display",
     "transcribe_ui.gui.jobs.viewmodel",
+    "transcribe_ui.gui.steps.colours",
     "transcribe_ui.gui.steps.constants",
     "transcribe_ui.gui.steps.viewmodel",
 )

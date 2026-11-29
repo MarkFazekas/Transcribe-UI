@@ -237,9 +237,11 @@ class StartDialog(QDialog):
             self,
         )
         notes = (self._phase, self.changed_notice)
-        for widget in (steps, intro, *notes, self.plan, self.options, self.error):
+        for widget in (intro, *notes, self.plan, self.options, self.error):
             layout.addWidget(widget)
         layout.addWidget(self._buttons())
+        # The step header at the bottom, across the full width of the dialog (as the window's step bar).
+        layout.addWidget(steps)
         self.model.subscribe(self.refresh)
         self.refresh()
 
@@ -249,7 +251,9 @@ class StartDialog(QDialog):
         self.start_button.clicked.connect(self.model.start)
         # Enter starts only as the default button, never because Start has the focus.
         self.start_button.setAutoDefault(False)
-        self._close_button = buttons.button(QDialogButtonBox.StandardButton.Close)
+        # The box, not its Close: PySide invalidated the kept Python wrapper of the Close button
+        # (which the box creates itself) while the button lived on, so it is looked up when needed.
+        self._button_box = buttons
         buttons.rejected.connect(self.reject)
         return buttons
 
@@ -266,7 +270,9 @@ class StartDialog(QDialog):
         self.start_button.setDefault(not model.reopened)
         if model.reopened and model.phase != "closed" and not self.isVisible():
             self.open()
-            self._close_button.setFocus()
+            close = self._button_box.button(QDialogButtonBox.StandardButton.Close)
+            if close is not None:
+                close.setFocus()
 
     def _show_phase(self) -> None:
         model = self.model
