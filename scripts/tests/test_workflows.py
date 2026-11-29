@@ -357,13 +357,24 @@ def test_release_worker_ignores_test_only_changes() -> None:
     patterns = triggers["pull_request"]["paths"]
     assert triggers["push"]["paths"] == patterns
     ignored = (REPO_ROOT / ".dockerignore").read_text(encoding=ENCODING).splitlines()
-    negated = [pattern for pattern in patterns if pattern.startswith(NEGATION)]
-    assert negated == ["!apps/worker/tests/**", "!packages/contracts/tests/**"]
-    for pattern in negated:
-        folder = pattern.removeprefix(NEGATION).removesuffix("/**")
-        # A negation only narrows the patterns before it, so the positive pattern comes first.
-        assert patterns.index(f"{folder.rsplit('/', 1)[0]}/**") < patterns.index(pattern)
-        assert re.sub(r"^(\w+)/[^/]+/", r"\1/*/", folder) in ignored
+    rows = [
+        ("apps/worker/**", "!apps/worker/tests/**", "apps/*/tests"),
+        ("packages/contracts/**", "!packages/contracts/tests/**", "packages/*/tests"),
+    ]
+    assert [negation for _, negation, _ in rows] == [pattern for pattern in patterns if pattern.startswith(NEGATION)]
+    for positive, negation, dockerignore in rows:
+        assert positive in patterns
+        assert negation in patterns
+        assert patterns.index(positive) < patterns.index(negation), "a negation only narrows the patterns before it"
+        assert dockerignore in ignored
+
+
+def test_ci_filters_have_no_negations() -> None:
+    """The tests of the worker and contracts run in `ci.yml` on their own changes, so its filters negate nothing."""
+    negated = [
+        pattern for patterns in ci_filters().values() for pattern in flattened(patterns) if pattern.startswith(NEGATION)
+    ]
+    assert not negated
 
 
 def test_every_release_job_waits_for_scope() -> None:
