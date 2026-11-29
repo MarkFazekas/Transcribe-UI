@@ -1,0 +1,55 @@
+"""The main window over the seeded scenarios, with the pages of a job's steps shown in turn (plan m8 M8.12)."""
+
+from PySide6.QtWidgets import QWidget
+from pytestqt.qtbot import QtBot
+
+from support.actions import scenario_batch_id
+from support.gated import wait_for
+from transcribe_ui.gui.constants import PAGE_JOBS, PAGE_NEW_JOB
+from transcribe_ui.gui.jobs.view import JobsPage
+from transcribe_ui.gui.review.view import ReviewPage
+from transcribe_ui.gui.selection.view import NewJobPage
+from transcribe_ui.gui.shell import MainWindow
+from transcribe_ui.gui.steps.view import StepHeader
+
+# A job at step 3 (Transcription): two steps done, one current, one upcoming; its review shows Next.
+READY = "ready"
+
+
+def jobs_of(window: MainWindow) -> JobsPage:
+    """Return the window's Jobs page."""
+    page = window.pages.page(PAGE_JOBS)
+    assert isinstance(page, JobsPage)
+    return page
+
+
+def open_scenario_job(qtbot: QtBot, window: MainWindow, name: str) -> JobsPage:
+    """Open the page of the scenario's job (`support.actions.SCENARIOS`) once it is loaded; return the Jobs page."""
+    jobs = jobs_of(window)
+    batch_id = scenario_batch_id(name)
+    window.context.signals.open_job.emit(batch_id)
+    model = jobs.page_view.model
+    wait_for(qtbot, lambda: model.batch_id == batch_id and model.header is not None)
+    return jobs
+
+
+def step_pages(qtbot: QtBot, window: MainWindow) -> list[tuple[QWidget, StepHeader]]:
+    """Return New job, the job page and the review page of the `READY` job, each with its step header."""
+    new_job = window.pages.page(PAGE_NEW_JOB)
+    assert isinstance(new_job, NewJobPage)
+    jobs = open_scenario_job(qtbot, window, READY)
+    window.context.signals.open_review.emit(scenario_batch_id(READY))
+    review = jobs.currentWidget()
+    assert isinstance(review, ReviewPage)
+    return [(new_job, new_job.header.steps), (jobs.page_view, jobs.page_view.steps), (review, review.header.steps)]
+
+
+def show_step_page(qtbot: QtBot, window: MainWindow, page: QWidget) -> None:
+    """Show one of `step_pages` and wait until it is shown and its loads have answered."""
+    if page is jobs_of(window).page_view:
+        window.context.signals.open_job.emit(scenario_batch_id(READY))
+    elif isinstance(page, ReviewPage):
+        window.context.signals.open_review.emit(scenario_batch_id(READY))
+    else:
+        window.pages.show_page(PAGE_NEW_JOB)
+    wait_for(qtbot, lambda: page.isVisible() and not window.busy())

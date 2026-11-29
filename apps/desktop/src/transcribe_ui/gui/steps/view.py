@@ -141,8 +141,10 @@ class StepHeader(QWidget):
             layout.addWidget(self._step(key), 1)
         self.next_button = self._button(tr("Next"), self._go_next)
         layout.addWidget(self.next_button)
-        # As tall with Back or Next as without: the step bar keeps its height on every page.
-        self.setMinimumHeight(self.next_button.sizeHint().height())
+        # As tall with Back or Next as without: the step bar keeps its height on every page (never
+        # below what its titles need, at any font size).
+        button = self.next_button.sizeHint().height()
+        self.setMinimumHeight(max(button, layout.totalMinimumSize().height()))
         self._back: Navigate = None
         self._next: Navigate = None
         self.steps: tuple[StepView, ...] = ()

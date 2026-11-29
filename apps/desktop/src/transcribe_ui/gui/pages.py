@@ -11,7 +11,16 @@ pages that need none (Settings) stay usable.
 from dataclasses import dataclass
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from transcribe_ui.gui.constants import PAGES
 from transcribe_ui.gui.dialogs import wrapped_label
@@ -65,6 +74,26 @@ def add_placeholders(area: "PageArea", parent: QWidget) -> None:
 class _Page:
     widget: QWidget
     needs_database: bool
+    # What the stack shows: the page in a scroll area (`scrolled`), or the page itself when it scrolls.
+    holder: QWidget
+
+
+def scrolled(page: QWidget, parent: QWidget) -> QWidget:
+    """Return what shows `page` in the stack: a scroll area around it, unless it is one itself.
+
+    The page fills the area while the window is large enough and scrolls when it is smaller, so no
+    page makes the window larger than a small screen (the window fits 1280x720 with Windows'
+    padded controls and large fonts; architecture §3.1 "Shell").
+    """
+    if isinstance(page, QScrollArea):
+        return page
+    area = QScrollArea(parent)
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.Shape.NoFrame)
+    # Not a Tab stop of its own: Tab goes to the page's controls (the area scrolls to them).
+    area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    area.setWidget(page)
+    return area
 
 
 class PageArea(QWidget):
@@ -95,18 +124,19 @@ class PageArea(QWidget):
     def add_page(self, key: str, title: str, widget: QWidget, *, needs_database: bool) -> None:
         """Register a page under `key` (replacing the page or placeholder registered before)."""
         previous = self._pages.get(key)
-        self._pages[key] = _Page(widget, needs_database)
+        holder = scrolled(widget, self.stack)
+        self._pages[key] = _Page(widget, needs_database, holder)
         if previous is None:
-            self.stack.addWidget(widget)
+            self.stack.addWidget(holder)
             self.navigation.add_page(key, title)
             if self.navigation.currentRow() < 0:
                 self.navigation.setCurrentRow(0)
             return
-        index = self.stack.indexOf(previous.widget)
-        self.stack.removeWidget(previous.widget)
-        previous.widget.deleteLater()
-        self.stack.insertWidget(index, widget)
-        self.stack.setCurrentWidget(self._pages[self.current_page()].widget)
+        index = self.stack.indexOf(previous.holder)
+        self.stack.removeWidget(previous.holder)
+        previous.holder.deleteLater()
+        self.stack.insertWidget(index, holder)
+        self.stack.setCurrentWidget(self._pages[self.current_page()].holder)
 
     def page(self, key: str) -> QWidget:
         """Return the page registered under `key`."""
@@ -127,7 +157,7 @@ class PageArea(QWidget):
     def _on_row(self, row: int) -> None:
         if row >= 0:
             page = self._pages[self.navigation.key_at(row)]
-            self.stack.setCurrentWidget(page.widget)
+            self.stack.setCurrentWidget(page.holder)
             self._update()
 
     def _update(self) -> None:

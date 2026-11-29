@@ -426,6 +426,13 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   placeholder until its part registers it (`PageArea.add_page` replaces it), the activity panel
   below, and the step bar at the very bottom. Pages are marked whether they need the database
   (Settings does not).
+  - Small screens (M8.12; main session for the architect: the main window fits a 1280x720
+    screen area): `PageArea` shows every page in a frameless scroll area (`pages.scrolled`; a page
+    that is a scroll area itself, Cloud, as it is). A page fills the area while the window is large
+    enough and scrolls when it is smaller, so no page sets the window's least size; the scroll
+    area is no Tab stop. Measured offscreen: the least size went from 950x650 (the New job page's
+    width, the Settings page's height) to 357x252, and 357x266 with Windows-like padded controls;
+    a test prints it and checks it against 1280x720 with Qt's style and the padded one.
   - The navigation (`gui/navigation/`, M8.12; the architect: "the batch-specific part should be
     indented"): a page's entry can have one entry below it, indented by the style's tree
     indentation (`PM_TreeViewIndentation`) and painted by `NavigationDelegate` like any entry
@@ -433,7 +440,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     page or its review and upload), the job's id is that entry below Jobs
     (`navigation/job_entry.py`, following the Jobs page's stack, `open_job` and
     `open_review`), selected while the Jobs page shows. Choosing Jobs itself (a click, or Enter:
-    the list's `clicked` and `activated`, `NavigationList.page_entry_chosen`) shows the list (as
+    the list's `clicked` and `activated`, `NavigationList.page_entry_chosen`; on macOS the
+    activation key is Cmd+O, Return does not activate) shows the list (as
     All jobs does), which removes the entry; moving the current entry (the arrow keys,
     `show_page`) only shows the page, so the job's entry stays reachable by keyboard and
     `show_page(PAGE_JOBS)` selects it while there is one. `PageArea` maps entries to pages by
@@ -454,7 +462,10 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     upcoming step's track is the window colour with 25 % of its text colour. The titles carry
     the state too, so colour is never its only sign. A title too long for its share (Hungarian
     titles are longer) is cut with "…" and has its full text as tooltip, so the header never
-    makes the window wider; the header is as tall with Back or Next as without.
+    makes the window wider; the header is as tall with Back or Next as without. Its least width
+    is four times the width of "✓ 1. …" plus the gaps (and Back and Next where shown): 163 px
+    offscreen with Qt's style, 306 px on Windows CI's windows11 style, well inside the
+    1280x720 the window must fit.
   - The window's step bar (`steps/dock.py` `StepDock`, `PageArea.step_bar`, which the shell
     places at the window's bottom): the pages keep
     their own header and set its stage as before; `gui/areas.py` hands the headers of New job,
@@ -462,8 +473,11 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     activity panel across the window's full width and shows the header of the visible page
     (it watches the pages' show and hide events); on the jobs list, Cloud and Settings it shows
     an empty space of the same height, so the pages keep their height when the user switches
-    pages. Back and Next follow the page's own controls in the Tab order (`setTabOrder` when the
-    bar takes the header). The start and download dialogs put their header at their own
+    pages. Back and Next follow the page's own controls in the Tab order: Qt leaves a moved
+    widget at its old place in the window's focus chain and appends the controls a page builds
+    later (a job's buttons) at the chain's end, so `StepDock.order_tabs` chains the shown page's
+    widgets one after the other (in their chain order), then Back and Next, whenever the bar
+    changes page and before every Tab (`MainWindow.focusNextPrevChild`). The start and download dialogs put their header at their own
     bottom, below the buttons, across the dialog's width.
 - **Jobs** (`gui/jobs/`; Qt-free `constants.py`, `display.py`, `commands.py`, `viewmodel.py`;
   widgets `widgets.py`, `view.py`; `install.py`). The Jobs page is a list and a job page.

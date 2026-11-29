@@ -11,7 +11,7 @@ from contextlib import ExitStack, closing
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QRect, Qt
+from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QListWidget, QPushButton, QStyle
@@ -32,7 +32,7 @@ from transcribe_ui.gui.jobs.view import JobsPage
 from transcribe_ui.gui.shell import MainWindow
 
 # Size of the window, in pixels: the navigation is too narrow for a job's id.
-NARROW = (1000, 680)
+NARROW = (640, 480)
 # A job at step 3 (Transcription).
 READY = "ready"
 # A job whose next step is the review (step 2).
@@ -130,13 +130,17 @@ def test_the_open_job_is_indented_below_jobs(qtbot: QtBot, window: MainWindow, s
 
 def test_a_long_id_is_elided_without_scrolling(qtbot: QtBot, window: MainWindow) -> None:
     """In a narrow navigation the job's entry is as wide as the list: no sideways scroll bar; its tooltip and name."""
-    least = window.minimumSizeHint()
-    window.resize(max(NARROW[0], least.width()), max(NARROW[1], least.height()))
+    narrow = QSize(*NARROW)
+    window.resize(narrow)
+    wait_for(qtbot, lambda: window.size() == narrow)
     _open(qtbot, window, READY)
     navigation = window.pages.navigation
     entry = navigation.item(JOB_ROW)
+    room = navigation.viewport().width()
+    # The id does not fit: it is elided.
+    assert navigation.fontMetrics().horizontalAdvance(entry.text()) + _indentation(navigation) > room
     width = navigation.visualRect(navigation.model().index(JOB_ROW, 0)).width()
-    assert (width <= navigation.viewport().width(), navigation.horizontalScrollBar().isVisible()) == (True, False)
+    assert (width <= room, navigation.horizontalScrollBar().isVisible()) == (True, False)
     named = (entry.toolTip(), entry.data(Qt.ItemDataRole.AccessibleTextRole))
     assert named == (scenario_batch_id(READY), f"Job {scenario_batch_id(READY)}")
 
