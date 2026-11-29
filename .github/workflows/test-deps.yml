@@ -24,8 +24,9 @@ jobs:
         os: [ubuntu-24.04, windows-2025]
         target: [desktop, worker, contracts, tooling]
         # serial: file order, the baseline time and the slowest tests. random-N: pytest-randomly
-        # with a fixed seed. load/loadfile: pytest-xdist on every CPU with that distribution.
-        mode: [serial, random-1, random-2, random-3, load, loadfile]
+        # with a seed from the run. load/loadfile/loadgroup: pytest-xdist on every CPU with that
+        # distribution.
+        mode: [serial, random-1, random-2, random-3, load, loadfile, loadgroup]
         exclude:
           # Only the desktop app ships on Windows; the other targets run on Linux alone.
           - {os: windows-2025, target: worker}
@@ -90,11 +91,11 @@ jobs:
           esac
           case "$MODE" in
             serial) mode=() ;;
-            random-1) mode=(-p randomly --randomly-seed=1001) ;;
-            random-2) mode=(-p randomly --randomly-seed=2002) ;;
-            random-3) mode=(-p randomly --randomly-seed=3003) ;;
+            # A new seed per run and attempt (printed by pytest-randomly), so re-runs try other orders.
+            random-*) mode=(-p randomly --randomly-seed=$(( GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT * 10 + ${MODE#random-} ))) ;;
             load) mode=(-n auto --dist load) ;;
             loadfile) mode=(-n auto --dist loadfile) ;;
+            loadgroup) mode=(-n auto --dist loadgroup) ;;
           esac
           started=$(date +%s)
           set +e

@@ -40,6 +40,7 @@ codeload
 codesign
 coeng
 combobox
+conftest
 copyfile
 copytree
 crb
@@ -101,6 +102,7 @@ ffprobe
 fileno
 fileobj
 finditer
+fixturenames
 flac
 fmpeg
 fmt
@@ -195,6 +197,7 @@ linkname
 linuxfb
 liveness
 lk
+loadgroup
 localhost
 lookups
 lpcwstr
@@ -223,6 +226,7 @@ mkfifo
 mktemp
 mkv
 mkvmerge
+modifyitems
 mofile
 moto
 mouseover
@@ -427,6 +431,7 @@ x11
 x86
 xcb
 xdg
+xdist
 yue
 yyyymmdd
 zlib

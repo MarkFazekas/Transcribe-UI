@@ -22,6 +22,10 @@ MEDIA_ROOT = f"<root>/{MEDIA}"
 LARGE_TREE_SHAPE = (200, 100)
 # Time budget of one request over the large tree (generous: a regression guard, not a benchmark).
 LARGE_TREE_BUDGET_S = 30.0
+# Name of the session fixture with the large tree (conftest.py).
+LARGE_TREE_FIXTURE = "large_tree"
+# xdist group of the tests that use the large tree: one worker builds it once (`--dist loadgroup`).
+LARGE_TREE_GROUP = "large_tree"
 
 # A JSON object of a request document.
 type JsonObject = dict[str, object]
