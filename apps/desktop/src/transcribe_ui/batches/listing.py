@@ -1,7 +1,7 @@
 """Handlers of the batch requests that read or hide batches: list, get, hide (§3.3)."""
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import cast
 
 from sqlalchemy import ColumnElement, Select, case, func, select
@@ -10,7 +10,13 @@ from sqlalchemy.orm import Session
 from transcribe_ui.api.ports import RequestContext
 from transcribe_ui.batches.actions import NO_JOBS, ItemCounts, JobKey, copying_sources, placed_job_ids, retried_jobs
 from transcribe_ui.batches.classes import GetBatchRequest, ListBatchesRequest, SetBatchHiddenRequest
-from transcribe_ui.batches.constants import ALL_PHASES, FINISHED_PHASES, ITEM_REVIEW_PHASES, RESULT_PHASES
+from transcribe_ui.batches.constants import (
+    ALL_PHASES,
+    FINISHED_PHASES,
+    ITEM_REVIEW_PHASES,
+    LABEL_SUBTITLES_READY,
+    RESULT_PHASES,
+)
 from transcribe_ui.batches.phases import load_batch, require_phase, touch_batch
 from transcribe_ui.batches.records import batch_summary, load_detail, stored_items, summary_of
 from transcribe_ui.batches.responses import BatchSummary, GetBatchResponse, ListBatchesResponse, SetBatchHiddenResponse
@@ -90,6 +96,29 @@ def _summary(
     item_counts = counts.get(batch_id, ItemCounts())
     batch_jobs = jobs.get(batch_id, [])
     return batch_summary(row, item_counts, batch_jobs, copying=batch_id in copying, scope=scope)
+
+
+def downloadable_batches(session: Session, batch_ids: Collection[str]) -> dict[str, BatchSummary]:
+    """Return the summaries of the batches among `batch_ids` whose subtitles can be downloaded now.
+
+    A batch qualifies when its summary allows `plan_download` and shows `subtitles_ready`
+    (results in that no download placed yet), by the same rules as the batch list; the run
+    scope plays no part in either, so none is read. Unknown ids are left out.
+    """
+    if not batch_ids:
+        return {}
+    listed = [BatchRow.batch_id.in_(batch_ids)]
+    query = select(BatchRow).where(*listed)
+    rows = list(session.scalars(query))
+    counts = _item_counts(session, listed)
+    jobs = _job_keys(session, listed)
+    shared = (copying_sources(session), RunScope())
+    summaries = [_summary(row, counts, jobs, shared) for row in rows]
+    return {summary.batch_id: summary for summary in summaries if _downloadable(summary)}
+
+
+def _downloadable(summary: BatchSummary) -> bool:
+    return "plan_download" in summary.actions and LABEL_SUBTITLES_READY in summary.labels
 
 
 def get_batch(request: GetBatchRequest, context: RequestContext) -> GetBatchResponse:

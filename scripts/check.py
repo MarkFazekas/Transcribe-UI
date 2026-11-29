@@ -1,19 +1,28 @@
 """Run lint, typecheck and tests for every workspace member in parallel.
 
-Usage (from anywhere in the repo): `uv run scripts/check.py [--fix] [target ...]`
+Usage (from anywhere in the repo):
+`uv run scripts/check.py [--fix] [--only {lint,test}] [--slowest] [target ...]`
 
 Targets (the repo tooling and each workspace member) run at the same time; the steps of one
 target run one after the other, and each target's output is printed as one block when it
-finishes. `--fix` formats and applies safe ruff fixes first. Exit code 1 if any step failed.
+finishes, with each step's time. A failed step prints its output. `--fix` formats and applies
+safe ruff fixes first. `--only lint` runs ruff, flake8, mypy and the catalog check, `--only
+test` only pytest (default: both). pytest reports the slowest tests; a failed run shows them in
+its output, and `--slowest` prints them for a passing run too and, in GitHub Actions, appends
+them to the job summary. Exit code 1 if any step failed.
 """
 
 import argparse
 import io
+import os
+import re
 import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
+from enum import StrEnum
+from functools import partial
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -29,6 +38,28 @@ QT_TARGETS = frozenset(("desktop",))
 CATALOG_TARGETS = frozenset(("desktop",))
 # The catalog check (current files, complete Hungarian texts).
 CATALOG_CHECK = str(REPO_ROOT / "scripts" / "catalogs.py")
+# Targets with `sys.platform` branches: mypy checks only the branch of the platform it checks for.
+PLATFORM_TARGETS = frozenset(("desktop", "tooling"))
+# `sys.platform` values mypy checks those targets for (the desktop app ships on all three).
+MYPY_PLATFORMS = ("linux", "win32", "darwin")
+# How many of the slowest test phases pytest reports.
+SLOWEST_TESTS = 10
+# Title of the pytest step, whose slowest tests `--slowest` reports.
+PYTEST_TITLE = "pytest"
+# The durations report of pytest: its separator line, then one line per test phase
+# (duration, phase, test id); the hidden-durations note or the summary line ends it.
+DURATIONS_REPORT = re.compile(r"^=+ slowest \d+ durations =+\n((?:[\d.]+s +[a-z]+ +\S.*\n?)*)", re.MULTILINE)
+# Environment variable naming the job summary file of a GitHub Actions step.
+STEP_SUMMARY_VARIABLE = "GITHUB_STEP_SUMMARY"
+# Indent of the slowest tests under their step's line.
+SLOWEST_INDENT = "      "
+
+
+class Part(StrEnum):
+    """A part of a target's steps, selectable with `--only`."""
+
+    LINT = "lint"
+    TEST = "test"
 
 
 @dataclass(frozen=True)
@@ -56,6 +87,7 @@ class StepOutcome:
     title: str
     returncode: int
     output: str
+    elapsed_s: float
 
 
 @dataclass(frozen=True)
@@ -90,42 +122,70 @@ def _tool(title: str, module: str, *args: str) -> Step:
     return Step(title, (sys.executable, "-m", module, *args))
 
 
-def build_steps(target: Target, *, fix: bool) -> list[Step]:
-    """Return the steps of one target, in order."""
+def build_steps(target: Target, *, fix: bool, parts: frozenset[Part]) -> list[Step]:
+    """Return the steps of one target's selected parts, in order."""
+    steps = lint_steps(target, fix=fix) if Part.LINT in parts else []
+    tests = target.test_path
+    if Part.TEST in parts and tests is not None:
+        # pytest-qt imports QtGui/QtWidgets when pytest starts; only the GUI's target has the
+        # system libraries Qt loads (CI installs them for the desktop leg only).
+        plugins = () if target.name in QT_TARGETS else ("-p", "no:pytest-qt")
+        durations = f"--durations={SLOWEST_TESTS}"
+        steps.append(_tool(PYTEST_TITLE, "pytest", "-q", durations, *plugins, tests))
+    return steps
+
+
+def lint_steps(target: Target, *, fix: bool) -> list[Step]:
+    """Return the format, lint, typecheck and catalog steps of one target, in order."""
     lint = target.lint_paths
     steps = []
     if fix:
         steps.append(_tool("ruff format", "ruff", "format", *lint))
         steps.append(_tool("ruff fix", "ruff", "check", "--fix", *lint))
-    # Separate mypy cache per target: the targets run in parallel.
-    cache = f".mypy_cache/{target.name}"
     steps.extend(
         (
             _tool("ruff format --check", "ruff", "format", "--check", *lint),
             _tool("ruff check", "ruff", "check", *lint),
             _tool("flake8", "flake8", *lint),
-            _tool("mypy", "mypy", "--cache-dir", cache, *target.type_paths),
+            *mypy_steps(target),
         ),
     )
     if target.name in CATALOG_TARGETS:
         steps.append(Step("catalogs", (sys.executable, CATALOG_CHECK, "check")))
-    if target.test_path is not None:
-        # pytest-qt imports QtGui/QtWidgets when pytest starts; only the GUI's target has the
-        # system libraries Qt loads (CI installs them for the desktop leg only).
-        plugins = () if target.name in QT_TARGETS else ("-p", "no:pytest-qt")
-        steps.append(_tool("pytest", "pytest", "-q", *plugins, target.test_path))
     return steps
 
 
-def run_target(target: Target, *, fix: bool) -> TargetOutcome:
-    """Run every step of a target, in order, and collect the outcomes."""
+def mypy_steps(target: Target) -> list[Step]:
+    """Return the mypy runs of one target: one per platform if its code branches on it."""
+    # Separate mypy cache per target and platform: the targets run in parallel, and a cache
+    # written for another platform would be invalidated.
+    cache = f".mypy_cache/{target.name}"
+    if target.name not in PLATFORM_TARGETS:
+        return [_tool("mypy", "mypy", "--cache-dir", cache, *target.type_paths)]
+    return [
+        _tool(
+            f"mypy ({platform})",
+            "mypy",
+            "--platform",
+            platform,
+            "--cache-dir",
+            f"{cache}-{platform}",
+            *target.type_paths,
+        )
+        for platform in MYPY_PLATFORMS
+    ]
+
+
+def run_target(target: Target, *, fix: bool, parts: frozenset[Part]) -> TargetOutcome:
+    """Run every selected step of a target, in order, and collect the outcomes."""
     started = time.monotonic()
-    steps = build_steps(target, fix=fix)
+    steps = build_steps(target, fix=fix, parts=parts)
     outcomes = tuple(_run_step(step) for step in steps)
     return TargetOutcome(target, outcomes, time.monotonic() - started)
 
 
 def _run_step(step: Step) -> StepOutcome:
+    started = time.monotonic()
     try:
         completed = subprocess.run(
             step.argv,
@@ -137,35 +197,86 @@ def _run_step(step: Step) -> StepOutcome:
         )
     except OSError as error:
         message = f"could not run {step.title}: {error}"
-        return StepOutcome(step.title, -1, message)
-    return StepOutcome(step.title, completed.returncode, f"{completed.stdout}{completed.stderr}")
+        return StepOutcome(step.title, -1, message, time.monotonic() - started)
+    output = f"{completed.stdout}{completed.stderr}"
+    return StepOutcome(step.title, completed.returncode, output, time.monotonic() - started)
 
 
-def report(outcome: TargetOutcome) -> bool:
-    """Print one target's block; return True if every step passed."""
+def slowest_tests(step: StepOutcome) -> list[str]:
+    """Return the lines of the durations report in a pytest step's output (empty if none)."""
+    if step.title != PYTEST_TITLE:
+        return []
+    found = DURATIONS_REPORT.search(step.output)
+    return found.group(1).splitlines() if found else []
+
+
+def report(outcome: TargetOutcome, *, slowest: bool) -> bool:
+    """Print one target's block; return True if every step passed.
+
+    With `slowest`, a passing pytest step's slowest tests are printed too and appended to the
+    GitHub Actions job summary when there is one.
+    """
     passed = all(step.returncode == 0 for step in outcome.steps)
     status = "ok" if passed else "FAILED"
     name = outcome.target.name
     sys.stdout.write(f"=== {name}: {status} ({outcome.elapsed_s:.1f} s)\n")
     for step in outcome.steps:
-        mark = "ok" if step.returncode == 0 else f"exit {step.returncode}"
-        sys.stdout.write(f"  - {step.title}: {mark}\n")
-        if step.returncode:
-            sys.stdout.write(f"{step.output.rstrip()}\n")
+        sys.stdout.write(_step_block(step, slowest=slowest))
+        if slowest:
+            _write_step_summary(name, slowest_tests(step))
     sys.stdout.flush()
     return passed
+
+
+def _step_block(step: StepOutcome, *, slowest: bool) -> str:
+    mark = "ok" if step.returncode == 0 else f"exit {step.returncode}"
+    block = f"  - {step.title}: {mark} ({step.elapsed_s:.1f} s)\n"
+    if step.returncode:
+        return f"{block}{step.output.rstrip()}\n"
+    if not slowest:
+        return block
+    durations = (f"{SLOWEST_INDENT}{line}\n" for line in slowest_tests(step))
+    return "".join((block, *durations))
+
+
+def _write_step_summary(name: str, durations: list[str]) -> None:
+    summary_file = os.environ.get(STEP_SUMMARY_VARIABLE)
+    if not summary_file or not durations:
+        return
+    listing = "\n".join(durations)
+    heading = f"### Slowest tests: {name} ({sys.platform})"
+    with Path(summary_file).open("a", encoding="utf-8") as stream:
+        stream.write(f"{heading}\n\n```text\n{listing}\n```\n\n")
 
 
 def _is_selected(target: Target, selected: set[str]) -> bool:
     return not selected or target.name in selected
 
 
-def main() -> int:
-    """Parse arguments, run the targets in parallel and report."""
+def parse_arguments() -> argparse.Namespace:
+    """Parse the command line; `parts` holds the selected parts."""
     parser = argparse.ArgumentParser(description="Run lint, typecheck and tests in parallel.")
     parser.add_argument("--fix", action="store_true", help="format and apply safe ruff fixes first")
+    parser.add_argument("--only", type=Part, choices=tuple(Part), help="run only this part (default: both)")
+    parser.add_argument(
+        "--slowest",
+        action="store_true",
+        help="print the slowest tests of a passing run too (and add them to the GitHub job summary)",
+    )
     parser.add_argument("targets", nargs="*", help="limit to these targets (default: all)")
     args = parser.parse_args()
+    if args.only is None:
+        args.parts = frozenset(Part)
+    elif args.fix and args.only == Part.TEST:
+        parser.error("--fix applies to the lint part; it cannot be combined with --only test")
+    else:
+        args.parts = frozenset((args.only,))
+    return args
+
+
+def main() -> int:
+    """Parse arguments, run the targets in parallel and report."""
+    args = parse_arguments()
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     discovered = discover_targets()
@@ -175,9 +286,11 @@ def main() -> int:
         sys.stderr.write(f"unknown targets: {', '.join(sorted(unknown))}\n")
         return 2
     targets = [target for target in discovered if _is_selected(target, selected)]
+    run = partial(run_target, fix=args.fix, parts=args.parts)
+    show = partial(report, slowest=args.slowest)
     with ThreadPoolExecutor(max_workers=len(targets)) as pool:
-        futures = [pool.submit(run_target, target, fix=args.fix) for target in targets]
-        passed = [report(future.result()) for future in as_completed(futures)]
+        futures = [pool.submit(run, target) for target in targets]
+        passed = [show(future.result()) for future in as_completed(futures)]
     return 0 if all(passed) else 1
 
 

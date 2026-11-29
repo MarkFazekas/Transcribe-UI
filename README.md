@@ -232,8 +232,10 @@ next job.
 On **Cloud**, **Start transcription** shows what will be transcribed, the audio length, the
 estimated cost and how long to wait for a free machine. **Start** rents the machine, and the
 page follows it: waiting for a machine, starting, transcribing (the file, the transcriptions
-done, the remaining time, the cost so far), finished. **Stop waiting** (while waiting for a
-machine) and **Stop** (later) end it and keep every subtitle already made. You can close the
+done, the elapsed time and the cost so far, counted each second, the remaining time), finished.
+**Stop waiting** (while waiting for a machine) and **Stop** (later) end it and keep every
+subtitle already made. Once the run has ended, **Download subtitles...** on the same page opens
+the download of the jobs it transcribed. You can close the
 app: the machine keeps working and stops itself, and the app shows its results the next time it
 starts.
 

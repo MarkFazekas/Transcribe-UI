@@ -106,6 +106,7 @@ fixturenames
 flac
 fmpeg
 fmt
+focusframehmargin
 formatter
 fromkeys
 fromtimestamp
@@ -139,6 +140,8 @@ gpus
 groupby
 hashable
 hdiutil
+headermargin
+headersection
 hhmmss
 hiddenimports
 hoc
@@ -279,6 +282,7 @@ pofile
 popen
 popitem
 popleft
+pos
 posix
 prefetch
 prefetcher

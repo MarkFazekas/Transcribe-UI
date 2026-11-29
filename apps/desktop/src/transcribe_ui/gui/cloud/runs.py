@@ -120,3 +120,16 @@ def emit_ended(runs: RunList, outlet: CloudOutlet, covered: tuple[str, ...]) -> 
     runs.announcing_end = True
     outlet.emit(BATCHES_CHANGED_SIGNAL, covered)
     runs.announcing_end = False
+
+
+def reload_if_offered(runs: RunList, batch_ids: object) -> None:
+    """Reload the runs when jobs the current run offers to download changed (`batches_changed`: a download placed them).
+
+    The reload emits nothing for jobs of a run already final, so it cannot start another one.
+    """
+    current = runs.current
+    if current is None or not isinstance(batch_ids, tuple):
+        return
+    offered = {download.batch_id for download in current.downloadable_batches}
+    if offered.intersection(batch_ids):
+        runs.load()

@@ -3,8 +3,9 @@
 Qt-free. "Stop waiting" (Q34's Cancel, while waiting for a machine) and "Stop" (starting or transcribing) both send
 `cancel_worker`, which the backend asks to confirm first: the run and its stage, and that the
 subtitles already finished are kept while the files not done yet wait for the next start. Stop
-runs on the short pool, so it is never queued behind an upload or a download. Closing the
-window never stops a run.
+runs on the short pool, so it is never queued behind an upload or a download; once it is done,
+the cloud is checked at once, which records the results written before the stop (the download
+step needs them). Closing the window never stops a run.
 """
 
 from functools import partial
@@ -60,3 +61,6 @@ class RunActions(ViewModel):
         self._runs.announce()
         if isinstance(response, CancelWorkerResponse):
             emit_ended(self._runs, self._outlet, covered)
+            # Only a check records the results the worker wrote before the stop: the download the
+            # page then offers needs them (the next timed check would come up to 5 minutes later).
+            self._poll.refresh_now(full=False)

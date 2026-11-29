@@ -5,11 +5,18 @@ from collections.abc import Callable
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 from transcribe_ui.gui.dialogs import wrapped_label
+from transcribe_ui.gui.download.constants import (
+    FAILURE_MIDDLE_COLUMNS,
+    FAILURE_PROBLEM_COLUMN,
+    PLAN_FOLDER_COLUMN,
+    PLAN_MIDDLE_COLUMNS,
+)
 from transcribe_ui.gui.download.display import FailureRow, PlanRow
 from transcribe_ui.gui.download.state import PlanData, RunData
 from transcribe_ui.gui.download.viewmodel import DownloadModel
 from transcribe_ui.gui.download.widgets import show_text, stacked
-from transcribe_ui.gui.jobs.widgets import ErrorBanner, fill_table, row_table
+from transcribe_ui.gui.jobs.widgets import ErrorBanner
+from transcribe_ui.gui.tables import fill_table, row_table, size_columns
 from transcribe_ui.i18n.catalog import tr
 
 
@@ -56,7 +63,7 @@ class PlanPanel(QWidget):
         self.errors = wrapped_label("", self)
         self._loading = QLabel(self)
         self.summary = wrapped_label("", self)
-        self.table = row_table(_plan_columns(), self)
+        self.table = row_table(_plan_columns(), self, stretch=PLAN_FOLDER_COLUMN, middle=PLAN_MIDDLE_COLUMNS)
         widgets = (
             self.hint,
             self.banner,
@@ -80,7 +87,7 @@ class PlanPanel(QWidget):
         if shown.rows != self._rows:
             self._rows = shown.rows
             fill_table(self.table, [_plan_cells(row) for row in shown.rows])
-            self.table.resizeColumnsToContents()
+            size_columns(self.table)
 
 
 class RunPanel(QWidget):
@@ -95,7 +102,14 @@ class RunPanel(QWidget):
         self.resume_button = self._button(tr("Resume"), run.resume)
         self.details_button = self._button(tr("Details"), run.show_details)
         self.outcome = wrapped_label("", self)
-        self.failures = row_table([tr("Could not be placed"), tr("Subtitle file")], self)
+        failures = [tr("Could not be placed"), tr("Subtitle file")]
+        self.failures = row_table(
+            failures,
+            self,
+            stretch=FAILURE_PROBLEM_COLUMN,
+            middle=FAILURE_MIDDLE_COLUMNS,
+            fit=True,
+        )
         layout = stacked(self, (self.outcome, self.failures))
         layout.insertLayout(0, self._status_row())
         self._failures: tuple[FailureRow, ...] | None = None
@@ -111,7 +125,7 @@ class RunPanel(QWidget):
         if shown.failures != self._failures:
             self._failures = shown.failures
             fill_table(self.failures, [_failure_cells(row) for row in shown.failures])
-            self.failures.resizeColumnsToContents()
+            size_columns(self.failures)
 
     def _status_row(self) -> QHBoxLayout:
         row = QHBoxLayout()
