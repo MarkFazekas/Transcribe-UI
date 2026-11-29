@@ -6,6 +6,9 @@ from typing import Final
 
 # Keyring service name under which every credential of the app is stored.
 KEYRING_SERVICE: Final = "transcribe-ui"
+# Deletes of a credential's keyring entries before it is stored, at most (Windows keeps at most
+# two, one delete removes both; Secret Service removes one duplicate per delete).
+KEYRING_CLEAR_ROUNDS: Final = 4
 
 # Credential name of the R2 endpoint URL (`https://<account>.r2.cloudflarestorage.com`).
 R2_ENDPOINT_URL: Final = "r2_endpoint_url"

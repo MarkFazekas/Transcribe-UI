@@ -304,7 +304,7 @@ def test_the_start_up_checks_and_a_straggler(world: CloudWorld, area: CloudArea)
     hooks.run(lambda: done.append(True))
     machines = area.models.machines
     started = [action for action in area.runner.actions() if action != LIST]
-    assert (done, started) == ([True], ["credentials_status", "reconcile_cloud", REFRESH])
+    assert (done, started) == ([True], ["credentials_status", "check_runpod_key", "reconcile_cloud", REFRESH])
     assert (machines.attention, [row.action_label for row in machines.rows]) == (True, ["Terminate"])
     shown = status_items(area.models, Activity(SyncExecutor(area.runner)), world.now())
     assert [found.target for found in shown] == ["machines"]

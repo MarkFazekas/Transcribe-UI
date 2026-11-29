@@ -1,4 +1,4 @@
-"""Whether this computer has a Runpod key (`credentials_status`; architecture §3.9 "Roles").
+"""Whether this computer has a Runpod key (`credentials_status`; architecture §3.9 "Roles"), and a writing one.
 
 Qt-free. Without the key, Start transcription, Stop and Cancel and the cloud machines list are
 shown as unavailable with the reason: another computer with a Runpod key starts the
@@ -7,6 +7,10 @@ Whether the key counts as set is the backend's `runpod_key_set` (a keyring that 
 reading counts as holding it); a key that is not known yet (the status could not be read)
 counts as present too, and the backend then answers with its own error. The Cloud page asks
 again each time it is shown, so a key stored in Settings meanwhile takes effect there.
+
+A read-only key (`RunpodAccess`, probed at start-up and after a key is stored) is watch-only
+mode: the state, the machines list and its Check stay; Start, Stop, Cancel and the machines'
+stops are disabled with one explanation (architecture §3.6).
 """
 
 from collections.abc import Callable
@@ -15,8 +19,10 @@ from transcribe_ui.api.classes import Response
 from transcribe_ui.credentials.classes import CredentialsStatusRequest, CredentialsStatusResponse
 from transcribe_ui.gui.cloud.constants import CREDENTIALS_KEY
 from transcribe_ui.gui.executor import ExclusiveChannel, Executor
+from transcribe_ui.gui.runpod_access import RunpodAccess
 from transcribe_ui.gui.viewmodel import ViewModel
 from transcribe_ui.i18n.catalog import tr
+from transcribe_ui.i18n.credential_texts import write_permission_hint
 
 # Called once a start-up step's request answered.
 type Proceed = Callable[[], None]
@@ -37,11 +43,13 @@ def missing_key_text() -> str:
 
 
 class RunpodKey(ViewModel):
-    """Whether a Runpod key is set, as `credentials_status` answered last (None: not known yet)."""
+    """Whether a Runpod key is set, as `credentials_status` answered last (None: not known yet), and whether it writes."""
 
-    def __init__(self, executor: Executor) -> None:
-        """Ask through `executor`."""
+    def __init__(self, executor: Executor, access: RunpodAccess | None = None) -> None:
+        """Ask through `executor`; `access`: the stored key's (shared with Settings; None: its own)."""
         super().__init__(executor)
+        self.access = RunpodAccess(executor) if access is None else access
+        self.access.subscribe(self.changed)
         self._channel = ExclusiveChannel(executor)
         self.present: bool | None = None
         # Whether the R2 credentials are set, as the last answer said (None: not known yet).
@@ -53,6 +61,29 @@ class RunpodKey(ViewModel):
     def missing(self) -> bool:
         """Return whether the last answer said that no Runpod key is set."""
         return self.present is False
+
+    @property
+    def read_only(self) -> bool:
+        """Return whether the key is set and known to be read-only (watch-only mode)."""
+        return not self.missing and self.access.read_only
+
+    @property
+    def blocks_writes(self) -> bool:
+        """Return whether start and stop are unavailable: no key, or a read-only one."""
+        return self.missing or self.read_only
+
+    def write_hint(self) -> str:
+        """Return why start and stop are unavailable ("" when they are not)."""
+        if self.missing:
+            return needs_key_hint()
+        if self.read_only:
+            return write_permission_hint()
+        return ""
+
+    def check_access(self) -> None:
+        """Probe what the stored key may do (unless no key is set); the answer arrives later."""
+        if not self.missing:
+            self.access.check()
 
     def check(self, proceed: Proceed | None = None) -> None:
         """Ask whether the key is set (a check in flight answers for both); `proceed` once answered.

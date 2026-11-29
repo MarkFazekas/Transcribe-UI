@@ -33,8 +33,12 @@ from transcribe_ui.discovery.classes import (
 )
 from transcribe_ui.placement import classes as placement_models
 from transcribe_ui.runpod.classes import (
+    CheckRunpodKeyRequest,
+    CheckRunpodKeyResponse,
     CloudSetupStatusRequest,
     CloudSetupStatusResponse,
+    DeleteBackupVolumeRequest,
+    DeleteBackupVolumeResponse,
     SetupCloudRequest,
     SetupCloudResponse,
 )
@@ -164,8 +168,10 @@ type Request = Annotated[
     | StoreCredentialsRequest
     | CredentialsStatusRequest
     | CheckCredentialsRequest
+    | CheckRunpodKeyRequest
     | SetupCloudRequest
     | CloudSetupStatusRequest
+    | DeleteBackupVolumeRequest
     | batch_requests.CreateBatchRequest
     | batch_requests.EditBatchRequest
     | batch_requests.DeleteBatchRequest
@@ -296,8 +302,10 @@ type SuccessResponse = Annotated[
     | StoreCredentialsResponse
     | CredentialsStatusResponse
     | CheckCredentialsResponse
+    | CheckRunpodKeyResponse
     | SetupCloudResponse
     | CloudSetupStatusResponse
+    | DeleteBackupVolumeResponse
     | batch_responses.CreateBatchResponse
     | batch_responses.EditBatchResponse
     | batch_responses.DeleteBatchResponse

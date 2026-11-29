@@ -203,13 +203,14 @@ docs/human/, docs/ai/     see CLAUDE.md
     - confirmations: `Confirmation.code` (`delete_batch`, `exclude_items`,
       `existing_languages`, `launch_plan`, `cleanup_audio`, `cleanup_everything`,
       `cleanup_not_downloaded`, `cleanup_unknown_batch`, `overwrite_targets`,
-      `terminate_pod`, `cancel_queued_pod`, `cancel_worker`);
+      `terminate_pod`, `cancel_queued_pod`, `cancel_worker`, `delete_backup_volume`);
     - placement plan errors and download failures: their `code`, with `details` (`file`: the
       media file's name, `language`, and the values a message adds, such as `name`);
     - placement plan reasons (`renamed_by`), scan warnings, item problems, progress stages and
       the cost estimate's `price_source` (`fallback`): their codes;
     - `check_credentials`: `ServiceCheck.code` on every outcome (`r2_check_passed`,
-      `runpod_check_passed`, else the error's code) and the error's `details`;
+      `runpod_check_passed`, else the error's code: `runpod_key_read_only` for a read-only
+      key) and the error's `details`;
     - the desktop's own job failures: `JobView.result_error_code` (`result_unreadable`,
       `result_missing`; stored in the job payload, revision `result_error_code`; None for the
       worker's own errors, which are shown as they are);
@@ -725,7 +726,17 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     `reconcile`); `refresh_status` (slot `refresh`) runs with or without it (§3.9 "Roles").
     Without the key (R2-only) the page shows a banner with the reason and "Open accounts";
     Start transcription, Stop and Cancel and the machines check are disabled with the hint
-    "Needs a Runpod API key on this computer."; a machines check's error is not shown while
+    "Needs a Runpod API key on this computer.". With a key, the slot `reconcile` also sends
+    `check_runpod_key` without waiting for it (`gui/runpod_access.py` `RunpodAccess`, shared
+    through `GuiContext.runpod_access` with Settings, and probed again after a Runpod key is
+    stored): a read-only key is watch-only mode, where the banner says what the key allows (the
+    state, the machines, progress, elapsed time and cost) and that start and stop need a key
+    with write permission, and Start, Stop, Cancel and the machines' stops are disabled with
+    "Needs a Runpod API key with write permission; this computer's key is read-only." (the
+    machines check stays; a machine needing attention says that a computer with such a key can
+    stop it, never to stop it). Until the probe answers, or when it fails, nothing is disabled
+    (the backend refuses a write itself), and each showing of the page probes again while the
+    access is not known; a machines check's error is not shown while
     the key is known to be missing (`CloudModels.machines_error`). The poll also runs while the last check's
     `awaiting_results` is true, without a run of this computer; `batches_changed` (an upload,
     an adoption) starts a stopped poll and owes it a check, so until a check answers a load of
@@ -1087,6 +1098,21 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     per service (the
     catalog text of its code; a missing credential is named by its field label, with "fill
     them in above", since the fields are on the same page in the wizard and in Accounts).
+    A typed Runpod key is probed before Save stores it (`check_runpod_key` with the typed key;
+    the fields wait meanwhile); a read-only one, found by that probe or by Test, raises a
+    window-modal question (`gui/settings/read_only_key.py`, `ReadOnlyQuestion`): what the key
+    allows and what not, "Keep read-only key" (Save then stores it) and "Enter another key"
+    (the default: the typed key is dropped, nothing is stored, the stored key stays, and the
+    focus returns to the field). A key kept, or found writing (or not probed: a failed probe
+    stores as typed), is not asked about again; such keys are remembered only as salted hashes
+    (`gui/settings/key_hashes.py`, HMAC-SHA-256 with a random salt per window). The probe runs on
+    a latest channel (the long pool): a key changed or discarded ("Set up later") while it runs
+    cancels it and drops its answer, a cancelled probe (the window closing) stores nothing, and
+    Test waits for it. A key Runpod rejects (401) is stored as typed, and the message says so. A
+    question that arrives while the section is hidden is asked once it is shown; the dialogs are
+    deleted when closed. After a Runpod key is stored, the shared `RunpodAccess` forgets the
+    access (unknown: nothing disabled) and probes the new key (`recheck`), so a failed probe
+    never keeps an earlier key's lock-out.
   - Cloud setup: Check (`cloud_setup_status`: a row per object with its state, outdated
     fields named), Set up / Update (`setup_cloud` in the activity panel under the key
     `setup_cloud`, then a new check; the summary of what was created, updated or left, until
@@ -1094,6 +1120,17 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     for while one runs waits for it; a setup that ends while a check runs gets a check of its
     own (the earlier one's answer is dropped, never shown), and the callers wait for that one. Without a Runpod key the page is
     unavailable and says that another computer with the key starts the transcription.
+    "Delete backup volume..." (settings page only, not the wizard;
+    `gui/settings/volume_delete.py`): `delete_backup_volume` without `confirm_volume_ids` first;
+    its question in `DestructiveConfirmation` (`gui/dialogs.py`: the message, Cancel as the
+    default button with the focus, and a red bold Delete, `gui/accent.py` `DestructiveButton`,
+    never the default, painted natively when disabled, in high contrast and under a style that
+    ignores the palette's face, `NATIVE_FACE_STYLES`: macOS); confirmed, the delete with the ids
+    the question listed, then a new check (the volume shows Missing; "Run
+    Set up before the next transcription"); no volume: "There is no backup volume to delete.";
+    an error in the page with Details. With a read-only key Set up and the delete are disabled
+    with one line ("Needs a Runpod API key with write permission; this computer's key is
+    read-only."); Check stays.
   - About: the app and data format versions (`get_app_info`; the window title gets the app's
     version; a release build's version is its stamp, `api/info.py` `app_version()`, §8), the
     log folder with "Open log folder", and "Third-party licences": a window-modal, read-only
@@ -2037,7 +2074,19 @@ database):
 - R2 access key/secret, R2 endpoint/bucket and the Runpod API key are stored with `keyring`
   (Windows Credential Manager, macOS Keychain, Linux Secret Service) under the service
   `transcribe-ui`, one entry per credential (`r2_endpoint_url`, `r2_bucket`,
-  `r2_access_key_id`, `r2_secret_access_key`, `runpod_api_key`). Non-secret settings live in a
+  `r2_access_key_id`, `r2_secret_access_key`, `runpod_api_key`). Storing a credential first
+  deletes every entry it has (`delete_password` until none is left, at most
+  `KEYRING_CLEAR_ROUNDS`): keyring's Windows backend keeps a credential under the bare service
+  name, or under `<name>@transcribe-ui` once another credential took the bare target, and
+  `set_password` copies the bare entry's old value to its compound target before overwriting
+  it, which left a stale second Runpod key in the Credential Manager. Every store therefore
+  ends with exactly one entry per credential (a stale compound copy is removed or overwritten by
+  the next store of any credential). One lock serialises the stores and the keyring reads, so a
+  read never sees a credential between its delete and its new write. The value in use is read
+  first (best effort); if a delete or the write of the new value fails and the keyring no longer
+  answers the old value, it is written back (best effort, logged when that fails too; when
+  nothing was deleted it is not written again, which would add a duplicate on Windows), and the
+  store answers `keyring_failed`. Non-secret settings live in a
   JSON config file in the user config dir. (`credentials/store.py`; the backend is injected:
   `keyring.get_keyring`, created on first use; tests use an in-memory one.)
 - Environment fallback, per credential: the keyring entry wins when it is set; otherwise the
@@ -2065,8 +2114,10 @@ database):
     every R2 credential found, or the keyring failed; without it the Cloud area's start-up
     sends no `refresh_status` (nothing in the cloud can be checked; the first-start wizard asks
     for R2), and the settings area opens the first-start wizard (one rule for both areas).
-  - `check_credentials`: per service an outcome `ok`, `missing` or `failed` with the error
-    code and message (a failed check is a success response). It may carry any credential
+  - `check_credentials`: per service an outcome `ok`, `read_only` (Runpod only: a "Read Only"
+    key, code `runpod_key_read_only`, details `missing_scopes`; "Read-only key" with "Status
+    only: ..." on the accounts page instead of a list of missing permissions), `missing` or
+    `failed` with the error code and message (a failed check is a success response). It may carry any credential
     field of `store_credentials` (`CredentialValues`, the same validation and
     `hide_input_in_errors`): a given one is tried instead of the stored one, for this check
     only (source `request`), nothing is stored, and fields left out come from the store; the
@@ -2076,8 +2127,8 @@ database):
     no endpoint tells a key's scopes; each read scope lists its collection, the pods with
     `limit=1`, and only a 2xx grants it; each write scope deletes an id no Runpod id or name
     can be, with a space in it (sent as one quoted path segment), so nothing is ever created,
-    changed or deleted, and a 2xx or any 4xx but 401, 403 and 429 grants it, leniently, since
-    that side is unverified (a 3xx is an unexpected answer); a 403 is
+    changed or deleted, and a 2xx or any 4xx but 401, 403 and 429 grants it (observed: 404
+    with the scope, 403 without it; a 3xx is an unexpected answer); a 403 is
     a missing scope; `research/runpod.md`). A 401 anywhere wins (`runpod_key_rejected`), then
     any other failure (429, 5xx, a transport error, an unexpected answer to a listing:
     `cloud_unreachable`), then the missing scopes: every one named in one
@@ -2101,6 +2152,35 @@ database):
   models set `hide_input_in_errors`, so even `str(ValidationError)` omits the input; SDK error
   texts are never passed on (§6). Regression tests feed sentinel values through every
   validator and every flow and search responses and DEBUG-level logs for them.
+- **Read-only key** (watch-only mode, M8.10; requirements "Runpod backup volume and read-only
+  key"): a key with every read scope of `REQUIRED_SCOPES` and none of `WRITE_SCOPES`
+  (`runpod/scopes.py` `key_access`: `full`, `read_only`, `limited`) is a "Read Only" key. It
+  reads everything the Cloud page shows (runs, the machines list, `refresh_status`,
+  `plan_launch`, `cloud_setup_status`); R2 is not affected.
+  - `check_runpod_key` (DB-free; optional `runpod_api_key`, probed instead of the stored one
+    and not stored): `access` and `missing_scopes`; a key refused every probe is
+    `runpod_key_refused`, other failures as the check's.
+  - Every Runpod write is refused with `runpod_key_read_only` ("needs a Runpod key with write
+    permission"), whatever the frontend: `runpod/write_access.py` `RefusingReadOnly` wraps the
+    write requests (`setup_cloud`, `launch_worker`, `cancel_worker`, `terminate_pod`,
+    `cancel_queued_pod`, `delete_backup_volume`); a `runpod_key_missing_scope` naming a write
+    scope makes it probe the key's scopes (check limits) and answer `runpod_key_read_only` for a
+    read-only key; a key lacking only some write scopes, or probes that fail (a cancel
+    included), keep the missing-scope answer.
+  - `launch_worker` and `delete_backup_volume` probe first (`refuse_read_only_key`, the whole
+    probe set with the check's limits), so a read-only key is refused before it is asked to
+    confirm or anything is recorded. That pre-check fails open: only a consistent probe set
+    (every read granted, every write refused with a 403) refuses, and probes that fail, or
+    answer anything else, let the request go on (a key with the write scopes answers the probes
+    404, observed, `research/runpod.md` item 9). The pod request's (or the
+    delete's) own 403 is then refined by `RefusingReadOnly`; a refused pod request ends the run
+    `launch_failed`, and its lease is deleted (`runs/lease_release.py`).
+  - The desktop's own deadline stop (`refresh_status`, `runs/deadline_stop.py`) is still tried
+    with a read-only key (one call per poll, so a key with write permission stored meanwhile
+    stops the pod; once `runpod_key_read_only` is recorded, a repeated refusal is not probed
+    again); its refusal is refined and recorded as the run's `stop_error`
+    (`runpod_key_read_only`) without failing the refresh (the pod-side layers, §5.2, stop the
+    pod). The GUI never offers a stop to a read-only key.
 - The desktop's Runpod API key needs these scopes (OpenAPI `security` of each operation):
   `pods:read`, `pods:write` (pods and queued pods), `templates:read`, `templates:write`,
   `secrets:read`, `secrets:write`, `volumes:read`, `volumes:write` (only `setup_cloud` writes
@@ -2156,8 +2236,9 @@ database):
   kept before case variants (Runpod compares names case-insensitively), then the oldest
   (`createdAt`, then id); of templates (no `createdAt`, ids not ordered by age) a stable pick
   that prefers one already up to date, then the lowest id. A duplicate template still in use
-  (400) stops with `cloud_object_in_use`. Global Volumes are never deleted (they may hold
-  result backups): several with the app's name stop `setup_cloud` with
+  (400) stops with `cloud_object_in_use`. `setup_cloud` never deletes a Global Volume (they may
+  hold result backups; only `delete_backup_volume` does, on request): several with the app's
+  name stop `setup_cloud` with
   `cloud_volume_duplicated`, listing their ids, and the user removes the unwanted ones in the
   Runpod console (Storage page) and runs the setup again (Q29; no other handling). An
   ambiguous create, or a 409 on a secret name the list does not show yet, stops with `cloud_setup_interrupted`; a re-run adopts the object, or (during list
@@ -2166,6 +2247,26 @@ database):
   `duplicated`; `require_cloud_setup` gives `launch_worker` the template and volume ids, or
   refuses with `cloud_volume_duplicated` (the same message with the ids), `cloud_not_set_up` or
   `cloud_setup_outdated` (duplicates included), so no pod mounts an arbitrary volume.
+- **Delete the backup volume** (`delete_backup_volume`, M8.10; `runs/backup_volume.py`,
+  `runs/volume_use.py`; field `confirm_volume_ids`; database route, so it runs under the runs
+  lock and no launch of this computer starts in between): a read-only key is refused first
+  (`refuse_read_only_key`, failing open, §3.6); the volumes named `transcribe-ui-backups` are
+  listed (none: `deleted_volume_ids` empty, nothing asked); the volume must be unused, else
+  `cloud_volume_in_use` (details `run_ids`, `pod_ids`, `queued_pod_ids`): a local run that has
+  not ended (its pod may still be created; the status alone is read, `open_run_ids`), a pod of
+  the app in any status but `TERMINATED` (a stopped pod keeps its mount) or a queued pod of the
+  app that may still lead to a live pod (the run activity's rule, `runs/pods.py`
+  `queued_pod_active`: a deployed one whose pod the list, read first, does not show yet is
+  looked up by id); unless `confirm_volume_ids` names exactly the volumes listed now, the
+  answer is `needs_confirmation` (code `delete_backup_volume`, field `confirm_volume_ids`,
+  `set_to` and details `volume_ids` the ids, details `changed` when other ids were confirmed:
+  no volume is deleted that the question did not show; the backups are lost for good, the
+  subtitles in R2 and downloaded ones stay, the next start needs the cloud setup again); then
+  every volume of that name is deleted (`DELETE /v2/global-volumes/{id}`; a 404 counts as
+  deleted, Runpod's 409 for a volume still mounted is `cloud_volume_in_use` with its id). A
+  failure part-way leaves the rest; sending again asks about what is left. Afterwards
+  `cloud_setup_status` shows the volume `missing` and `launch_worker` refuses with
+  `cloud_not_set_up` until `setup_cloud` creates a new, empty one.
 - `runpod/check.py` is the Runpod check of `check_credentials` (§3.6; the scope probes of
   `runpod/scopes.py`, run concurrently, bodies not parsed, 2 attempts each, 5 s connect and
   10 s read timeouts).
@@ -2286,7 +2387,10 @@ database):
   3. the plan again: no pending job gives `nothing_to_launch` (before any confirmation); a
      missing or different `confirm_fingerprint` gives `needs_confirmation` (field
      `confirm_fingerprint`, details `plan`, the message saying when the plan changed), and
-     nothing changes. The plan's `fingerprint` hashes the scope's fingerprint, `MAX_RUNTIME_S`
+     nothing changes. Before the activity check (step 1), the key's scopes are probed
+     (`runs/guards.py` `require_can_start`): a read-only key is refused
+     (`runpod_key_read_only`, §3.6) before it is asked or anything is recorded; probes that fail
+     let the launch go on. The plan's `fingerprint` hashes the scope's fingerprint, `MAX_RUNTIME_S`
      and the test mode, so a plan confirmed without test mode cannot start a test-mode run;
   4. the run row (`launching`, run id from the id source, pod name with the deadline, payload
      `RunPayload`: runtime, test mode, wait, queue `expiresAt`, name deadline, covered batch
@@ -2762,6 +2866,10 @@ Q28, Q35, A21 and A22.
     downloads and cleans up. Cloud setup, Start transcription, Cancel and Stop, and the cloud
     machines list need the key; the GUI shows them as unavailable with the reason (another
     computer with a Runpod key starts transcription for every uploaded job).
+  - An installation with a "Read Only" Runpod key (watch-only mode, §3.6) does everything an
+    R2-only one does and also follows the runs and lists the cloud machines; the Runpod writes
+    (the cloud setup, start, stop, the backup volume's delete) are refused
+    (`runpod_key_read_only`) and shown as unavailable.
   - The credential store and `credentials_status` treat each credential on its own,
     `check_credentials` reports Runpod `missing` without failing, and `setup_cloud`,
     `plan_launch`, `launch_worker`, `cancel_worker`, `reconcile_cloud`, `terminate_pod` and
@@ -3666,6 +3774,9 @@ next step are in `docs/ai/status.md`.
 - **M8.7** (part of M8, `plans/m8.md`; **(built)**): appearance from the architect's Windows
   trial: the accent colour on primary buttons and the selected navigation item, accent-tinted
   backgrounds, the `appearance` setting applied live (§3.1 "GUI", "Appearance").
+- **M8.10** (part of M8, `plans/m8.md`; **(built)**): the backup volume's delete
+  (`delete_backup_volume`), watch-only mode for a read-only Runpod key, and one keyring entry
+  per credential (§3.6, §3.7).
 - **M8.8** (part of M8, `plans/m8.md`; **(built)**): GUI polish from the architect's first
   app-flow test on Windows: one table set-up for every table (main column stretched, no empty
   trailing section, rows fitted where a table is not the page's content, middle-elided paths

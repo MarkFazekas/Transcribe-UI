@@ -19,6 +19,7 @@ from transcribe_ui.runpod.constants import (
     CHECK_READ_TIMEOUT_S,
     CHECK_RETRY_WAIT_MAX_S,
     ERROR_CLOUD_UNREACHABLE,
+    ERROR_RUNPOD_KEY_READ_ONLY,
     ERROR_RUNPOD_KEY_REFUSED,
     ERROR_RUNPOD_KEY_REJECTED,
     ERROR_RUNPOD_KEY_SCOPE,
@@ -104,6 +105,15 @@ def missing_scopes_error(missing: tuple[str, ...]) -> DomainError:
     message = f"The Runpod API key lacks the permissions {listed}. Create a key with the permissions the app lists."
     details: dict[str, JsonValue] = {"scope": missing[0], "missing_scopes": list(missing)}
     return DomainError(ERROR_RUNPOD_KEY_SCOPE, message, details)
+
+
+def read_only_error() -> DomainError:
+    """Return the refusal of a Runpod write by a read-only key (watch-only mode)."""
+    message = (
+        "The Runpod API key is read-only, so this computer can only watch the cloud: starting or stopping a "
+        "transcription, the cloud setup and deleting the backup volume need a Runpod key with write permission."
+    )
+    return DomainError(ERROR_RUNPOD_KEY_READ_ONLY, message)
 
 
 def setup_credentials(store: CredentialStore) -> tuple[SecretStr, dict[str, SecretStr]]:

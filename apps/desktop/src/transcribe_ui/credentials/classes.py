@@ -40,8 +40,9 @@ type CredentialSource = StatusSource | Literal["request"]
 type KeyringState = Literal["available", "unavailable", "failed"]
 # A service whose credentials `check_credentials` tries.
 type CheckedService = Literal["r2", "runpod"]
-# Result of one service check: accepted, credentials missing, or refused / unreachable.
-type CheckOutcome = Literal["ok", "missing", "failed"]
+# Result of one service check: accepted, accepted as a read-only Runpod key (watch-only mode),
+# credentials missing, or refused / unreachable.
+type CheckOutcome = Literal["ok", "read_only", "missing", "failed"]
 
 
 def _stripped(pasted: object) -> object:

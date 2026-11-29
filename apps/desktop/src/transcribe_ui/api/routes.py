@@ -11,7 +11,8 @@ from transcribe_ui.api.ports import RequestContext
 from transcribe_ui.batches import adoption, cloud_jobs, exclusion, listing, naming, review, services
 from transcribe_ui.cleanup.services import cleanup_cloud, create_retry_batch
 from transcribe_ui.placement import services as downloads
-from transcribe_ui.runs import cancel, launch, monitor, planning, reconcile, stragglers
+from transcribe_ui.runpod.write_access import RefusingReadOnly
+from transcribe_ui.runs import backup_volume, cancel, launch, monitor, planning, reconcile, stragglers
 from transcribe_ui.runs.listing import list_runs
 from transcribe_ui.upload.services import run_upload
 
@@ -59,13 +60,17 @@ def default_routes() -> Routes:
             "adopt_cloud_batch": Route(run=adoption.adopt_cloud_batch, needs_database=True),
             "run_upload": Route(run=run_upload, needs_database=True),
             "plan_launch": Route(run=planning.plan_launch, needs_database=True),
-            "launch_worker": Route(run=launch.launch_worker, needs_database=True),
-            "cancel_worker": Route(run=cancel.cancel_worker, needs_database=True),
+            "launch_worker": Route(run=RefusingReadOnly(launch.launch_worker), needs_database=True),
+            "cancel_worker": Route(run=RefusingReadOnly(cancel.cancel_worker), needs_database=True),
             "refresh_status": Route(run=monitor.refresh_status, needs_database=True),
             "list_runs": Route(run=list_runs, needs_database=True),
             "reconcile_cloud": Route(run=reconcile.reconcile_cloud, needs_database=True),
-            "terminate_pod": Route(run=stragglers.terminate_pod, needs_database=True),
-            "cancel_queued_pod": Route(run=stragglers.cancel_queued_pod, needs_database=True),
+            "terminate_pod": Route(run=RefusingReadOnly(stragglers.terminate_pod), needs_database=True),
+            "cancel_queued_pod": Route(run=RefusingReadOnly(stragglers.cancel_queued_pod), needs_database=True),
+            "delete_backup_volume": Route(
+                run=RefusingReadOnly(backup_volume.delete_backup_volume),
+                needs_database=True,
+            ),
             "plan_download": Route(run=downloads.plan_download, needs_database=True),
             "run_download": Route(run=downloads.run_download, needs_database=True),
             "export_custom_plan": Route(run=downloads.export_custom_plan, needs_database=True),

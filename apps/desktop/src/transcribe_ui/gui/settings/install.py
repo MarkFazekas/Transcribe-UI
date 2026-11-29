@@ -39,7 +39,13 @@ class SettingsArea:
             self.ask_restart,
             context.apply_appearance,
         )
-        ports = ModelPorts(context.executor, context.activity, context.log_dir, context.system_language)
+        ports = ModelPorts(
+            context.executor,
+            context.activity,
+            context.log_dir,
+            context.system_language,
+            context.runpod_access,
+        )
         self.models = build_models(ports, hooks, self.open_wizard)
         self.page = SettingsPage(self.models, window.show_error, window)
         window.pages.add_page(PAGE_SETTINGS, page_title(PAGE_SETTINGS), self.page, needs_database=False)
