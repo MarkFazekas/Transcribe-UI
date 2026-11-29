@@ -4,6 +4,7 @@ import threading
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+import pytest
 from pytestqt.qtbot import QtBot
 
 from transcribe_ui.api.classes import GetAppInfoResponse, ProgressEvent, Request, Response
@@ -121,6 +122,11 @@ def _answer() -> Response:
     return GetAppInfoResponse(app_version="test", contracts_schema_version="test")
 
 
-def wait_for(qtbot: QtBot, condition: Callable[[], bool]) -> None:
-    """Process events until `condition` holds (fails after `WAIT_MS`)."""
-    qtbot.waitUntil(condition, timeout=WAIT_MS)
+def wait_for(qtbot: QtBot, condition: Callable[[], bool], waited_for: str = "") -> None:
+    """Process events until `condition` holds (fails after `WAIT_MS`, naming `waited_for` when given)."""
+    try:
+        qtbot.waitUntil(condition, timeout=WAIT_MS)
+    except qtbot.TimeoutError:
+        if not waited_for:
+            raise
+        pytest.fail(f"timed out after {WAIT_MS} ms waiting for {waited_for}")

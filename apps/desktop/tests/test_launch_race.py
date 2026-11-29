@@ -28,17 +28,16 @@ from transcribe_ui.runs.responses import LaunchWorkerResponse
 SECOND_ITEM = "01JDZZZZZZZZZZZZZZZZZZZZ31"
 # Seconds a test thread waits for an event at most.
 THREAD_TIMEOUT_S = 10
-# How long the launch's request is paused while the other thread competes.
-PAUSE_S = 0.2
 
 
 class Launch:
-    """`launch_worker` in a thread, paused once at the first request matching `method` and `path`."""
+    """`launch_worker` in a thread, paused at the first request matching `method` and `path` until `join`."""
 
     def __init__(self, world: RunsWorld, method: str, path: str) -> None:
         """Prepare the launch on the world's confirmed plan."""
         self.world = world
         self.reached = threading.Event()
+        self._resume = threading.Event()
         self.launched: LaunchWorkerResponse | None = None
         self._target = (method, path)
         self._fingerprint = plan_fingerprint(world)
@@ -51,7 +50,8 @@ class Launch:
         assert self.reached.wait(THREAD_TIMEOUT_S)
 
     def join(self) -> LaunchWorkerResponse:
-        """Wait for the launch; return its response."""
+        """Let the paused request go on, wait for the launch; return its response."""
+        self._resume.set()
         self._thread.join(THREAD_TIMEOUT_S)
         assert self.launched is not None
         return self.launched
@@ -64,7 +64,8 @@ class Launch:
         if (request.method, request.url.path) != self._target or self.reached.is_set():
             return
         self.reached.set()
-        threading.Event().wait(PAUSE_S)
+        # The other thread competes meanwhile; `join` lets the launch go on once it is done.
+        assert self._resume.wait(THREAD_TIMEOUT_S), "the test never let the paused launch go on"
 
 
 @pytest.fixture

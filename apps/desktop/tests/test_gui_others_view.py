@@ -31,7 +31,7 @@ from transcribe_ui.gui.cloud.sections import KeyBanner
 from transcribe_ui.gui.cloud.view import CloudPage
 from transcribe_ui.gui.constants import PAGE_CLOUD, PAGE_JOBS, PAGE_SETTINGS
 from transcribe_ui.gui.dialogs import ConfirmationDialog
-from transcribe_ui.gui.download.constants import STRATEGY_CHOICES
+from transcribe_ui.gui.download.constants import MIRROR, STRATEGY_CHOICES
 from transcribe_ui.gui.download.install import DownloadArea
 from transcribe_ui.gui.download.others_display import CloudJobRow
 from transcribe_ui.gui.download.others_view import OtherJobsSection, OtherJobsTable
@@ -99,7 +99,7 @@ def _double_click(section: OtherJobsSection) -> None:
 
 
 def _adopt(qtbot: QtBot, window: MainWindow, *, by_double_click: bool = False) -> DownloadDialog:
-    """List the cloud's jobs, Download the uploaded one (or double-click it), confirm; return its dialog once checked."""
+    """List the cloud's jobs, Download the uploaded one (or double-click it), confirm; return its dialog once pre-filled and checked."""
     section = _listed_and_selected(qtbot, window)
     if by_double_click:
         _double_click(section)
@@ -112,8 +112,17 @@ def _adopt(qtbot: QtBot, window: MainWindow, *, by_double_click: bool = False) -
     area = window.findChild(DownloadArea)
     assert isinstance(area, DownloadArea)
     wait_for(qtbot, lambda: FIRST_BATCH_ID in area.dialogs and area.dialogs[FIRST_BATCH_ID].isVisible())
-    wait_for(qtbot, lambda: not window.busy() and not section.table.rows.rows)
-    return area.dialogs[FIRST_BATCH_ID]
+    dialog = area.dialogs[FIRST_BATCH_ID]
+    # The pre-fill waits for the async `get_settings` and `get_batch`: until both answered
+    # the choices are the defaults (`next_to_media`), and nothing is loading yet either.
+    model = dialog.model
+    wait_for(
+        qtbot,
+        lambda: model.form.strategy == MIRROR and not model.loaded.loading,
+        "the download dialog's pre-fill (`mirror`) and its plan",
+    )
+    wait_for(qtbot, lambda: not window.busy() and not section.table.rows.rows, "the adoption's calls and the new list")
+    return dialog
 
 
 def test_without_a_key_the_cloud_page_says_why(window: MainWindow, runner: RecordingRunner) -> None:
@@ -159,7 +168,7 @@ def test_a_double_click_downloads_the_job(qtbot: QtBot, runs_world: RunsWorld, w
     """A double-click on a listed job does what Download does: the confirmation, then its download dialog."""
     uploaded_elsewhere(runs_world, transcribed=False)
     dialog = _adopt(qtbot, window, by_double_click=True)
-    assert dialog.options.strategy.currentIndex() == STRATEGY_CHOICES.index("mirror")
+    assert dialog.options.strategy.currentIndex() == STRATEGY_CHOICES.index(MIRROR)
 
 
 def test_a_new_list_keeps_the_selected_job(qtbot: QtBot) -> None:
@@ -185,7 +194,7 @@ def test_another_computers_job_is_adopted_and_mirrored(
     """Download adopts the job, opens its dialog on `mirror`, checks it; the subtitles are mirrored into the folder."""
     uploaded_elsewhere(runs_world, transcribed=True)
     dialog = _adopt(qtbot, window)
-    assert dialog.options.strategy.currentIndex() == STRATEGY_CHOICES.index("mirror")
+    assert dialog.options.strategy.currentIndex() == STRATEGY_CHOICES.index(MIRROR)
     assert not _poll_timer(window).isActive(), "the check read every result: nothing is awaited"
     jobs = window.pages.page(PAGE_JOBS)
     assert isinstance(jobs, JobsPage)

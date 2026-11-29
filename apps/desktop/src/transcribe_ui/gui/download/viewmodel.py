@@ -4,8 +4,9 @@ Qt-free. One per batch, kept while the window lives, so the dialog reopens with 
 choices. The first opening loads the settings (`get_settings`) and the batch (`get_batch`) side
 by side and, once both answered, pre-fills the choices from the settings' placement defaults
 (`mirror` for a job uploaded from another computer: the summary's `adopted`); only then does it plan,
-so no plan of choices about to change is sent. Every later opening loads the batch (for the
-step header) and the plan.
+so no plan of choices about to change is sent. If that first batch load failed, the first batch
+summary that loads later (a plan's, or Retry's batch) still sets `mirror`, unless the user chose a
+strategy meanwhile. Every later opening loads the batch (for the step header) and the plan.
 Each change of a choice asks for the plan again (`plan_download`, or for a custom plan the
 `check_only` import of its file), latest wins, so the table always shows what the download would
 do with the current choices; the folder count and level ticks wait `PLAN_DELAY_MS` for the next
@@ -27,12 +28,13 @@ from transcribe_ui.gui.download.export import PlanExport
 from transcribe_ui.gui.download.form import (
     DownloadForm,
     FormChanges,
+    batch_choices,
     download_request,
     first_choices,
     form_hint,
     plan_request,
 )
-from transcribe_ui.gui.download.loading import Deferral, Loaded, after_load, failed_some
+from transcribe_ui.gui.download.loading import Deferral, Loaded, after_load, failed_some, plan_asked
 from transcribe_ui.gui.download.running import DownloadOutlet, DownloadRun
 from transcribe_ui.gui.executor import CallHandle, Executor, LatestChannel
 from transcribe_ui.gui.viewmodel import ViewModel
@@ -94,7 +96,7 @@ class DownloadModel(ViewModel):
             loaded = GetBatchRequest(action="get_batch", batch_id=self.batch_id)
             self._loads.send(constants.BATCH_KEY, loaded, partial(self._loaded, None))
         request = plan_request(self.batch_id, self.form, self.plan_path)
-        self.loaded = replace(self.loaded, loading=request is not None)
+        self.loaded = plan_asked(self.loaded, planning=request is not None)
         self.changed()
         if request is None:
             return
@@ -111,6 +113,7 @@ class DownloadModel(ViewModel):
             return
         if form.strategy != self.form.strategy:
             self.export.clear()
+            self._state.strategy_pending = False
         self.form = form
         self._state.edited = True
         self.reload(batch=False, soon=soon)
@@ -158,6 +161,8 @@ class DownloadModel(ViewModel):
         state.filled = True
         if not state.edited:
             self.form = first_choices(state.settings, state.first_batch)
+            # Without the batch (its load failed) the strategy waits for the first summary that loads.
+            state.strategy_pending = self.loaded.summary is None
         self.reload(batch=state.changed_meanwhile)
 
     def _loaded(self, generation: int | None, response: Response) -> None:
@@ -165,6 +170,11 @@ class DownloadModel(ViewModel):
         if generation is None or generation == self._state.generation:
             self.loaded = after_load(self.loaded, response)
             self.changed()
+        summary = self.loaded.summary
+        if self._state.strategy_pending and summary is not None:
+            # The pre-fill had no batch: its first summary sets the strategy (planned again if it changed).
+            self._state.strategy_pending = False
+            self.edit(strategy=batch_choices(self.form, summary).strategy)
 
     def _downloaded(self, response: Response) -> None:
         # Whatever the answer (done, stopped, failed), outcomes may have been recorded: every page
@@ -189,6 +199,9 @@ class _ModelState:
     settings: Response | None = None
     first_batch: Response | None = None
     filled: bool = False
+    # The pre-fill's batch load failed: the first batch that loads may still set the strategy
+    # (`mirror` for another computer's job), unless the user chose one before.
+    strategy_pending: bool = False
     # The batch changed elsewhere before the pre-fill: it loads the batch again then.
     changed_meanwhile: bool = False
     # The user changed a choice (a late settings answer then pre-fills nothing).

@@ -8,9 +8,9 @@ import errno
 import itertools
 import json
 import logging
+import multiprocessing
 import shutil
 import sys
-import time
 import wave
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
@@ -63,8 +63,8 @@ DISK_LOGGER = "transcribe_worker.pipeline.audio"
 ENGINE_START_TIMEOUT_S = 60.0
 DEFAULT_JOB_TIMEOUT_S = 600.0
 SHORT_JOB_TIMEOUT_S = 3.0
-# Seconds to let the "quit" engine die after its answer (it exits 0.1 s later; generous for a loaded machine).
-IDLE_DEATH_WAIT_S = 5.0
+# Seconds the "quit" engine has to die after its answer (it exits 0.1 s later; generous for a loaded machine).
+IDLE_DEATH_WAIT_S = 30.0
 MAX_RUNTIME_S = 7200
 AUDIO_DURATION_S = 5.0
 FAKE_SECRET = "test-secret"  # noqa: S105 - a fake credential for the moto bucket
@@ -715,8 +715,9 @@ def test_engine_gone_while_idle_fails_one_job(tmp_path: Path, request: pytest.Fi
     quitting.write_bytes(b"FAKE:quit")
     engine = EngineProcess(ENGINE_FACTORIES["fake"], ENGINE_START_TIMEOUT_S)
     request.addfinalizer(engine.close)  # closed also when an assertion fails
+    others = set(multiprocessing.active_children())
     engine.transcribe(quitting, ENGLISH, careful=False, timeout_s=ENGINE_START_TIMEOUT_S)
-    time.sleep(IDLE_DEATH_WAIT_S)
+    _wait_until_ended(set(multiprocessing.active_children()) - others)
     with pytest.raises(EngineError, match=r"gone|died"):
         engine.transcribe(script, ENGLISH, careful=False, timeout_s=SHORT_JOB_TIMEOUT_S)
 
@@ -724,6 +725,14 @@ def test_engine_gone_while_idle_fails_one_job(tmp_path: Path, request: pytest.Fi
 
     assert isinstance(transcript, Transcript)
     assert "Hello world." in transcript.text
+
+
+def _wait_until_ended(processes: set[multiprocessing.process.BaseProcess]) -> None:
+    """Wait until each of the processes (the engine) has ended, `IDLE_DEATH_WAIT_S` at most."""
+    assert processes, "the engine process was not started"
+    for process in processes:
+        process.join(IDLE_DEATH_WAIT_S)
+        assert not process.is_alive(), f"the engine still runs {IDLE_DEATH_WAIT_S} s after its answer"
 
 
 def full_disk_decode(source: Path, target: Path) -> None:

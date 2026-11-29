@@ -17,7 +17,7 @@ import pytest
 from support.batches import FILM, FIRST_BATCH_ID, PODCAST, build_batch_tree
 from support.cloud import ManualExecutor, RecordingRunner, cloud_world
 from support.credentials import moto_bucket
-from support.download_gui import download_area
+from support.download_gui import HeldExecutor, download_area, held_model
 from support.golden import GOLDEN_DIR, assert_golden
 from support.jobs import RecordingOutlet
 from support.launch import FOREIGN_BATCH_ID
@@ -25,9 +25,12 @@ from support.launch_legs import LaunchLegs, seed_ready_leg
 from support.others_gui import others_area, uploaded_elsewhere
 from support.parity import run_parity
 from support.runs import RunsWorld
+from transcribe_ui.api.classes import ErrorBody, ErrorResponse
 from transcribe_ui.batches.cloud_responses import CloudBatch, ListCloudBatchesResponse
+from transcribe_ui.gui.download.constants import StrategyChoice
 from transcribe_ui.gui.download.others import OtherJobsModel
 from transcribe_ui.gui.download.others_display import CloudJobRow, cloud_job_row
+from transcribe_ui.gui.download.viewmodel import DownloadModel
 from transcribe_ui.i18n.catalog import activate
 
 SUBPROCESS_TIMEOUT_S = 60
@@ -90,6 +93,42 @@ def test_an_adopted_job_is_mirrored(runs_world: RunsWorld, r2_only_world: RunsWo
     assert (dialog.shown().can_download, dialog.model.download()) == (True, True)
     subtitles = (out / "Movies" / FILM.replace(".mkv", ".en.srt"), out / "Audio" / PODCAST.replace(".mp3", ".en.srt"))
     assert [path.is_file() for path in subtitles] == [True, True]
+
+
+def _opened_without_its_batch(runs_world: RunsWorld, r2_only_world: RunsWorld) -> tuple[DownloadModel, HeldExecutor]:
+    """Adopt the job; open its download dialog with the first `get_batch` failed (the pre-fill's plan is held)."""
+    uploaded_elsewhere(runs_world, transcribed=False)
+    others = others_area(r2_only_world.leg.backend)
+    others.model.look()
+    others.model.download(FIRST_BATCH_ID)
+    model, executor = held_model(r2_only_world.leg)
+    model.on_open()
+    settings, first_batch = executor.held
+    executor.held = [settings]
+    first_batch.on_done(ErrorResponse(action="get_batch", error=ErrorBody(code="internal", message="It failed.")))
+    executor.release()
+    return model, executor
+
+
+@pytest.mark.parametrize(("chosen", "expected"), [(None, "mirror"), ("flat", "flat")])
+def test_a_failed_first_batch_load_still_mirrors(
+    runs_world: RunsWorld,
+    r2_only_world: RunsWorld,
+    chosen: StrategyChoice | None,
+    expected: StrategyChoice,
+) -> None:
+    """The pre-fill's `get_batch` failed: the first summary that loads still pre-selects `mirror` (a chosen strategy stays).
+
+    The pre-fill's plan brings the summary; Retry loads the batch again, and its error goes.
+    """
+    model, executor = _opened_without_its_batch(runs_world, r2_only_world)
+    first = (model.form.strategy, model.loaded.error is not None)
+    if chosen is not None:
+        model.edit(strategy=chosen)
+    executor.release()
+    model.reload()
+    executor.release()
+    assert (first, model.form.strategy, model.loaded.error) == (("next_to_media", True), expected, None)
 
 
 def test_a_job_adopted_meanwhile_is_refused(

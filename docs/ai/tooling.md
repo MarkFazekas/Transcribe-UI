@@ -47,7 +47,7 @@ uv run mypy <member src dirs>
 uv run pytest <member tests dir>
 ```
 
-`uv run scripts/check.py [--fix] [--only {lint,test}] [--slowest] [target ...]` runs all of
+`uv run scripts/check.py [--fix] [--only {lint,test}] [--slowest] [--serial] [target ...]` runs all of
 these per target in parallel (the repo tooling and each workspace member at the same time;
 steps within a target run in order, with a separate mypy cache per target and platform) and
 prints one block per target with each step's time; a failed step prints its output.
@@ -67,11 +67,15 @@ prints one block per target with each step's time; a failed step prints its outp
   once per shipped platform: `--platform linux`, `win32` and `darwin`, on any host. The worker
   (Linux only) and the contracts have no such branches and get one run. This is why CI needs no
   Windows or macOS lint job.
-- pytest-xdist (approved by the architect): `check.py` runs the `desktop` and `worker` tests
-  with `-n auto --dist load` (one worker per CPU, each test to the next free worker). The
-  `contracts` and `tooling` suites stay serial: on 4-CPU runners xdist saved them nothing
-  (contracts 1-2 s either way, tooling 10 s against 7-9 s). Measured pytest step times on
-  GitHub's 4-CPU runners, desktop (two or three runs, seconds):
+- pytest-xdist (approved by the architect, 2026-11-29): `check.py` runs the `desktop` and
+  `worker` tests with `-n auto --dist load` (one worker per CPU, each test to the next free
+  worker). When one `check.py` call runs both (locally, without target names), each gets at most
+  half of the CPUs (`--maxprocesses`; `scripts/check_xdist.py`), so together they start no more
+  workers than there are CPUs; `--serial` runs them without workers. `PYTEST_XDIST_AUTO_NUM_WORKERS=N` sets how many
+  workers `-n auto` starts. The `contracts` and `tooling` suites stay serial: measured on
+  GitHub's 4-CPU runners, contracts took 1-2 s either way and tooling 10 s serially against 7-9 s
+  on workers, a gain too small for the extra worker processes. Measured pytest step times on
+  those runners (two or three runs, seconds):
 
   | Leg | serial | `load` | `loadfile` |
   |---|---|---|---|
@@ -79,11 +83,17 @@ prints one block per target with each step's time; a failed step prints its outp
   | desktop, windows-2025 | 730-842 | 295-454 | 355-385 |
   | worker, ubuntu-24.04 | 59 | 20-24 | 26-27 |
 
-  `load` beat `loadfile`, whose long files (`test_gui_review_view.py`, `test_cleanup.py`)
-  keep one worker busy at the end. `--dist loadgroup` groups nothing with pytest 9: xdist 3.8
-  adds the group to `item._nodeid`, which pytest 9 no longer reads (it keeps the id in
-  `_id`), so the 20 000-file `large_tree` session fixture is built once per worker that needs
-  it (up to three times; 25-45 s each on Windows under load instead of 8 s serially).
+  `load` beat `loadfile` on Linux in every run; on Windows the ranges overlap. A likely cause
+  (not measured) is that `loadfile` sends a whole file to one worker, and the long files
+  (`test_gui_review_view.py`, `test_cleanup.py`) keep it busy at the end. `--dist loadgroup` was
+  measured too and grouped nothing: the tests of the 20 000-file `large_tree` session fixture
+  still ran on different workers, each building the tree. Reading xdist 3.8 and pytest 9
+  suggests why (a hypothesis): xdist adds the group to `item._nodeid`, which pytest 9 no longer
+  reads. Instead, `large_tree` is built once per run: the first worker that needs it builds it
+  below the run's temp folder, the others wait for it (`support/trees.py`).
+- Plain `uv run pytest <tests>` runs serially (`addopts` has no `-n`). With `-n auto` in the
+  command, add `-n 0` (or `-p no:xdist`) for `--pdb`, breakpoints and tracebacks without the
+  worker wrapping.
 - pytest-split (approved by the architect): `check.py --split N/M` runs only shard N of M of
   each selected suite (`--splits M --group N`, on the xdist workers as usual), balanced by the
   suite's committed durations file, `<tests>/.test_durations` (only
@@ -100,9 +110,9 @@ prints one block per target with each step's time; a failed step prints its outp
   `uv run pytest -q -n auto --dist load apps/desktop/tests --store-durations --clean-durations
   --durations-path apps/desktop/tests/.test_durations`.
 - Random orders (pytest-randomly, seven seeds, both OSes) and `load`/`loadfile` runs found no
-  dependency between tests. pytest-randomly stays installed
-  but off (`-p no:randomly` in `addopts`); `uv run pytest -p randomly [--randomly-seed=N]
-  <tests>` runs a suite in a random order to check again.
+  dependency between tests. pytest-randomly is not a dependency (no architect approval);
+  `uv run --with pytest-randomly pytest [--randomly-seed=N] <tests>` runs a suite in a random
+  order to check again (the plugin turns itself on and prints the seed of the run).
 
 CI runs the same script per changed target, lint and tests as separate jobs (CI/CD below).
 The `tooling` target (`.claude/hooks`, `scripts`) runs `scripts/tests` (the pure parts of
@@ -114,7 +124,9 @@ Schema snapshots of the contract (`packages/contracts/tests/snapshots/`) are reg
 `UPDATE_SNAPSHOTS=1 uv run pytest packages/contracts/tests`; review the diff. The desktop's
 `Request`/`Response` schema snapshots (`apps/desktop/tests/snapshots/`) and golden files
 (`apps/desktop/tests/golden/`) are regenerated the same way with
-`UPDATE_SNAPSHOTS=1 uv run pytest apps/desktop/tests`. On a rebase conflict in a snapshot or
+`UPDATE_SNAPSHOTS=1 uv run pytest apps/desktop/tests` (serially, as plain pytest runs; an update
+rewrites only the files that differ, each atomically, so a test on another xdist worker never
+reads one half written). On a rebase conflict in a snapshot or
 golden file, regenerate it; never merge it by hand.
 
 The desktop's R2 tests use moto behind the app's own client settings: `conftest.py` sets

@@ -47,6 +47,8 @@ class Loaded:
     loading: bool = False
     # The error of the last load, shown in the dialog with Retry; None after a load that succeeded.
     error: ErrorView | None = None
+    # The error is of a batch load: the next batch that loads clears it (a plan's error waits for a plan).
+    batch_failed: bool = False
 
 
 def failed_some(response: Response) -> bool:
@@ -59,9 +61,26 @@ def failed_some(response: Response) -> bool:
 def _after_error(loaded: Loaded, response: ErrorResponse) -> Loaded:
     error = error_view(response)
     if response.action == "get_batch":
-        return replace(loaded, error=error)
+        return replace(loaded, error=error, batch_failed=True)
     # The plan of the current choices could not be made: none is shown.
-    return replace(loaded, plan=None, view=None, loading=False, error=error)
+    return Loaded(summary=loaded.summary, levels=loaded.levels, error=error)
+
+
+def _batch_loaded(loaded: Loaded, summary: BatchSummary) -> Loaded:
+    # A batch that loads clears the error of a failed batch load; a plan's error stays until a plan loads.
+    error = None if loaded.batch_failed else loaded.error
+    return replace(loaded, summary=summary, error=error, batch_failed=False)
+
+
+def plan_asked(loaded: Loaded, *, planning: bool) -> Loaded:
+    """Return what the dialog shows once the current choices asked for their plan (`planning`) or make none.
+
+    Choices that make no plan (a choice is missing) drop the error of an earlier choices' plan; the
+    error of a batch load stays until a batch loads.
+    """
+    if planning or loaded.batch_failed:
+        return replace(loaded, loading=planning)
+    return replace(loaded, loading=False, error=None)
 
 
 def _planned(summary: BatchSummary, levels: tuple[FolderLevel, ...], plan: PlacementPlan) -> Loaded:
@@ -71,7 +90,7 @@ def _planned(summary: BatchSummary, levels: tuple[FolderLevel, ...], plan: Place
 def after_load(loaded: Loaded, response: Response) -> Loaded:
     """Return what the dialog has loaded once a load answered."""
     if isinstance(response, GetBatchResponse):
-        return replace(loaded, summary=response.batch.summary)
+        return _batch_loaded(loaded, response.batch.summary)
     if isinstance(response, PlanDownloadResponse):
         return _planned(response.batch, response.folder_levels, response.plan)
     if isinstance(response, ImportCustomPlanResponse):

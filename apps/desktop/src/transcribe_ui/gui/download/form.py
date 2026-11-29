@@ -12,7 +12,7 @@ from typing import TypedDict
 from pydantic import ValidationError
 
 from transcribe_ui.api.classes import GetSettingsResponse, PlacementDefaults, Response
-from transcribe_ui.batches.responses import GetBatchResponse
+from transcribe_ui.batches.responses import BatchSummary, GetBatchResponse
 from transcribe_ui.gui.download.constants import (
     CUSTOM,
     FLAT_WITH_FOLDERS,
@@ -87,7 +87,12 @@ def first_choices(settings: Response, batch: Response) -> DownloadForm:
     form = DownloadForm()
     if isinstance(settings, GetSettingsResponse):
         form = form_from_settings(settings.settings.placement)
-    if isinstance(batch, GetBatchResponse) and batch.batch.summary.adopted:
+    return batch_choices(form, batch.batch.summary if isinstance(batch, GetBatchResponse) else None)
+
+
+def batch_choices(form: DownloadForm, summary: BatchSummary | None) -> DownloadForm:
+    """Return the choices with `mirror` for a job uploaded from another computer (unchanged otherwise or without a batch)."""
+    if summary is not None and summary.adopted:
         return replace(form, strategy=MIRROR)
     return form
 
