@@ -31,13 +31,13 @@ from support.batches import (
     create_request,
     fake_media,
     transcribe,
+    windows_batch_ports,
 )
 from support.fakes import seeded_ports
 from support.parity import Leg
 from transcribe_ui.api.classes import ProgressEvent, Response
 from transcribe_ui.api.ports import CancelFlag, CancelToken, Ports
 from transcribe_ui.batches.phases import touch_batch
-from transcribe_ui.discovery.rules import windows_rules
 from transcribe_ui.media.classes import ProbeResult
 from transcribe_ui.media.fake import FakeMediaTools
 from transcribe_ui.state.errors import PhaseConflictError
@@ -189,13 +189,9 @@ def test_batch_ids_across_the_autumn_fallback(tmp_path: Path) -> None:
     assert (first, second) == ("batch_20261025_023000", "batch_20261025_023000_2")
 
 
-def _windows_ports(root: Path) -> Ports:
-    return dataclasses.replace(batch_ports(root), path_rules=windows_rules())
-
-
 def test_item_languages_paths_follow_the_path_rule(tmp_path: Path) -> None:
     """On Windows an `item_languages` path matches whatever its case and separators."""
-    leg = Leg.create(tmp_path / "leg", None, build_batch_tree, _windows_ports)
+    leg = Leg.create(tmp_path / "leg", None, build_batch_tree, windows_batch_ports)
     spelled = f"{MEDIA_ROOT}\\AUDIO\\{PODCAST.upper()}"
     with closing(leg):
         detail = run_ok(leg, create_request(HU, item_languages=[{"path": spelled, "languages": ["en"]}]))["batch"]
@@ -205,7 +201,7 @@ def test_item_languages_paths_follow_the_path_rule(tmp_path: Path) -> None:
 
 def test_careful_paths_follow_the_path_rule(tmp_path: Path) -> None:
     """On Windows a `careful_paths` entry matches whatever its case and separators; it is stored as the scan spells it."""
-    leg = Leg.create(tmp_path / "leg", None, build_batch_tree, _windows_ports)
+    leg = Leg.create(tmp_path / "leg", None, build_batch_tree, windows_batch_ports)
     spelled = f"{MEDIA_ROOT}\\AUDIO\\{PODCAST.upper()}"
     with closing(leg):
         detail = run_ok(leg, create_request(HU, careful_paths=[spelled]))["batch"]

@@ -369,21 +369,23 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     user drags, are the columns' natural widths. A dragged width stays across refills
     (`size_columns` does not measure that column again) until the column is hidden at a fill (a
     button column without buttons; shown again, it is measured afresh) or the table is set up
-    again. On every resize the main column keeps at least
-    `STRETCH_MIN_CHARS` (16) and, when the others do not fit in the rest, the widest are
-    narrowed first to one common cap, none below its floor: its title's text with the header's
-    margins and one character, or its whole natural width for a column of buttons, tick boxes
-    or icons (looked for in its first `FIT_SAMPLE_ROWS` rows). The floors are kept as measured:
-    a dragged column, which `size_columns` leaves alone, keeps the floor of its last measure (or,
-    never measured, its title's), so a drag below the floor lowers it only while that drag lasts. The style decides a cell's width
-    (the windows11 style pads every cell; the job page's 32 long paths overflowed a 1000 px
-    window on Windows CI with widths sized to contents), so only a view too narrow for the
+    again. On every resize the main column keeps at least `STRETCH_MIN_CHARS` (16) and, when the
+    others do not fit in the rest, the widest are narrowed first to one common cap, none below
+    its floor: its title's text with the header's margins and one character, or its whole
+    natural width for a column of buttons, tick boxes or icons (looked for in its first
+    `FIT_SAMPLE_ROWS` rows). The floors are kept as measured: a dragged column, which
+    `size_columns` leaves alone, keeps the floor of its last measure, so a drag below the floor
+    lowers it only while that drag lasts; a dragged column never measured (dragged before its
+    first fill) takes its width at the fill as its floor if it shows buttons, tick boxes or
+    icons, else the smaller of that width and its title's width. The style decides a cell's
+    width (the windows11 style pads every cell; the job page's 32 long paths overflowed a
+    1000 px window on Windows CI with widths sized to contents), so only a view too narrow for the
     floors scrolls sideways. A fit never nests: a viewport resized by its own writes (a scroll
-    bar appearing) makes the running fit fit again (at most `FIT_PASSES` times), and the fitter's
-    own writes are never taken for drags; still unsettled after those passes, it fits once more in
-    the next event loop pass (one pending at a time, none scheduled by that one: a layout that
-    never settles keeps its sideways scroll bar). No fit runs while `size_columns` measures (the
-    fit after it does).
+    bar appearing) makes the running fit fit again (at most `FIT_PASSES` times), and the
+    fitter's own writes are never taken for drags; still unsettled after those passes, it fits
+    once more in the next event loop pass (one pending at a time, none scheduled by that one: a
+    layout that never settles keeps its sideways scroll bar). No fit runs while `size_columns`
+    measures (the fit after it does).
   - Text: paths and file names are elided in the middle (`ElidingDelegate`); any cell whose
     text does not fit shows it in full as its tooltip (as plain text, so a name like
     `<b>x</b>.mp4` shows literally; tied to the cell's rectangle, so it hides when the mouse
@@ -646,8 +648,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     finished job's page advises; about three times the GPU time and cost; normal mode for most
     files). The target column shows ", careful" for such a file; `targets.py` `CarefulChoice`
     keeps the choices (a file's own one is kept while it is unticked), and Edit selection
-    restores them from the stored composition, which keeps `careful_paths` as the scan spells
-    the files.
+    restores them from the stored composition, which keeps `careful_paths` and `item_languages`
+    as the scan spells the files.
   - Create job sends `create_batch` (one at a time; enabled once a folder is scanned, a file is
     selected, the preview has answered without an error and a language is chosen, otherwise a
     hint says what is missing or "Updating the selection…"); the
@@ -1347,7 +1349,11 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     below the scan root (details are not path-normalised). Items are listed in scan order.
     Both keep the selection in the batch payload (`StoredComposition`: the scan options and the
     operations as their JSON, `languages`, `item_languages`, `careful`, `careful_paths`; not
-    `scan_id` or the confirmation).
+    `scan_id` or the confirmation). The paths of `item_languages` (one entry per file, the
+    later of two spellings winning) and `careful_paths` are stored as the scan spells the files,
+    so a reopened job finds them whatever the request's case and separators (the GUI keys a
+    file's own languages and mode by the scanned path); the scan options and the operations stay
+    as sent, since the backend resolves them again by the path rule.
     Stored payloads use their own plain models (strings, JSON values, unknown keys ignored, no
     request validators), so a later change of the request models never makes a stored batch
     unreadable. `BatchDetail.composition` (`BatchSelection`, the request models) maps it at the

@@ -30,7 +30,7 @@ def test_published_while_runpod_is_unreachable(runs_world: RunsWorld) -> None:
 def test_step_does_not_wait_for_a_launch(runs_world: RunsWorld) -> None:
     """Without a pending withdrawal the step takes no runs lock: a long launch does not delay it."""
     seed_uploaded(runs_world)
-    with runs_lock_held(runs_world, lambda: seed_run(runs_world, "launching")):
+    with runs_lock_held(runs_world.ports.state.locks, lambda: seed_run(runs_world, "launching")):
         before = batch_state(runs_world)
         runs_world.step()
         after = batch_state(runs_world)

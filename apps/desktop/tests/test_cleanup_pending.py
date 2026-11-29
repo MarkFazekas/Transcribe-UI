@@ -27,8 +27,6 @@ from support.runs import RunsWorld, seed_uploaded
 from support.upload import upload_world
 from transcribe_ui.storage.r2 import ObjectStore
 
-# How long the slow delete takes: longer than the test backends' runs lock wait (0.5 s).
-SLOW_DELETE_S = 1.0
 # A fingerprint the launch never gets to compare.
 ANY_FINGERPRINT = hashlib.sha256(b"any plan").hexdigest()
 # Seconds a test thread waits for an event at most.
@@ -44,27 +42,35 @@ class _CrashingDeletes(TripStore):
         raise Crash(key)
 
 
-@dataclass
-class _SlowDeletes(TripStore):
-    """The bucket, but the first delete waits a while (and says when it starts)."""
+@dataclass(frozen=True)
+class DeleteGate:
+    """When the first delete starts, and when it may go on."""
 
     started: threading.Event = field(default_factory=threading.Event)
+    release: threading.Event = field(default_factory=threading.Event)
+
+
+@dataclass
+class _HeldDeletes(TripStore):
+    """The bucket, but the first delete says that it starts and waits until released."""
+
+    gate: DeleteGate = field(default_factory=DeleteGate)
 
     @classmethod
-    def wrapping(cls, started: threading.Event) -> "StoreWrap":
-        """Return a store wrap whose stores share `started`."""
-        return partial(cls._wrapped, started)
+    def wrapping(cls, gate: DeleteGate) -> "StoreWrap":
+        """Return a store wrap whose stores share `gate`."""
+        return partial(cls._wrapped, gate)
 
     def delete(self, key: str) -> None:
-        """Wait before the first delete, then delete."""
-        if not self.started.is_set():
-            self.started.set()
-            threading.Event().wait(SLOW_DELETE_S)
+        """Hold the first delete until released, then delete."""
+        if not self.gate.started.is_set():
+            self.gate.started.set()
+            self.gate.release.wait(THREAD_TIMEOUT_S)
         self.inner.delete(key)
 
     @classmethod
-    def _wrapped(cls, started: threading.Event, store: ObjectStore) -> ObjectStore:
-        return cls(store, Tripwire(), started)
+    def _wrapped(cls, gate: DeleteGate, store: ObjectStore) -> ObjectStore:
+        return cls(store, Tripwire(), gate)
 
 
 @pytest.fixture
@@ -109,12 +115,14 @@ def test_refresh_runs_while_a_cleanup_deletes(tmp_path: Path, monkeypatch: pytes
     """The deletes run without the runs lock: `refresh_status` answers meanwhile, not `runs_busy`."""
     with moto_bucket(), upload_world(tmp_path / "leg") as world:
         seed_uploaded(world)
-        started = threading.Event()
-        patch_store(monkeypatch, "known", _SlowDeletes.wrapping(started))
+        gate = DeleteGate()
+        patch_store(monkeypatch, "known", _HeldDeletes.wrapping(gate))
         cleanup = threading.Thread(target=send, args=(world, confirmed(EVERYTHING)))
         cleanup.start()
-        assert started.wait(THREAD_TIMEOUT_S)
+        assert gate.started.wait(THREAD_TIMEOUT_S)
+        # The delete goes on only after the check answered: a runs lock held meanwhile would give `runs_busy`.
         refreshed = send(world, document(REFRESH))
+        gate.release.set()
         cleanup.join(THREAD_TIMEOUT_S)
         assert refreshed.status == "ok", refreshed
         assert (cleanup_pending(world), keys_under(world.store)) == (None, [])

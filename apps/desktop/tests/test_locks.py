@@ -2,12 +2,14 @@
 
 import threading
 import time
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
 import pytest
 
-from support.fakes import TEST_RUNS_LOCK_WAIT_S, seeded_ports
+from support.fakes import seeded_ports
+from support.runs_lock import runs_lock_held
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.classes import ErrorResponse, GetAppInfoRequest, GetAppInfoResponse, Response
 from transcribe_ui.api.errors import CancelledError
@@ -19,8 +21,8 @@ from transcribe_ui.state.locks import LockRegistry
 
 GET_APP_INFO = GetAppInfoRequest(action="get_app_info")
 BATCH_ID = "batch_20261127_120000"
+# Longest a test waits for another thread (to take, hand over or release a lock).
 THREAD_TIMEOUT_S = 10
-SHORT_HOLD_S = 0.2
 
 
 def _hold_batch(
@@ -36,7 +38,7 @@ def _hold_batch(
 
 
 def test_batch_lock_refuses_a_concurrent_request(tmp_path: Path) -> None:
-    """A request that finds its batch locked by another thread gets `batch_busy` at once."""
+    """A request that finds its batch locked by another thread gets `batch_busy` at once (the holder still holds it)."""
     entered = threading.Event()
     release = threading.Event()
     run = partial(_hold_batch, entered, release)
@@ -45,9 +47,8 @@ def test_batch_lock_refuses_a_concurrent_request(tmp_path: Path) -> None:
     holder = threading.Thread(target=lambda: outcomes.append(backend.execute(GET_APP_INFO)))
     holder.start()
     assert entered.wait(THREAD_TIMEOUT_S)
-    started = time.monotonic()
+    # Refused while the holder still holds the lock: the request did not wait for it.
     refused = backend.execute(GET_APP_INFO)
-    assert time.monotonic() - started < TEST_RUNS_LOCK_WAIT_S
     release.set()
     holder.join(THREAD_TIMEOUT_S)
     assert isinstance(refused, ErrorResponse)
@@ -58,55 +59,58 @@ def test_batch_lock_refuses_a_concurrent_request(tmp_path: Path) -> None:
     ]
 
 
-def _hold_runs(locks: LockRegistry, entered: threading.Event, hold_s: float) -> None:
-    with locks.runs():
-        entered.set()
-        time.sleep(hold_s)
+class WhileWaiting:
+    """A cancel check that runs `then` the first time the waiter asks (it found the runs lock held).
 
+    `_acquire_runs` asks only after a poll found the lock held, so the first question is the
+    handshake: the waiter is waiting now.
+    """
 
-def _holder(locks: LockRegistry, hold_s: float) -> threading.Thread:
-    entered = threading.Event()
-    thread = threading.Thread(target=_hold_runs, args=(locks, entered, hold_s))
-    thread.start()
-    assert entered.wait(THREAD_TIMEOUT_S)
-    return thread
+    def __init__(self, then: Callable[[], None], *, cancel: bool = False) -> None:
+        """Run `then` at the first question; answer `cancel` to every question."""
+        self._then = then
+        self._cancel = cancel
+        self.asked = 0
+
+    def __call__(self) -> bool:
+        """Count the question (running `then` the first time); return whether the wait is cancelled."""
+        self.asked += 1
+        if self.asked == 1:
+            self._then()
+        return self._cancel
 
 
 def test_runs_lock_waits_then_gives_runs_busy() -> None:
-    """The runs lock is waited for at most the bounded wait, then the request gets `runs_busy`."""
+    """The runs lock is waited for at least the bounded wait, then the request gets `runs_busy`."""
     wait_s = 0.3
     locks = LockRegistry(runs_wait_s=wait_s)
-    holder = _holder(locks, hold_s=wait_s * 4)
-    started = time.monotonic()
-    with pytest.raises(RunsBusyError), locks.runs():
-        pytest.fail("the runs lock was taken while held")
-    waited = time.monotonic() - started
-    holder.join(THREAD_TIMEOUT_S)
-    assert wait_s <= waited < wait_s + 2
+    with runs_lock_held(locks):
+        started = time.monotonic()
+        with pytest.raises(RunsBusyError), locks.runs():
+            pytest.fail("the runs lock was taken while held")
+        waited = time.monotonic() - started
+    assert waited >= wait_s
 
 
 def test_runs_lock_is_handed_over_within_the_wait() -> None:
-    """A holder that finishes within the wait hands the runs lock over."""
+    """A holder that finishes while the request waits hands the runs lock over."""
     locks = LockRegistry(runs_wait_s=THREAD_TIMEOUT_S)
-    holder = _holder(locks, hold_s=SHORT_HOLD_S)
-    started = time.monotonic()
-    with locks.runs():
-        waited = time.monotonic() - started
-    holder.join(THREAD_TIMEOUT_S)
-    assert waited < THREAD_TIMEOUT_S / 2
+    with runs_lock_held(locks) as release:
+        waiting = WhileWaiting(release.set)
+        with locks.runs(waiting):
+            assert locks.holds_runs()
+    assert waiting.asked >= 1
 
 
 def test_runs_lock_wait_stops_on_cancel() -> None:
-    """Cancelling while the runs lock is waited for stops the wait with `cancelled`."""
+    """Cancelling while the runs lock is waited for stops the wait with `cancelled` (not `runs_busy`)."""
     locks = LockRegistry(runs_wait_s=THREAD_TIMEOUT_S)
-    holder = _holder(locks, hold_s=1)
-    flag = CancelFlag()
-    threading.Timer(SHORT_HOLD_S, flag.cancel).start()
-    started = time.monotonic()
-    with pytest.raises(CancelledError), locks.runs(flag.is_cancelled):
-        pytest.fail("the runs lock was taken while held")
-    assert time.monotonic() - started < THREAD_TIMEOUT_S / 2
-    holder.join(THREAD_TIMEOUT_S)
+    with runs_lock_held(locks):
+        flag = CancelFlag()
+        waiting = WhileWaiting(flag.cancel, cancel=True)
+        with pytest.raises(CancelledError), locks.runs(waiting):
+            pytest.fail("the runs lock was taken while held")
+    assert (waiting.asked, flag.is_cancelled()) == (1, True)
 
 
 def test_try_batch_skips_a_busy_batch() -> None:
