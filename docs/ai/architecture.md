@@ -1234,8 +1234,12 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   with the date alone. The name the user gave is the column `batches.name` (null: the default),
   set by `create_batch` (`name`, default empty) and `rename_batch` (`batches/naming.py`), a
   request allowed in every phase; a retry batch (`create_retry_batch`) copies its source's (null
-  stays null). A name is one line without control, format (bidi) or line and paragraph separator
-  characters (`BATCH_NAME_REFUSED_CATEGORIES`), at most 80 characters (`BATCH_NAME_LENGTH`), the
+  stays null). A name is one line without control characters or line and paragraph separators
+  (`BATCH_NAME_REFUSED_CATEGORIES`) and without bidirectional controls (directional marks,
+  embedding, override and isolate controls: `BATCH_NAME_REFUSED_CHARACTERS`); other format
+  characters stay allowed (the zero-width joiners of Persian, Indic scripts and emoji sequences,
+  the soft hyphen, variation selectors). It has at most 80 characters (`BATCH_NAME_LENGTH`, in
+  code points; the GUI's field sets no length of its own, since Qt counts UTF-16 units), the
   spaces around it dropped (`BatchName`, `invalid_request` otherwise); an empty name stores null,
   so the default follows the batch again (also after `edit_batch` changes its scan folder).
   Names need not be unique: the id stays the key, also in R2, and only this computer knows the

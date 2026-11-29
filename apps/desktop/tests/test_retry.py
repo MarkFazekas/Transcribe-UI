@@ -108,6 +108,18 @@ def test_retry_batch_copies_the_source_name(world: RunsWorld) -> None:
     assert (retried.batch.batch_id, retried.batch.name) == (SECOND_BATCH_ID, SOURCE_NAME)
 
 
+def test_retry_of_an_unnamed_source_stays_unnamed(world: RunsWorld) -> None:
+    """A source without a name of its own gives a retry batch without one: both show their default names."""
+    retried = ok_as(send(world, retry_document()), CreateRetryBatchResponse)
+    with world.ports.state.session() as session:
+        row = session.get(BatchRow, SECOND_BATCH_ID)
+        assert row is not None
+        stored = row.name
+    source = ok_as(send(world, batch_request("get_batch")), GetBatchResponse).batch.summary.name
+    # The retry batch keeps the source's scan folder, so both show the same default name.
+    assert (stored, retried.batch.name) == (None, source)
+
+
 def test_retry_batch_keeps_no_composition(world: RunsWorld) -> None:
     """A retry batch is not composed from a selection: even from a source that keeps one, it has none."""
     operations = ({"operation": "include", "path": "/media"},)

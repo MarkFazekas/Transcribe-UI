@@ -1274,8 +1274,10 @@ phase, also while the batch is uploading or downloading. Needs the database.
   folder's name after the creation date (`20261127_Videos`; a drive or share root gives its
   letter or name).
 - Response: `batch`, the summary with its new `name`.
-- Notable errors: `invalid_request` for a name over 80 characters or with a control character
-  (a line break, a tab); `batch_not_found`.
+- Notable errors: `invalid_request` for a name over 80 characters, or with a control character
+  (a line break, a tab), a line or paragraph separator, or a bidirectional control (directional
+  marks, embedding, override and isolate controls); zero-width joiners are allowed;
+  `batch_not_found`.
 
 ```json
 {"action": "rename_batch", "batch_id": "batch_20261128_101500", "name": "Holiday 2025"}

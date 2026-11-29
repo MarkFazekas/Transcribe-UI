@@ -15,7 +15,7 @@ interrupted cleanup) come from the same facts, so no frontend derives them from 
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal, NamedTuple, Protocol, cast
+from typing import NamedTuple, Protocol, cast
 
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
@@ -229,8 +229,9 @@ def stored_name(row: BatchRow) -> str:
     scan_root = payload.get("scan_root") if isinstance(payload, dict) else None
     flavor = payload.get("path_flavor") if isinstance(payload, dict) else None
     folder = ""
-    if isinstance(scan_root, str) and flavor in rules.PATH_FLAVORS:
-        folder = names.folder_name(scan_root, cast("Literal['windows', 'posix']", flavor))
+    known_flavor = isinstance(flavor, str) and flavor in rules.PATH_FLAVORS
+    if isinstance(scan_root, str) and known_flavor:
+        folder = names.folder_name(scan_root, str(flavor))
     return names.default_name(row.batch_id, folder)
 
 

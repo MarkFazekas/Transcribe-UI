@@ -93,6 +93,6 @@ class FrozenModel(BaseModel):
 
 
 class OkResponse(FrozenModel):
-    """Base of the batch areas' success responses (`status` "ok", written first)."""
+    """Base of the success responses (`status` "ok", written first)."""
 
     status: Literal["ok"] = "ok"

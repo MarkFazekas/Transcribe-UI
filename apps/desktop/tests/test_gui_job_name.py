@@ -39,8 +39,11 @@ DEFAULT_DATE = "20261127_"
 BATCH_ID = "batch_20261127_130000"
 OLD_NAME = "20261127_Videos"
 OTHER_NAME = "Lectures"
-# A name of the longest length a name may have.
+# A name of the longest length a name may have, and one of emoji (two UTF-16 units each).
 LONGEST = "n" * BATCH_NAME_LENGTH
+EMOJI_NAME = "\U0001f600" * BATCH_NAME_LENGTH
+# Another job's id.
+OTHER_ID = "batch_20261127_130000_2"
 
 
 @pytest.fixture
@@ -173,6 +176,34 @@ def _sent_line(qtbot: QtBot, stored: list[Callable[[], object]]) -> NameLine:
     _type(line.field, GIVEN)
     line.rename_button.click()
     return line
+
+
+def test_another_jobs_answer_keeps_the_typed_name(qtbot: QtBot) -> None:
+    """A's rename stored after the line moved to job B leaves what is typed for B (B's reload keeps it)."""
+    stored: list[Callable[[], object]] = []
+    line = _sent_line(qtbot, stored)
+    line.loading(OTHER_ID)
+    line.show_name(OLD_NAME, OTHER_ID)
+    _type(line.field, OTHER_NAME)
+    stored[0]()
+    line.show_name(OLD_NAME, OTHER_ID)
+    assert line.field.text() == OTHER_NAME
+
+
+def test_a_failed_load_keeps_the_typed_name(qtbot: QtBot) -> None:
+    """While the job's load fails again and again (no header), the name typed for it stays."""
+    line = _line(qtbot, lambda *_sent: None)
+    line.show_name(OLD_NAME, BATCH_ID)
+    _type(line.field, GIVEN)
+    line.loading(BATCH_ID)
+    assert line.field.text() == GIVEN
+
+
+def test_an_untouched_emoji_name_shows_whole(qtbot: QtBot) -> None:
+    """A longest name of characters outside the basic plane shows whole and cannot be sent back untouched."""
+    line = _line(qtbot, lambda *_sent: None)
+    line.show_name(EMOJI_NAME, BATCH_ID)
+    assert (line.field.text(), line.rename_button.isEnabled()) == (EMOJI_NAME, False)
 
 
 def test_a_rename_not_stored_keeps_the_typed_name(qtbot: QtBot) -> None:

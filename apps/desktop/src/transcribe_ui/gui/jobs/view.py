@@ -29,7 +29,6 @@ from transcribe_ui.gui.jobs.widgets import ButtonRow, ErrorBanner
 from transcribe_ui.gui.steps.view import StepHeader
 from transcribe_ui.gui.tables import fill_table, row_table, size_columns
 from transcribe_ui.i18n.catalog import tr
-from transcribe_ui.state.constants import BATCH_NAME_LENGTH
 
 
 def _list_columns() -> list[str]:
@@ -159,7 +158,8 @@ class NameLine(QWidget):
     The field shows the job's name (the user's, or its default); Rename (or Enter) sends the
     typed name while it differs from the shown one and makes a request (`rename_request`); an
     empty name gives the job its default name back. A reload keeps a name being typed (the field
-    modified since it was shown, until the backend stored it); opening a job starts afresh.
+    modified since it was shown, until the backend stored it); another job, or the same one opened
+    again from the list, starts afresh.
     """
 
     def __init__(self, on_rename: OnRename, parent: QWidget | None = None) -> None:
@@ -186,16 +186,23 @@ class NameLine(QWidget):
         self._batch_id = batch_id
         self._edited()
 
-    def opening(self, batch_id: str) -> None:
-        """Start afresh for a job being opened (also the one shown before): nothing typed is kept."""
+    def loading(self, batch_id: str) -> None:
+        """A job loads: start afresh if it is another one than the line shows (nothing typed is kept)."""
+        if batch_id != self._batch_id:
+            self.leave()
+            self._batch_id = batch_id
+            self._edited()
+
+    def leave(self) -> None:
+        """The page left its job (back to the list): forget the job and anything typed for it."""
         self.field.setText("")
         self._shown_name = ""
-        self._batch_id = batch_id
+        self._batch_id = ""
         self._edited()
 
     def _name_field(self) -> QLineEdit:
+        # No length limit of its own (Qt counts UTF-16 units): the request's check disables Rename.
         field = QLineEdit(self)
-        field.setMaxLength(BATCH_NAME_LENGTH)
         field.setPlaceholderText(tr("The job's name (empty: the date and the folder's name)"))
         field.setAccessibleName(tr("Name of the job"))
         field.textChanged.connect(self._edited)
@@ -204,17 +211,22 @@ class NameLine(QWidget):
 
     def _edited(self, *_text: object) -> None:
         typed = self.field.text()
-        changed = bool(self._batch_id) and typed.strip() != self._shown_name
+        # Edited by the user (an untouched name is never sent back) and different from the shown one.
+        edited = bool(self._batch_id) and self.field.isModified()
+        changed = edited and typed.strip() != self._shown_name
         request = rename_request(self._batch_id, typed) if changed else None
         self.rename_button.setEnabled(request is not None)
 
     def _rename(self) -> None:
         if self.rename_button.isEnabled():
-            self._on_rename(self._batch_id, self.field.text(), self._stored)
+            stored = partial(self._stored, self._batch_id)
+            self._on_rename(self._batch_id, self.field.text(), stored)
 
-    def _stored(self) -> None:
-        # Stored: the reload that follows shows the stored name (trimmed, or the default for an empty one).
-        self.field.setModified(False)
+    def _stored(self, batch_id: str) -> None:
+        # Stored: the reload that follows shows the stored name (trimmed, or the default for an empty
+        # one), unless the line shows another job by now (what is typed for that one stays).
+        if batch_id == self._batch_id:
+            self.field.setModified(False)
 
 
 class JobHeaderView(QWidget):
@@ -249,7 +261,7 @@ class JobHeaderView(QWidget):
             self.title.setText(batch_id or "")
             self.summary.setText("")
             self.labels.setText("")
-            self.name.opening(batch_id or "")
+            self.name.loading(batch_id or "")
             return
         self.name.show_name(header.name, header.batch_id)
         title = tr("Job {batch_id}, created {created}")
@@ -408,4 +420,5 @@ class JobsPage(QStackedWidget):
     def show_list(self) -> None:
         """Show the list (the job page leaves its job)."""
         self.page_view.model.close()
+        self.page_view.header.name.leave()
         self.setCurrentWidget(self.list_view)

@@ -44,8 +44,14 @@ CASCADE: Final = "CASCADE"
 BATCH_ID_LENGTH: Final = 40
 # Longest name of a batch, in characters: the length of its column (`rename_batch` refuses longer names).
 BATCH_NAME_LENGTH: Final = 80
-# Unicode categories a batch name may not hold: control and format characters, line and paragraph separators.
-BATCH_NAME_REFUSED_CATEGORIES: Final = frozenset(("Cc", "Cf", "Zl", "Zp"))
+# Unicode categories a batch name may not hold: control characters, line and paragraph separators.
+BATCH_NAME_REFUSED_CATEGORIES: Final = frozenset(("Cc", "Zl", "Zp"))
+# The bidirectional controls a batch name may not hold (directional marks, embedding, override and isolate controls): they
+# reorder the text around them. Other format characters (the zero-width joiners Persian, Hindi and emoji use,
+# the soft hyphen, variation selectors) are allowed.
+BATCH_NAME_REFUSED_CHARACTERS: Final = frozenset(
+    "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069",
+)
 # Length of a ULID column.
 ULID_COLUMN_LENGTH: Final = 26
 # Length of a language code column (ISO 639-1 or 639-3).

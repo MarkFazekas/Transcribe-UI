@@ -130,8 +130,8 @@ def test_the_open_job_is_indented_below_jobs(qtbot: QtBot, window: MainWindow, s
 def _renamed(qtbot: QtBot, jobs: JobsPage, name: str) -> None:
     """Rename the open job on its page (as the user does) and wait for its new name."""
     line = jobs.page_view.header.name
-    line.field.setText(name)
-    line.field.setModified(True)
+    line.field.selectAll()
+    QTest.keyClicks(line.field, name)
     line.rename_button.click()
     wait_for(qtbot, lambda: _name(jobs) == name)
 
