@@ -21,8 +21,8 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from transcribe_ui.batches import constants as rules
-from transcribe_ui.batches.advice import Advice, careful_advised, job_advice, stored_advised
-from transcribe_ui.batches.payloads import CleanupScope, JobPayload, RetryOrigin
+from transcribe_ui.batches.advice import Advice, careful_advised, job_advice, read_retry_origin, stored_advised
+from transcribe_ui.batches.payloads import CleanupScope, JobPayload
 from transcribe_ui.batches.responses import BatchAction, BatchLabel, BatchStage
 from transcribe_ui.batches.run_scope import RunScope
 from transcribe_ui.cleanup.constants import CLEANED, FLAGGED_STATUSES, RETRY_ORIGIN_PATH, RETRY_SOURCE_PATH
@@ -190,7 +190,9 @@ def retried_jobs(session: Session) -> dict[str, frozenset[JobPlace]]:
     live = (origin_of.is_not(None), BatchRow.phase != CLEANED)
     found: dict[str, set[JobPlace]] = {}
     for raw in session.scalars(select(origin_of).where(*live)):
-        origin = RetryOrigin.model_validate_json(raw)
+        origin = read_retry_origin(raw)
+        if origin is None:
+            continue
         retried = found.setdefault(origin.source_batch_id, set())
         retried.update((job.item_id, job.language) for job in origin.jobs)
     return {batch_id: frozenset(jobs) for batch_id, jobs in found.items()}

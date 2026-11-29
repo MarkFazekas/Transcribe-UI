@@ -28,7 +28,7 @@ from transcribe_ui.batches.constants import ADVICE_MIN_WORD_REPEATS
 from transcribe_ui.batches.payloads import JobPayload, StoredChecks, StoredRepeat
 from transcribe_ui.batches.responses import GetBatchResponse, ListBatchesResponse
 from transcribe_ui.cleanup.classes import CreateRetryBatchResponse
-from transcribe_ui.state.models import JobRow
+from transcribe_ui.state.models import BatchRow, JobRow
 
 # The label of a batch with an advised job.
 CAREFUL_ADVISED = "careful_advised"
@@ -131,7 +131,20 @@ def test_a_retried_job_is_not_advised_again(transcribed: RunsWorld) -> None:
         False,
     )
     both = send(transcribed, retry_document(FILM_ID_OF_SOURCE, PODCAST_ID))
-    assert error_of(both) == ("retry_job_invalid", {"job": 1, "reason": "not_flagged"})
+    assert error_of(both) == ("retry_job_invalid", {"job": 1, "reason": "already_retried"})
+
+
+def test_a_corrupt_retry_origin_breaks_nothing(transcribed: RunsWorld) -> None:
+    """A retry batch whose stored origin cannot be read is skipped (logged): the lists still answer."""
+    _set_checks(transcribed, PODCAST_ID, ADVICE_MIN_WORD_REPEATS)
+    send(transcribed, retry_document(PODCAST_ID))
+    with transcribed.ports.state.session() as session:
+        retry = session.get(BatchRow, SECOND_BATCH_ID)
+        assert retry is not None
+        retry.payload = {**retry.payload, "retry_of": {"source_batch_id": FIRST_BATCH_ID, "jobs": "broken"}}
+    detail = ok_as(send(transcribed, batch_request("get_batch")), GetBatchResponse).batch
+    listed = send(transcribed, json.dumps({"action": "list_batches"}))
+    assert (detail.careful_advised_jobs, listed.status) == (1, "ok")
 
 
 def test_retry_refuses_an_ok_job_below_the_thresholds(transcribed: RunsWorld) -> None:

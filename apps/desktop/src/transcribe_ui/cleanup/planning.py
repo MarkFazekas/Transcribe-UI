@@ -19,6 +19,7 @@ from transcribe_ui.batches.phases import load_batch, require_not_adopted, requir
 from transcribe_ui.batches.records import StoredItem, StoredJob, stored_items
 from transcribe_ui.cleanup.classes import CreateRetryBatchRequest
 from transcribe_ui.cleanup.constants import (
+    REASON_ALREADY_RETRIED,
     REASON_NO_SUCH_JOB,
     REASON_NOT_FLAGGED,
     RETRY_SOURCE_PHASES,
@@ -110,12 +111,23 @@ def _chosen_jobs(
         found = by_key.get(place)
         if found is None or found.kind != "transcribe":
             raise RetryJobInvalidError(index, REASON_NO_SUCH_JOB)
-        if not _takes_retry(found, again=place in retried):
-            raise RetryJobInvalidError(index, REASON_NOT_FLAGGED)
+        _check_retry(index, found, again=place in retried)
         chosen[job_ref.item_id].append(found)
     for jobs in chosen.values():
         jobs.sort(key=_language)
     return dict(chosen)
+
+
+def _check_retry(index: int, job: StoredJob, *, again: bool) -> None:
+    """Refuse a job a retry batch does not take (`again`: another retry batch not cleaned up retries it).
+
+    Raises:
+        RetryJobInvalidError: `already_retried` for an advised job another retry batch retries, else `not_flagged`.
+    """
+    if _takes_retry(job, again=again):
+        return
+    reason = REASON_ALREADY_RETRIED if _takes_retry(job, again=False) else REASON_NOT_FLAGGED
+    raise RetryJobInvalidError(index, reason)
 
 
 def _takes_retry(job: StoredJob, *, again: bool) -> bool:

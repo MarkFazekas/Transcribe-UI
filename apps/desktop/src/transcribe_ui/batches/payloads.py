@@ -67,6 +67,7 @@ class StoredChecks(BaseModel):
 
     repeats: tuple[StoredRepeat, ...] = ()
     # Repeats found in all (`repeats` holds at most the worker's cap); None when not counted.
+    # Kept for later use: the advice judges only the repeats listed.
     total: int | None = None
     compression_ratio: float | None = None
 

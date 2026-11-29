@@ -204,6 +204,9 @@ def _cloud_errors() -> CodeTable:
         "retry_job_invalid": tr(
             "Only transcriptions that failed, found no speech or may be better in careful mode can be retried.",
         ),
+        "retry_job_invalid.already_retried": tr(
+            "This transcription is already in a retry job; open that job, or clean it up first to retry again.",
+        ),
         "retry_copying": tr(
             "A retry of this job is still copying its audio; finish or clean up the retry job first.",
         ),

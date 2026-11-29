@@ -1749,7 +1749,8 @@ and R2; the source batch's audio must not be deleted yet.
   or `past_upload` when the existing retry batch had already moved on); `copied_objects`;
   `deleted_objects`; `sweep_skipped`.
 - Notable errors: `audio_deleted` (the audio was deleted, so it cannot be retried),
-  `retry_job_invalid` (only failed, no-speech or careful-advised jobs; reason `not_flagged`),
+  `retry_job_invalid` (only failed, no-speech or careful-advised jobs; `details.reason`
+  `not_flagged`, or `already_retried` for an advised job another retry batch already retries),
   `retry_copying`, `copy_source_missing`,
   `credentials_missing`.
 

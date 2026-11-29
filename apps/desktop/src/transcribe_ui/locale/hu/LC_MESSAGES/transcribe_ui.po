@@ -3208,6 +3208,14 @@ msgstr ""
 "Helyette állítsa be a környezeti változókat, majd indítsa újra az "
 "alkalmazást."
 
+#: src/transcribe_ui/i18n/error_texts.py
+msgid ""
+"This transcription is already in a retry job; open that job, or clean it "
+"up first to retry again."
+msgstr ""
+"Ez az átírás már egy ismétlő feladatban van; nyissa meg azt a feladatot, "
+"vagy előbb takarítsa ki, hogy újra próbálhassa."
+
 #: src/transcribe_ui/gui/settings/account_texts.py
 #: src/transcribe_ui/gui/settings/texts.py
 msgid "This value is not valid."

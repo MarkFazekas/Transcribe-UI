@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 03:58+0100\n"
+"POT-Creation-Date: 2026-11-29 04:40+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2946,6 +2946,12 @@ msgstr ""
 msgid ""
 "This system has no keyring, so the values cannot be stored here. Set the "
 "environment variables instead, then restart the app."
+msgstr ""
+
+#: src/transcribe_ui/i18n/error_texts.py
+msgid ""
+"This transcription is already in a retry job; open that job, or clean it "
+"up first to retry again."
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/account_texts.py

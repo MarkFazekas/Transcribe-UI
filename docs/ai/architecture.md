@@ -1323,9 +1323,11 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     text, words, count, start; the worker promises no order), and `compression_ratio` the
     ratio when over the limit. A finished `ok` transcription in normal mode with either is
     `careful_advised`, unless a retry batch that is not `cleaned` already retries it (read
-    from the retry batches' `retry_of`): `create_retry_batch` takes it like a failed or
+    from the retry batches' `retry_of`, once per request; an unreadable one is skipped and
+    logged): `create_retry_batch` takes it like a failed or
     no-speech job (a careful retry batch, its audio copied in R2; another retry set naming an
-    advised job already retried gets `not_flagged`), the batch gets the label
+    advised job already retried gets `retry_job_invalid` with the reason `already_retried`, which
+    has its own text), the batch gets the label
     `careful_advised`, and `BatchDetail.careful_advised_jobs` counts them. The thresholds live
     only in the desktop, so a later change applies to stored results too; a result of a worker
     older than 1.2 has no checks and is never advised.
@@ -2973,9 +2975,11 @@ pods-only key is passed as a Runpod secret.
   `careful` job uses it from the start and nothing is re-run on its own): every run of at
   least 3 consecutive segments with the same text (case and punctuation ignored, apostrophes
   and hyphens inside words kept, empty segments skipped), and every run of a word or phrase of
-  1-6 words repeated at least 3 times in a row inside a segment outside those runs (at each
-  place the run covering most words, the shortest n-gram on a tie, so "no no no no" is 'no' 4
-  times); at most 20, most repetitions first, with `total` counting them all; and the highest
+  1-6 words repeated at least 3 times in a row inside a segment (in such a segment run only in
+  its first segment; at each place the run covering most words, the shortest n-gram on a tie,
+  so "no no no no" is 'no' 4 times; in unspaced scripts such as CJK and Thai words are not
+  split, so these repeats are not found there, and only the compression ratio and the
+  identical-segment runs cover them); at most 20, most repetitions first, with `total` counting them all; and the highest
   zlib compression ratio of 500-character windows 250 characters apart (so a loop across a
   window edge is whole in one), each window coded one byte per distinct character, so Thai
   or CJK text (3 UTF-8 bytes per character) reads like Latin text. A checker error loses

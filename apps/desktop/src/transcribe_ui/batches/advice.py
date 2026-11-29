@@ -14,6 +14,7 @@ from typing import Literal, cast
 
 from pydantic import ValidationError
 
+from transcribe_contracts.constants import REPEAT_KIND_WORDS
 from transcribe_ui.batches.constants import (
     ADVICE_MAX_COMPRESSION_RATIO,
     ADVICE_MIN_PHRASE_REPEATS,
@@ -23,7 +24,7 @@ from transcribe_ui.batches.constants import (
     JOB_OK,
     REPEAT_KINDS,
 )
-from transcribe_ui.batches.payloads import StoredChecks, StoredRepeat
+from transcribe_ui.batches.payloads import RetryOrigin, StoredChecks, StoredRepeat
 from transcribe_ui.batches.responses import JobRepeat
 
 logger = logging.getLogger(__name__)
@@ -87,11 +88,20 @@ def stored_advised(kind: str, status: str, payload: object) -> bool:
     return job_advice(checks).found
 
 
+def read_retry_origin(raw: str) -> RetryOrigin | None:
+    """Return a retry batch's stored origin (JSON), or None when it cannot be read (logged; its jobs stay advisable)."""
+    try:
+        return RetryOrigin.model_validate_json(raw)
+    except ValidationError:
+        logger.warning("A retry batch's stored origin cannot be read; its jobs stay advisable")
+        return None
+
+
 def _notable(found: StoredRepeat) -> bool:
     """Return whether a repeat reaches its threshold (a repeat of a kind this app does not know never does)."""
     if found.kind not in REPEAT_KINDS:
         return False
-    if found.kind == "words":
+    if found.kind == REPEAT_KIND_WORDS:
         limit = ADVICE_MIN_WORD_REPEATS if found.words == 1 else ADVICE_MIN_PHRASE_REPEATS
     else:
         limit = ADVICE_MIN_SEGMENT_REPEATS

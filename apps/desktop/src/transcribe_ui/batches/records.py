@@ -231,11 +231,22 @@ def _extract_only(jobs: Sequence[JobKey]) -> bool:
     return kinds == {"extract"}
 
 
-def summary_of(session: Session, row: BatchRow, members: Sequence[StoredItem], *, now: AwareDatetime) -> BatchSummary:
-    """Return the summary of a batch whose items are read (in the session that read them), its run scope as of `now`."""
+def summary_of(
+    session: Session,
+    row: BatchRow,
+    members: Sequence[StoredItem],
+    *,
+    now: AwareDatetime,
+    retried: frozenset[JobPlace] | None = None,
+) -> BatchSummary:
+    """Return the summary of a batch whose items are read (in the session that read them), its run scope as of `now`.
+
+    `retried`: the batch's jobs a live retry batch retries, when the caller has read them already.
+    """
     stored = [job.row for member in members for job in member.jobs]
     placed = placed_job_ids(session, PlacementRow.batch_id == row.batch_id)
-    retried = retried_of(session, row.batch_id)
+    if retried is None:
+        retried = retried_of(session, row.batch_id)
     jobs = [JobKey.of_row(job_row, placed, retried) for job_row in stored]
     item_counts = ItemCounts.of_phases([member.phase for member in members])
     copying = row.batch_id in copying_sources(session)
@@ -249,7 +260,7 @@ def batch_detail(session: Session, row: BatchRow, members: Sequence[StoredItem],
     shown = tuple(batch_item(member, retried) for member in members)
     advised = [job for member in shown for job in member.jobs if job.careful_advised]
     return BatchDetail(
-        summary=summary_of(session, row, members, now=now),
+        summary=summary_of(session, row, members, now=now, retried=retried),
         scan_root=payload.scan_root,
         path_flavor=payload.path_flavor,
         composition=_selection(row.batch_id, payload.composition),
