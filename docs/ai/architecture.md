@@ -500,8 +500,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     frame and the taskbar); it opens at `DEFAULT_WINDOW_SIZE`, 1200x760, less on a smaller
     screen (its available area minus `WINDOW_FRAME_ROOM` for the frame), never below the least
     size (`shell.opening_size`, `show_on_screen` in `run_gui`). A test checks the least size with
-    Qt's style and a padded one, and writes the measured sizes and the screen's room to its
-    output.
+    Qt's style and a padded one (with the frame inside 1280x720 less a 48 px taskbar) and that
+    `show_on_screen` fits the window into such a screen, and writes the measured sizes and the
+    screen's room to its output.
   - The navigation (`gui/navigation/`, M8.12; the architect: "the batch-specific part should be
     indented"): a page's entry can have one entry below it, indented by the style's tree
     indentation (`PM_TreeViewIndentation`) and painted by `NavigationDelegate` like any entry
