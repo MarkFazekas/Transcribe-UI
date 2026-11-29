@@ -64,6 +64,9 @@ THREAD_TIMEOUT_S = 10
 SHORT_HOLD_S = 0.2
 CRASH_DETAIL = "detail kept for the log file"
 TESTS_DIR = Path(__file__).resolve().parent
+# `PRAGMA synchronous` values: NORMAL (no flush per commit in write-ahead log mode) and FULL (a flush per commit).
+SYNCHRONOUS_NORMAL = 1
+SYNCHRONOUS_FULL = 2
 
 
 @pytest.fixture
@@ -106,6 +109,15 @@ def test_fresh_start_creates_and_migrates_the_database(tmp_path: Path) -> None:
     assert tables == EXPECTED_TABLES
     assert _sqlite_value(database_file, "PRAGMA journal_mode") == "wal"
     assert _sqlite_value(database_file, "SELECT version_num FROM alembic_version") == HEAD
+
+
+def test_app_commits_survive_a_power_loss(tmp_path: Path) -> None:
+    """The app's state flushes every commit to disk (`synchronous` FULL); the test ports skip the flush."""
+    synchronous = []
+    for state in (LocalState(app_paths_under(tmp_path / "app")), seeded_ports(tmp_path / "tests").state):
+        with closing(state), state.open_database().engine.connect() as connection:
+            synchronous.append(connection.exec_driver_sql("PRAGMA synchronous").scalar())
+    assert synchronous == [SYNCHRONOUS_FULL, SYNCHRONOUS_NORMAL]
 
 
 def test_models_match_the_migrations(state: LocalState) -> None:

@@ -2627,7 +2627,8 @@ directories, the settings store, the locks and the lazily opened database.
   database with `database_too_new` instead): the revision rewrites the stored JSON, since readers do not migrate
   it (only the probe cache treats an unreadable row as a miss). A test asserts that the
   migrated schema equals the models (Alembic `compare_metadata`).
-- **Database**: WAL mode, `synchronous=FULL` (a commit survives a power loss), foreign keys
+- **Database**: WAL mode, `synchronous=FULL` (a commit survives a power loss; the test ports
+  pass `power_safe=False` for `NORMAL`, which an app crash cannot tell apart), foreign keys
   enforced, the driver's legacy transaction control stated explicitly with its implicit BEGIN
   turned off, and every transaction started with `BEGIN IMMEDIATE`, so threads queue on
   SQLite's busy timeout (30 s) instead of failing on a read-to-write upgrade; a transaction
