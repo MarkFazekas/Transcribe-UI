@@ -62,6 +62,8 @@ DURATIONS_REPORT = re.compile(r"^=+ slowest \d+ durations =+\n((?:[\d.]+s +[a-z]
 STEP_SUMMARY_VARIABLE = "GITHUB_STEP_SUMMARY"
 # Indent of the slowest tests under their step's line.
 SLOWEST_INDENT = "      "
+# `--split N/M`: ASCII digits only (`str.isdigit` also accepts "²", which `int` refuses).
+SPLIT_TEXT = re.compile(r"([0-9]+)/([0-9]+)")
 
 
 @dataclass(frozen=True)
@@ -74,9 +76,10 @@ class Split:
     @classmethod
     def parse(cls, text: str) -> "Split":
         """Parse `N/M` (shard N of M, 1 <= N <= M) for `--split`."""
-        group, slash, splits = text.partition("/")
-        if slash and group.isdigit() and splits.isdigit():
-            shard = cls(int(group), int(splits))
+        match = SPLIT_TEXT.fullmatch(text)
+        if match is not None:
+            group, splits = map(int, match.groups())
+            shard = cls(group, splits)
             if 1 <= shard.group <= shard.splits:
                 return shard
         message = f"expected N/M with 1 <= N <= M, got {text!r}"

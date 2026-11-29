@@ -5,8 +5,9 @@ name: release-desktop
 # job, and smoke-tests both on their own OS (docs/ai/plans/m8.md). Every leg uploads only its two
 # files, as they are (no archive): the executables, except the macOS GUI, which is
 # `Transcribe-UI.app` (ffmpeg and ffprobe inside it) in a disk image (A23). `release-check` (every
-# run, read-only) checks the eight files and renders the release notes; on `main` only, `publish`
-# makes them a GitHub Release with the FFmpeg source tarball (A25). A pull request publishes nothing.
+# run that builds, read-only) checks the eight files and renders the release notes; on `main` only,
+# `publish` makes them a GitHub Release with the FFmpeg source tarball (A25). A pull request
+# publishes nothing.
 on:
   # A pull request builds only when `scope` finds a packaging-relevant change or the
   # `release-build` label (below). No paths filter here: GitHub applies it to `labeled` events
@@ -86,6 +87,8 @@ jobs:
     #   restart of a frozen executable (`gui/settings/restart.py`), the window icon lookup
     #   (`gui/icon.py`) and the migration runner reading its folder (`state/upgrade.py`).
     # - The tests that run against the built ffmpeg (the push list's test exceptions).
+    # scripts/tests/test_release_desktop_scope.py runs `relevant` and this step over a table of
+    # paths and checks that the push `paths:` list above builds every path it finds relevant.
     if: github.event.action != 'labeled' || github.event.label.name == 'release-build'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -135,8 +138,9 @@ jobs:
           else
             reason="no packaging-relevant change (the release-build label forces a build)"
             # HEAD is the test merge, HEAD^1 the base. No rename detection, so a file moved out
-            # of a listed place counts too.
-            changed=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            # of a listed place counts too. Paths unquoted (core.quotePath=false): a quoted
+            # non-ASCII path would match no pattern.
+            changed=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)
             while IFS= read -r file; do
               if [ -n "$file" ] && relevant "$file"; then
                 build=true reason="packaging-relevant change: $file"
@@ -153,8 +157,10 @@ jobs:
     # scripts, which pin the image and packages this job installs); a hit costs seconds. A change
     # to this job's commands needs a CACHE_SALT bump in scripts/build_ffmpeg_pins.py. It runs on
     # every run that builds, so an entry evicted after a week unused is rebuilt before a build leg
-    # needs it. Windows is cross-compiled on Linux, so nothing here runs the programs; the build
-    # legs do. The entries saved on main also give ci.yml's Windows desktop tests their ffmpeg.
+    # needs it. A new macOS or Linux build is run (`verify`) before it is saved, so a broken one is
+    # never cached; Windows is cross-compiled on Linux, where its programs cannot run, so only the
+    # build legs (and ci.yml) run it. The entries saved on main also give ci.yml's Windows desktop
+    # tests their ffmpeg; a broken Windows entry needs a CACHE_SALT bump (docs/ai/tooling.md).
     # The later jobs need it, so they skip with it.
     name: ffmpeg (${{ matrix.platform }})
     needs: scope
@@ -235,6 +241,12 @@ jobs:
               chown -R "$OWNER" build
               exit "$status"
             '
+      - name: Check the new build before caching it (-buildconf against the configure line, -L LGPL)
+        # Not Windows: cross-compiled here, so its programs cannot run on this runner.
+        if: steps.lookup.outputs.cache-hit != 'true' && matrix.platform != 'windows-x64'
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: uv run --no-project scripts/build_ffmpeg.py verify --platform "$PLATFORM" "$FFMPEG_DIR"
       - name: Save the build
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
@@ -395,10 +407,11 @@ jobs:
           if-no-files-found: error
 
   release-check:
-    # Read-only, on every run: the eight files of the build legs (exactly those, none empty), the
-    # pinned FFmpeg source tarball (its first URL, checked against its SHA-256), the release notes
-    # in the job summary, and what `publish` would do on GitHub (a read; the read-only token sees
-    # no drafts). Needs every build leg, so a release has all eight files or none.
+    # Read-only, on every run that builds: the eight files of the build legs (exactly those, none
+    # empty), the pinned FFmpeg source tarball (its first URL, checked against its SHA-256), the
+    # release notes in the job summary, and what `publish` would do on GitHub (a read; the
+    # read-only token sees no drafts). Needs every build leg, so a release has all eight files or
+    # none.
     needs: build
     runs-on: ubuntu-24.04
     # The tarball's download (at most about 10 minutes) and the dry run's reads (at most about 10).
