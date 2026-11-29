@@ -17,6 +17,11 @@ env:
   TAG: latest
   WORK: /mnt/m811
 
+defaults:
+  run:
+    # `bash` means `bash -eo pipefail`: a failing command anywhere in a pipe fails the step.
+    shell: bash
+
 jobs:
   measure:
     runs-on: ubuntu-24.04
@@ -31,12 +36,19 @@ jobs:
           docker image prune --all --force
           sudo mkdir -p "$WORK"
           sudo chown "$(id -u):$(id -g)" "$WORK"
-          command -v unpigz || sudo apt-get install -y --no-install-recommends pigz
-          command -v zstd || sudo apt-get install -y --no-install-recommends zstd
-          avail=$(df --output=avail -B1G /mnt | tail -1)
-          if [ "$avail" -lt 40 ]; then echo "/mnt has only ${avail} GB free; need 40"; df -h; exit 1; fi
-          avail=$(df --output=avail -B1G / | tail -1)
-          if [ "$avail" -lt 32 ]; then echo "/ has only ${avail} GB free; need 32"; df -h; exit 1; fi
+          if ! command -v unpigz || ! command -v zstd; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends pigz zstd
+          fi
+          # /mnt holds the gzip, plain and zstd copies of the layers (~34 GB).
+          for need in /mnt:40 /:32; do
+            avail=$(df --output=avail -BG "${need%:*}" | tail -1 | tr -dc 0-9)
+            if [ "$avail" -lt "${need#*:}" ]; then
+              echo "${need%:*} has only ${avail} GB free; need ${need#*:}"
+              df -h
+              exit 1
+            fi
+          done
 
           # Docker's classic store (overlay2 graph driver), as the "Extracting" lines of a Runpod
           # pod log come from; the containerd image store unpacks differently.
@@ -46,6 +58,9 @@ jobs:
           sudo systemctl restart docker
 
           cat > "$WORK/lib.sh" <<'EOF'
+          # `timed` runs its command inside `if`, where `set -e` does not apply; pipefail still
+          # makes a failing command anywhere in a pipe fail it.
+          set -o pipefail
           # pigz_mode on|off: on lets dockerd decompress gzip with unpigz (Moby's default when
           # unpigz is on PATH); off sets MOBY_DISABLE_PIGZ, so Go's compress/gzip is used.
           pigz_mode() {
@@ -65,9 +80,10 @@ jobs:
             sync
             echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
           }
-          # timed NAME CMD...: run CMD and append "NAME<TAB>seconds" (or "failed") to results.tsv.
+          # timed NAME CMD...: run CMD and append "NAME<TAB>seconds" (or "failed") to results.tsv;
+          # returns CMD's status (callers that go on after a failure add `|| true`).
           timed() {
-            local name=$1 start end
+            local name=$1 start end status=0
             shift
             start=$(date +%s.%N)
             if "$@"; then
@@ -75,12 +91,15 @@ jobs:
               awk -v n="$name" -v a="$start" -v b="$end" 'BEGIN { printf "%s\t%.1f\n", n, b - a }' \
                 | tee -a "$WORK/results.tsv"
             else
+              status=$?
               printf '%s\tfailed\n' "$name" | tee -a "$WORK/results.tsv"
             fi
+            return "$status"
           }
-          # pull LABEL: cold `docker pull` of the published image, every output line time-stamped.
+          # pull LABEL: cold `docker pull` of the measured manifest (by digest, so it is the same
+          # image as the fetched layers), every output line time-stamped.
           pull() {
-            docker pull "$REPOSITORY:$TAG" 2>&1 \
+            docker pull "$REPOSITORY@$(cat "$WORK/digest")" 2>&1 \
               | while IFS= read -r line; do printf '%s %s\n' "$(date +%s.%N)" "$line"; done \
               > "$WORK/pull-$1.log"
           }
@@ -102,6 +121,7 @@ jobs:
           cat > "$WORK/m811.py" <<'EOF'
           """Helpers of measure-worker-pull.yml: registry metadata, archives, pull log, summary."""
 
+          import hashlib
           import json
           import os
           import pathlib
@@ -125,20 +145,40 @@ jobs:
                   return response.read()
 
 
-          def fetch_meta(tag):
-              """Write manifest, config and token; print `lNN digest size` per layer."""
+          def token():
+              """A fresh anonymous pull token (Docker Hub's expire after about 5 minutes)."""
               url = (
                   "https://auth.docker.io/token?service=registry.docker.io"
                   f"&scope=repository:{REPOSITORY}:pull"
               )
               with urllib.request.urlopen(url) as response:
-                  token = json.load(response)["token"]
-              manifest = json.loads(registry(f"manifests/{tag}", token, ACCEPT))
-              (WORK / "token").write_text(token)
-              (WORK / "manifest.json").write_text(json.dumps(manifest))
-              (WORK / "config.json").write_bytes(registry(f"blobs/{manifest['config']['digest']}", token))
+                  return json.load(response)["token"]
+
+
+          def print_token():
+              print(token())
+
+
+          def fetch_meta(tag):
+              """Write manifest, its digest and config; print `lNN digest size` per layer."""
+              fresh = token()
+              raw = registry(f"manifests/{tag}", fresh, ACCEPT)
+              manifest = json.loads(raw)
+              (WORK / "manifest.json").write_bytes(raw)
+              (WORK / "digest").write_text("sha256:" + hashlib.sha256(raw).hexdigest())
+              (WORK / "config.json").write_bytes(registry(f"blobs/{manifest['config']['digest']}", fresh))
               for index, layer in enumerate(manifest["layers"]):
                   print(f"l{index:02d} {layer['digest']} {layer['size']}")
+
+
+          def bake_layer():
+              """Print the lNN name of the model bake layer (found by its build step)."""
+              config = json.loads((WORK / "config.json").read_text())
+              steps = [h.get("created_by", "") for h in config["history"] if not h.get("empty_layer")]
+              matches = [index for index, step in enumerate(steps) if "engine.bake" in step]
+              if len(matches) != 1:
+                  sys.exit(f"expected one bake layer, found {matches}")
+              print(f"l{matches[0]:02d}")
 
 
           def archive(directory, tag):
@@ -213,11 +253,21 @@ jobs:
 
           if __name__ == "__main__":
               command, *args = sys.argv[1:]
-              {"fetch-meta": fetch_meta, "archive": archive, "pull-stats": pull_stats, "summary": summary}[command](*args)
+              commands = {
+                  "token": print_token,
+                  "fetch-meta": fetch_meta,
+                  "bake-layer": bake_layer,
+                  "archive": archive,
+                  "pull-stats": pull_stats,
+                  "summary": summary,
+              }
+              commands[command](*args)
           EOF
 
+          python3 -I "$WORK/m811.py" fetch-meta "$TAG" > "$WORK/layers.txt"
           {
             echo "## Host"
+            echo "Image: $REPOSITORY:$TAG = $(cat "$WORK/digest")"
             echo '```'
             echo "CPUs: $(nproc), $(lscpu | sed -n 's/^Model name: *//p')"
             docker info --format 'Docker {{.ServerVersion}}, storage driver {{.Driver}}'
@@ -244,9 +294,10 @@ jobs:
         run: |
           source "$WORK/lib.sh"
           mkdir -p "$WORK/gzip" "$WORK/raw" "$WORK/zstd" "$WORK/mixed"
-          python3 -I "$WORK/m811.py" fetch-meta "$TAG" > "$WORK/layers.txt"
+          # One fresh token per blob: a token outlives only a few minutes of downloading.
           fetch() {
-            xargs -P 4 -L 1 sh -c 'curl -sfL --retry 5 -H "Authorization: Bearer $(cat "$WORK/token")" \
+            xargs -P 4 -L 1 sh -c 'curl -sfL --retry 5 \
+              -H "Authorization: Bearer $(python3 -I "$WORK/m811.py" token)" \
               "https://registry-1.docker.io/v2/$REPOSITORY/blobs/$1" -o "$WORK/gzip/$0" \
               && test "$(stat -c %s "$WORK/gzip/$0")" = "$2"' < "$WORK/layers.txt"
           }
@@ -257,9 +308,9 @@ jobs:
             zstd -q -3 -T0 "$WORK/raw/$n" -o "$WORK/zstd/$n"
             ln -s "$WORK/zstd/$n" "$WORK/mixed/$n"
           done
-          # The model bake is the last layer: uncompressed in the mixed variant.
-          last=$(basename "$(ls "$WORK"/gzip/l* | tail -1)")
-          ln -sf "$WORK/raw/$last" "$WORK/mixed/$last"
+          # The model bake layer is uncompressed in the mixed variant.
+          bake=$(python3 -I "$WORK/m811.py" bake-layer)
+          ln -sf "$WORK/raw/$bake" "$WORK/mixed/$bake"
           for v in gzip raw zstd mixed; do python3 -I "$WORK/m811.py" archive "$WORK/$v" "m811:$v"; done
           df -h / /mnt
 
@@ -283,16 +334,16 @@ jobs:
           source "$WORK/lib.sh"
           pigz_mode on
           clean_docker
-          timed "docker load, gzip, unpigz" load "$WORK/gzip"
+          timed "docker load, gzip, unpigz" load "$WORK/gzip" || true
           pigz_mode off
           clean_docker
-          timed "docker load, gzip, Go gzip" load "$WORK/gzip"
+          timed "docker load, gzip, Go gzip" load "$WORK/gzip" || true
           clean_docker
-          timed "docker load, zstd -3" load "$WORK/zstd"
+          timed "docker load, zstd -3" load "$WORK/zstd" || true
           clean_docker
-          timed "docker load, zstd -3 + plain model layer" load "$WORK/mixed"
+          timed "docker load, zstd -3 + plain model layer" load "$WORK/mixed" || true
           clean_docker
-          timed "docker load, all plain tar" load "$WORK/raw"
+          timed "docker load, all plain tar" load "$WORK/raw" || true
           clean_docker
           for v in gzip zstd mixed raw; do
             clean_docker
@@ -302,6 +353,6 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          test -f "$WORK/results.tsv" || exit 0
+          test -f "$WORK/results.tsv" && test -f "$WORK/config.json" || exit 0
           python3 -I "$WORK/m811.py" summary >> "$GITHUB_STEP_SUMMARY"
           cat "$WORK/results.tsv"
