@@ -196,6 +196,7 @@ light2
 lineedit
 lineno
 linesep
+linters
 linkname
 linuxfb
 liveness

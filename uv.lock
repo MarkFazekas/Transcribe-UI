@@ -2829,7 +2829,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "actionlint-py" },
     { name = "babel" },
     { name = "flake8" },
     { name = "flake8-annotations" },
@@ -2853,12 +2852,15 @@ dev = [
     { name = "pytest-xdist" },
     { name = "pyyaml" },
     { name = "ruff" },
-    { name = "shellcheck-py" },
     { name = "types-boto3", extra = ["s3"] },
     { name = "types-pyinstaller" },
     { name = "types-pyyaml" },
     { name = "tzdata" },
     { name = "wemake-python-styleguide" },
+]
+lint-ci = [
+    { name = "actionlint-py" },
+    { name = "shellcheck-py" },
 ]
 
 [package.metadata]
@@ -2866,7 +2868,6 @@ requires-dist = [{ name = "transcribe-contracts", editable = "packages/contracts
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "actionlint-py", specifier = ">=1.7.12" },
     { name = "babel", specifier = ">=2.17" },
     { name = "flake8", specifier = ">=7.3.0,<8" },
     { name = "flake8-annotations", specifier = ">=3.2.0" },
@@ -2890,12 +2891,15 @@ dev = [
     { name = "pytest-xdist", specifier = ">=3.8.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "ruff", specifier = ">=0.16.0" },
-    { name = "shellcheck-py", specifier = ">=0.11" },
     { name = "types-boto3", extras = ["s3"], specifier = ">=1.44.12" },
     { name = "types-pyinstaller", specifier = ">=6.22" },
     { name = "types-pyyaml", specifier = ">=6.0.12" },
     { name = "tzdata", specifier = ">=2026.6" },
     { name = "wemake-python-styleguide", specifier = ">=1.7.0" },
+]
+lint-ci = [
+    { name = "actionlint-py", specifier = ">=1.7.12" },
+    { name = "shellcheck-py", specifier = ">=0.11" },
 ]
 
 [[package]]

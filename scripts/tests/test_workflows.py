@@ -1,16 +1,18 @@
 """The structure of the GitHub workflows: what a later edit must not break silently.
 
-Every workflow: each job has a timeout and each action is pinned by its commit SHA with the
-version as a comment (the form Dependabot updates). `ci.yml`: one paths filter per check target,
-each covering its member's folder; every push to `main` runs on its own; the split legs name
-every shard of one suite, whose durations file parses, and the shards together collect exactly the
-whole suite (pytest-split guarantees it by construction; this guards an upgrade or a changed
-option: each shard is collected, not run, with the command `scripts/check.py --split` builds).
-`release-desktop.yml`: a pull request
-starts on a label without a paths filter, every job waits for `scope`, `publish` stays on
-`main`, and the label is spelled the same everywhere.
+Every workflow: each job has a timeout, each action is pinned by its commit SHA with the version
+as a comment (the form Dependabot updates), every uv is the same pinned version, and only the
+tooling lint installs the workflow linters (`lint-ci`). `ci.yml`: one paths filter per check
+target, each covering its member's folder; every push to `main` runs on its own; `ci-ok` always
+runs and needs every other job; the split legs name every shard of one suite, whose durations
+file parses, and the shards together collect exactly the suite's selected tests (pytest-split
+guarantees it by construction; this guards an upgrade or a changed option: each shard and the
+whole suite are collected, not run, with the commands `scripts/check.py` builds).
+`release-desktop.yml`: a pull request starts on a label without a paths filter, every job waits
+for `scope`, `publish` stays on `main`, and the label is spelled the same everywhere.
 """
 
+import contextlib
 import json
 import re
 import subprocess
@@ -47,18 +49,36 @@ MAIN_ONLY = (
     "github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')"
 )
 
-# Seconds one shard's collection may take (a few seconds warm, about 20 cold).
+# Seconds one collection may take (a few seconds warm, about 20 cold).
 COLLECT_TIMEOUT_S = 300
-# The summary of a deselecting collection: selected/total ("833/2269 tests collected").
-COLLECTED = re.compile(r"^(?P<selected>\d+)/(?P<total>\d+) tests collected", re.MULTILINE)
+# The aggregate job of the ci workflow, the only required check.
+AGGREGATE_JOB = "ci-ok"
+# The setup-uv action, whose `version` input pins uv.
+SETUP_UV = "astral-sh/setup-uv@"
+# A `version` input naming the workflow's `UV_VERSION`.
+UV_VERSION_INPUT = "${{ env.UV_VERSION }}"
+# The dependency group of the workflow linters, installed only where the tooling is linted.
+LINT_GROUP_EXCLUDED = ("--no-group lint-ci", '"${no_lint_ci[@]}"')
+# `uv sync` options that leave the default groups (and so `lint-ci`) out anyway.
+WITHOUT_DEFAULT_GROUPS = ("--no-dev", "--only-")
+# `uv run` options that never sync the environment.
+NO_SYNC = ("--no-sync", "--no-project")
 
 type Mapping = dict[str, Any]
+# The test ids a collection selected.
+type Collection = list[str]
 
 
 def load(path: Path) -> Mapping:
     """Return a parsed workflow, with its `on` triggers under `"on"` (YAML 1.1 reads the key as True)."""
     raw: dict[str | bool, Any] = yaml.safe_load(path.read_text(encoding=ENCODING))
     return {"on" if key is True else str(key): setting for key, setting in raw.items()}
+
+
+def jobs_of(path: Path) -> Mapping:
+    """Return a workflow's jobs by name."""
+    jobs: Mapping = load(path)["jobs"]
+    return jobs
 
 
 def workflow_paths() -> list[Path]:
@@ -86,7 +106,7 @@ def ancestors(jobs: Mapping, name: str) -> set[str]:
 
 def ci_filters() -> Mapping:
     """Return ci.yml's paths filters (the `changes` job's `filters` text, parsed)."""
-    steps = load(CI)["jobs"]["changes"]["steps"]
+    steps = jobs_of(CI)["changes"]["steps"]
     filters: Mapping = next(yaml.safe_load(step["with"]["filters"]) for step in steps if step.get("id") == "filter")
     return filters
 
@@ -102,7 +122,7 @@ def flattened(patterns: list[Any]) -> list[str]:
 @pytest.mark.parametrize("path", workflow_paths(), ids=lambda path: path.name)
 def test_every_job_has_a_timeout(path: Path) -> None:
     """A hung job fails within its own limit instead of GitHub's six hours."""
-    jobs = load(path)["jobs"]
+    jobs = jobs_of(path)
     without = [name for name, job in jobs.items() if not isinstance(job.get("timeout-minutes"), int)]
     assert not without
 
@@ -136,7 +156,7 @@ def test_every_push_to_main_runs_on_its_own() -> None:
 
 def split_legs() -> dict[str, list[Split]]:
     """Return the split legs of ci.yml's test matrix: each target's shards."""
-    steps = load(CI)["jobs"]["changes"]["steps"]
+    steps = jobs_of(CI)["changes"]["steps"]
     script = next(step["run"] for step in steps if step.get("id") == "matrix")
     legs = {}
     for match in SPLIT_LEGS.finditer(script):
@@ -161,8 +181,8 @@ def test_the_split_legs_cover_every_shard() -> None:
         )
 
 
-def _collect(target: Target, shard: Split) -> subprocess.Popen[str]:
-    """Start collecting one shard of the target's suite, as `check.py --only test --split` runs it."""
+def _collect(target: Target, shard: Split | None) -> subprocess.Popen[str]:
+    """Start collecting the target's suite or one shard of it, as `check.py --only test [--split]` runs it."""
     step = build_steps(target, fix=False, parts=frozenset((Part.TEST,)), split=shard)[0]
     return subprocess.Popen(
         [*step.argv, "--collect-only"],
@@ -174,26 +194,98 @@ def _collect(target: Target, shard: Split) -> subprocess.Popen[str]:
     )
 
 
-def _collected(process: subprocess.Popen[str]) -> tuple[list[str], int]:
-    """Return a shard's test ids and the size of the whole suite."""
+def _collected(process: subprocess.Popen[str]) -> Collection:
+    """Return the test ids a collection selected (after `-m "not integration"` and the shard)."""
     output, _ = process.communicate(timeout=COLLECT_TIMEOUT_S)
     assert process.returncode == 0, output
-    summary = COLLECTED.search(output)
-    assert summary is not None, output
-    return [line for line in output.splitlines() if "::" in line], int(summary["total"])
+    return [line for line in output.splitlines() if "::" in line]
+
+
+def _stop(process: subprocess.Popen[str]) -> None:
+    """Kill a collection that is still running (another one failed or timed out)."""
+    if process.poll() is None:
+        process.kill()
+        process.communicate()
+
+
+def collect_all(target: Target, shards: list[Split]) -> tuple[Collection, list[Collection]]:
+    """Return the selected tests of the whole suite and of each shard, all collected at once."""
+    with contextlib.ExitStack() as running:
+        processes = [_collect(target, None), *(_collect(target, shard) for shard in shards)]
+        for started in processes:
+            running.callback(_stop, started)
+        whole, *parts = [_collected(process) for process in processes]
+    return whole, parts
 
 
 def test_the_shards_together_are_the_whole_suite() -> None:
-    """The shards of each split leg share no test and together hold every test of the suite."""
+    """The shards of each split leg share no test and together select exactly the suite's tests."""
+    legs = split_legs()
+    assert legs
     targets = {target.name: target for target in discover_targets()}
-    for name, shards in split_legs().items():
-        running = [_collect(targets[name], shard) for shard in shards]
-        collected = [_collected(process) for process in running]
-        ids = [test for tests, _ in collected for test in tests]
-        totals = {total for _, total in collected}
-        assert len(totals) == 1
-        assert (len(ids), len(set(ids))) == (totals.pop(), len(ids))
-        assert all(tests for tests, _ in collected)
+    for name, shards in legs.items():
+        whole, parts = collect_all(targets[name], shards)
+        ids = [test for part in parts for test in part]
+        assert all(parts)
+        assert len(ids) == len(set(ids)), "a test is in two shards"
+        assert set(ids) == set(whole), "the shards miss or add tests against the unsplit collection"
+
+
+def test_ci_ok_needs_every_job() -> None:
+    """The required check always runs and waits for every other job, so no failure escapes it."""
+    jobs = jobs_of(CI)
+    aggregate = jobs[AGGREGATE_JOB]
+    assert aggregate["if"] == "always()"
+    assert set(needed(aggregate)) == set(jobs) - {AGGREGATE_JOB}
+
+
+def _uv_version(step: Mapping, workflow: Mapping) -> str:
+    """Return the uv version a setup-uv step pins (empty when none), resolving the workflow's `UV_VERSION`."""
+    version = str(step.get("with", {}).get("version", ""))
+    return str(workflow["env"]["UV_VERSION"]) if version == UV_VERSION_INPUT else version
+
+
+def uv_versions() -> dict[str, str]:
+    """Return each setup-uv step's pinned uv version, by workflow, job and step position."""
+    versions = {}
+    for path in workflow_paths():
+        workflow = load(path)
+        steps = [
+            (f"{path.name}:{name}:{position}", step)
+            for name, job in workflow["jobs"].items()
+            for position, step in enumerate(job.get("steps", []))
+        ]
+        for place, step in steps:
+            if str(step.get("uses", "")).startswith(SETUP_UV):
+                versions[place] = _uv_version(step, workflow)
+    return versions
+
+
+def test_every_workflow_pins_the_same_uv() -> None:
+    """Every setup-uv step installs one known uv, the same everywhere (Dependabot does not bump it)."""
+    versions = uv_versions()
+    assert versions
+    assert len(set(versions.values())) == 1, versions
+    assert re.fullmatch(r"\d+\.\d+\.\d+", next(iter(versions.values())))
+
+
+def _commands(path: Path) -> list[str]:
+    """Return a workflow's lines that are not comments."""
+    lines = (line.strip() for line in path.read_text(encoding=ENCODING).splitlines())
+    return [line for line in lines if not line.startswith("#")]
+
+
+@pytest.mark.parametrize("path", workflow_paths(), ids=lambda path: path.name)
+def test_lint_ci_only_in_the_tooling_lint(path: Path) -> None:
+    """Every `uv sync` that takes the default groups leaves `lint-ci` out; `uv run` never syncs."""
+    lines = _commands(path)
+    syncs = [
+        line for line in lines if "uv sync" in line and not any(option in line for option in WITHOUT_DEFAULT_GROUPS)
+    ]
+    runs = [line for line in lines if re.search(r"\buv run\b", line)]
+    with_linters = [line for line in syncs if not any(option in line for option in LINT_GROUP_EXCLUDED)]
+    syncing_runs = [line for line in runs if not any(option in line for option in NO_SYNC)]
+    assert (with_linters, syncing_runs) == ([], [])
 
 
 def test_a_label_starts_a_pull_request_run() -> None:
@@ -205,7 +297,7 @@ def test_a_label_starts_a_pull_request_run() -> None:
 
 def test_every_release_job_waits_for_scope() -> None:
     """`ffmpeg` runs only when `scope` decides to build; every other job needs it, directly or not."""
-    jobs = load(RELEASE_DESKTOP)["jobs"]
+    jobs = jobs_of(RELEASE_DESKTOP)
     assert needed(jobs["ffmpeg"]) == ["scope"]
     assert "needs.scope.outputs.build == 'true'" in jobs["ffmpeg"]["if"]
     waiting = [name for name in jobs if name != "scope" and "scope" not in ancestors(jobs, name)]
@@ -214,7 +306,7 @@ def test_every_release_job_waits_for_scope() -> None:
 
 def test_publish_stays_on_main() -> None:
     """Only a push to main or a dispatch on main publishes, in the `desktop-release` environment."""
-    publish = load(RELEASE_DESKTOP)["jobs"]["publish"]
+    publish = jobs_of(RELEASE_DESKTOP)["publish"]
     assert (publish["if"], publish["environment"]) == (MAIN_ONLY, "desktop-release")
 
 

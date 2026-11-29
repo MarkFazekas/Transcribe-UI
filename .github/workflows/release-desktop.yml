@@ -56,8 +56,8 @@ env:
   # Only uv's own CPython (python-build-standalone): never a Python found on the runner (a
   # Homebrew build for a newer macOS than the floor, the manylinux image's static ones).
   UV_PYTHON_PREFERENCE: only-managed
-  # uv itself, pinned (as in reaper.yml: the local uv version), so a release never picks up a new
-  # uv unreviewed. Dependabot does not bump it; change it with reaper.yml's.
+  # uv itself, pinned to the version every workflow pins (scripts/tests/test_workflows.py checks
+  # they agree), so a release never picks up a new uv unreviewed. Dependabot does not bump it.
   UV_VERSION: "0.11.8"
   # The Linux build container (AlmaLinux 9, glibc 2.34; PySide6's Linux wheel needs 2.34) is
   # pinned in scripts/build_ffmpeg_pins.py, since ffmpeg's cache key must cover it; each job
@@ -321,11 +321,12 @@ jobs:
           uv run --no-project scripts/build_ffmpeg.py verify --platform "${{ matrix.platform }}" --first-on-path "$FFMPEG_DIR"
       - name: Desktop media tests on the built ffmpeg
         # In their own environment (with the dev tools), so the build environment never gets
-        # them; the built programs first on PATH, as in the step before.
+        # them; without the workflow linters (`lint-ci`), whose install downloads actionlint from
+        # GitHub. The built programs first on PATH, as in the step before.
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/test-env
         run: |
-          uv sync --locked --all-packages
+          uv sync --locked --all-packages --no-group lint-ci
           export PATH="$PWD/$FFMPEG_DIR:$PATH"
           uv run --no-sync pytest -p no:pytest-qt apps/desktop/tests/test_media_ffmpeg.py apps/desktop/tests/test_batches_ffprobe.py
       - id: stamp

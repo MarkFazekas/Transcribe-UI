@@ -1,10 +1,11 @@
 [general]
 contrib=contrib-title-conventional-commits
 ignore=body-is-missing
-regex-style-search=True
 
-# Dependabot's commits quote release notes and links in body lines over 80 characters; their
-# titles are still checked.
+# Dependabot's commits: a title like "ci: bump <action> from <x> to <y> in the actions group"
+# can pass 72 characters, and the bodies quote release notes (long links and lines, trailing
+# whitespace, tabs). The conventional-commit title is still checked; the squash subject is
+# shortened at merge time.
 [ignore-by-author-name]
 regex=^dependabot\[bot\]$
-ignore=body-max-line-length
+ignore=title-max-length,body-max-line-length,body-trailing-whitespace,body-hard-tab

@@ -18,6 +18,11 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # uv itself, pinned to the version every workflow pins (scripts/tests/test_workflows.py checks
+  # they agree), so CI never picks up a new uv unreviewed. Dependabot does not bump it.
+  UV_VERSION: "0.11.8"
+
 jobs:
   changes:
     runs-on: ubuntu-24.04
@@ -116,9 +121,22 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
-      - run: uv sync --locked --all-packages
-      - run: uv run scripts/check.py --only lint ${{ matrix.target }}
+      # The workflow linters (dependency group `lint-ci`) only where the tooling is linted: their
+      # install downloads actionlint from GitHub (pyproject.toml). `uv run --no-sync`, since a
+      # syncing `uv run` would install the default groups, `lint-ci` among them.
+      - name: Install (the workflow linters only for the tooling target)
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          no_lint_ci=(--no-group lint-ci)
+          if [ "$TARGET" = tooling ]; then no_lint_ci=(); fi
+          uv sync --locked --all-packages "${no_lint_ci[@]}"
+      - name: Lint
+        env:
+          TARGET: ${{ matrix.target }}
+        run: uv run --no-sync scripts/check.py --only lint "$TARGET"
 
   # pytest per target and OS (and shard, where `split` is set); the 10 slowest tests go to the
   # log and the job summary.
@@ -143,6 +161,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
       - name: Install ffmpeg (worker decode tests, desktop media tests)
         if: runner.os == 'Linux' && (matrix.target == 'worker' || matrix.target == 'desktop')
@@ -218,16 +237,18 @@ jobs:
           }
           Write-Host "::error::ffmpeg and ffprobe are not usable after 3 Chocolatey attempts"
           exit 1
-      - run: uv sync --locked --all-packages
+      # Without the workflow linters (only the tooling lint runs them); `--no-sync` below keeps
+      # `uv run` from installing them.
+      - run: uv sync --locked --all-packages --no-group lint-ci
       - name: Run the tests (one shard where the leg is split)
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
           SPLIT: ${{ matrix.split }}
-        run: uv run scripts/check.py --only test --slowest ${SPLIT:+--split "$SPLIT"} "$TARGET"
+        run: uv run --no-sync scripts/check.py --only test --slowest ${SPLIT:+--split "$SPLIT"} "$TARGET"
       - name: Render the README's screenshots into a temporary folder (the tour must pass; no pixel check)
         if: runner.os == 'Linux' && matrix.target == 'desktop'
-        run: uv run scripts/screenshots.py --out "$RUNNER_TEMP/screenshots"
+        run: uv run --no-sync scripts/screenshots.py --out "$RUNNER_TEMP/screenshots"
 
   gitlint:
     if: github.event_name == 'pull_request'
@@ -242,6 +263,7 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --locked --only-dev
       - name: Conventional commit titles

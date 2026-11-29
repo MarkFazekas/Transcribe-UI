@@ -124,5 +124,5 @@ def test_slowest_tests_of_a_real_pytest_run(tmp_path: Path) -> None:
     )
     assert completed.returncode == 0, completed.stdout
     lines = check.slowest_tests(check.StepOutcome(check.PYTEST_TITLE, 0, completed.stdout, PYTEST_S))
-    assert len(lines) == 1
-    assert lines[0].endswith(" call     test_sample.py::test_slow")
+    # Other phases may pass the 5 ms floor too on a loaded machine; the slow call must be there.
+    assert any(line.endswith(" call     test_sample.py::test_slow") for line in lines), lines
