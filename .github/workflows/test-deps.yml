@@ -1,0 +1,137 @@
+name: test-deps
+
+# Temporary investigation of hidden dependencies between the tests (order and parallel runs),
+# removed again before the pytest-xdist pull request is merged. Each leg runs one target in one
+# mode and always runs every test: the junit XML (execution order, worker, outcome) is uploaded
+# and the result, failures and durations go to the job summary.
+on:
+  push:
+    branches: [test/xdist]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-deps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: ${{ matrix.target }}, ${{ matrix.os }}, ${{ matrix.mode }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+        target: [desktop, worker, contracts, tooling]
+        # serial: file order, the baseline time and the slowest tests. random-N: pytest-randomly
+        # with a fixed seed. load/loadfile: pytest-xdist on every CPU with that distribution.
+        mode: [serial, random-1, random-2, random-3, load, loadfile]
+        exclude:
+          # Only the desktop app ships on Windows; the other targets run on Linux alone.
+          - {os: windows-2025, target: worker}
+          - {os: windows-2025, target: contracts}
+          - {os: windows-2025, target: tooling}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          enable-cache: true
+      - name: Install ffmpeg (worker decode tests, desktop media tests)
+        if: runner.os == 'Linux' && (matrix.target == 'worker' || matrix.target == 'desktop')
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+      - name: Install the libraries Qt loads offscreen (desktop GUI tests, the icon script's tests)
+        if: runner.os == 'Linux' && (matrix.target == 'desktop' || matrix.target == 'tooling')
+        run: >-
+          sudo apt-get install -y -qq --no-install-recommends
+          libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - name: Install ffmpeg (desktop media tests)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        # Same as ci.yml: up to three attempts, an attempt counts once the shims run.
+        run: |
+          $bin = Join-Path $env:ChocolateyInstall 'bin'
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            $force = @()
+            if ($attempt -gt 1) { $force = @('--force') }
+            choco install ffmpeg --yes --no-progress @force
+            $ok = $true
+            foreach ($tool in 'ffmpeg', 'ffprobe') {
+              try {
+                & (Join-Path $bin "$tool.exe") -version | Out-Null
+                if ($LASTEXITCODE -ne 0) { $ok = $false }
+              } catch {
+                $ok = $false
+              }
+            }
+            if ($ok) {
+              $bin | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+              exit 0
+            }
+            Write-Warning "ffmpeg install attempt $attempt did not produce working shims"
+            if ($attempt -lt 3) { Start-Sleep -Seconds 30 }
+          }
+          Write-Host "::error::ffmpeg and ffprobe are not usable after 3 Chocolatey attempts"
+          exit 1
+      - run: uv sync --locked --all-packages
+      - name: pytest (${{ matrix.mode }})
+        id: pytest
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          case "$TARGET" in
+            desktop) path=apps/desktop/tests; plugins=() ;;
+            worker) path=apps/worker/tests; plugins=(-p no:pytest-qt) ;;
+            contracts) path=packages/contracts/tests; plugins=(-p no:pytest-qt) ;;
+            tooling) path=scripts/tests; plugins=(-p no:pytest-qt) ;;
+          esac
+          case "$MODE" in
+            serial) mode=() ;;
+            random-1) mode=(-p randomly --randomly-seed=1001) ;;
+            random-2) mode=(-p randomly --randomly-seed=2002) ;;
+            random-3) mode=(-p randomly --randomly-seed=3003) ;;
+            load) mode=(-n auto --dist load) ;;
+            loadfile) mode=(-n auto --dist loadfile) ;;
+          esac
+          started=$(date +%s)
+          set +e
+          uv run --no-sync pytest -v -p no:cacheprovider --durations=25 --junitxml=junit.xml \
+            "${plugins[@]}" "${mode[@]}" "$path" 2>&1 | tee pytest.log
+          status=${PIPESTATUS[0]}
+          set -e
+          echo "wall_s=$(( $(date +%s) - started ))" >> "$GITHUB_OUTPUT"
+          exit "$status"
+      - name: Summary
+        if: always() && steps.pytest.outcome != 'skipped'
+        shell: bash
+        env:
+          LEG: ${{ matrix.target }}, ${{ matrix.os }}, ${{ matrix.mode }}
+          WALL_S: ${{ steps.pytest.outputs.wall_s }}
+        run: |
+          {
+            echo "## $LEG"
+            echo
+            echo "Wall clock of the pytest step: ${WALL_S:-?} s"
+            echo
+            echo '```'
+            grep -E '^Using --randomly-seed|^(FAILED|ERROR) |^=+ .*(passed|failed|error).* =+$' pytest.log || true
+            echo '```'
+            echo
+            echo '<details><summary>Slowest 25</summary>'
+            echo
+            echo '```'
+            sed -n '/slowest 25 durations/,/^=/p' pytest.log || true
+            echo '```'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.pytest.outcome != 'skipped'
+        with:
+          name: junit-${{ matrix.target }}-${{ matrix.os }}-${{ matrix.mode }}
+          path: |
+            junit.xml
+            pytest.log
+          retention-days: 14
