@@ -3394,11 +3394,11 @@ Few unit tests; mostly regression and flow tests:
   - Interruption tests (`support/interrupt.py`): a `Tripwire` fires a simulated kill or a
     cancel before or after call number `at` of R2 (`TripStore`) or the media tools
     (`TripMedia`); the test loops `at` = 1, 2, ... until the wire no longer fires, each attempt
-    on its own bucket. The longest loops (`run_upload`, `cleanup_cloud`) seed the world every
-    attempt starts from once, as a `support/templates.py` `Template`, and copy it (local state
-    folder, bucket objects) per attempt; the attempts share one boto3 client per connection
-    settings (`support/buckets.py` `shared_r2_clients`; the app builds one per request, which
-    loads the S3 service model).
+    on its own bucket. The longest loops (`run_upload`, `cleanup_cloud`, `create_retry_batch`)
+    seed the world every attempt starts from once, as a `support/templates.py` `Template`, and
+    copy it (local state folder, bucket objects) per attempt; the attempts share one boto3
+    client per connection settings (`support/buckets.py` `shared_r2_clients`; the app builds
+    one per request, which loads the S3 service model).
   - The copies share the template's media tree read-only (`RunsWorld.tree_root`); the loops
     assert at the end that its files' names, sizes and mtimes are unchanged.
   - Golden files live in `apps/desktop/tests/golden/` and are compared byte for byte;

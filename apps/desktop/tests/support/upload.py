@@ -12,7 +12,6 @@ from sqlalchemy import select
 
 from support.batch_backend import ids_of, run_ok
 from support.batches import (
-    FILM,
     FIRST_BATCH_ID,
     MEDIA,
     MEDIA_ROOT,
@@ -200,9 +199,3 @@ def open_uploads(bucket: str = TEST_BUCKET) -> int:
     """Return how many multipart uploads are open in the bucket."""
     listed = shared_client().list_multipart_uploads(Bucket=bucket)
     return len(listed.get("Uploads", []))
-
-
-# The film's source path under a world's root, for the tests that edit it.
-def film_path(world: RunsWorld) -> Path:
-    """Return the film's source path (in the template's tree for a copied world)."""
-    return source_path(world.tree_root, FILM)

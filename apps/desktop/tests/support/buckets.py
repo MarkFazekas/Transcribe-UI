@@ -1,5 +1,6 @@
 """Extra moto buckets (one per parity leg of the upload tests, or per interrupted attempt) and shared R2 clients (plan m5 M5.10)."""
 
+import threading
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from functools import cache
@@ -101,11 +102,12 @@ type _ClientKey = tuple[str, str, str, ClientLimits]
 
 
 class _ClientCache:
-    """R2 clients of the interruption tests, by connection settings (single-threaded tests only)."""
+    """R2 clients of the interruption tests, by connection settings (the upload's worker threads share it)."""
 
     def __init__(self) -> None:
         """Start empty."""
         self.clients: dict[_ClientKey, S3Client] = {}
+        self._lock = threading.Lock()
 
     def __call__(self, credentials: R2Credentials, limits: ClientLimits) -> "S3Client":
         """Return the client of the settings, built on first use."""
@@ -115,9 +117,10 @@ class _ClientCache:
             credentials.secret_access_key.get_secret_value(),
             limits,
         )
-        if key not in self.clients:
-            self.clients[key] = r2_client(credentials, limits)
-        return self.clients[key]
+        with self._lock:
+            if key not in self.clients:
+                self.clients[key] = r2_client(credentials, limits)
+            return self.clients[key]
 
 
 # The shared clients.

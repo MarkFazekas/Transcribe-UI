@@ -10,7 +10,7 @@ from contextlib import closing
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
-from typing import Any, ClassVar, Final
+from typing import ClassVar, Final
 
 import pytest
 from alembic import command as alembic_command
@@ -26,7 +26,12 @@ from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.classes import ErrorBody, ErrorResponse, GetAppInfoRequest, Response
 from transcribe_ui.api.schema import response_adapter
 from transcribe_ui.cli.constants import EXIT_ERROR, EXIT_OK
-from transcribe_ui.state.constants import MIGRATIONS_FOLDER, MIGRATIONS_PACKAGE
+from transcribe_ui.state.constants import (
+    DATABASE_BUSY_TIMEOUT_S,
+    MIGRATIONS_FOLDER,
+    MIGRATIONS_PACKAGE,
+    RUNS_LOCK_WAIT_S,
+)
 from transcribe_ui.state.database import compare_and_set_phase
 from transcribe_ui.state.errors import (
     BatchNotFoundError,
@@ -36,6 +41,7 @@ from transcribe_ui.state.errors import (
     StateUnavailableError,
 )
 from transcribe_ui.state.models import Base, BatchRow, RunRow
+from transcribe_ui.state.paths import AppPaths
 from transcribe_ui.state.store import LocalState
 
 GET_APP_INFO = GetAppInfoRequest(action="get_app_info")
@@ -117,9 +123,21 @@ class _RecordingState(LocalState):
 
     built: ClassVar[list[LocalState]] = []
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:  # noqa: ANN401 -- passed on unchanged
+    def __init__(
+        self,
+        paths: AppPaths,
+        *,
+        runs_lock_wait_s: float = RUNS_LOCK_WAIT_S,
+        busy_timeout_s: float = DATABASE_BUSY_TIMEOUT_S,
+        power_safe: bool = True,
+    ) -> None:
         """Build the state and keep it."""
-        super().__init__(*args, **kwargs)
+        super().__init__(
+            paths,
+            runs_lock_wait_s=runs_lock_wait_s,
+            busy_timeout_s=busy_timeout_s,
+            power_safe=power_safe,
+        )
         self.built.append(self)
 
 
