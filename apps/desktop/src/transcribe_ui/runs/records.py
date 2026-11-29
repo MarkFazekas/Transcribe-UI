@@ -156,6 +156,17 @@ def open_runs(state: LocalState) -> list[RunInfo]:
         return [run_info(row) for row in session.scalars(query)]
 
 
+def open_run_ids(state: LocalState) -> list[str]:
+    """Return the ids of every local run that is not final (a status this version does not know included).
+
+    Reads the status alone, so a run whose payload this version cannot read still counts.
+    """
+    query = select(RunRow.run_id, RunRow.status).order_by(RunRow.run_id)
+    with state.session() as session:
+        rows = session.execute(query).all()
+    return [run_id for run_id, status in rows if status not in FINAL_RUN_STATUSES]
+
+
 def cancel_local_run(
     state: LocalState,
     run_id: str | None,

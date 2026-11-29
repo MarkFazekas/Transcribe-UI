@@ -1382,8 +1382,9 @@ the cloud setup ([`setup_cloud`](#setup_cloud)).
   plan you confirmed.
 - Notable errors: `run_active`, `nothing_to_launch`, `cloud_not_set_up`, `cloud_setup_outdated`,
   `cloud_volume_duplicated`, `launch_refused`, `cleanup_pending`, `credentials_missing`,
-  `runpod_key_rejected`, `runpod_key_read_only` (a "Read Only" key, refused before anything is
-  recorded), `cloud_unreachable`.
+  `runpod_key_rejected`, `runpod_key_read_only` (a "Read Only" key: refused before it is asked to
+  confirm or anything is recorded, or, when the key's probes could not be made, by the pod
+  request, which then ends the run `launch_failed`), `cloud_unreachable`.
 
 ```json
 {
@@ -1555,18 +1556,23 @@ R2 and those already downloaded stay. The next start of transcription needs
 [`setup_cloud`](#setup_cloud) again, which creates a new, empty volume. Needs the database and the
 Runpod key with write permission.
 
-- Request fields: `confirm` (default `false`).
+- Request fields: `confirm_volume_ids` (default none): the ids the question listed, its `set_to`.
+  They must be exactly the volumes found when the request runs; otherwise you are asked again
+  with the new list (`details.changed` is `true`), so nothing is deleted that you were not
+  shown.
 - Response: `name` and `deleted_volume_ids`; an empty list when there was no volume to delete
   (then nothing is asked).
-- Confirmations: `delete_backup_volume` (field `confirm`, `set_to` `true`; `details.volume_ids`).
+- Confirmations: `delete_backup_volume` (field `confirm_volume_ids`, `set_to` the list of ids;
+  `details.volume_ids`).
 - Notable errors: `cloud_volume_in_use` (a run of this computer has not ended, or a cloud machine
-  or a waiting machine request of the app exists; `details.run_ids`, `details.pod_ids`,
+  or a machine request of the app may still use it; `details.run_ids`, `details.pod_ids`,
   `details.queued_pod_ids`, or `details.volume_ids` when Runpod says the volume is still
-  mounted), `runpod_key_read_only`, `runpod_key_missing_scope` (`volumes:write`),
-  `cloud_unreachable`. A failure part-way leaves the rest; send the request again.
+  mounted), `runpod_key_read_only` (asked about nothing), `runpod_key_missing_scope`
+  (`volumes:write`), `runpod_key_rejected`, `credentials_missing`, `cloud_unreachable`. A failure
+  part-way leaves the rest; send the request again and confirm what is left.
 
 ```json
-{"action": "delete_backup_volume", "confirm": true}
+{"action": "delete_backup_volume", "confirm_volume_ids": ["gsb_7919"]}
 ```
 
 ```json

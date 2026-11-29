@@ -389,18 +389,28 @@
     },
     "DeleteBackupVolumeRequest": {
       "additionalProperties": false,
-      "description": "Delete the Global Volume of the worker's result backups (every one with the app's name); needs `confirm`.\n\nThe backups on it are lost for good; the next start of transcription needs the cloud setup\nagain, which creates a new, empty volume. Refused while a run of this computer has not ended\nor Runpod lists a live pod or a waiting queued pod of the app (`cloud_volume_in_use`), and\nfor a key without `volumes:write` (`runpod_key_read_only` for a read-only key). Without a\nvolume the answer lists none and nothing is asked.",
+      "description": "Delete the Global Volume of the worker's result backups (every one with the app's name); needs confirming.\n\nThe backups on it are lost for good; the next start of transcription needs the cloud setup\nagain, which creates a new, empty volume. `confirm_volume_ids` must name exactly the volumes\nfound now (the ids the question listed); otherwise the answer asks again with the new list,\nso no volume is deleted that the user was not shown. Refused while a run of this computer has\nnot ended or Runpod lists a live pod or an active queued pod of the app\n(`cloud_volume_in_use`), for a read-only key (`runpod_key_read_only`) and for a key without\n`volumes:write`. Without a volume the answer lists none and nothing is asked.",
       "properties": {
         "action": {
           "const": "delete_backup_volume",
           "title": "Action",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Delete the volume; without it the answer asks first.",
-          "title": "Confirm",
-          "type": "boolean"
+        "confirm_volume_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The ids the question listed (its `set_to`); without them, or with others, the answer asks first.",
+          "title": "Confirm Volume Ids"
         }
       },
       "required": [

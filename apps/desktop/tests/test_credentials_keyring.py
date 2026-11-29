@@ -8,9 +8,14 @@ under `runpod_api_key@transcribe-ui`. Storing a credential now deletes all of it
 """
 
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from types import MappingProxyType
 
-from support.credentials import WinVaultKeyring
+import pytest
+from keyring.errors import PasswordDeleteError, PasswordSetError
+
+from support.credentials import MemoryKeyring, WinVaultKeyring
+from transcribe_ui.api.errors import DomainError
 from transcribe_ui.credentials.classes import CredentialName
 from transcribe_ui.credentials.constants import CREDENTIAL_ORDER, KEYRING_SERVICE, RUNPOD_API_KEY
 from transcribe_ui.credentials.store import CredentialStore
@@ -83,3 +88,66 @@ def test_two_full_stores_leave_one_entry_each() -> None:
     assert {name: vault.entries_of(name) for name in NAMES} == {name: [found] for name, found in SECOND_VALUES.items()}
     lookup = store.lookup()
     assert {name: lookup.text(name) for name in NAMES} == dict(SECOND_VALUES)
+
+
+@dataclass
+class RefusingKeyring(MemoryKeyring):
+    """A keyring that refuses to write one value (the new one), but writes the old one back."""
+
+    refused: str = ""
+
+    def set_password(self, service: str, username: str, password: str) -> None:  # noqa: WPS615 -- keyring's API.
+        """Refuse the refused value; store any other.
+
+        Raises:
+            PasswordSetError: For the refused value.
+        """
+        if password == self.refused:
+            raise PasswordSetError(service)
+        super().set_password(service, username, password)
+
+
+@dataclass
+class DuplicatingKeyring:
+    """A keyring that can hold one credential several times, deleting one per call (Secret Service)."""
+
+    entries: dict[tuple[str, str], list[str]] = field(default_factory=dict)
+
+    def get_password(self, service: str, username: str) -> str | None:  # noqa: WPS615 -- keyring's API.
+        """Return the first value, or None."""
+        found = self.entries.get((service, username))
+        return found[0] if found else None
+
+    def set_password(self, service: str, username: str, password: str) -> None:  # noqa: WPS615 -- keyring's API.
+        """Add the value next to those already there."""
+        self.entries.setdefault((service, username), []).append(password)
+
+    def delete_password(self, service: str, username: str) -> None:
+        """Delete one value.
+
+        Raises:
+            PasswordDeleteError: There is none.
+        """
+        found = self.entries.get((service, username))
+        if not found:
+            raise PasswordDeleteError(service)
+        found.pop(0)
+
+
+def test_a_refused_write_puts_the_old_value_back() -> None:
+    """The keyring refuses the new key after the old one was deleted: the old one is written back."""
+    keyring = RefusingKeyring(refused=NEW_KEY)
+    keyring.set_password(KEYRING_SERVICE, RUNPOD_API_KEY, CURRENT_KEY)
+    store = CredentialStore(lambda: keyring, {})
+    with pytest.raises(DomainError) as refused:
+        store.store({RUNPOD_API_KEY: NEW_KEY})
+    assert (refused.value.code, refused.value.details["stored"]) == ("keyring_failed", [])
+    assert store.runpod_api_key().get_secret_value() == CURRENT_KEY
+
+
+def test_every_duplicate_is_deleted() -> None:
+    """A keyring holding a credential three times (one delete removes one): one entry remains, the new one."""
+    keyring = DuplicatingKeyring({(KEYRING_SERVICE, RUNPOD_API_KEY): [OLD_KEY, CURRENT_KEY, OLD_KEY]})
+    store = CredentialStore(lambda: keyring, {})
+    store.store({RUNPOD_API_KEY: NEW_KEY})
+    assert keyring.entries[KEYRING_SERVICE, RUNPOD_API_KEY] == [NEW_KEY]

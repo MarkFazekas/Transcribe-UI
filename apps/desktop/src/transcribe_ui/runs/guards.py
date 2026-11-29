@@ -3,9 +3,7 @@
 from sqlalchemy import func, select
 
 from transcribe_ui.api.ports import RequestContext
-from transcribe_ui.runpod.client import RunpodClient
-from transcribe_ui.runpod.constants import SCOPE_PODS_WRITE
-from transcribe_ui.runpod.write_access import require_write_scope
+from transcribe_ui.runpod.write_access import refuse_read_only_key
 from transcribe_ui.runs.activity import check_activity
 from transcribe_ui.runs.cloud import CloudAccess
 from transcribe_ui.runs.constants import CLEANUP_PENDING_PATH
@@ -43,11 +41,10 @@ def require_no_pending_cleanup(state: LocalState) -> None:
         raise CleanupPendingError(pending)
 
 
-def require_can_start(client: RunpodClient) -> None:
-    """Refuse a key without `pods:write` (a read-only one) before the run row and its lease are written.
+def require_can_start(context: RequestContext) -> None:
+    """Refuse a read-only key before anything is asked or recorded (probes that fail let the launch go on).
 
     Raises:
-        DomainError: `runpod_key_missing_scope` (`runpod_key_read_only` once the route refines
-            it), or the probe's failure.
+        DomainError: `runpod_key_read_only`.
     """
-    require_write_scope(client, SCOPE_PODS_WRITE)
+    refuse_read_only_key(context)

@@ -1844,8 +1844,9 @@ database):
   `set_password` copies the bare entry's old value to its compound target before overwriting
   it, which left a stale second Runpod key in the Credential Manager. Every store therefore
   ends with exactly one entry per credential (a stale compound copy is removed or overwritten by
-  the next store of any credential). A failure between the delete and the write leaves the
-  credential unset, reported as `keyring_failed`. Non-secret settings live in a
+  the next store of any credential). The value in use is read first (best effort); if the new
+  value cannot be written after the delete, the old one is written back (best effort, logged
+  when that fails too), and the store answers `keyring_failed`. Non-secret settings live in a
   JSON config file in the user config dir. (`credentials/store.py`; the backend is injected:
   `keyring.get_keyring`, created on first use; tests use an in-memory one.)
 - Environment fallback, per credential: the keyring entry wins when it is set; otherwise the
@@ -1924,14 +1925,20 @@ database):
     write requests (`setup_cloud`, `launch_worker`, `cancel_worker`, `terminate_pod`,
     `cancel_queued_pod`, `delete_backup_volume`); a `runpod_key_missing_scope` naming a write
     scope makes it probe the key's scopes (check limits) and answer `runpod_key_read_only` for a
-    read-only key; a key lacking only some write scopes, or probes that fail, keep the
-    missing-scope answer. So a key with write permission costs no extra call, except where a
-    request probes its write scope before it records anything (`require_write_scope`:
-    `launch_worker` probes `pods:write` before the run row and the lease, `delete_backup_volume`
-    `volumes:write` before it asks).
-  - The desktop's own deadline stop (`refresh_status`) is still tried with a read-only key and
-    fails with the scope error recorded as the run's `stop_error`; the pod-side layers (§5.2)
-    stop the pod. The GUI never offers a stop to a read-only key.
+    read-only key; a key lacking only some write scopes, or probes that fail (a cancel
+    included), keep the missing-scope answer.
+  - `launch_worker` and `delete_backup_volume` probe first (`refuse_read_only_key`, the whole
+    probe set with the check's limits), so a read-only key is refused before it is asked to
+    confirm or anything is recorded. That pre-check fails open: only a consistent probe set
+    (every read granted, every write refused) refuses, and probes that fail, or answer anything
+    else, let the request go on, so a write probe a key with the scope answers unexpectedly
+    (unverified, `research/runpod.md` item 9) never blocks a start. The pod request's (or the
+    delete's) own 403 is then refined by `RefusingReadOnly`; a refused pod request ends the run
+    `launch_failed`, and its lease is deleted (`runs/lease_release.py`).
+  - The desktop's own deadline stop (`refresh_status`, `runs/deadline_stop.py`) is still tried
+    with a read-only key; its refusal is refined and recorded as the run's `stop_error`
+    (`runpod_key_read_only`) without failing the refresh (the pod-side layers, §5.2, stop the
+    pod). The GUI never offers a stop to a read-only key.
 - The desktop's Runpod API key needs these scopes (OpenAPI `security` of each operation):
   `pods:read`, `pods:write` (pods and queued pods), `templates:read`, `templates:write`,
   `secrets:read`, `secrets:write`, `volumes:read`, `volumes:write` (only `setup_cloud` writes
@@ -1999,19 +2006,23 @@ database):
   refuses with `cloud_volume_duplicated` (the same message with the ids), `cloud_not_set_up` or
   `cloud_setup_outdated` (duplicates included), so no pod mounts an arbitrary volume.
 - **Delete the backup volume** (`delete_backup_volume`, M8.10; `runs/backup_volume.py`,
-  `runs/volume_use.py`; field `confirm`; database route, so it runs under the runs lock and no
-  launch of this computer starts in between): the key's `volumes:write` is probed first (a
-  read-only key gets `runpod_key_read_only` before anything is asked); the volumes named
-  `transcribe-ui-backups` are listed (none: `deleted_volume_ids` empty, nothing asked); the
-  volume must be unused, else `cloud_volume_in_use` (details `run_ids`, `pod_ids`,
-  `queued_pod_ids`): a local run that has not ended (its pod may still be created), a pod of the
-  app in any status but `TERMINATED` (a stopped pod keeps its mount) or a queued pod of the app
-  that may still deploy; without `confirm` the answer is `needs_confirmation` (code
-  `delete_backup_volume`, details `name`, `volume_ids`: the backups are lost for good, the
-  subtitles in R2 and downloaded ones stay, the next start needs the cloud setup again); with
-  it every volume of that name is deleted (`DELETE /v2/global-volumes/{id}`; a 404 counts as
+  `runs/volume_use.py`; field `confirm_volume_ids`; database route, so it runs under the runs
+  lock and no launch of this computer starts in between): a read-only key is refused first
+  (`refuse_read_only_key`, failing open, §3.6); the volumes named `transcribe-ui-backups` are
+  listed (none: `deleted_volume_ids` empty, nothing asked); the volume must be unused, else
+  `cloud_volume_in_use` (details `run_ids`, `pod_ids`, `queued_pod_ids`): a local run that has
+  not ended (its pod may still be created; the status alone is read, `open_run_ids`), a pod of
+  the app in any status but `TERMINATED` (a stopped pod keeps its mount) or a queued pod of the
+  app that may still lead to a live pod (the run activity's rule, `runs/pods.py`
+  `queued_pod_active`: a deployed one whose pod the list, read first, does not show yet is
+  looked up by id); unless `confirm_volume_ids` names exactly the volumes listed now, the
+  answer is `needs_confirmation` (code `delete_backup_volume`, field `confirm_volume_ids`,
+  `set_to` and details `volume_ids` the ids, details `changed` when other ids were confirmed:
+  no volume is deleted that the question did not show; the backups are lost for good, the
+  subtitles in R2 and downloaded ones stay, the next start needs the cloud setup again); then
+  every volume of that name is deleted (`DELETE /v2/global-volumes/{id}`; a 404 counts as
   deleted, Runpod's 409 for a volume still mounted is `cloud_volume_in_use` with its id). A
-  failure part-way leaves the rest; sending again lists what is left. Afterwards
+  failure part-way leaves the rest; sending again asks about what is left. Afterwards
   `cloud_setup_status` shows the volume `missing` and `launch_worker` refuses with
   `cloud_not_set_up` until `setup_cloud` creates a new, empty one.
 - `runpod/check.py` is the Runpod check of `check_credentials` (§3.6; the scope probes of
@@ -2132,9 +2143,10 @@ database):
   3. the plan again: no pending job gives `nothing_to_launch` (before any confirmation); a
      missing or different `confirm_fingerprint` gives `needs_confirmation` (field
      `confirm_fingerprint`, details `plan`, the message saying when the plan changed), and
-     nothing changes. A confirmed launch probes the key's `pods:write` next (one harmless
-     call, `runs/guards.py` `require_can_start`): a key without it (a read-only one:
-     `runpod_key_read_only`, §3.6) is refused before anything is recorded. The plan's `fingerprint` hashes the scope's fingerprint, `MAX_RUNTIME_S`
+     nothing changes. Before the activity check (step 1), the key's scopes are probed
+     (`runs/guards.py` `require_can_start`): a read-only key is refused
+     (`runpod_key_read_only`, §3.6) before it is asked or anything is recorded; probes that fail
+     let the launch go on. The plan's `fingerprint` hashes the scope's fingerprint, `MAX_RUNTIME_S`
      and the test mode, so a plan confirmed without test mode cannot start a test-mode run;
   4. the run row (`launching`, run id from the id source, pod name with the deadline, payload
      `RunPayload`: runtime, test mode, wait, queue `expiresAt`, name deadline, covered batch

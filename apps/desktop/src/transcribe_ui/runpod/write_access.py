@@ -4,22 +4,20 @@ A write the key has no scope for answers 403, which a request reports as
 `runpod_key_missing_scope` naming that scope. For a write scope, the key's scopes are then
 probed (`runpod/check.py`): a "Read Only" key (every read scope, no write scope) gets
 `runpod_key_read_only` instead, the refusal the GUI's disabled buttons and the CLI share. Any
-other answer of the probes keeps the original error. The probes run only after such a refusal,
-so a key with write permission costs no extra call (except `require_write_scope`, which a
-request uses before it records anything).
+other answer of the probes keeps the original error. `launch_worker` and `delete_backup_volume`
+also probe first (`refuse_read_only_key`), so a read-only key is refused before anything is
+recorded or asked; that probe fails open.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from transcribe_ui.api.classes import Response
-from transcribe_ui.api.errors import DomainError
+from transcribe_ui.api.errors import CancelledError, DomainError
 from transcribe_ui.api.ports import RequestContext
-from transcribe_ui.runpod.access import api_failure, missing_scopes_error, read_only_error
+from transcribe_ui.runpod.access import read_only_error
 from transcribe_ui.runpod.check import probe_missing
-from transcribe_ui.runpod.client import RunpodClient
 from transcribe_ui.runpod.constants import ERROR_RUNPOD_KEY_SCOPE, WRITE_SCOPES
-from transcribe_ui.runpod.errors import RunpodApiError
 from transcribe_ui.runpod.scopes import key_access
 
 # A request runner: the request and its context in, the response out.
@@ -58,20 +56,23 @@ class RefusingReadOnly[RequestT]:
         raise refined
 
 
-def require_write_scope(client: RunpodClient, scope: str) -> None:
-    """Check with one harmless probe that the key has a write scope, before anything is recorded.
+def refuse_read_only_key(context: RequestContext) -> None:
+    """Refuse a key the probes show read-only, before a request records or asks anything (fail open).
+
+    Only a consistent probe set (every read scope granted, every write scope refused) refuses.
+    Probes that fail, or answer anything else, let the request go on: its own write then meets
+    Runpod's answer, and a 403 there is refined by `RefusingReadOnly`. So a write probe that a
+    key with the scope answers unexpectedly (unverified, `research/runpod.md`) never blocks it.
 
     Raises:
-        DomainError: `runpod_key_missing_scope` naming the scope (a read-only key's refusal is
-            refined by `RefusingReadOnly`), or the probe's failure (`runpod_key_rejected`,
-            `cloud_unreachable`); raised outside the `except` block.
+        DomainError: `runpod_key_read_only`.
+        CancelledError: The request was cancelled during the probes.
     """
     try:
-        granted = client.scopes.has(scope)
-    except RunpodApiError as error:
-        failure = api_failure(error)
-    else:
-        if granted:
-            return
-        failure = missing_scopes_error((scope,))
-    raise failure
+        missing = probe_missing(context)
+    except CancelledError:
+        raise
+    except DomainError:
+        return
+    if key_access(missing) == "read_only":
+        raise read_only_error()

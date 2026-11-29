@@ -230,9 +230,13 @@ Sources: https://docs.runpod.io/api-reference-v2/templates/create-a-template.md 
    acknowledgement, after two empty lookups (architecture §3.7 "Cancel"). M7 also checks how long
    a cancelled queued pod can still read `QUEUED` right after the 204 (the desktop keeps the
    acknowledgement over such a read; a later refresh that still reads `QUEUED` voids it).
-9. The scope check (`runpod/scopes.py`) with a key that has every scope: each write probe
+9. (Open; needs a call with a key that has write scopes, so only with the architect present.)
+   The scope check (`runpod/scopes.py`) with a key that has every scope: each write probe
    (DELETE of `no such id (transcribe-ui scope check)` on pods, templates, secrets, global
-   volumes) answers 404 or 400, never 403, and the check reports OK.
+   volumes) answers 404 or 400, never 403 or a 5xx, and the check reports OK. The desktop does
+   not rely on it for writes: `launch_worker` and `delete_backup_volume` refuse only a key whose
+   probes are consistently read-only and go on when the probes fail (architecture §3.6), so a
+   full key that answers a probe unexpectedly is at worst reported wrongly by the Test button.
 8. Whether a queued pod can still deploy after its `expiresAt` (a scheduler attempt that started
    before it and is still running at that moment), or after a cancel answered 204 (an attempt
    under way when the cancel arrived): the settle rule above assumes neither happens.

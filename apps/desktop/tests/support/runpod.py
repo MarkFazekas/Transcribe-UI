@@ -10,7 +10,7 @@ from pydantic import SecretStr
 
 from support.credentials import MemoryKeyring
 from support.fakes import FIXED_NOW, seeded_ports
-from support.runpod_api import FAKE_API_KEY, FakeRunpodApi, FakeSettings
+from support.runpod_api import FAKE_API_KEY, Failure, FakeRunpodApi, FakeSettings
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.classes import Response
 from transcribe_ui.api.ports import CancelFlag, Ports
@@ -44,6 +44,10 @@ RUNPOD_ONLY: Mapping[str, str] = MappingProxyType({"runpod_api_key": FAKE_API_KE
 FULL_CREDENTIALS: Mapping[str, str] = MappingProxyType({**TEST_R2, **RUNPOD_ONLY})
 # No credential at all.
 NO_CREDENTIALS: Mapping[str, str] = MappingProxyType({})
+# Status of an unavailable API (an injected failure).
+SERVICE_UNAVAILABLE = 503
+# Path of the pod list (also the first read probe's).
+PODS_PATH = "/v2/pods"
 # The scopes of a "Read Only" Runpod key: every read scope the app needs, no write scope.
 READ_ONLY_SCOPES = frozenset(REQUIRED_SCOPES) - frozenset(WRITE_SCOPES)
 
@@ -143,3 +147,15 @@ class CloudLegs:
             self.seed(cloud.api)
         self.clouds.append(cloud)
         return cloud.ports(root)
+
+
+def key_cloud(*, read_only: bool, probes_fail: bool = False) -> Cloud:
+    """Return an account whose key is read-only (else full), with nothing stored on this computer.
+
+    `probes_fail`: the first probe set fails (its pod list answers 503 for both attempts).
+    """
+    cloud = Cloud(credentials=NO_CREDENTIALS, settings=FakeSettings(scopes=READ_ONLY_SCOPES if read_only else None))
+    if probes_fail:
+        unavailable = Failure(status=SERVICE_UNAVAILABLE)
+        cloud.api.fail("GET", PODS_PATH, unavailable, unavailable)
+    return cloud

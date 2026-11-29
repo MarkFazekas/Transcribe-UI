@@ -27,8 +27,8 @@ from support.credentials import (
     TEST_SECRET,
 )
 from support.fakes import seeded_ports
-from support.runpod import READ_ONLY_SCOPES, Cloud
-from support.runpod_api import FAKE_API_KEY, FakeSettings
+from support.runpod import key_cloud
+from support.runpod_api import FAKE_API_KEY
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.ports import Ports
 from transcribe_ui.cli.console import Console
@@ -224,10 +224,10 @@ def test_session_stores_every_credential(ports: Ports, status: Status) -> None:
     assert prompt.told
 
 
-@pytest.mark.parametrize(("scopes", "told"), [(READ_ONLY_SCOPES, True), (None, False)])
-def test_a_read_only_key_is_told_about(tmp_path: Path, scopes: frozenset[str] | None, *, told: bool) -> None:
+@pytest.mark.parametrize(("read_only", "told"), [(True, True), (False, False)])
+def test_a_read_only_key_is_told_about(tmp_path: Path, *, read_only: bool, told: bool) -> None:
     """A stored read-only key gets the notice of what it allows (no question: it stays stored); a full key none."""
-    cloud = Cloud(credentials={}, settings=FakeSettings(scopes=scopes))
+    cloud = key_cloud(read_only=read_only)
     cloud_ports = cloud.ports(tmp_path / "cloud")
     prompt = ScriptedPrompt(["", "", "", "", FAKE_API_KEY])
     with closing(cloud_ports.state):
@@ -235,6 +235,16 @@ def test_a_read_only_key_is_told_about(tmp_path: Path, scopes: frozenset[str] | 
     assert (outcome.code, json.loads(outcome.stdout)["stored"]) == (EXIT_OK, ["runpod_api_key"])
     assert (read_only_text() in prompt.told) is told
     _assert_nothing_shown(outcome, prompt, FAKE_API_KEY)
+
+
+def test_a_failed_probe_tells_nothing(tmp_path: Path) -> None:
+    """When the probe after the store fails, the key stays stored and nothing is told."""
+    cloud = key_cloud(read_only=True, probes_fail=True)
+    cloud_ports = cloud.ports(tmp_path / "cloud")
+    prompt = ScriptedPrompt(["", "", "", "", FAKE_API_KEY])
+    with closing(cloud_ports.state):
+        outcome = _cli(cloud_ports, CREDENTIALS, prompt)
+    assert (outcome.code, read_only_text() in prompt.told) == (EXIT_OK, False)
 
 
 def test_stdin_not_a_terminal_is_refused(ports: Ports, status: Status) -> None:

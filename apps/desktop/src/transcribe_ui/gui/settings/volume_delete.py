@@ -1,12 +1,13 @@
 """Delete backup volume of the cloud setup page: the backend's question, then the confirmed delete (§3.7).
 
-Qt-free. `delete_backup_volume` without `confirm` answers the question (or that there is no
+Qt-free. `delete_backup_volume` without confirmed ids answers the question (or that there is no
 volume, or why not: in use, a read-only key); `ask` shows it with a red Delete button (the page
-sets it) and only a confirmed answer sends the delete. Afterwards the cloud setup is checked
+sets it) and only a confirmed answer sends the delete, naming the volumes asked about. Afterwards the cloud setup is checked
 again, so the volume shows missing and Set up creates a new, empty one.
 """
 
 from collections.abc import Callable
+from functools import partial
 
 from transcribe_ui.api.classes import ErrorResponse, NeedsConfirmation, Response
 from transcribe_ui.api.constants import ERROR_CANCELLED
@@ -27,6 +28,14 @@ def _decline(_question: ConfirmationView, _on_confirm: Callable[[], None]) -> No
     """Default of `ask`: nobody is asked, so nothing is deleted (view-model tests set their own)."""
 
 
+def _asked_ids(response: NeedsConfirmation) -> tuple[str, ...]:
+    """Return the volume ids the question lists (its `set_to`)."""
+    listed = response.confirmations[0].set_to
+    if not isinstance(listed, list):
+        return ()
+    return tuple(map(str, listed))
+
+
 class BackupVolumeDelete(ViewModel):
     """The delete of the backup volume: in flight or not, its message and its error."""
 
@@ -43,28 +52,28 @@ class BackupVolumeDelete(ViewModel):
         self.ask: AskDelete = _decline
 
     def start(self) -> None:
-        """Ask the backend first (`delete_backup_volume` without `confirm`)."""
+        """Ask the backend first (`delete_backup_volume` without confirmed ids)."""
         if self.deleting:
             return
         self.error = None
-        self._send(confirm=False, message=tr("Checking the backup volume..."))
+        self._send(None, tr("Checking the backup volume..."))
 
-    def _send(self, *, confirm: bool, message: str) -> None:
+    def _send(self, volume_ids: tuple[str, ...] | None, message: str) -> None:
         self.deleting = True
         self.message = message
         self.changed()
-        request = DeleteBackupVolumeRequest(action="delete_backup_volume", confirm=confirm)
+        request = DeleteBackupVolumeRequest(action="delete_backup_volume", confirm_volume_ids=volume_ids)
         self.executor.submit(request, self._answered)
-
-    def _confirmed(self) -> None:
-        self._send(confirm=True, message=tr("Deleting the backup volume..."))
 
     def _answered(self, response: Response) -> None:
         self.deleting = False
         self.message = ""
         if isinstance(response, NeedsConfirmation):
             self.changed()
-            self.ask(confirmation_view(response, with_details=False), self._confirmed)
+            # Confirming sends back exactly the ids asked about (the backend asks again if they changed).
+            volume_ids = _asked_ids(response)
+            confirm = partial(self._send, volume_ids, tr("Deleting the backup volume..."))
+            self.ask(confirmation_view(response, with_details=False), confirm)
             return
         if isinstance(response, DeleteBackupVolumeResponse):
             self.changed()

@@ -177,17 +177,6 @@ class ScopesApi:
             answers = list(pool.map(self._answer, probes.values()))
         return decide(dict(zip(probes, answers, strict=True)))
 
-    def has(self, scope: str) -> bool:
-        """Return whether the key has one required scope (its probe alone).
-
-        Raises:
-            RunpodApiError: The key was rejected (401) or the API failed for the probe.
-        """
-        answer = self._answer(scope_probes()[scope])
-        if isinstance(answer, RunpodApiError):
-            raise answer
-        return answer
-
     def _answer(self, probe: ScopeProbe) -> ProbeAnswer:
         try:
             self._http.send(probe.call)

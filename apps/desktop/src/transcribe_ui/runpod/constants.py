@@ -189,8 +189,10 @@ ERROR_CLOUD_VOLUME_DUPLICATED: Final = "cloud_volume_duplicated"
 ERROR_CLOUD_OBJECT_IN_USE: Final = "cloud_object_in_use"
 # Error code: the backup volume is in use (a live run or pod of the app, or a 409), so it was not deleted.
 ERROR_CLOUD_VOLUME_IN_USE: Final = "cloud_volume_in_use"
-# Confirmation code: the backup volume is deleted (details: its name and ids).
+# Confirmation code: the backup volume is deleted (details: its name and ids, and whether they changed).
 CONFIRMATION_DELETE_BACKUP_VOLUME: Final = "delete_backup_volume"
+# Request field that confirms the delete: the ids the question listed.
+CONFIRM_VOLUME_IDS_FIELD: Final = "confirm_volume_ids"
 # Error code: a cloud object `launch_worker` needs does not exist (run `setup_cloud`).
 ERROR_CLOUD_NOT_SET_UP: Final = "cloud_not_set_up"
 # Error code: a cloud object is outdated or duplicated (run `setup_cloud`).

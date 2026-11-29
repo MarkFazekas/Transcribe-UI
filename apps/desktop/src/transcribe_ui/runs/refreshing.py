@@ -19,7 +19,8 @@ from transcribe_ui.api.ports import RequestContext
 from transcribe_ui.runpod.pods import PodsApi
 from transcribe_ui.runs.cloud import LazyStore
 from transcribe_ui.runs.constants import FINAL_RUN_STATUSES
-from transcribe_ui.runs.ending import desktop_deadline, end_run, stop_at_deadline
+from transcribe_ui.runs.deadline_stop import stop_past_deadline
+from transcribe_ui.runs.ending import desktop_deadline, end_run
 from transcribe_ui.runs.errors import runpod_call
 from transcribe_ui.runs.following import Followed, follow_run
 from transcribe_ui.runs.records import open_runs, read_payload, update_run
@@ -97,9 +98,8 @@ def refresh_open_runs(
 
 
 def _refresh_run(context: RequestContext, pods: PodsApi, store: LazyStore, run_id: str, listed: Listed) -> Refreshed:
-    ports = context.ports
-    state = ports.state
-    clock = ports.clock
+    state = context.ports.state
+    clock = context.ports.clock
     followed = follow_run(state, pods, run_id, listed, clock.now())
     status = followed.run.status
     if status in FINAL_RUN_STATUSES or status == "launching":
@@ -115,15 +115,8 @@ def _refresh_run(context: RequestContext, pods: PodsApi, store: LazyStore, run_i
     # deadline all the same, which also cancels its queued pod again.
     if not past_deadline:
         return Refreshed(run_id, worker, failure=failure, read=read)
-    try:
-        stop_error = stop_at_deadline(state, pods, run_id, worker, clock)
-    except CancelledError:
-        raise
-    except DomainError as error:
-        # The stop could not be sent or checked: recorded as the run's stop error, raised once
-        # every run was handled (the run stays followed; the next refresh tries again).
-        return Refreshed(run_id, worker, error.code, error, read=read)
-    return Refreshed(run_id, worker, stop_error, failure, read=read)
+    stop_error, stop_failure = stop_past_deadline(context, pods, run_id, worker)
+    return Refreshed(run_id, worker, stop_error, stop_failure or failure, read=read)
 
 
 def _follow_other_pod(state: LocalState, followed: Followed, listed: Listed, now: datetime) -> bool:

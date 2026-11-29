@@ -59,17 +59,22 @@ class CheckRunpodKeyRequest(SecretModel):
 
 
 class DeleteBackupVolumeRequest(FrozenModel):
-    """Delete the Global Volume of the worker's result backups (every one with the app's name); needs `confirm`.
+    """Delete the Global Volume of the worker's result backups (every one with the app's name); needs confirming.
 
     The backups on it are lost for good; the next start of transcription needs the cloud setup
-    again, which creates a new, empty volume. Refused while a run of this computer has not ended
-    or Runpod lists a live pod or a waiting queued pod of the app (`cloud_volume_in_use`), and
-    for a key without `volumes:write` (`runpod_key_read_only` for a read-only key). Without a
-    volume the answer lists none and nothing is asked.
+    again, which creates a new, empty volume. `confirm_volume_ids` must name exactly the volumes
+    found now (the ids the question listed); otherwise the answer asks again with the new list,
+    so no volume is deleted that the user was not shown. Refused while a run of this computer has
+    not ended or Runpod lists a live pod or an active queued pod of the app
+    (`cloud_volume_in_use`), for a read-only key (`runpod_key_read_only`) and for a key without
+    `volumes:write`. Without a volume the answer lists none and nothing is asked.
     """
 
     action: Literal["delete_backup_volume"]
-    confirm: bool = Field(default=False, description="Delete the volume; without it the answer asks first.")
+    confirm_volume_ids: tuple[str, ...] | None = Field(
+        default=None,
+        description="The ids the question listed (its `set_to`); without them, or with others, the answer asks first.",
+    )
 
 
 # Responses
