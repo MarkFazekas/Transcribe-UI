@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import check
+import check_xdist
 import pytest
 
 # Two targets standing in for the discovered ones.
@@ -79,7 +80,7 @@ class RecordedOptions:
 DESKTOP = check.Target(DESKTOP_NAME, (DESKTOP_NAME,), ("desktop/src",), "desktop/tests")
 
 
-@pytest.mark.parametrize(("serial", "xdist"), [((), check.PARALLEL_ARGS), (("--serial",), ())])
+@pytest.mark.parametrize(("serial", "xdist"), [((), check_xdist.PARALLEL_ARGS), (("--serial",), ())])
 def test_a_split_leg_reaches_its_target(
     monkeypatch: pytest.MonkeyPatch, serial: tuple[str, ...], xdist: tuple[str, ...]
 ) -> None:
