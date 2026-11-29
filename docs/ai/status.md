@@ -29,9 +29,15 @@ the status change on the current branch. On a merge conflict in this file, re-de
 - M8.7 (appearance) on `feat/m8.7-appearance`: built; the architect checks the look on the
   pull request's Windows build artifact.
 
+- M8.9 (careful mode only by the user's choice, a clearer worker log; `docs/ai/plans/m8.md`) on
+  `feat/m8.9-careful-by-choice`: built. It changes the worker image (contracts 1.2), so it is
+  **not merged before the architect has run a Runpod test with this branch's worker image**
+  (`release-worker.yml` pushes images only from `main`; the main session arranges the image).
+
 ## Waiting on humans
 
-- No open question. The architect runs the M8 manual acceptance on Windows (A24) after M8.6,
+- The architect's Runpod test of the M8.9 worker image (above) before its merge. No open
+  question. The architect runs the M8 manual acceptance on Windows (A24) after M8.6,
   with the files of the latest release; M8 is marked built after it. M5 and M6 are built.
 
 ## Next
