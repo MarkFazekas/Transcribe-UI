@@ -3,7 +3,7 @@
 from typing import override
 
 from PySide6.QtCore import QSize
-from PySide6.QtWidgets import QApplication, QProxyStyle, QStyle, QStyleOption, QWidget
+from PySide6.QtWidgets import QApplication, QProxyStyle, QStyle, QStyleFactory, QStyleOption, QWidget
 from pytestqt.qtbot import QtBot
 
 from transcribe_ui.gui.jobs.constants import FILE_COLUMN, PATH_COLUMN
@@ -26,7 +26,15 @@ PADDED_KINDS = frozenset((QStyle.ContentsType.CT_ItemViewItem, QStyle.ContentsTy
 
 
 class PaddedStyle(QProxyStyle):
-    """Pads every cell and header section as the windows11 style does (wider than Qt's own styles)."""
+    """Fusion, with every cell and header section `padding` pixels wider (as the windows11 style pads them).
+
+    Fusion on every platform, so the sizes a test expects do not follow the native style.
+    """
+
+    def __init__(self, padding: int) -> None:
+        """Pad cells and header sections by `padding` pixels (0: plain Fusion)."""
+        super().__init__(QStyleFactory.create("Fusion"))
+        self._padding = padding
 
     @override
     def sizeFromContents(
@@ -40,13 +48,13 @@ class PaddedStyle(QProxyStyle):
         # Qt passes no widget at times; the stub of QProxyStyle (unlike QStyle's) does not say so.
         grown = super().sizeFromContents(kind, option, size, widget)  # type: ignore[arg-type]
         if kind in PADDED_KINDS:
-            return QSize(grown.width() + WINDOWS_PADDING, grown.height())
+            return QSize(grown.width() + self._padding, grown.height())
         return grown
 
 
-def padded(widget: QWidget) -> None:
+def padded(widget: QWidget, padding: int = WINDOWS_PADDING) -> None:
     """Draw the widget and, for a table, its header with a `PaddedStyle` the widget owns (deleted with it)."""
-    style = PaddedStyle()
+    style = PaddedStyle(padding)
     style.setParent(widget)
     widget.setStyle(style)
     header = getattr(widget, "horizontalHeader", None)
@@ -72,11 +80,14 @@ def job_rows() -> list[list[str]]:
     ]
 
 
-def job_table(qtbot: QtBot, *, windows_padding: bool = False) -> RowTable:
-    """Return the job page's table with 32 long paths, shown at a normal window's size (padded as on Windows)."""
+def job_table(qtbot: QtBot, *, padding: int | None = None) -> RowTable:
+    """Return the job page's table with 32 long paths, shown at a normal window's size.
+
+    `padding`: drawn with a `PaddedStyle` of that padding (deterministic sizes); None: the native style.
+    """
     table = row_table(list(JOB_COLUMNS), None, stretch=PATH_COLUMN, middle=frozenset((FILE_COLUMN, PATH_COLUMN)))
-    if windows_padding:
-        padded(table)
+    if padding is not None:
+        padded(table, padding)
     qtbot.addWidget(table)
     fill_table(table, job_rows())
     table.resize(TABLE_WIDTH, TABLE_HEIGHT)

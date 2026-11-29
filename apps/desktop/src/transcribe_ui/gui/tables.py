@@ -86,6 +86,15 @@ class ElidingDelegate(QStyledItemDelegate):
         return shown.fontMetrics.horizontalAdvance(shown.text) > room
 
 
+def _fit_columns(view: RowView, stretch: int) -> None:
+    """Keep the other columns within the width on every resize (`gui/column_fit.py`); one fitter per view."""
+    fitter = fitter_of(view)
+    if fitter is None:
+        ColumnFitter(view, stretch)
+    else:
+        fitter.reset(stretch)
+
+
 def _scroll_by_pixels(view: RowView) -> None:
     """Scroll by pixels both ways (Qt's default on Windows moves a whole column or row per step)."""
     view.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
@@ -106,24 +115,33 @@ def set_up_columns(view: RowView, stretch: int, middle: frozenset[int] = NO_COLU
     _scroll_by_pixels(view)
     view.setWordWrap(False)
     view.setItemDelegate(ElidingDelegate(middle, view))
-    # Keeps the other columns within the width on every resize (`gui/column_fit.py`); one per view.
-    if fitter_of(view) is None:
-        ColumnFitter(view, stretch)
+    _fit_columns(view, stretch)
 
 
 def size_columns(view: RowView) -> None:
-    """Size every column but the stretched one to its contents, at most `COLUMN_MAX_CHARS` wide (once per fill)."""
+    """Size every column but the stretched one to its contents, at most `COLUMN_MAX_CHARS` wide (once per fill).
+
+    A width the user dragged is kept (`gui/column_fit.py`).
+    """
+    fitter = fitter_of(view)
+    if fitter is None:
+        _measure(view, frozenset())
+        return
+    with fitter.measuring() as dragged:
+        _measure(view, dragged)
+    fitter.remember()
+
+
+def _measure(view: RowView, dragged: frozenset[int]) -> None:
+    """Size the columns but the stretched one and those the user dragged to their contents (capped)."""
     header = column_header(view)
     widest = view.fontMetrics().averageCharWidth() * COLUMN_MAX_CHARS
     for column in range(header.count()):
-        if header.sectionResizeMode(column) == QHeaderView.ResizeMode.Stretch:
+        if header.sectionResizeMode(column) == STRETCH or column in dragged:
             continue
         view.resizeColumnToContents(column)
         if header.sectionSize(column) > widest:
             header.resizeSection(column, widest)
-    fitter = fitter_of(view)
-    if fitter is not None:
-        fitter.remember()
 
 
 def _stretch_need(view: QTableView) -> int:

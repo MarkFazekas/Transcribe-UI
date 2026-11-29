@@ -366,14 +366,19 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   columns are `Interactive`, sized to their contents once per fill (`size_columns`, at most
   `COLUMN_MAX_CHARS` = 32 average characters; wider text is elided).
   - Fitting (`gui/column_fit.py`, one `ColumnFitter` per view): those widths, and any width the
-    user drags, are the columns' natural widths. On every resize the main column keeps at least
+    user drags, are the columns' natural widths. A dragged width stays across refills
+    (`size_columns` does not measure that column again) until the column is hidden at a fill (a
+    button column without buttons; shown again, it is measured afresh) or the table is set up
+    again. On every resize the main column keeps at least
     `STRETCH_MIN_CHARS` (16) and, when the others do not fit in the rest, the widest are
     narrowed first to one common cap, none below its floor: its title's text with the header's
     margins and one character, or its whole natural width for a column of buttons, tick boxes
     or icons (looked for in its first `FIT_SAMPLE_ROWS` rows). The style decides a cell's width
     (the windows11 style pads every cell; the job page's 32 long paths overflowed a 1000 px
     window on Windows CI with widths sized to contents), so only a view too narrow for the
-    floors scrolls sideways.
+    floors scrolls sideways. A fit never nests: a viewport resized by its own writes (a scroll
+    bar appearing) makes the running fit fit again (at most `FIT_PASSES` times), and the fitter's
+    own writes are never taken for drags.
   - Text: paths and file names are elided in the middle (`ElidingDelegate`); any cell whose
     text does not fit shows it in full as its tooltip (as plain text, so a name like
     `<b>x</b>.mp4` shows literally; tied to the cell's rectangle, so it hides when the mouse
