@@ -118,14 +118,12 @@ def _measured(view: RowView, index: int, earlier: Column | None, *, dragged: boo
     """Return a column as measured at a fill; a dragged one (`size_columns` left it alone) keeps its earlier measure.
 
     A dragged column's width is the drag, never its measure: its floor stays the one measured
-    before (or, never measured, its title's), so a drag below the floor does not outlive itself.
+    before, so a drag below the floor does not outlive itself. Never measured, it is taken as it
+    is now (its floor its title's, or its whole width for a column that cannot be elided).
     """
-    if not dragged:
-        return _remembered(view, index)
-    if earlier is not None:
+    if dragged and earlier is not None:
         return earlier
-    width = column_header(view).sectionSize(index)
-    return Column(index, width, min(width, _title_width(view, index)))
+    return _remembered(view, index)
 
 
 def _with_width(column: Column, width: int) -> Column:
@@ -204,7 +202,8 @@ class ColumnFitter(QObject):
         self._refit = False
         # One more fit is scheduled (a fit stayed unsettled); none is scheduled from that one.
         self._retry_pending = False
-        self._retrying = False
+        # The scheduled fit runs (it schedules none).
+        self._retrying = Depth()
         view.viewport().installEventFilter(self)
         column_header(view).sectionResized.connect(self._resized)
 
@@ -219,12 +218,11 @@ class ColumnFitter(QObject):
     def measuring(self) -> Iterator[frozenset[int]]:
         """Let `size_columns` size the columns (not taken as drags); yields the dragged columns it leaves alone."""
         header = column_header(self._view)
-        # A column hidden at a fill forgets its drag: shown again, it is measured afresh.
+        # A column hidden at a fill forgets its drag: shown again, it is measured afresh (`remember`
+        # keeps an earlier measure only for a dragged column).
         hidden = [index for index in self._drags if header.isSectionHidden(index)]
         for index in hidden:
             self._drags.pop(index)
-        # Measured afresh too (its earlier measure is not kept for it).
-        self._measured = [column for column in self._measured if column.index not in hidden]
         with self._writing.inside(), self._measuring.inside():
             yield frozenset(self._drags)
 
@@ -270,7 +268,7 @@ class ColumnFitter(QObject):
                 self._refit = False
                 passes += 1
                 fit_into(self._view, self._columns)
-        if self._refit and not self._retrying and not self._retry_pending:
+        if self._refit and not self._retrying.count and not self._retry_pending:
             # Still unsettled after its passes (a scroll bar that comes and goes): one more fit later,
             # and no further one from that (a layout that never settles keeps its sideways scroll bar).
             self._retry_pending = True
@@ -285,9 +283,8 @@ class ColumnFitter(QObject):
 
     def _retry(self) -> None:
         self._retry_pending = False
-        self._retrying = True
-        self.fit()
-        self._retrying = False
+        with self._retrying.inside():
+            self.fit()
 
     def _resized(self, index: int, old: int, new: int) -> None:
         """A width the user gave a column becomes its natural width; a column hidden or shown forgets its drag."""

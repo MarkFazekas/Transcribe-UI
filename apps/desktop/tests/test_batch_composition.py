@@ -6,14 +6,31 @@ confirmation is sent back as every frontend does (each field set to its `set_to`
 """
 
 import json
+from contextlib import closing
+from pathlib import Path
 from types import MappingProxyType
 
-from support.batch_backend import ids_of, run, run_ok
-from support.batches import FILM, FIRST_BATCH_ID, MEDIA_ROOT, PODCAST, batch_request, composition, create_request
+import pytest
+
+from support.batch_backend import Document, ids_of, run, run_ok
+from support.batches import (
+    FILM,
+    FIRST_BATCH_ID,
+    MEDIA_ROOT,
+    PODCAST,
+    batch_request,
+    build_batch_tree,
+    composition,
+    create_request,
+    windows_batch_ports,
+)
 from support.confirm import confirmed_document
 from support.parity import Leg
 from transcribe_ui.batches.payloads import BatchPayload
-from transcribe_ui.batches.responses import BatchSelection
+from transcribe_ui.batches.responses import BatchDetail, BatchSelection
+from transcribe_ui.discovery.classes import ScanSpec
+from transcribe_ui.gui.selection.editing import reopened
+from transcribe_ui.gui.selection.targets import TargetModel
 from transcribe_ui.state.models import BatchRow
 
 # Job modes.
@@ -33,10 +50,15 @@ def _confirmed(leg: Leg, document: str) -> dict[str, object]:
     return run_ok(leg, confirmed_document(document, asked))
 
 
-def _stored(leg: Leg) -> BatchSelection:
+def _batch(leg: Leg) -> Document:
+    """Return the batch as `get_batch` answers it."""
     batch = run_ok(leg, batch_request("get_batch"))["batch"]
     assert isinstance(batch, dict)
-    return BatchSelection.model_validate(batch["composition"])
+    return batch
+
+
+def _stored(leg: Leg) -> BatchSelection:
+    return BatchSelection.model_validate(_batch(leg)["composition"])
 
 
 def _selection(leg: Leg, fields: dict[str, object]) -> BatchSelection:
@@ -62,16 +84,12 @@ def test_create_and_edit_keep_the_composition(batch_leg: Leg) -> None:
 
 def _modes(leg: Leg) -> dict[str, set[str]]:
     """Return each file's job modes, by file name."""
-    batch = run_ok(leg, batch_request("get_batch"))["batch"]
-    assert isinstance(batch, dict)
-    return {member["name"]: {job["mode"] for job in member["jobs"]} for member in batch["items"]}
+    return {member["name"]: {job["mode"] for job in member["jobs"]} for member in _batch(leg)["items"]}
 
 
 def _item_path(leg: Leg, name: str) -> str:
     """Return the path a batch item has (as the scan reported it), by file name."""
-    batch = run_ok(leg, batch_request("get_batch"))["batch"]
-    assert isinstance(batch, dict)
-    paths = [member["path"] for member in batch["items"] if member["name"] == name]
+    paths = [member["path"] for member in _batch(leg)["items"] if member["name"] == name]
     assert len(paths) == 1, paths
     return str(paths[0])
 
@@ -91,6 +109,29 @@ def test_careful_choices_make_careful_jobs(batch_leg: Leg) -> None:
     run_ok(batch_leg, batch_request("review_batch"))
     assert {frozenset(found) for found in _modes(batch_leg).values()} == {frozenset((CAREFUL,))}
     assert _stored(batch_leg).careful
+
+
+def _no_spec(root: str) -> ScanSpec:
+    """A job with a stored composition reopens with its own scan, never the settings' one."""
+    pytest.fail(f"a stored composition was expected, not the settings' scan of {root}")
+
+
+def test_reopened_languages_keep_the_scan_spelling(tmp_path: Path) -> None:
+    """Asked with another case and separators on Windows, a file keeps its own languages when the job is reopened.
+
+    "Edit selection" matches the reopened entries to the scanned files exactly, so they are
+    stored as the scan spells the files.
+    """
+    respelled = f"{MEDIA_ROOT}\\AUDIO\\{PODCAST.upper()}"
+    own = [{"path": respelled, "languages": [EN]}]
+    with closing(Leg.create(tmp_path / "leg", None, build_batch_tree, windows_batch_ports)) as leg:
+        run_ok(leg, create_request(HU, item_languages=own))
+        detail = BatchDetail.model_validate(_batch(leg))
+        podcast = _item_path(leg, PODCAST)
+    job = reopened(detail, _no_spec)
+    targets = TargetModel(lambda: None)
+    targets.reset(job.languages, job.own)
+    assert (podcast == respelled, targets.of(podcast)) == (False, (EN,))
 
 
 def test_delete_asks_then_deletes(batch_leg: Leg) -> None:

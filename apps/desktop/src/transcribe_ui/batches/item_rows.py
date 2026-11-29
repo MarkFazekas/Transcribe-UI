@@ -3,7 +3,7 @@
 from sqlalchemy.orm import Session
 
 from transcribe_ui.api.ports import IdSource
-from transcribe_ui.batches.classes import BatchComposition, ItemLanguages
+from transcribe_ui.batches.classes import BatchComposition
 from transcribe_ui.batches.composition import Composition, Languages
 from transcribe_ui.batches.constants import CAREFUL_MODE, COMPOSING, DEFAULT_MODE, JOB_PENDING
 from transcribe_ui.batches.payloads import (
@@ -23,26 +23,31 @@ def batch_payload(composition: Composition, request: BatchComposition) -> dict[s
         scan_root=composition.scan_root,
         path_flavor="windows" if composition.path_flavor == "windows" else "posix",
         languages=request.languages,
-        composition=_stored_composition(request, composition.careful_paths),
+        composition=_stored_composition(request, composition),
     )
     return payload.model_dump(mode="json")
 
 
-def _stored_languages(entry: ItemLanguages) -> StoredItemLanguages:
-    return StoredItemLanguages(path=entry.path, languages=entry.languages)
+def _stored_languages(path: str, languages: Languages) -> StoredItemLanguages:
+    return StoredItemLanguages(path=path, languages=languages)
 
 
-def _stored_composition(request: BatchComposition, careful_paths: tuple[str, ...]) -> StoredComposition:
-    """Return the request's selection as the batch payload keeps it (`careful_paths` as the scan spells them)."""
+def _stored_composition(request: BatchComposition, composition: Composition) -> StoredComposition:
+    """Return the request's selection as the batch payload keeps it.
+
+    The paths of `item_languages` and `careful_paths` are kept as the scan spells the files, so a
+    job reopened in the GUI (which matches paths exactly) finds them whatever the request's case
+    and separators were.
+    """
     operations = tuple(operation.model_dump(mode="json") for operation in request.operations)
-    per_file = [_stored_languages(entry) for entry in request.item_languages]
+    per_file = [_stored_languages(*entry) for entry in composition.item_languages]
     return StoredComposition(
         scan=request.scan.model_dump(mode="json"),
         operations=operations,
         languages=request.languages,
         item_languages=tuple(per_file),
         careful=request.careful,
-        careful_paths=careful_paths,
+        careful_paths=composition.careful_paths,
     )
 
 

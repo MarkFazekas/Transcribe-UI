@@ -1,5 +1,6 @@
 """Shared tree, fake probes, ports and request builders of the batch tests (plan m5 M5.8)."""
 
+import dataclasses
 import json
 from collections.abc import Sequence
 from datetime import timedelta, timezone
@@ -15,7 +16,7 @@ from support.trees import build_tree
 from transcribe_contracts.layout import audio_key
 from transcribe_ui.api.ports import Ports
 from transcribe_ui.batches.payloads import BatchPayload, ItemPayload, JobPayload
-from transcribe_ui.discovery.rules import host_rules
+from transcribe_ui.discovery.rules import host_rules, windows_rules
 from transcribe_ui.media.classes import AudioTrack, ProbeResult, SubtitleStream
 from transcribe_ui.media.fake import FakeMediaTools
 from transcribe_ui.state.models import AudioObjectRow, BatchRow, ItemRow, JobRow
@@ -111,6 +112,11 @@ def fake_media() -> FakeMediaTools:
 def batch_ports(root: Path) -> Ports:
     """Return the seeded test ports with `fake_media` and `LOCAL_ZONE`."""
     return seeded_ports(root, media=fake_media(), local_zone=LOCAL_ZONE)
+
+
+def windows_batch_ports(root: Path) -> Ports:
+    """Return `batch_ports` with Windows' path rule (both separators, case-insensitive names)."""
+    return dataclasses.replace(batch_ports(root), path_rules=windows_rules())
 
 
 def composition(*languages: str, paths: Sequence[str] = (MEDIA_ROOT,), **fields: object) -> dict[str, object]:

@@ -29,6 +29,8 @@ FIT_INTO = "transcribe_ui.gui.column_fit.fit_into"
 NESTED_PASSES = 2
 # Milliseconds the event loop runs for a fit scheduled later.
 SETTLE_MS = 100
+# Fits asked for from outside before the event loop runs.
+EXTERNAL_FITS = 3
 # Width of a table too narrow for anything but the columns' floors, in pixels.
 NARROW_WIDTH = 300
 # A column dragged by the user, and the width it is dragged to (it fits a normal window).
@@ -157,15 +159,21 @@ def test_a_drag_below_the_floor_lowers_it(qtbot: QtBot) -> None:
 
 
 def test_a_column_shown_again_forgets_its_drag(qtbot: QtBot) -> None:
-    """Hidden at a fill (as a button column without buttons) and shown again, a dragged column is measured afresh."""
+    """Hidden at a fill (as a button column without buttons) and shown again, a column is measured afresh.
+
+    Dragged below its floor first, it gets back both its measured width and its measured floor.
+    """
     table = job_table(qtbot, padding=NO_PADDING)
-    measured = _natural(table, DRAGGED_COLUMN)
-    table.horizontalHeader().resizeSection(DRAGGED_COLUMN, DRAGGED_WIDTH)
-    table.hideColumn(DRAGGED_COLUMN)
+    header = table.horizontalHeader()
+    measured = _natural(table, FILE_STATUS_COLUMN)
+    floor = _floor(table, FILE_STATUS_COLUMN)
+    assert floor > header.minimumSectionSize()
+    header.resizeSection(FILE_STATUS_COLUMN, header.minimumSectionSize())
+    table.hideColumn(FILE_STATUS_COLUMN)
     _refilled(table)
-    table.showColumn(DRAGGED_COLUMN)
+    table.showColumn(FILE_STATUS_COLUMN)
     _refilled(table)
-    assert _natural(table, DRAGGED_COLUMN) == measured
+    assert (_natural(table, FILE_STATUS_COLUMN), _floor(table, FILE_STATUS_COLUMN)) == (measured, floor)
 
 
 def test_hidden_columns_are_left_alone(qtbot: QtBot) -> None:
@@ -188,8 +196,8 @@ def _special_row(table: RowTable) -> None:
     table.setItem(0, ICON_COLUMN, QTableWidgetItem(QIcon(QPixmap(ICON_SIDE, ICON_SIDE)), ""))
 
 
-def _special_table(qtbot: QtBot) -> RowTable:
-    """Return a padded table with a button, a tick box and an icon column."""
+def _shown_special_table(qtbot: QtBot) -> RowTable:
+    """Return a padded table with a button, a tick box and an icon column, shown but not sized yet."""
     table = row_table(list(SPECIAL_COLUMNS), None, stretch=NAME_COLUMN)
     padded(table)
     qtbot.addWidget(table)
@@ -197,9 +205,18 @@ def _special_table(qtbot: QtBot) -> RowTable:
     table.resize(TABLE_WIDTH, TABLE_HEIGHT)
     table.show()
     qtbot.waitExposed(table)
+    return table
+
+
+def _sized(table: RowTable) -> RowTable:
     size_columns(table)
     QApplication.processEvents()
     return table
+
+
+def _special_table(qtbot: QtBot) -> RowTable:
+    """Return a padded table with a button, a tick box and an icon column, sized to its contents."""
+    return _sized(_shown_special_table(qtbot))
 
 
 def test_buttons_ticks_and_icons_are_never_narrowed(qtbot: QtBot) -> None:
@@ -209,6 +226,14 @@ def test_buttons_ticks_and_icons_are_never_narrowed(qtbot: QtBot) -> None:
     naturals = [_natural(table, column) for column in whole]
     _narrowed(table)
     assert [table.horizontalHeader().sectionSize(column) for column in whole] == naturals
+
+
+def test_a_button_column_dragged_early_stays_whole(qtbot: QtBot) -> None:
+    """Dragged before its first measure, a button column's floor is the dragged width, not its title's."""
+    table = _shown_special_table(qtbot)
+    table.horizontalHeader().resizeSection(ACTION_COLUMN, DRAGGED_WIDTH)
+    _narrowed(_sized(table))
+    assert table.horizontalHeader().sectionSize(ACTION_COLUMN) == DRAGGED_WIDTH
 
 
 def test_set_up_again_keeps_one_fitter(qtbot: QtBot) -> None:
@@ -259,11 +284,24 @@ def test_an_unsettled_fit_stops(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -
     assert unsettled.calls == 2 * FIT_PASSES
 
 
+def test_unsettled_fits_schedule_one_more_fit(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Several unsettled fits before the event loop runs schedule one later fit between them, not one each."""
+    table = job_table(qtbot)
+    unsettled = Unsettled(table)
+    monkeypatch.setattr(FIT_INTO, unsettled)
+    for _ in range(EXTERNAL_FITS):
+        _fitter(table).fit()
+    qtbot.wait(SETTLE_MS)
+    assert unsettled.calls == (EXTERNAL_FITS + 1) * FIT_PASSES
+
+
 def test_a_refill_keeps_the_measured_floor(qtbot: QtBot) -> None:
     """Dragged below its floor, filled again, then dragged wider: a narrow table keeps the column at its title."""
     table = job_table(qtbot)
     header = table.horizontalHeader()
     floor = _floor(table, FILE_STATUS_COLUMN)
+    # Not vacuous: the drag below goes under the floor.
+    assert floor > header.minimumSectionSize()
     header.resizeSection(FILE_STATUS_COLUMN, header.minimumSectionSize())
     _refilled(table)
     header.resizeSection(FILE_STATUS_COLUMN, DRAGGED_WIDTH)
