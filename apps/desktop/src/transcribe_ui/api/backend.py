@@ -1,6 +1,7 @@
 """The backend façade: one `execute` for every request (architecture §3.1)."""
 
 import logging
+from contextlib import ExitStack
 from pathlib import Path
 
 from transcribe_ui.api.classes import AppearanceChoice, ErrorBody, ErrorResponse, LanguageSetting, Request, Response
@@ -42,8 +43,11 @@ class Backend:
         return self._ports.state.settings.appearance()
 
     def close(self) -> None:
-        """Close the database and give the writer lock up (the GUI, when its window closes)."""
-        self._ports.state.close()
+        """Close the R2 clients and the database and give the writer lock up (the GUI, when its window closes)."""
+        with ExitStack() as closing:
+            # Last in, first out: the clients close first, and the database closes even if they fail.
+            closing.callback(self._ports.state.close)
+            closing.callback(self._ports.r2_clients.close)
 
     def needs_database(self, action: str) -> bool:
         """Return whether the request type opens the database."""

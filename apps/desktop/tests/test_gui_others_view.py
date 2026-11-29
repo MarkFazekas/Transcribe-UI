@@ -114,12 +114,19 @@ def _adopt(qtbot: QtBot, window: MainWindow, *, by_double_click: bool = False) -
     wait_for(qtbot, lambda: FIRST_BATCH_ID in area.dialogs and area.dialogs[FIRST_BATCH_ID].isVisible())
     dialog = area.dialogs[FIRST_BATCH_ID]
     # The pre-fill waits for the async `get_settings` and `get_batch`: until both answered
-    # the choices are the defaults (`next_to_media`), and nothing is loading yet either.
+    # the choices are the defaults (`next_to_media`), and nothing is loading yet either. The
+    # dialog repaints the model's state on a timer (`PROGRESS_REPAINT_MS`), so it shows the
+    # pre-fill a moment after the model has it.
     model = dialog.model
+    mirror = STRATEGY_CHOICES.index(MIRROR)
     wait_for(
         qtbot,
-        lambda: model.form.strategy == MIRROR and not model.loaded.loading,
-        "the download dialog's pre-fill (`mirror`) and its plan",
+        lambda: (
+            model.form.strategy == MIRROR
+            and not model.loaded.loading
+            and dialog.options.strategy.currentIndex() == mirror
+        ),
+        "the download dialog's pre-fill (`mirror`), shown, and its plan",
     )
     wait_for(qtbot, lambda: not window.busy() and not section.table.rows.rows, "the adoption's calls and the new list")
     return dialog

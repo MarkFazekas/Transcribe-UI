@@ -121,7 +121,7 @@ class Ports:
     state: LocalState
     # Keyring entries with the environment as fallback (tests: in-memory keyring, empty environment).
     credentials: "CredentialsPort"
-    # Builds the S3 client for R2 from the credentials (tests: the same settings, served by moto).
+    # The S3 clients for R2, kept per bucket and settings per thread (tests: a fresh cache per ports, served by moto).
     r2_clients: "R2ClientsPort"
     # Runpod API: transport, retry waits and clock (tests: the fake API, never the real one).
     runpod: "RunpodPort"

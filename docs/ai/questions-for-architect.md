@@ -8,7 +8,4 @@ Background for most items: `docs/ai/architecture.md` and `docs/ai/research/`.
 
 ## Open
 
-- **A27 Reuse boto3 S3 clients.** The desktop builds a new boto3 S3 client (with its own
-  session) each time it opens the object store (`storage/client.py` `open_object_store`,
-  `r2_client`) instead of reusing one. Proposed default: one client per bucket per thread, kept for the app's
-  lifetime, built in a separate PR after the test-speed work.
+None.

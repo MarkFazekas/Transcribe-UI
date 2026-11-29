@@ -284,8 +284,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   executor's `shutdown`, closes it (answers still on their way are dropped, no callback runs
   any more) and waits for the pool threads at most `SHUTDOWN_WAIT_MS` (15 s, one deadline for
   all pools); requests still running then end the process through "Quit now". It then deletes
-  the window (`deleteLater` would never run without a loop) and closes the backend's local
-  state last (`Backend.close`). With `TRANSCRIBE_UI_SMOKE_TEST=1` (release builds' smoke test,
+  the window (`deleteLater` would never run without a loop) and closes the backend's R2
+  clients and local state last (`Backend.close`). With `TRANSCRIBE_UI_SMOKE_TEST=1` (release builds' smoke test,
   §8) and no `on_window` of its own, `run_gui` hands `gui/smoke.py` the window: it logs every
   answer, waits until the last start-up step proceeded and nothing is in flight, closes the
   window through the normal close handling (the set-up wizard closes with it) and makes the
@@ -3422,6 +3422,20 @@ credentials.
     client's limits; each client gets its own boto3 session (the default session is not
     thread-safe), built inside the error translation, so a broken AWS profile is an `r2_*`
     error too.
+  - Clients are reused (A27): `Ports.r2_clients` is an `R2ClientCache`
+    (`storage/client_cache.py`) around the factory, which keeps one client per thread, R2
+    credentials (endpoint, bucket, key pair) and limits for the app's lifetime. Changed
+    settings are a new key, so they get a new client. A dict keyed by `threading.get_ident()`
+    (not `threading.local`) holds them under a lock, so the cache is bounded, closable from the
+    closing thread and resettable: at most `R2_CLIENTS_KEPT` (32) clients, the least recently
+    used dropped first, without closing it (a running request may still hold it). The Qt
+    pools end idle threads and start new ones, so the bound is what drops the clients of ended
+    threads; a thread id is unique among live threads, so a new thread that gets an ended
+    thread's id takes over its clients and no two live threads share one. A client is built
+    outside the lock (only its own thread builds for its key); a failed build keeps nothing,
+    and a failed request keeps its client (the same settings would fail the same way).
+    `Backend.close` (the GUI's exit, after its request threads ended) closes the kept clients.
+    Tests get a fresh cache per `seeded_ports`, and `close` resets one.
   - A HEAD response has no body, so `head` returns None for a missing bucket as for a missing
     object; `check_access` or `read` tells them apart, and `copy` (whose managed transfer
     starts with a HEAD) lists the bucket on that error path to report `r2_bucket_not_found`.
@@ -3517,8 +3531,9 @@ Few unit tests; mostly regression and flow tests:
     on its own bucket. The longest loops (`run_upload`, `cleanup_cloud`, `create_retry_batch`)
     seed the world every attempt starts from once, as a `support/templates.py` `Template`, and
     copy it (local state folder, bucket objects) per attempt; the attempts share one boto3
-    client per connection settings (`support/buckets.py` `shared_r2_clients`; the app builds
-    one per request, which loads the S3 service model).
+    client per connection settings across ports and tests (`support/buckets.py`
+    `shared_r2_clients`, behind each ports' own cache; the app keeps one per bucket and thread,
+    and each built client loads the S3 service model).
   - The copies share the template's media tree read-only (`RunsWorld.tree_root`); the loops
     assert at the end that its files' names, sizes and mtimes are unchanged.
   - Golden files live in `apps/desktop/tests/golden/` and are compared byte for byte;
