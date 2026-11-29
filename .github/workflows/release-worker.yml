@@ -16,6 +16,9 @@ on:
       - scripts/smoke_worker_*.py
       - scripts/smoke_fixtures.py
       - .github/workflows/release-worker.yml
+      # Tests never reach the image (`.dockerignore`); a negation must follow the pattern it narrows.
+      - '!apps/worker/tests/**'
+      - '!packages/contracts/tests/**'
   push:
     branches: [main]
     paths: *paths
