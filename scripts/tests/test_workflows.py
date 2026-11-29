@@ -24,6 +24,7 @@ from typing import Any
 import pytest
 import yaml
 from check import DURATIONS_FILE, Part, Split, Target, build_steps, discover_targets
+from check_xdist import xdist_args
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # The workflows.
@@ -194,7 +195,9 @@ def test_the_split_legs_cover_every_shard() -> None:
 
 def _collect(target: Target, shard: Split | None) -> subprocess.Popen[str]:
     """Start collecting the target's suite or one shard of it, as `check.py --only test [--split]` runs it."""
-    step = build_steps(target, fix=False, parts=frozenset((Part.TEST,)), split=shard)[0]
+    # The xdist workers of a CI leg, which checks this one target.
+    xdist = xdist_args([target.name], serial=False)
+    step = build_steps(target, fix=False, parts=frozenset((Part.TEST,)), split=shard, xdist=xdist)[0]
     return subprocess.Popen(
         [*step.argv, "--collect-only"],
         cwd=REPO_ROOT,

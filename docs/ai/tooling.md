@@ -111,8 +111,9 @@ and prints one block per target with each step's time; a failed step prints its 
   contiguous chunks of about equal recorded time, so a module's tests and fixtures mostly stay
   in one shard; the shards together are exactly the full suite, each test in one shard, by
   pytest-split's construction. `scripts/tests/test_workflows.py` guards it cheaply: it collects
-  (`--collect-only`, nothing runs) every shard of each split leg in `ci.yml` with the command
-  `check.py --split` builds, and the shards must be disjoint and together as large as the suite.
+  (`--collect-only`, nothing runs) the whole suite and every shard of each split leg in `ci.yml`
+  at once, with the commands `check.py` builds for a CI leg, and the shards must be disjoint and
+  together select exactly the tests of the unsplit collection.
   A test missing from the file counts as the average recorded duration, so a stale file only
   costs balance, never coverage. Durations recorded on Linux balance the Windows shards well
   enough (the shards only need the ratios); regenerate the file from a Windows run when the two
