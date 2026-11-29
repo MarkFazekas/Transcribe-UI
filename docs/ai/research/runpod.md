@@ -263,8 +263,8 @@ the log does not say [?].
     [V] With `--format oci`, the Docker config is rewritten too: containers/image
     `convertToManifestOCI1` (go.podman.io/image v5.41.2, which skopeo v1.24.1 uses) builds an OCI
     config (`OCIConfig()`) and `json.Marshal`s it, so the config digest is no longer the Docker
-    image id (seen in a CI run). The release therefore compares layer DiffIDs, entrypoint,
-    command and environment to prove the pushed image is the smoke-tested one.
+    image id (seen in a CI run). The release therefore compares layer DiffIDs and the run
+    settings (entrypoint, command, environment, user, working folder, labels) to prove the pushed image is the smoke-tested one.
   - [I] Whether `docker push` from the classic store can push zstd at all (search summaries say
     it pushes gzip only) no longer matters: the release pushes with skopeo and then checks the
     pushed manifest's layer media types (architecture §5.1).

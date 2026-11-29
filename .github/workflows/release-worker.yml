@@ -40,15 +40,20 @@ env:
   ZSTD_MANIFEST: >-
     (.layers | length > 0) and
     all(.layers[]; .mediaType == "application/vnd.oci.image.layer.v1.tar+zstd")
-  # jq filters: what makes the published image the smoke-tested one (layer DiffIDs, entrypoint,
-  # command, environment), from `docker image inspect` and from an OCI image config. skopeo
-  # rewrites the config as an OCI config, so its digest is not the Docker image id.
+  # jq filters: what makes the published image the smoke-tested one (layer DiffIDs and the run
+  # settings), from `docker image inspect` and from an OCI image config. skopeo rewrites the
+  # config as an OCI config, so its digest is not the Docker image id. Empty values become null:
+  # Docker reports "" or [] where the OCI config omits the field.
   DOCKER_IDENTITY: >-
-    .[0] | {diff_ids: .RootFS.Layers, entrypoint: (.Config.Entrypoint // null),
-    cmd: (.Config.Cmd // null), env: (.Config.Env // null)}
+    def n: if . == null or (type != "boolean" and type != "number" and length == 0) then null else . end;
+    .[0] | {diff_ids: .RootFS.Layers} + (.Config | {entrypoint: (.Entrypoint | n),
+    cmd: (.Cmd | n), env: (.Env | n), user: (.User | n), working_dir: (.WorkingDir | n),
+    labels: (.Labels | n)})
   OCI_IDENTITY: >-
-    {diff_ids: .rootfs.diff_ids, entrypoint: (.config.Entrypoint // null),
-    cmd: (.config.Cmd // null), env: (.config.Env // null)}
+    def n: if . == null or (type != "boolean" and type != "number" and length == 0) then null else . end;
+    {diff_ids: .rootfs.diff_ids} + (.config | {entrypoint: (.Entrypoint | n),
+    cmd: (.Cmd | n), env: (.Env | n), user: (.User | n), working_dir: (.WorkingDir | n),
+    labels: (.Labels | n)})
   # skopeo, run from its official image: the runner's packaged skopeo (1.13) talks to the Docker
   # daemon with API 1.22, which Docker 25 and later refuse. It gets the Docker socket (root on
   # the throwaway runner) and, in the push job, the Docker Hub login, so this digest pin is the

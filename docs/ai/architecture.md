@@ -2805,14 +2805,15 @@ How names are compared (sidecar stems, selection paths) is the path-flavour rule
   --format oci --dest-compress-format zstd` (skopeo from its official image, pinned by digest,
   since the runner's packaged skopeo cannot talk to Docker 25+) to `sha-<short>` only, reads it
   back and fails unless every layer is zstd and the image is the smoke-tested one (same layer
-  DiffIDs, entrypoint, command and environment; skopeo rewrites the config as an OCI config, so
-  its digest is not the Docker image id). Only then do `schema-<major>` and `latest` move to the same manifest
-  (`--preserve-digests`), and all three tags are read back again: same checks, one digest. The
-  build job runs the same conversion and checks into a local OCI layout on every run, pull
-  requests included. The pushed digest is new (skopeo compresses the daemon's uncompressed
-  layers and rewrites the config); nothing pins it. The desktop app uses the `schema-<major>` tag of the contracts
-  version it was built with, so it always gets a compatible worker even when a desktop-only
-  change did not rebuild the image.
+  DiffIDs and run settings: entrypoint, command, environment, user, working folder and labels;
+  skopeo rewrites the config as an OCI config, so its digest is not the Docker image id). Only
+  then do `schema-<major>` and `latest` move to the same manifest (`--preserve-digests`), and
+  all three tags are read back again: same checks, one digest. The build job runs the same
+  conversion and checks into a local OCI layout on every run, pull requests included. The pushed
+  digest is new (skopeo compresses the daemon's uncompressed layers and rewrites the config);
+  nothing pins it. The desktop app uses the `schema-<major>` tag of the contracts version it was
+  built with, so it always gets a compatible worker even when a desktop-only change did not
+  rebuild the image.
 
 ### 5.2 Process model
 
