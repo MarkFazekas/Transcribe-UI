@@ -6,14 +6,19 @@ jumps a whole column per step on the job page (32 long paths), and an upload box
 move as the bar of each file comes and goes.
 """
 
-from PySide6.QtCore import QEvent, QPointF, Qt
+from typing import override
+
+from PySide6.QtCore import QEvent, QPointF, QSize, Qt
 from PySide6.QtGui import QHelpEvent, QMouseEvent
 from PySide6.QtGui import Qt as GuiQt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QHeaderView,
+    QProxyStyle,
     QPushButton,
+    QStyle,
+    QStyleOption,
     QStyleOptionViewItem,
     QToolTip,
     QVBoxLayout,
@@ -21,7 +26,7 @@ from PySide6.QtWidgets import (
 )
 from pytestqt.qtbot import QtBot
 
-from transcribe_ui.gui.constants import TABLE_MAX_ROWS
+from transcribe_ui.gui.constants import STRETCH_MIN_CHARS, TABLE_MAX_ROWS
 from transcribe_ui.gui.jobs.constants import FILE_COLUMN, PATH_COLUMN
 from transcribe_ui.gui.review.status import UploadView
 from transcribe_ui.gui.review.widgets import UploadBox
@@ -52,6 +57,11 @@ SHORT_WIDTH = 700
 LONG_NAME = "a very long name of a lecture recorded in the spring term" * 4
 # A mouse move with no button or modifier held.
 NO_BUTTONS = (Qt.MouseButton.NoButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+# Extra width per cell and header section that makes the job table as wide as on Windows CI
+# (1307 px of columns in a 984 px viewport), in pixels.
+WINDOWS_PADDING = 80
+# What the padded style widens: cells and header sections.
+PADDED_KINDS = frozenset((QStyle.ContentsType.CT_ItemViewItem, QStyle.ContentsType.CT_HeaderSection))
 # The current file's line of an upload, and its share sent.
 PART = "Current file: 5.2 MB of 10.5 MB sent"
 HALF = 50
@@ -83,6 +93,53 @@ def _job_table(qtbot: QtBot) -> RowTable:
     size_columns(table)
     QApplication.processEvents()
     return table
+
+
+class PaddedStyle(QProxyStyle):
+    """Pads every cell and header section as the windows11 style does (wider than Qt's own styles)."""
+
+    @override
+    def sizeFromContents(  # type: ignore[override]  # the stubs of QStyle and QProxyStyle disagree on the widget
+        self,
+        kind: QStyle.ContentsType,
+        option: QStyleOption,
+        size: QSize,
+        widget: QWidget,
+    ) -> QSize:
+        """Return the base size, wider for a cell or a header section."""
+        grown = super().sizeFromContents(kind, option, size, widget)
+        if kind in PADDED_KINDS:
+            return QSize(grown.width() + WINDOWS_PADDING, grown.height())
+        return grown
+
+
+def _padded_job_table(qtbot: QtBot, style: QStyle) -> RowTable:
+    """Return the job page's table (32 long paths) drawn with `style`, shown at a normal window's size."""
+    table = row_table(list(JOB_COLUMNS), None, stretch=PATH_COLUMN, middle=frozenset((FILE_COLUMN, PATH_COLUMN)))
+    for widget in (table, table.horizontalHeader()):
+        widget.setStyle(style)
+    qtbot.addWidget(table)
+    fill_table(table, _job_rows())
+    table.resize(TABLE_WIDTH, TABLE_HEIGHT)
+    table.show()
+    qtbot.waitExposed(table)
+    size_columns(table)
+    QApplication.processEvents()
+    return table
+
+
+def test_windows_padding_still_fits(qtbot: QtBot) -> None:
+    """With Windows' wider cells the other columns are narrowed (widest first) so the path keeps its room."""
+    style = PaddedStyle()
+    table = _padded_job_table(qtbot, style)
+    header = table.horizontalHeader()
+    room = table.fontMetrics().averageCharWidth() * STRETCH_MIN_CHARS
+    assert (table.horizontalScrollBar().maximum(), header.length()) == (0, table.viewport().width())
+    assert header.sectionSize(PATH_COLUMN) >= room
+    narrowed = header.sectionSize(FILE_COLUMN)
+    table.resize(2 * TABLE_WIDTH, TABLE_HEIGHT)
+    QApplication.processEvents()
+    assert header.sectionSize(FILE_COLUMN) > narrowed
 
 
 def _fitted(qtbot: QtBot, columns: list[str]) -> RowTable:

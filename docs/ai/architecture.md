@@ -364,7 +364,12 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   the header reaches the right edge and no empty section trails the last column; the other
   columns are `Interactive`, sized to their contents once per fill (`size_columns`, at most
   `COLUMN_MAX_CHARS` = 32 average characters; wider text is elided and the user can widen the
-  column). Paths and file names are elided in the middle (`ElidingDelegate`); any cell whose
+  column). Those are the columns' natural widths: on every resize `gui/column_fit.py` gives the
+  main column at least `STRETCH_MIN_CHARS` (16) and, when the others do not fit in the rest,
+  narrows the widest first to one common cap, none below its title's text and the header's
+  margins. The style decides a cell's width (the windows11 style pads every cell, and the job
+  page's 32 long paths overflowed a 1000 px window on Windows CI with fixed widths), so only a
+  window too narrow for the titles scrolls sideways. Paths and file names are elided in the middle (`ElidingDelegate`); any cell whose
   text does not fit shows it in full as its tooltip (as plain text, so a name like `<b>x</b>.mp4`
   shows literally; tied to the cell's rectangle, so it hides when the mouse leaves the cell). A
   click on a row no longer draws the header bold (`setHighlightSections(False)`; the architect

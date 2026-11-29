@@ -138,6 +138,8 @@ gpus
 groupby
 hashable
 hdiutil
+headermargin
+headersection
 hhmmss
 hiddenimports
 hoc

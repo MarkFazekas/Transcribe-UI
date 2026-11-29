@@ -315,3 +315,5 @@ TABLE_MAX_ROWS: Final = 8
 COLUMN_MAX_CHARS: Final = 32
 # No columns: a table whose columns all elide their text at the right.
 NO_COLUMNS: Final = frozenset[int]()
+# Least width left to a table's stretched column before the others are narrowed, in average characters.
+STRETCH_MIN_CHARS: Final = 16

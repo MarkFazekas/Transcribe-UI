@@ -25,23 +25,16 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QToolTip,
-    QTreeView,
     QWidget,
 )
 
+from transcribe_ui.gui.column_fit import ColumnFitter, RowView, column_header, fitter_of
 from transcribe_ui.gui.constants import COLUMN_MAX_CHARS, NO_COLUMNS, TABLE_MAX_ROWS
 
 # A model index as Qt passes it.
 type AnyIndex = QModelIndex | QPersistentModelIndex
-# A view the set-up applies to: a table, or a tree shown as a list of rows.
-type RowView = QTableView | QTreeView
 # The text of a tooltip is one line, as the cell shows it.
 NO_WRAP = GuiQt.WhiteSpaceMode.WhiteSpaceNoWrap
-
-
-def column_header(view: RowView) -> QHeaderView:
-    """Return the header above the view's columns."""
-    return view.horizontalHeader() if isinstance(view, QTableView) else view.header()
 
 
 class ElidingDelegate(QStyledItemDelegate):
@@ -91,6 +84,12 @@ class ElidingDelegate(QStyledItemDelegate):
         return shown.fontMetrics.horizontalAdvance(shown.text) > room
 
 
+def _scroll_by_pixels(view: RowView) -> None:
+    """Scroll by pixels both ways (Qt's default on Windows moves a whole column or row per step)."""
+    view.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+    view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+
+
 def set_up_columns(view: RowView, stretch: int, middle: frozenset[int] = NO_COLUMNS) -> None:
     """Make the column `stretch` take the width the others leave, elide `middle` in the middle, scroll by pixels.
 
@@ -102,10 +101,11 @@ def set_up_columns(view: RowView, stretch: int, middle: frozenset[int] = NO_COLU
     header.setHighlightSections(False)
     header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
     header.setSectionResizeMode(stretch, QHeaderView.ResizeMode.Stretch)
-    view.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-    view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+    _scroll_by_pixels(view)
     view.setWordWrap(False)
     view.setItemDelegate(ElidingDelegate(middle, view))
+    # Keeps the other columns within the width on every resize (`gui/column_fit.py`).
+    ColumnFitter(view, stretch)
 
 
 def size_columns(view: RowView) -> None:
@@ -118,6 +118,9 @@ def size_columns(view: RowView) -> None:
         view.resizeColumnToContents(column)
         if header.sectionSize(column) > widest:
             header.resizeSection(column, widest)
+    fitter = fitter_of(view)
+    if fitter is not None:
+        fitter.remember()
 
 
 def _shown_width(view: QTableView, column: int, widest: int) -> int:
@@ -126,7 +129,9 @@ def _shown_width(view: QTableView, column: int, widest: int) -> int:
     if header.isSectionHidden(column):
         return 0
     if header.sectionResizeMode(column) != QHeaderView.ResizeMode.Stretch:
-        return header.sectionSize(column)
+        fitter = fitter_of(view)
+        natural = None if fitter is None else fitter.natural_width(column)
+        return header.sectionSize(column) if natural is None else natural
     needed = max(view.sizeHintForColumn(column), header.sectionSizeHint(column))
     return min(needed, widest)
 
