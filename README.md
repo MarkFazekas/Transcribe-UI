@@ -77,6 +77,10 @@ no server and no subscription, only your own R2 bucket, and the Runpod machine w
   so far.
 - **Failures do not block the job**: a file without speech or one that fails is marked with
   the reason, and **Retry** sends just those again with a slower, more careful setting.
+- **Careful mode by your choice**: for files known to be hard (music, noise, long silences) you
+  can choose careful mode from the start; after a run, the job page points out transcriptions
+  whose text repeats itself, which careful mode may fix. Careful mode takes about three times
+  the GPU time, so normal mode is the default.
 - **Download options**: next to the originals, into a folder that mirrors the original tree,
   into one folder, into one folder with the closest folder names in the file name, or by a
   JSON plan you edit (or let an LLM fill in) and import. Existing subtitle files are skipped
@@ -208,6 +212,11 @@ with the filters, tick the languages under **Transcribe into** and press **Creat
 a file to give it other languages than the job's. If a file already has a subtitle in a chosen
 language, the app asks before it creates the job.
 
+**Careful transcription for every file**, or **Careful transcription** for the selected file,
+transcribes more strictly: it repeats and makes up less over music, noise and long silences,
+but takes about three times the GPU time (and cost). Use it for files known to be hard; normal
+mode is right for most files.
+
 ### 2. Review and upload
 
 **Continue to review** checks every file. Subtitles inside a video are listed with a choice to
@@ -241,11 +250,16 @@ The job's page on **Jobs** shows every transcription with its result. **Download
 subtitles with the option you choose, and before anything is written it lists what will be
 placed and what is skipped (an existing file, a missing folder, no speech). You can download
 again, with any option, as long as the subtitles are in the cloud. **Retry ticked files** makes
-a new job of the failed and empty ones (the audio already in the cloud is reused). **Delete
+a new job of the ticked ones in careful mode (the audio already in the cloud is reused): failed
+and empty transcriptions start ticked. When a finished transcription repeats a word or phrase
+many times in a row, the page says so and names what repeats where; that is often a
+transcription error over music or noise, but can be real speech, so such a file starts
+unticked: tick it if careful mode is worth it to you, and download its retry job with
+overwriting to replace the earlier subtitle. **Delete
 audio from the cloud** and **Delete everything from the cloud** free the bucket; the job's
 history stays on your computer.
 
-![A finished job: one transcription failed, one found no speech, both ticked for Retry](docs/images/job.png)
+![A finished job: one transcription failed and one found no speech, both ticked for Retry; a sung "la" repeated 12 times is pointed out for careful mode, unticked](docs/images/job.png)
 
 ![The download dialog: next to the original files, 15 subtitles to place and 3 skipped](docs/images/download.png)
 
@@ -374,6 +388,9 @@ Every installation that uses the same R2 bucket works on the same cloud jobs:
   upload**, or **Download** again; each continues where it stopped. Nothing starts by itself.
 - **A file found no speech or failed**: tick it on the job's page and press **Retry ticked
   files**; the retry uses a slower, more careful setting.
+- **A subtitle repeats the same word over and over**: the job's page points such files out;
+  tick them and press **Retry ticked files** to transcribe them in careful mode (about three
+  times the GPU time). For files you know are hard, choose careful mode on **New job**.
 - **Can I stop paying right now?** **Stop** on the Cloud page terminates the machine; the
   subtitles it finished are kept.
 - **Does the app detect the spoken language?** No: you choose it per job or per file.
