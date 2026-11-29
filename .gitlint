@@ -1,3 +1,10 @@
 [general]
 contrib=contrib-title-conventional-commits
 ignore=body-is-missing
+regex-style-search=True
+
+# Dependabot's commits quote release notes and links in body lines over 80 characters; their
+# titles are still checked.
+[ignore-by-author-name]
+regex=^dependabot\[bot\]$
+ignore=body-max-line-length

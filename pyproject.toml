@@ -49,6 +49,13 @@ dev = [
     # Translation catalogs: extract, update and compile (docs/ai/tooling.md "Translations");
     # the app reads the compiled catalogs with the standard library.
     "babel>=2.17",
+    # The workflow structure tests (scripts/tests/test_workflows.py) parse the workflows.
+    "pyyaml>=6.0.3",
+    "types-pyyaml>=6.0.12",
+    # actionlint (the binary, pinned through uv.lock); `scripts/check.py` runs it on the workflows
+    # with this shellcheck, so the shell checks are the same locally and in CI.
+    "actionlint-py>=1.7.12",
+    "shellcheck-py>=0.11",
 ]
 
 [tool.uv]

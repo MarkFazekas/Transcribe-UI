@@ -91,6 +91,8 @@ PATHS = (
     Row("pyproject.toml", pull_request=True, push=True),
     Row("apps/desktop/pyproject.toml", pull_request=True, push=True),
     Row("packages/contracts/pyproject.toml", pull_request=True, push=True),
+    # A new member's manifest (a new member can join the bundle).
+    Row("packages/newmember/pyproject.toml", pull_request=True, push=True),
     Row("uv.lock", pull_request=True, push=True),
     Row(".python-version", pull_request=True, push=True),
     Row(".github/workflows/release-desktop.yml", pull_request=True, push=True),

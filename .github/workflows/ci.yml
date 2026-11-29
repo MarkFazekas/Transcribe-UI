@@ -11,13 +11,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # Every push to main must get its own result; only superseded PR runs are cancelled.
+  # A pull request's runs share a group, so a new push cancels the superseded run. Every push
+  # to main gets a group of its own (its run id) and runs: in a shared group a later push would
+  # replace a queued one, and since paths-filter compares only each push's own commits, the
+  # replaced push's changes would never be tested.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
     runs-on: ubuntu-24.04
+    # Seconds in practice; a hung API call fails fast instead of holding the run for six hours.
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read  # paths-filter lists PR files through the API
@@ -34,13 +39,15 @@ jobs:
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
         with:
           # A change to shared config or the lock file checks every target. Every workspace
-          # member needs an entry here (scripts/check.py discovers members, this list does not).
+          # member needs an entry here (scripts/check.py discovers members, this list does not;
+          # scripts/tests/test_workflows.py fails on a missing one).
           filters: |
             shared: &shared
               - pyproject.toml
               - uv.lock
               - .flake8
               - .gitattributes
+              - .python-version
               - whitelist.txt
               - scripts/**
               - .github/workflows/ci.yml
@@ -54,9 +61,12 @@ jobs:
               - LICENSE
               - CLAUDE.md
               - apps/desktop/src/transcribe_ui/api/routes.py
-              # Read by the scope test (scripts/tests/test_release_desktop_scope.py).
-              - .github/workflows/release-desktop.yml
+              # Every workflow and dependabot.yml (actionlint, scripts/tests/test_workflows.py), the
+              # hook the scope test reads (test_release_desktop_scope.py) and the durations file
+              # the shard tests read.
+              - .github/**
               - apps/desktop/packaging/hooks/hook-transcribe_ui.py
+              - apps/desktop/tests/.test_durations
             contracts:
               - *shared
               - packages/contracts/**
@@ -70,6 +80,8 @@ jobs:
               - apps/desktop/**
               # The CLI reference's coverage test (apps/desktop/tests/test_cli_reference.py).
               - docs/cli.md
+              # The screenshot tour on the Linux leg checks the README's captions (QUOTED).
+              - README.md
       # `targets`: one lint job per changed target, on Ubuntu only (mypy checks the Windows and
       # macOS branches there with `--platform`). `legs`: one test leg per changed target on
       # Ubuntu; the desktop target also on Windows (the app ships there; paths, line ends and
@@ -96,6 +108,8 @@ jobs:
       matrix:
         target: ${{ fromJSON(needs.changes.outputs.targets) }}
     runs-on: ubuntu-24.04
+    # At most about 2 minutes (desktop, three mypy runs); room for a cold uv cache and a slow runner.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -117,6 +131,9 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.legs) }}
     runs-on: ${{ matrix.os }}
+    # At most about 5 minutes (a desktop leg); room for a cold uv cache, the Chocolatey fallback
+    # with its retries, and a serial run if xdist ever falls back (Windows took ~14 minutes so).
+    timeout-minutes: 30
     env:
       # release-desktop.yml's cached ffmpeg build (relative, as there; Windows legs only).
       FFMPEG_DIR: build/ffmpeg/dist
@@ -215,6 +232,8 @@ jobs:
   gitlint:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
+    # Under half a minute in practice.
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -235,6 +254,8 @@ jobs:
     if: always()
     needs: [changes, lint, test, gitlint]
     runs-on: ubuntu-24.04
+    # Seconds: it only compares the needed jobs' results.
+    timeout-minutes: 5
     steps:
       - name: Change detection succeeded; lint, tests and gitlint succeeded or were skipped
         env:

@@ -232,8 +232,11 @@ def test_a_hidden_page_sends_nothing(qtbot: QtBot, window: MainWindow, runner: R
 LARGE = 20_000
 # Repaints of the page while an upload or a probe reports progress.
 PROGRESS_REPAINTS = 50
-# Most seconds the rows of the large review may take to build (generous: shared CI runners).
-BUILD_LIMIT_S = 10
+# Most seconds the rows of the large review may take to build: about 2 s on an idle machine,
+# under about 5.5 s on Windows CI with tests on every CPU (never among the ten slowest tests,
+# which started at 5.5-6 s); a quadratic build would take minutes. A ratio of two timed sizes
+# was tried instead and was too noisy on loaded machines.
+BUILD_LIMIT_S = 20
 
 
 def _large_page(qtbot: QtBot, leg: Leg) -> ReviewPage:
