@@ -265,12 +265,22 @@ def test_push_covers_pull_request() -> None:
     assert not uncovered
 
 
+def git_environment() -> dict[str, str]:
+    """Return this process's environment without any `GIT_*` variable, and without user or system git config.
+
+    A git hook running the tests sets `GIT_DIR`, `GIT_INDEX_FILE` or `GIT_WORK_TREE`, which would
+    point the temporary repository's git commands at the real one. Without the config files the
+    defaults of git apply (`core.quotePath` among them).
+    """
+    environment = {name: setting for name, setting in os.environ.items() if not name.startswith("GIT_")}
+    return {**environment, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+
 def _git(repo: Path, *arguments: str) -> None:
     git = shutil.which("git")
     assert git is not None, "the scope tests need git"
-    # Fixed identity, no signing and no user or system config, so the defaults of git apply
-    # (core.quotePath among them).
-    environment = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    # A fixed identity; the commit is not signed.
+    environment = git_environment()
     subprocess.run(
         [git, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *arguments],
         cwd=repo,
@@ -309,17 +319,16 @@ def test_the_decide_step(tmp_path: Path, event: str, forced: str, changed: str, 
     _commit(repo, changed)
     output = tmp_path / "output"
     environment = {
-        **os.environ,
+        **git_environment(),
         "EVENT": event,
         "FORCED": forced,
         "GITHUB_OUTPUT": str(output),
         "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
-        "GIT_CONFIG_GLOBAL": os.devnull,
-        "GIT_CONFIG_NOSYSTEM": "1",
     }
-    # As GitHub runs a bash step: exit on the first failing command, also inside a pipe.
+    # The step sets no `shell:`, so the runner runs it with `bash -e` (a failing pipe stage does
+    # not fail it); so does this.
     subprocess.run(
-        [_bash(), "-e", "-o", "pipefail", "-c", decide_script()],
+        [_bash(), "-e", "-c", decide_script()],
         cwd=repo,
         env=environment,
         capture_output=True,
