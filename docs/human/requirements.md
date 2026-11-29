@@ -270,6 +270,12 @@ Naming and conflicts:
 - Worker image layers are zstd-compressed *(A26, option 1 accepted; architect, 2026-11-29,
   translated: "let the compression be zstd; we'll look at a full test")*: the architect's next
   full Runpod test decides; if a pod cannot pull the zstd image, the release goes back to gzip.
+- Release-worker trigger *(A28, architect, 2026-11-30, translated; Claude had proposed: 1.
+  ignore changes under `apps/worker/tests/`; 2. skip publishing when a hash of the image inputs
+  matches the last published image; 3. pull request builds unchanged)*: "Let's write it down,
+  but let's not do it right now; I think point 1 is enough as the change." (Claude:
+  `packages/contracts/tests/` too?) "Good, do these two now." Accepted: release-worker ignores
+  changes only under `apps/worker/tests/` and `packages/contracts/tests/`.
 - No SSH server in the image: SSH goes through Runpod's own system.
 - R2 credentials reach the pod as Runpod secrets.
 - Several cloud backup volumes with the app's name *(Q29, accepted default; architect: "This
