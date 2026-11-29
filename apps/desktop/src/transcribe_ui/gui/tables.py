@@ -95,14 +95,21 @@ def _fit_columns(view: RowView, stretch: int) -> None:
         fitter.reset(stretch)
 
 
-def _scroll_by_pixels(view: RowView) -> None:
-    """Scroll by pixels both ways (Qt's default on Windows moves a whole column or row per step)."""
+def _navigation(view: RowView) -> None:
+    """Scroll by pixels both ways (Qt's default on Windows moves a whole column or row per step); Tab leaves the view.
+
+    Qt's tables take Tab for moving between cells and wrap from the last cell to the first, so a
+    keyboard user could not leave them; the arrow keys still move between cells.
+    """
     view.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
     view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+    view.setTabKeyNavigation(False)
 
 
 def set_up_columns(view: RowView, stretch: int, middle: frozenset[int] = NO_COLUMNS) -> None:
     """Make the column `stretch` take the width the others leave, elide `middle` in the middle, scroll by pixels.
+
+    Tab moves the focus out of the view (not from cell to cell).
 
     The model (or the column count) must be set first.
     """
@@ -112,7 +119,7 @@ def set_up_columns(view: RowView, stretch: int, middle: frozenset[int] = NO_COLU
     header.setHighlightSections(False)
     header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
     header.setSectionResizeMode(stretch, QHeaderView.ResizeMode.Stretch)
-    _scroll_by_pixels(view)
+    _navigation(view)
     view.setWordWrap(False)
     view.setItemDelegate(ElidingDelegate(middle, view))
     _fit_columns(view, stretch)

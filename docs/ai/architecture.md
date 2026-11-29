@@ -387,7 +387,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     bold because I clicked into it"). A refill (`fill_table`) empties the table first, so no row
     button stays wired to an old row. Scrolling is per pixel in both directions (Qt's default on
     Windows is per item: the job page's scroll bar jumped a whole column, up to 577 px, per
-    step: the "stuttering" scroll bar). A column of row buttons (Terminate, Worker log, Delete
+    step: the "stuttering" scroll bar). Tab leaves a table (`setTabKeyNavigation(False)`; Qt's
+    tables move cell by cell on Tab and wrap from the last cell to the first, trapping the
+    keyboard); the arrow keys move between cells. A column of row buttons (Terminate, Worker log, Delete
     from cloud) is hidden while no row has a button.
   - Height: tables that are not the main content of their page or dialog (the Cloud page's
     machines, run history and other computers' jobs, the start dialog's jobs, the download's

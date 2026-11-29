@@ -9,6 +9,7 @@ move as the bar of each file comes and goes.
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QHelpEvent, QMouseEvent
 from PySide6.QtGui import Qt as GuiQt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -23,6 +24,7 @@ from pytestqt.qtbot import QtBot
 
 from support.tables import TABLE_HEIGHT, job_table, path
 from transcribe_ui.gui.constants import TABLE_MAX_ROWS
+from transcribe_ui.gui.download.widgets import stacked
 from transcribe_ui.gui.jobs.constants import FILE_COLUMN, PATH_COLUMN
 from transcribe_ui.gui.review.status import UploadView
 from transcribe_ui.gui.review.widgets import UploadBox
@@ -219,3 +221,29 @@ def test_the_upload_box_keeps_its_height(qtbot: QtBot) -> None:
     box.show_upload(_upload(running=False, sending=False))
     QApplication.processEvents()
     assert box.sizeHint().height() < sending
+
+
+def _table_then_button(qtbot: QtBot) -> tuple[QWidget, RowTable, QPushButton]:
+    """Return a shown window, its table (focused, on its first cell) and the button after it."""
+    holder = QWidget()
+    qtbot.addWidget(holder)
+    table = row_table(["Kind", "Name"], holder, stretch=1)
+    fill_table(table, [["Pod", "first"], ["Pod", "second"]])
+    after = QPushButton("Next", holder)
+    stacked(holder, (table, after))
+    holder.show()
+    qtbot.waitExposed(holder)
+    holder.activateWindow()
+    table.setFocus()
+    table.setCurrentCell(0, 0)
+    return holder, table, after
+
+
+def test_tab_leaves_the_table(qtbot: QtBot) -> None:
+    """Tab moves the focus out of a table (Qt's tables would move cell by cell and wrap); arrows stay inside."""
+    holder, table, after = _table_then_button(qtbot)
+    qtbot.waitUntil(table.hasFocus)
+    QTest.keyClick(table, Qt.Key.Key_Down)
+    assert (table.currentRow(), table.hasFocus()) == (1, True)
+    QTest.keyClick(table, Qt.Key.Key_Tab)
+    assert (after.hasFocus(), holder.isVisible()) == (True, True)
