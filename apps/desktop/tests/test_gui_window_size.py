@@ -1,21 +1,24 @@
 """The main window's sizes and the Tab order of the pages of a step (plan m8 M8.12).
 
 The window runs offscreen over the seeded scenarios. It opens at `DEFAULT_WINDOW_SIZE`, smaller on
-a smaller screen; its least size is `MINIMUM_WINDOW_SIZE`, which fits a 1280 by 720 screen, also
-with every page used and with controls padded as Windows pads them, since every page scrolls in a
-scroll area of its own. The measured sizes are written to the output (`pytest -rA` shows them).
-On New job, the job page and the review page, Tab stops at every control of the page, then at
-Back and Next of the step bar.
+a smaller screen; its least size is `MINIMUM_WINDOW_SIZE`, which fits a 1280 by 720 screen with
+its frame and the taskbar, also with every page used and with controls padded as Windows pads
+them, since every page scrolls in a scroll area of its own. The measured sizes are written to the
+output (`pytest -rA` shows them). On New job, the job page and the review page, Tab stops at
+every control of the page in the page's order and nowhere else, then at Back and Next of the
+step bar; on the Cloud page (a scroll area itself), Tab reaches every control.
 """
 
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from itertools import pairwise
 from pathlib import Path
 from typing import override
 
 import pytest
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QPoint, QRect, QSize, Qt
+from PySide6.QtGui import QScreen
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -29,7 +32,14 @@ from PySide6.QtWidgets import (
 from pytestqt.qtbot import QtBot
 
 from support.flow_window import navigate
-from support.step_window import least_size, scenario_window, screen_room, show_step_page, step_pages
+from support.step_window import (
+    SMALL_SCREEN_ROOM,
+    least_size,
+    scenario_window,
+    screen_room,
+    show_step_page,
+    step_pages,
+)
 from transcribe_ui.gui.constants import (
     DEFAULT_WINDOW_SIZE,
     MINIMUM_WINDOW_SIZE,
@@ -42,8 +52,6 @@ from transcribe_ui.gui.shell import MainWindow, opening_size, show_on_screen
 from transcribe_ui.gui.steps.dock import tab_stops
 from transcribe_ui.gui.steps.view import StepHeader
 
-# The screen area the main window must fit (main session for the architect, plan m8 M8.12), in pixels.
-SMALL_SCREEN = (1280, 720)
 # A large screen's available area, in pixels.
 LARGE_SCREEN = (2560, 1400)
 # Extra width and least height of a padded control (as Windows' windows11 style pads them), in pixels.
@@ -134,10 +142,9 @@ def test_the_least_size_is_the_chosen_one(qtbot: QtBot, window: MainWindow, *, p
     style = "padded" if padded else QApplication.style().name()
     sys.stdout.write(f"Least size ({style}): {least.toTuple()}, screen room {screen_room(window).toTuple()}\n")
     assert least.toTuple() == MINIMUM_WINDOW_SIZE
-    fits = [
-        least_side <= screen_side for least_side, screen_side in zip(MINIMUM_WINDOW_SIZE, SMALL_SCREEN, strict=True)
-    ]
-    assert fits == [True, True]
+    # The window with its frame and title bar inside the small screen's area above the taskbar.
+    framed = [side + frame for side, frame in zip(MINIMUM_WINDOW_SIZE, WINDOW_FRAME_ROOM, strict=True)]
+    assert [side <= room for side, room in zip(framed, SMALL_SCREEN_ROOM, strict=True)] == [True, True]
 
 
 def _holder(window: MainWindow, key: str) -> QWidget | None:
@@ -162,19 +169,30 @@ def test_every_page_scrolls_in_its_own_area(window: MainWindow) -> None:
 
 def test_the_opening_size_fits_the_screen() -> None:
     """A large screen gets `DEFAULT_WINDOW_SIZE`; a small one less (room for the frame), never below the least size."""
-    small = tuple(screen - frame for screen, frame in zip(SMALL_SCREEN, WINDOW_FRAME_ROOM, strict=True))
-    sizes = [opening_size(LARGE_SCREEN), opening_size(SMALL_SCREEN), opening_size((640, 480))]
+    small = tuple(screen - frame for screen, frame in zip(SMALL_SCREEN_ROOM, WINDOW_FRAME_ROOM, strict=True))
+    sizes = [opening_size(LARGE_SCREEN), opening_size(SMALL_SCREEN_ROOM), opening_size((640, 480))]
     assert sizes == [DEFAULT_WINDOW_SIZE, (min(DEFAULT_WINDOW_SIZE[0], small[0]), small[1]), MINIMUM_WINDOW_SIZE]
 
 
-def test_the_window_shows_at_its_opening_size(qtbot: QtBot, window: MainWindow) -> None:
-    """`show_on_screen` (as `run_gui` shows the window) gives it its opening size on its screen."""
+def _small_screen_room(_screen: QScreen) -> QRect:
+    """Return the available area of a 1280x720 screen with the taskbar at its bottom."""
+    return QRect(0, 0, *SMALL_SCREEN_ROOM)
+
+
+def test_the_window_shows_at_its_opening_size(
+    qtbot: QtBot, window: MainWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`show_on_screen` (as `run_gui` shows the window) fits it into a small screen's available area."""
+    # The offscreen screen is 800 by 800, where the least width applies; a small screen takes the fit.
+    monkeypatch.setattr(QScreen, "availableGeometry", _small_screen_room)
     room = screen_room(window)
     show_on_screen(window)
-    wanted = QSize(*opening_size(room.toTuple()))
-    qtbot.waitUntil(lambda: window.size() == wanted)
+    wanted = opening_size(room.toTuple())
+    qtbot.waitUntil(lambda: window.size() == QSize(*wanted))
     sys.stdout.write(f"Opening size: {window.size().toTuple()}, screen room {room.toTuple()}\n")
-    assert window.minimumSize().toTuple() == MINIMUM_WINDOW_SIZE
+    # The default width fits; the height is what the screen leaves above the taskbar, less the frame.
+    fitted = (DEFAULT_WINDOW_SIZE[0], room.height() - WINDOW_FRAME_ROOM[1])
+    assert (wanted, window.minimumSize().toTuple()) == (fitted, MINIMUM_WINDOW_SIZE)
 
 
 def _tab_stops(page: QWidget) -> list[QWidget]:
@@ -208,30 +226,70 @@ def _named(widgets: list[QWidget]) -> list[str]:
     ]
 
 
-def _only_the_window(qtbot: QtBot, window: MainWindow) -> None:
+def _only_the_window(window: MainWindow) -> None:
     """Close the other windows (the set-up wizard: no credentials here), which would take the keys."""
     for shown in QApplication.topLevelWidgets():
         if shown is not window and shown.isVisible():
             shown.close()
-    window.activateWindow()
-    qtbot.waitUntil(window.isActiveWindow)
+
+
+def _ahead(earlier: QRect, later: QRect) -> bool:
+    """Return whether `later` comes first in reading order: above `earlier`, or beside it on its left."""
+    beside = later.top() <= earlier.bottom() and earlier.top() <= later.bottom()
+    return later.bottom() < earlier.top() or (beside and later.left() < earlier.left())
+
+
+def _out_of_reading_order(page: QWidget, stops: list[QWidget]) -> list[list[str]]:
+    """Return each pair of stops Tab visits in turn whose second one is laid out before the first."""
+    boxes = [QRect(stop.mapTo(page, QPoint(0, 0)), stop.size()) for stop in stops]
+    turns = pairwise(zip(stops, boxes, strict=True))
+    return [_named([earlier, later]) for (earlier, before), (later, after) in turns if _ahead(before, after)]
+
+
+def _outside(page: QWidget, widgets: list[QWidget]) -> list[str]:
+    """Return the class names of the widgets that are not in the page."""
+    return [type(widget).__name__ for widget in widgets if not page.isAncestorOf(widget)]
 
 
 def test_tab_goes_through_the_page_to_back_and_next(qtbot: QtBot, window: MainWindow) -> None:
-    """On each page of a step, Tab stops at every control of the page, then at Back and Next of the bar."""
+    """On each page of a step, Tab stops at every control of the page in reading order, then at Back and Next of the bar."""
     pages = step_pages(qtbot, window)
-    _only_the_window(qtbot, window)
-    missed = {}
+    _only_the_window(window)
+    found = {}
     visited = {}
     for page, header in pages:
         show_step_page(qtbot, window, page)
         header.set_navigation(lambda: None, lambda: None)
         stops = _tab_stops(page)
         focused = _tabbed(window, page, header)
-        missed[type(page).__name__] = (
-            [type(stop).__name__ for stop in stops if stop not in focused],
+        found[type(page).__name__] = (
+            [widget for widget in focused if widget in stops] == stops,
+            _out_of_reading_order(page, stops),
+            _outside(page, focused[:-2]),
             focused[-2:] == [header.back_button, header.next_button],
         )
         visited[type(page).__name__] = _named(focused)
     active = type(QApplication.activeWindow()).__name__
-    assert missed == dict.fromkeys(STEP_PAGES, ([], True)), f"Visited: {visited}; active window: {active}"
+    assert found == dict.fromkeys(STEP_PAGES, (True, [], [], True)), f"Visited: {visited}; active window: {active}"
+
+
+def test_tab_reaches_the_cloud_pages_controls(qtbot: QtBot, window: MainWindow) -> None:
+    """From the navigation, Tab reaches every control of the Cloud page, a scroll area that is no Tab stop itself."""
+    _only_the_window(window)
+    navigate(qtbot, window, PAGE_CLOUD)
+    page = window.pages.page(PAGE_CLOUD)
+    stops = _tab_stops(page)
+    navigation = window.pages.navigation
+    navigation.setFocus()
+    focused: list[QWidget] = [navigation]
+    # Once round the window's focus chain, back to the navigation.
+    while len(focused) < MOST_TABS:
+        QTest.keyClick(focused[-1], Qt.Key.Key_Tab)
+        now = window.focusWidget()
+        assert now is not None, _named(focused)
+        if now is navigation:
+            break
+        focused.append(now)
+    missed = [stop for stop in stops if stop not in focused]
+    assert stops
+    assert not missed, _named(focused)

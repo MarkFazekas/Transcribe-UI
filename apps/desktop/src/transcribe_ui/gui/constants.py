@@ -334,8 +334,7 @@ FIT_SAMPLE_ROWS: Final = 100
 FIT_PASSES: Final = 3
 # Size the main window opens at, in pixels; smaller on a smaller screen (`shell.opening_size`).
 DEFAULT_WINDOW_SIZE: Final = (1200, 760)
-# Least size of the main window, in pixels: every page stays usable (scrolling below its own
-# size) and the window fits a screen of 1280 by 720 with its frame and the taskbar.
+# Least size of the main window, in pixels: pages scroll below it; fits 1280 by 720 with frame and taskbar.
 MINIMUM_WINDOW_SIZE: Final = (800, 560)
 # Room left for the window's frame and title bar when it opens on a small screen, in pixels.
 WINDOW_FRAME_ROOM: Final = (16, 48)

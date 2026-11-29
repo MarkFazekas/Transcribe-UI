@@ -6,20 +6,21 @@ pages and the activity panel.
 
 Back and Next come right after the page's own controls in the Tab order (`order_tabs`). Qt
 leaves a moved widget at its old place in the window's focus chain and appends the controls a
-page builds later (a job's buttons) at the chain's end, so the shown page's Tab stops
-(`tab_stops`) are chained again, in their chain order, whenever the bar changes page and before
-each Tab; a chain already in order is left as it is.
+page builds later (a job's buttons, the languages offered) at the chain's end, so the shown
+page's Tab stops (`tab_stops`) are chained again, in the order of the page's widget tree,
+whenever the bar changes page and before each Tab; a chain already in order is left as it is.
 
 The bar shows the header whose page is visible; on the pages without steps (the jobs list,
 Cloud, Settings) it shows an empty space of the same height, so the pages above it keep their
 height when the user switches pages. The dialogs of the steps keep theirs at their own bottom.
 """
 
+from collections.abc import Iterator
 from itertools import pairwise
 from typing import override
 
 from PySide6.QtCore import QEvent, QObject, Qt
-from PySide6.QtWidgets import QStackedWidget, QWidget
+from PySide6.QtWidgets import QStackedWidget, QTabWidget, QWidget
 
 from transcribe_ui.gui.steps.view import StepHeader
 
@@ -43,17 +44,31 @@ def _stops_from(start: QWidget, count: int) -> list[QWidget]:
 
 
 def tab_stops(page: QWidget) -> list[QWidget]:
-    """Return the widgets of `page` Tab can stop at, in the window's focus chain order from the page on.
+    """Return the widgets of `page` Tab can stop at, in the order of the page's widget tree (`_tree`).
 
-    Hidden and disabled ones count too: Tab skips them while they are, and they keep their place.
+    That is the order the page lays them out in, also for the controls it builds later, which
+    the window's focus chain appends at its end. Hidden and disabled ones count too: Tab skips
+    them while they are, and they keep their place. Popups (a combo box's list, a button's menu)
+    are windows of their own, not stops of the page.
     """
-    stops: list[QWidget] = []
-    widget = page.nextInFocusChain()
-    while widget is not None and widget is not page:
-        if page.isAncestorOf(widget) and _is_stop(widget):
-            stops.append(widget)
-        widget = widget.nextInFocusChain()
-    return stops
+    window = page.window()
+    in_window = (widget for widget in _tree(page) if widget.window() is window)
+    return [widget for widget in in_window if _is_stop(widget)]
+
+
+def _tree(parent: QWidget) -> Iterator[QWidget]:
+    """Yield the widgets below `parent`, each before its children, children in the order they were added.
+
+    A tab widget's tab bar comes before its pages (Qt adds the bar after the pages' stack).
+    """
+    children = [child for child in parent.children() if isinstance(child, QWidget)]
+    if isinstance(parent, QTabWidget):
+        tab_bar = parent.tabBar()
+        # A stable sort: the bar first, the others in their order.
+        children.sort(key=lambda child: child is not tab_bar)
+    for child in children:
+        yield child
+        yield from _tree(child)
 
 
 def _chain(page: QWidget, header: StepHeader) -> None:

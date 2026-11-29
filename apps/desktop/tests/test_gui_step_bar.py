@@ -21,7 +21,7 @@ from pytestqt.qtbot import QtBot
 from support.actions import scenario_batch_id
 from support.flow_window import navigate
 from support.gated import wait_for
-from support.step_window import READY, open_scenario_job, resize_window, scenario_window
+from support.step_window import READY, SMALL_SCREEN_ROOM, open_scenario_job, resize_window, scenario_window
 from transcribe_ui.api.classes import AppearanceChoice, AppearanceSetting
 from transcribe_ui.gui.application import use_appearance
 from transcribe_ui.gui.cloud.view import CloudPage
@@ -30,14 +30,14 @@ from transcribe_ui.gui.constants import FALLBACK_ACCENT, PAGE_CLOUD, PAGE_JOBS, 
 from transcribe_ui.gui.download.install import DownloadArea
 from transcribe_ui.gui.review.view import ReviewPage
 from transcribe_ui.gui.selection.view import NewJobPage
-from transcribe_ui.gui.shell import MainWindow
+from transcribe_ui.gui.shell import MainWindow, opening_size
 from transcribe_ui.gui.steps.colours import filled_track, track_colour
 from transcribe_ui.gui.steps.constants import STEPS, TITLE_LEAST_TEXT, TRACK_CONTRAST
 from transcribe_ui.gui.steps.view import StepHeader, StepTitle, StepTrack
 
-# Two window sizes the step bar is measured at (width, height), in pixels: the small screen area
-# the window must fit (`test_gui_window_size.py`) and a wide one.
-SIZES = ((1280, 720), (1600, 900))
+# Two window sizes the step bar is measured at (width, height), in pixels: the size the window opens
+# at on the small screen it must fit (`test_gui_window_size.py`), and a wide one.
+SIZES = (opening_size(SMALL_SCREEN_ROOM), (1600, 900))
 # A job whose next step is the review (step 2).
 REVIEWING = "reviewing_open"
 # A job whose subtitles can be downloaded.

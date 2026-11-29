@@ -536,20 +536,23 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     offscreen with Qt's style, 306 px on Windows CI's windows11 style, well inside the
     1280x720 the window must fit.
   - The window's step bar (`steps/dock.py` `StepDock`, `PageArea.step_bar`, which the shell
-    places at the window's bottom): the pages keep
-    their own header and set its stage as before; `gui/areas.py` hands the headers of New job,
-    the job page and review and upload to the bar, which sits below the page area and the
-    activity panel across the window's full width and shows the header of the visible page
-    (it watches the pages' show and hide events); on the jobs list, Cloud and Settings it shows
-    an empty space of the same height, so the pages keep their height when the user switches
-    pages. Back and Next follow the page's own controls in the Tab order: Qt leaves a moved
-    widget at its old place in the window's focus chain and appends the controls a page builds
-    later (a job's buttons) at the chain's end, so `StepDock.order_tabs` chains the shown page's
-    Tab stops (`steps/dock.py` `tab_stops`: Tab focus, no focus proxy; the Tab order test uses
-    the same function) one after the other in their chain order, then Back and Next, whenever
-    the bar changes page and before every Tab (`MainWindow.focusNextPrevChild`); a chain with
-    no other Tab stop between its widgets is left as it is. The start and download dialogs put their header at their own
-    bottom, below the buttons, across the dialog's width.
+    places at the window's bottom): the pages keep their own header and set its stage as
+    before; `gui/areas.py` hands the headers of New job, the job page and review and upload to
+    the bar, which sits below the page area and the activity panel across the window's full
+    width and shows the header of the visible page (it watches the pages' show and hide events);
+    on the jobs list, Cloud and Settings it shows an empty space of the same height, so the pages
+    keep their height when the user switches pages. Back and Next follow the page's own controls
+    in the Tab order: Qt leaves a moved widget at its old place in the window's focus chain and
+    appends the controls a page builds later (a job's buttons, the languages offered) at the
+    chain's end, so `StepDock.order_tabs` chains the shown page's Tab stops (`steps/dock.py`
+    `tab_stops`: Tab focus, no focus proxy, not in a popup; the Tab order test uses the same
+    function) one after the other in the order of the page's widget tree (each widget before its
+    children, children in the order they were added, a tab widget's tab bar before its pages),
+    which is the order the pages lay them out in, then Back and Next, whenever the bar changes
+    page and before every Tab (`MainWindow.focusNextPrevChild`); a chain with no other Tab stop
+    between its widgets is left as it is. The test checks that Tab visits the stops in reading
+    order (top to bottom, left to right within a line). The start and download dialogs put their
+    header at their own bottom, below the buttons, across the dialog's width.
 - **Jobs** (`gui/jobs/`; Qt-free `constants.py`, `display.py`, `commands.py`, `viewmodel.py`;
   widgets `widgets.py`, `view.py`; `install.py`). The Jobs page is a list and a job page.
   - The list sends `list_batches` (backend order, newest first; "Show hidden jobs" sets

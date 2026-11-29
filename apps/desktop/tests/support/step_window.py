@@ -27,6 +27,9 @@ from transcribe_ui.state.models import BatchRow
 
 # A job at step 3 (Transcription): two steps done, one current, one upcoming; its review shows Next.
 READY = "ready"
+# The available area of the screen the main window must fit (main session for the architect, plan m8
+# M8.12): 1280 by 720 less the taskbar of Windows 11 (48 px at 100 % scale), in pixels.
+SMALL_SCREEN_ROOM = (1280, 672)
 # No scenario with a name of its own.
 NO_NAMES: Mapping[str, str] = MappingProxyType({})
 
@@ -37,7 +40,8 @@ def scenario_window(qtbot: QtBot, tmp_path: Path, names: Mapping[str, str] = NO_
 
     `names` gives scenarios (by scenario name) a name of their own; the others show their default
     name, the same for every scenario (one date, one scan folder). Its start-up steps are run;
-    afterwards the calls still running are waited for and the database is closed. A GUI test
+    afterwards (also when the block failed) the calls still running are waited for and the
+    database is closed. A GUI test
     module's `window` fixture wraps it (the desktop `conftest.py` stays free of Qt: the release's
     media tests load it on a runner without Qt's libraries).
     """
@@ -50,8 +54,11 @@ def scenario_window(qtbot: QtBot, tmp_path: Path, names: Mapping[str, str] = NO_
     with closing(ports.state):
         window = window_over(qtbot, Backend(ports), tmp_path)
         window.context.hooks.run()
-        yield window
-        wait_for(qtbot, lambda: not window.busy())
+        try:
+            yield window
+        finally:
+            # Also when the block failed: no call may still use the database once it is closed.
+            wait_for(qtbot, lambda: not window.busy())
 
 
 def jobs_of(window: MainWindow) -> JobsPage:

@@ -82,8 +82,8 @@ def scrolled(page: QWidget, parent: QWidget) -> QWidget:
     """Return what shows `page` in the stack: a scroll area around it, unless it is one itself.
 
     The page fills the area while the window is large enough and scrolls when it is smaller, so no
-    page makes the window larger than a small screen (the window fits 1280x720 with Windows'
-    padded controls and large fonts; architecture §3.1 "Shell").
+    page makes the window larger than a small screen (the window fits 1280x720, also with
+    Windows' padded controls; architecture §3.1 "Shell").
     """
     if isinstance(page, QScrollArea):
         return page
