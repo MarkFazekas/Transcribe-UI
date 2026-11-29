@@ -21,7 +21,8 @@ def runs_lock_held(locks: LockRegistry, on_hold: Callable[[], object] | None = N
     entered = threading.Event()
     release = threading.Event()
     failures: list[Exception] = []
-    holder = threading.Thread(target=_hold, args=(locks, on_hold, entered, release, failures))
+    # A daemon: a hung `on_hold` cannot keep the test process alive.
+    holder = threading.Thread(target=_hold, args=(locks, on_hold, entered, release, failures), daemon=True)
     with ExitStack() as stack:
         holder.start()
         stack.callback(holder.join, THREAD_TIMEOUT_S)

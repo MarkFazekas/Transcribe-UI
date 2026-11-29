@@ -63,7 +63,8 @@ def _after_error(loaded: Loaded, response: ErrorResponse) -> Loaded:
     if response.action == "get_batch":
         return replace(loaded, error=error, batch_failed=True)
     # The plan of the current choices could not be made: none is shown.
-    return Loaded(summary=loaded.summary, levels=loaded.levels, error=error)
+    without_plan = replace(loaded, plan=None, view=None, loading=False)
+    return replace(without_plan, error=error, batch_failed=False)
 
 
 def _batch_loaded(loaded: Loaded, summary: BatchSummary) -> Loaded:

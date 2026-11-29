@@ -26,5 +26,6 @@ def xdist_args(checked: Collection[str], *, serial: bool) -> tuple[str, ...]:
     sharing = len(PARALLEL_TARGETS.intersection(checked))
     if sharing <= 1:
         return PARALLEL_ARGS
+    # The CPUs this process may use (its affinity), logical ones.
     share = max(1, (os.process_cpu_count() or 1) // sharing)
     return (*PARALLEL_ARGS, MAX_WORKERS_OPTION, str(share))

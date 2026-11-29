@@ -32,7 +32,7 @@ from support.discovery import (
 from support.fakes import seeded_ports
 from support.golden import assert_golden
 from support.parity import RecordingProgress, run_one
-from support.trees import build_tree
+from support.trees import build_shared_tree, build_tree
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.classes import ErrorResponse
 from transcribe_ui.api.ports import CancelFlag
@@ -46,6 +46,8 @@ HIDDEN_MEDIA = (".cover.mp4", "secret.mkv")
 # Files of the Windows attribute test.
 ATTRIBUTE_FILES = 4
 LINK_SKIPPED = "link_skipped"
+# The files of the shared-tree test.
+SHARED_FILES = ("a/one.mkv", "b/two.mp3")
 
 
 def _subtitles(response: ScanTreeResponse) -> dict[str, list[str]]:
@@ -207,6 +209,26 @@ def test_scan_stops_when_cancelled(tmp_path: Path) -> None:
     response = Backend(seeded_ports(tmp_path)).execute(request, cancel=cancel)
     assert isinstance(response, ErrorResponse)
     assert response.error.code == "cancelled"
+
+
+def test_a_shared_tree_is_built_once(tmp_path: Path) -> None:
+    """A partial tree without its done mark (a builder died) is built again; a done tree is kept, so a second call does nothing."""
+    root = tmp_path / "shared"
+    left_over = root / "partial.mkv"
+    root.mkdir()
+    left_over.touch()
+    built = build_shared_tree(root, SHARED_FILES)
+    files = sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file())
+    added_since = root / "added.mkv"
+    added_since.touch()
+    again = build_shared_tree(root, SHARED_FILES)
+    assert (built, again, files, left_over.exists(), added_since.exists()) == (
+        root,
+        root,
+        list(SHARED_FILES),
+        False,
+        True,
+    )
 
 
 def test_large_tree_scans_within_budget(large_tree: Path, tmp_path: Path) -> None:

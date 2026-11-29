@@ -70,7 +70,7 @@ and prints one block per target with each step's time; a failed step prints its 
 - pytest-xdist (approved by the architect, 2026-11-29): `check.py` runs the `desktop` and
   `worker` tests with `-n auto --dist load` (one worker per CPU, each test to the next free
   worker). Whenever one `check.py` call runs both (with no target names, or with both named),
-  each is capped at half of the logical CPUs (`--maxprocesses`; `scripts/check_xdist.py`), so
+  each is capped at half of the usable CPUs (`--maxprocesses`; `scripts/check_xdist.py`), so
   together they start about as many workers as there are CPUs, not twice as many (`-n auto`
   counts physical cores when psutil is installed, so the cap can be above what it starts; on one
   CPU each still gets one worker). `--serial` runs them without workers;
