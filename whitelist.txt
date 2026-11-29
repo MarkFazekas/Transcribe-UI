@@ -3,6 +3,7 @@ a15
 a19
 a5000
 a6
+actionlint
 addfile
 appauthor
 appname
@@ -195,6 +196,7 @@ light2
 lineedit
 lineno
 linesep
+linters
 linkname
 linuxfb
 liveness
@@ -344,6 +346,7 @@ setframerate
 setnchannels
 setsampwidth
 sha
+shellcheck
 shiboken6
 shlex
 showwithoutactivating

@@ -27,6 +27,8 @@ on:
       - apps/desktop/tests/conftest.py
       - apps/desktop/tests/fixtures/zlib_subtitles.mkv
       - packages/contracts/**
+      # Any member's manifest, as `scope` lists them (a new member can join the bundle).
+      - packages/*/pyproject.toml
       - uv.lock
       - pyproject.toml
       - .python-version
@@ -43,7 +45,8 @@ permissions:
 
 concurrency:
   # Superseded PR runs are cancelled; a run on main is not (a newer push may still replace one
-  # that is only queued, so builds finish in commit order). A `labeled` event for any label but
+  # that is only queued, so builds finish in commit order; no change is lost, since every run on
+  # main builds and releases the whole commit, which contains the older one). A `labeled` event for any label but
   # `release-build` builds nothing (`scope` is skipped), so it gets a group of its own and never
   # cancels the pull request's running build. The label's name is written in three places here.
   group: release-desktop-${{ github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'release-build' && format('-{0}', github.run_id) || '' }}
@@ -53,6 +56,9 @@ env:
   # Only uv's own CPython (python-build-standalone): never a Python found on the runner (a
   # Homebrew build for a newer macOS than the floor, the manylinux image's static ones).
   UV_PYTHON_PREFERENCE: only-managed
+  # uv itself, pinned to the version every workflow pins (scripts/tests/test_workflows.py checks
+  # they agree), so a release never picks up a new uv unreviewed. Dependabot does not bump it.
+  UV_VERSION: "0.11.8"
   # The Linux build container (AlmaLinux 9, glibc 2.34; PySide6's Linux wheel needs 2.34) is
   # pinned in scripts/build_ffmpeg_pins.py, since ffmpeg's cache key must cover it; each job
   # reads it with `build_ffmpeg.py pins`.
@@ -187,6 +193,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
       - id: pins
         name: Cache key, build image and packages of the platform's ffmpeg build
         run: uv run --no-project scripts/build_ffmpeg.py pins --platform "${{ matrix.platform }}" | tee -a "$GITHUB_OUTPUT"
@@ -205,13 +213,16 @@ jobs:
         run: |
           sudo apt-get update -qq
           # Word splitting on purpose: one package per word.
+          # shellcheck disable=SC2086
           sudo apt-get install -y -qq --no-install-recommends $PACKAGES
       - name: Build tools from Homebrew (nasm for x86)
         if: steps.lookup.outputs.cache-hit != 'true' && runner.os == 'macOS' && steps.pins.outputs.packages != ''
         env:
           PACKAGES: ${{ steps.pins.outputs.packages }}
-        # Word splitting on purpose: one package per word.
-        run: brew install $PACKAGES
+        run: |
+          # Word splitting on purpose: one package per word.
+          # shellcheck disable=SC2086
+          brew install $PACKAGES
       - name: Build ffmpeg
         if: steps.lookup.outputs.cache-hit != 'true' && matrix.platform != 'linux-x64'
         run: uv run --no-project scripts/build_ffmpeg.py build --platform "${{ matrix.platform }}" --out "$FFMPEG_DIR"
@@ -292,6 +303,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
       - id: ffmpeg
         name: Cache key of the platform's ffmpeg build and the Linux build image
@@ -309,11 +321,12 @@ jobs:
           uv run --no-project scripts/build_ffmpeg.py verify --platform "${{ matrix.platform }}" --first-on-path "$FFMPEG_DIR"
       - name: Desktop media tests on the built ffmpeg
         # In their own environment (with the dev tools), so the build environment never gets
-        # them; the built programs first on PATH, as in the step before.
+        # them; without the workflow linters (`lint-ci`), whose install downloads actionlint from
+        # GitHub. The built programs first on PATH, as in the step before.
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/test-env
         run: |
-          uv sync --locked --all-packages
+          uv sync --locked --all-packages --no-group lint-ci
           export PATH="$PWD/$FFMPEG_DIR:$PATH"
           uv run --no-sync pytest -p no:pytest-qt apps/desktop/tests/test_media_ffmpeg.py apps/desktop/tests/test_batches_ffprobe.py
       - id: stamp
@@ -423,6 +436,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
       - name: Download the eight files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
@@ -463,6 +478,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
       - name: Download the eight files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:

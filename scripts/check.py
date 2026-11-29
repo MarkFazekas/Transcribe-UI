@@ -45,6 +45,12 @@ DURATIONS_FILE = ".test_durations"
 CATALOG_TARGETS = frozenset(("desktop",))
 # The catalog check (current files, complete Hungarian texts).
 CATALOG_CHECK = str(REPO_ROOT / "scripts" / "catalogs.py")
+# Targets whose lint part also runs actionlint on the workflows (`.github/workflows`).
+ACTIONLINT_TARGETS = frozenset(("tooling",))
+# actionlint and the shellcheck it runs on `run:` scripts, installed next to this interpreter by
+# the `lint-ci` group (`actionlint-py`, `shellcheck-py`).
+ACTIONLINT = str(Path(sys.executable).with_name("actionlint"))
+SHELLCHECK = str(Path(sys.executable).with_name("shellcheck"))
 # Targets with `sys.platform` branches: mypy checks only the branch of the platform it checks for.
 PLATFORM_TARGETS = frozenset(("desktop", "tooling"))
 # `sys.platform` values mypy checks those targets for (the desktop app ships on all three).
@@ -199,6 +205,8 @@ def lint_steps(target: Target, *, fix: bool) -> list[Step]:
     )
     if target.name in CATALOG_TARGETS:
         steps.append(Step("catalogs", (sys.executable, CATALOG_CHECK, "check")))
+    if target.name in ACTIONLINT_TARGETS:
+        steps.append(Step("actionlint", (ACTIONLINT, "-shellcheck", SHELLCHECK)))
     return steps
 
 
@@ -277,7 +285,7 @@ def report(outcome: TargetOutcome, *, slowest: bool) -> bool:
     for step in outcome.steps:
         sys.stdout.write(_step_block(step, slowest=slowest))
         if slowest:
-            _write_step_summary(name, slowest_tests(step))
+            _write_step_summary(name, step)
     sys.stdout.flush()
     return passed
 
@@ -293,12 +301,14 @@ def _step_block(step: StepOutcome, *, slowest: bool) -> str:
     return "".join((block, *durations))
 
 
-def _write_step_summary(name: str, durations: list[str]) -> None:
+def _write_step_summary(name: str, step: StepOutcome) -> None:
+    """Append a pytest step's slowest tests and its time (which shows a shard's balance) to the job summary."""
     summary_file = os.environ.get(STEP_SUMMARY_VARIABLE)
+    durations = slowest_tests(step)
     if not summary_file or not durations:
         return
     listing = "\n".join(durations)
-    heading = f"### Slowest tests: {name} ({sys.platform})"
+    heading = f"### Slowest tests: {name} ({sys.platform}; pytest step {step.elapsed_s:.0f} s)"
     with Path(summary_file).open("a", encoding="utf-8") as stream:
         stream.write(f"{heading}\n\n```text\n{listing}\n```\n\n")
 
@@ -332,6 +342,10 @@ def parse_arguments() -> argparse.Namespace:
         parser.error("--fix applies to the lint part; it cannot be combined with --only test")
     else:
         args.parts = frozenset((args.only,))
+    targets: list[str] = args.targets
+    one_suite = args.only == Part.TEST and len(targets) == 1
+    if args.split is not None and not one_suite:
+        parser.error("--split runs one shard of one suite: it needs --only test and exactly one target")
     return args
 
 

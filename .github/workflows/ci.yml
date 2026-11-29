@@ -11,13 +11,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # Every push to main must get its own result; only superseded PR runs are cancelled.
+  # A pull request's runs share a group, so a new push cancels the superseded run. Every push
+  # to main gets a group of its own (its run id) and runs: in a shared group a later push would
+  # replace a queued one, and since paths-filter compares only each push's own commits, the
+  # replaced push's changes would never be tested.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # uv itself, pinned to the version every workflow pins (scripts/tests/test_workflows.py checks
+  # they agree), so CI never picks up a new uv unreviewed. Dependabot does not bump it.
+  UV_VERSION: "0.11.8"
 
 jobs:
   changes:
     runs-on: ubuntu-24.04
+    # Seconds in practice; a hung API call fails fast instead of holding the run for six hours.
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read  # paths-filter lists PR files through the API
@@ -34,13 +44,15 @@ jobs:
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
         with:
           # A change to shared config or the lock file checks every target. Every workspace
-          # member needs an entry here (scripts/check.py discovers members, this list does not).
+          # member needs an entry here (scripts/check.py discovers members, this list does not;
+          # scripts/tests/test_workflows.py fails on a missing one).
           filters: |
             shared: &shared
               - pyproject.toml
               - uv.lock
               - .flake8
               - .gitattributes
+              - .python-version
               - whitelist.txt
               - scripts/**
               - .github/workflows/ci.yml
@@ -54,9 +66,12 @@ jobs:
               - LICENSE
               - CLAUDE.md
               - apps/desktop/src/transcribe_ui/api/routes.py
-              # Read by the scope test (scripts/tests/test_release_desktop_scope.py).
-              - .github/workflows/release-desktop.yml
+              # Every workflow and dependabot.yml (actionlint, scripts/tests/test_workflows.py), the
+              # hook the scope test reads (test_release_desktop_scope.py) and the durations file
+              # the shard tests read.
+              - .github/**
               - apps/desktop/packaging/hooks/hook-transcribe_ui.py
+              - apps/desktop/tests/.test_durations
             contracts:
               - *shared
               - packages/contracts/**
@@ -70,6 +85,8 @@ jobs:
               - apps/desktop/**
               # The CLI reference's coverage test (apps/desktop/tests/test_cli_reference.py).
               - docs/cli.md
+              # The screenshot tour on the Linux leg checks the README's captions (QUOTED).
+              - README.md
       # `targets`: one lint job per changed target, on Ubuntu only (mypy checks the Windows and
       # macOS branches there with `--platform`). `legs`: one test leg per changed target on
       # Ubuntu; the desktop target also on Windows (the app ships there; paths, line ends and
@@ -96,15 +113,30 @@ jobs:
       matrix:
         target: ${{ fromJSON(needs.changes.outputs.targets) }}
     runs-on: ubuntu-24.04
+    # At most about 2 minutes (desktop, three mypy runs); room for a cold uv cache and a slow runner.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
-      - run: uv sync --locked --all-packages
-      - run: uv run scripts/check.py --only lint ${{ matrix.target }}
+      # The workflow linters (dependency group `lint-ci`) only where the tooling is linted: their
+      # install downloads actionlint from GitHub (pyproject.toml). `uv run --no-sync`, since a
+      # syncing `uv run` would install the default groups, `lint-ci` among them.
+      - name: Install (the workflow linters only for the tooling target)
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          no_lint_ci=(--no-group lint-ci)
+          if [ "$TARGET" = tooling ]; then no_lint_ci=(); fi
+          uv sync --locked --all-packages "${no_lint_ci[@]}"
+      - name: Lint
+        env:
+          TARGET: ${{ matrix.target }}
+        run: uv run --no-sync scripts/check.py --only lint "$TARGET"
 
   # pytest per target and OS (and shard, where `split` is set); the 10 slowest tests go to the
   # log and the job summary.
@@ -117,6 +149,9 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.legs) }}
     runs-on: ${{ matrix.os }}
+    # At most about 5 minutes (a desktop leg); room for a cold uv cache, the Chocolatey fallback
+    # with its retries, and a serial run if xdist ever falls back (Windows took ~14 minutes so).
+    timeout-minutes: 30
     env:
       # release-desktop.yml's cached ffmpeg build (relative, as there; Windows legs only).
       FFMPEG_DIR: build/ffmpeg/dist
@@ -126,6 +161,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
       - name: Install ffmpeg (worker decode tests, desktop media tests)
         if: runner.os == 'Linux' && (matrix.target == 'worker' || matrix.target == 'desktop')
@@ -201,20 +237,24 @@ jobs:
           }
           Write-Host "::error::ffmpeg and ffprobe are not usable after 3 Chocolatey attempts"
           exit 1
-      - run: uv sync --locked --all-packages
+      # Without the workflow linters (only the tooling lint runs them); `--no-sync` below keeps
+      # `uv run` from installing them.
+      - run: uv sync --locked --all-packages --no-group lint-ci
       - name: Run the tests (one shard where the leg is split)
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
           SPLIT: ${{ matrix.split }}
-        run: uv run scripts/check.py --only test --slowest ${SPLIT:+--split "$SPLIT"} "$TARGET"
+        run: uv run --no-sync scripts/check.py --only test --slowest ${SPLIT:+--split "$SPLIT"} "$TARGET"
       - name: Render the README's screenshots into a temporary folder (the tour must pass; no pixel check)
         if: runner.os == 'Linux' && matrix.target == 'desktop'
-        run: uv run scripts/screenshots.py --out "$RUNNER_TEMP/screenshots"
+        run: uv run --no-sync scripts/screenshots.py --out "$RUNNER_TEMP/screenshots"
 
   gitlint:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
+    # Under half a minute in practice.
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -223,6 +263,7 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --locked --only-dev
       - name: Conventional commit titles
@@ -235,6 +276,8 @@ jobs:
     if: always()
     needs: [changes, lint, test, gitlint]
     runs-on: ubuntu-24.04
+    # Seconds: it only compares the needed jobs' results.
+    timeout-minutes: 5
     steps:
       - name: Change detection succeeded; lint, tests and gitlint succeeded or were skipped
         env:

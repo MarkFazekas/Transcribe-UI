@@ -93,6 +93,8 @@ translated to English.
     once it is done.", 2026-11-29).
   - Splitting the Windows desktop tests onto 2 runners with pytest-split (architect,
     2026-11-29, accepting the proposal): "The split can go ahead."
+- macOS tests (architect, 2026-11-29): "macOS tests are not needed."
+- Dependabot (architect, 2026-11-29): "Dependabot can go."
 - Finished fixes are not thrown away even if the experiment they belonged to is dropped.
 
 ## Secrets and data

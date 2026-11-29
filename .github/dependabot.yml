@@ -1,0 +1,20 @@
+# Dependabot version updates for the GitHub Actions the workflows use (architect, 2026-11-29).
+# The workflows pin every action by its commit SHA with the version as a comment
+# (`uses: owner/name@<sha>  # v1.2.3`); Dependabot keeps that form and updates both. One grouped
+# pull request a month. `.gitlint` exempts its commits from the title and body length rules
+# (quoted release notes); the squash subject is shortened at merge time.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # Only releases at least two weeks old: a hijacked release is usually caught and pulled by then.
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns:
+          - "*"
