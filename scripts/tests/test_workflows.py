@@ -362,10 +362,10 @@ def test_release_worker_ignores_test_only_changes() -> None:
         ("packages/contracts/**", "!packages/contracts/tests/**", "packages/*/tests"),
     ]
     assert [negation for _, negation, _ in rows] == [pattern for pattern in patterns if pattern.startswith(NEGATION)]
-    for positive, negation, dockerignore in rows:
+    for positive, negation, ignore_line in rows:
         assert {positive, negation} <= set(patterns)
         assert patterns.index(positive) < patterns.index(negation), "a negation only narrows the patterns before it"
-        assert dockerignore in ignored
+        assert ignore_line in ignored
 
 
 def test_ci_filters_have_no_negations() -> None:
