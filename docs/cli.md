@@ -83,16 +83,15 @@ On Windows, read "Saving the output on Windows" under
 - `transcribe-ui credentials` asks for the credentials one by one at the terminal and stores them
   in the keyring, so no key sits in a file or in your shell history. It asks for the R2 endpoint
   URL, the R2 bucket name, the R2 access key ID, the R2 secret access key and the Runpod API key.
-  The endpoint URL, the bucket name and the access key ID are shown as you type; the secret
-  access key and the Runpod API key are not. Press Enter
-  alone to skip a credential and keep what is stored; Enter alone at every prompt sends an empty
-  `store_credentials`, which is refused with `invalid_request` (exit code 2) and changes nothing.
-  A value the app refuses is explained and
-  asked for again. The prompts go to stderr; stdout gets the same response as
-  [`store_credentials`](#store_credentials), with the same exit code. Ctrl+C, or the end of input
-  (Ctrl+D; Ctrl+Z on Windows), stores nothing and answers `cancelled` (exit code 130). The command
-  needs a terminal on stdin: when stdin is a pipe or a file it answers `invalid_arguments` (exit
-  code 2) and you store credentials with a request file instead.
+  The endpoint URL, the bucket name and the access key ID are shown as you type; the secret access
+  key and the Runpod API key are not. Press Enter alone to skip a credential and keep what is
+  stored; Enter alone at every prompt sends an empty `store_credentials`, which is refused with
+  `invalid_request` (exit code 2) and changes nothing. A value the app refuses is explained and
+  asked for again. The prompts appear at the terminal; stdout gets nothing but the response, the
+  same as [`store_credentials`](#store_credentials) gives, with the same exit code. Ctrl+C, or the
+  end of input (Ctrl+D; Ctrl+Z on Windows), stores nothing and answers `cancelled` (exit code
+  130). The command needs a terminal on stdin: when stdin is a pipe or a file it answers
+  `invalid_arguments` (exit code 2) and you store credentials with a request file instead.
 
 For example (the endpoint and the bucket typed, the access key ID, the secret and the Runpod key
 skipped with Enter; a typed secret or Runpod key would not be shown):

@@ -41,7 +41,7 @@ from support.demo_tour import (
 from support.fakes import seeded_ports
 from support.flow_window import open_job, planned_start, settle, started, wait
 from support.launch_legs import LaunchLegs
-from support.painting import painted
+from support.painting import pictured_look
 from support.selection_window import settled_and_closed, settled_window
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.gui import areas
@@ -161,9 +161,10 @@ def _window(qtbot: QtBot, backend: Backend, log_dir: Path) -> MainWindow:
 
 
 @pytest.fixture(autouse=True)
-def _painted(qapp: QApplication) -> Iterator[None]:
-    """Paint every window of the tour as `run_gui` does (`painted`)."""
-    with painted(qapp):
+def _pictured_look(qapp: QApplication) -> Iterator[None]:
+    """Paint every window of the tour as `run_gui` does (`pictured_look`); `qapp` creates the application first."""
+    assert qapp is QApplication.instance()
+    with pictured_look():
         yield
 
 

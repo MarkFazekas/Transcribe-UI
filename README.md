@@ -197,7 +197,9 @@ The app has four pages on the left (**New job**, **Jobs**, **Cloud**, **Settings
 header (1 Files, 2 Review & upload, 3 Transcription, 4 Download) and an activity panel at the
 bottom for long work such as uploads, with Cancel and Resume. The button of the next step (for
 example **Create job**, **Upload**, **Start transcription**, **Download**) stands out with a
-face and border in the accent colour (on Windows the system's) and bold text.
+face and border in the accent colour (on Windows the system's) and bold text. The screenshots
+here are taken on Linux with a fixed accent colour; on Windows the fonts and the system's accent
+colour make the app look somewhat different.
 
 ### 1. Choose files
 
