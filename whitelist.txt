@@ -280,6 +280,7 @@ prefetch
 prefetcher
 preprocess
 preselected
+pretrained
 prog
 pthreads
 pushbutton

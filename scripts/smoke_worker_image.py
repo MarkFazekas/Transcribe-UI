@@ -47,7 +47,9 @@ THROWAWAY_CREDENTIAL = "smoke"
 CUDA_LIBRARY_CHECK = "import ctypes; ctypes.CDLL('libcublas.so.12'); ctypes.CDLL('libcudnn.so.9')"
 # Python run in the image without network, through the same calls as the engine: the Whisper
 # model with local_files_only, the baked aligners, and the VAD built and run on silence; then no
-# baked Hugging Face model may hold its weights twice (transformers' safetensors conversion).
+# baked Hugging Face model may hold its weights twice (transformers' safetensors conversion). The
+# check relies on the bake caching models through `from_pretrained`, which fetches one weight
+# format; a bake that snapshot-downloaded whole repositories would need allow-patterns to pass.
 OFFLINE_MODEL_CHECK = """
 import os
 import pathlib
@@ -61,7 +63,9 @@ whisperx.load_align_model(language_code="en", device="cpu")
 check_vad()
 for repo in pathlib.Path(os.environ["HF_HOME"], "hub").glob("models--*"):
     names = {path.name for path in repo.glob("snapshots/*/*")}
-    assert not {"pytorch_model.bin", "model.safetensors"} <= names, f"{repo.name}: weights twice"
+    torch_weights = names & {"pytorch_model.bin", "pytorch_model.bin.index.json"}
+    safetensors = names & {"model.safetensors", "model.safetensors.index.json"}
+    assert not (torch_weights and safetensors), f"{repo.name}: weights twice"
 """
 
 
