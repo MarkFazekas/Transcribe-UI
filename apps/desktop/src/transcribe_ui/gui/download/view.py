@@ -47,13 +47,14 @@ class DownloadDialog(QDialog):
         self.download_button = _download_button(buttons, self)
         self.download_button.clicked.connect(model.download)
         buttons.rejected.connect(self.reject)
+        # The step header at the bottom, across the full width of the dialog (as the window's step bar).
         widgets = (
-            self._steps,
             self.options,
             self.custom,
             self.plan_panel,
             self.run_panel,
             buttons,
+            self._steps,
         )
         layout = stacked(self, widgets, self.plan_panel)
         layout.setContentsMargins(*DIALOG_MARGINS)
