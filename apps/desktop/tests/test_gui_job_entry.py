@@ -10,6 +10,7 @@ deleted job remove it.
 from collections.abc import Iterator
 from contextlib import ExitStack
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 from PySide6.QtCore import QRect, Qt
@@ -27,6 +28,7 @@ from transcribe_ui.gui.application import use_appearance
 from transcribe_ui.gui.constants import FALLBACK_ACCENT, MINIMUM_WINDOW_SIZE, PAGE_CLOUD, PAGE_JOBS
 from transcribe_ui.gui.dialogs import ConfirmationDialog
 from transcribe_ui.gui.jobs.view import JobsPage
+from transcribe_ui.gui.review.view import ReviewPage
 from transcribe_ui.gui.shell import MainWindow
 
 # A job at step 3 (Transcription).
@@ -39,6 +41,8 @@ COMPOSING = "composing"
 PAGE_TITLES = ("New job", "Jobs", "Cloud", "Settings")
 # Entries without a job open.
 PAGE_ENTRIES = len(PAGE_TITLES)
+# The scenarios' own names: every job is told apart (their default names are all the same).
+NAMES = MappingProxyType({READY: "Physics lectures", REVIEWING: "Holiday 2025", COMPOSING: "Drafts"})
 # A name too long for the navigation at the window's least size.
 LONG_NAME = "Lectures of the autumn term, recorded in the big hall"
 # Rows of Jobs' own entry and of the open job's entry (below it).
@@ -49,7 +53,7 @@ JOB_ROW = 2
 @pytest.fixture
 def window(qtbot: QtBot, tmp_path: Path) -> Iterator[MainWindow]:
     """Return the window over the seeded scenarios (`support.step_window.scenario_window`)."""
-    with scenario_window(qtbot, tmp_path) as shown:
+    with scenario_window(qtbot, tmp_path, NAMES) as shown:
         yield shown
 
 
@@ -112,11 +116,8 @@ def test_the_open_job_is_indented_below_jobs(qtbot: QtBot, window: MainWindow, s
         _themed(scheme, stack)
         jobs = _open(qtbot, window, READY)
         navigation = window.pages.navigation
-        name = _name(jobs)
-        assert (_titles(navigation), name == scenario_batch_id(READY)) == (
-            (*PAGE_TITLES[:2], name, *PAGE_TITLES[2:]),
-            False,
-        )
+        name = NAMES[READY]
+        assert (_titles(navigation), _name(jobs)) == ((*PAGE_TITLES[:2], name, *PAGE_TITLES[2:]), name)
         assert (navigation.currentRow(), window.pages.current_page()) == (JOB_ROW, PAGE_JOBS)
         least = _indentation(navigation) // 2
         selected = _edges(navigation)
@@ -154,16 +155,39 @@ def test_a_long_name_is_elided_without_scrolling(qtbot: QtBot, window: MainWindo
 
 
 def test_the_entry_follows_the_job_shown(qtbot: QtBot, window: MainWindow) -> None:
-    """Another job opened over the shown one names the entry; its review keeps the name once it loaded."""
+    """Another job opened over the shown one names the entry; its review shows the same job's name."""
     jobs = _open(qtbot, window, READY)
     navigation = window.pages.navigation
+    entry = navigation.item(JOB_ROW)
+    shown = [entry.text()]
     _open(qtbot, window, REVIEWING)
-    name = _name(jobs)
-    assert (navigation.item(JOB_ROW).text(), navigation.count()) == (name, PAGE_ENTRIES + 1)
+    entry = navigation.item(JOB_ROW)
+    shown.append(entry.text())
     buttons = jobs.page_view.button_row.buttons
     buttons["review"].click()
-    wait_for(qtbot, lambda: navigation.item(JOB_ROW).text() == name and not window.busy())
-    assert navigation.currentRow() == JOB_ROW
+    review = jobs.currentWidget()
+    assert isinstance(review, ReviewPage)
+    wait_for(qtbot, lambda: review.model.loader.loaded.detail is not None and not window.busy())
+    shown.append(navigation.item(JOB_ROW).text())
+    assert (shown, navigation.count(), navigation.currentRow()) == (
+        [NAMES[READY], NAMES[REVIEWING], NAMES[REVIEWING]],
+        PAGE_ENTRIES + 1,
+        JOB_ROW,
+    )
+
+
+def test_a_late_rename_of_another_job_leaves_the_entry(qtbot: QtBot, window: MainWindow) -> None:
+    """Rename A, open B before A's answer: the entry shows B's name, and the list A's new name."""
+    jobs = _open(qtbot, window, READY)
+    line = jobs.page_view.header.name
+    line.field.selectAll()
+    QTest.keyClicks(line.field, LONG_NAME)
+    line.rename_button.click()
+    _open(qtbot, window, REVIEWING)
+    wait_for(qtbot, lambda: not window.busy())
+    listed = {row.batch_id: row.name for row in jobs.list_view.model.rows}
+    shown = (window.pages.navigation.item(JOB_ROW).text(), listed[scenario_batch_id(READY)])
+    assert shown == (NAMES[REVIEWING], LONG_NAME)
 
 
 def test_arrow_keys_reach_the_entry_enter_chooses(qtbot: QtBot, window: MainWindow) -> None:
