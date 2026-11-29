@@ -2087,9 +2087,9 @@ database):
   the next store of any credential). One lock serialises the stores and the keyring reads, so a
   read never sees a credential between its delete and its new write. The value in use is read
   first (best effort); if a delete or the write of the new value fails and the keyring no longer
-  answers the old value, it is written back (best effort, logged when that fails too; when
-  nothing was deleted it is not written again, which would add a duplicate on Windows), and the
-  store answers `keyring_failed`. Non-secret settings live in a
+  answers the old value, it is written back (best effort, logged when that fails too; when the
+  keyring still answers the old value it is not written again, which would add a duplicate on
+  Windows), and the store answers `keyring_failed`. Non-secret settings live in a
   JSON config file in the user config dir. (`credentials/store.py`; the backend is injected:
   `keyring.get_keyring`, created on first use; tests use an in-memory one.)
 - Environment fallback, per credential: the keyring entry wins when it is set; otherwise the
