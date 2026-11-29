@@ -3418,11 +3418,15 @@ Few unit tests; mostly regression and flow tests:
 - `ci.yml` runs on every pull request and push to `main` (no workflow-level path filter, so
   required checks always report). A first job detects which members changed; lint, typecheck
   and test jobs per member run only when needed (the desktop member on Ubuntu and on
-  `windows-2025`); one aggregate `ci-ok` job is the single
+  `windows-2025`, the latter as two pytest-split shards); one aggregate `ci-ok` job is the single
   required status check. gitlint checks PR commits.
-- `release-desktop.yml` on pull requests and pushes to `main` that touch the desktop app (not
-  its test-only changes, except the tests that run the real ffmpeg), the contracts, the lock
-  file, the root configuration or the build, smoke and release scripts; and on manual dispatch.
+- `release-desktop.yml` on pushes to `main` that touch the desktop app (not its test-only
+  changes, except the tests that run the real ffmpeg), the contracts, the lock file, the root
+  configuration or the build, smoke and release scripts; on manual dispatch; and on a pull
+  request only when it changes packaging-relevant files (the build inputs besides the app's
+  ordinary code: dependencies, the build, smoke and release scripts, `apps/desktop/packaging/`,
+  the bundled package data and the code only a release build runs) or has the `release-build`
+  label (`tooling.md` "CI/CD").
   PyInstaller builds, two per platform: the GUI (with Qt; a windowed one-file executable on
   Windows, a one-file binary on Linux, and on macOS, per A23, a onedir `Transcribe-UI.app`
   in a compressed disk image, below) and the one-file CLI
@@ -3536,8 +3540,9 @@ Few unit tests; mostly regression and flow tests:
   in the GUI only, the window icon). Each leg
   uploads only its two files (`actions/upload-artifact` with `archive: false`, 7 days; names
   `transcribe-ui-<os>-<arch>-<variant>[.exe]`, the macOS GUI
-  `transcribe-ui-macos-<arch>-gui.dmg`). Pull requests build and smoke-test the eight
-  files and publish nothing. `release-check` (every run, read-only, after every build leg
+  `transcribe-ui-macos-<arch>-gui.dmg`). Pull requests that change packaging-relevant files (or
+  carry the `release-build` label) build and smoke-test the eight files and publish nothing.
+  `release-check` (every run that builds, read-only, after every build leg
   passed) checks that the legs delivered exactly the eight files, downloads the pinned FFmpeg
   source tarball from the pin's first URL and checks its SHA-256, renders the release notes into
   the job summary and reads what a publication would do. On `main` only (a push or a dispatch),
