@@ -125,6 +125,10 @@ def _cloud_errors() -> CodeTable:
         "r2_object_too_large": tr("The file is too large for an R2 upload."),
         "r2_failed": tr("The R2 request failed; the details are in the log."),
         "runpod_key_rejected": tr("Runpod rejected the API key (expired, revoked or mistyped). Enter a valid key."),
+        "runpod_key_refused": tr(
+            "Runpod refused every request of the API key: the key may be blocked, the account restricted, or the "
+            "key has none of the permissions. Check the key in the Runpod console.",
+        ),
         "runpod_key_missing_scope": tr(
             "The Runpod API key lacks the permission {scope}. Create a key with the permissions the app lists.",
         ),

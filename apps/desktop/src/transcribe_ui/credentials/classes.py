@@ -31,9 +31,11 @@ from transcribe_ui.credentials.constants import (
 type CredentialName = Literal[
     "r2_endpoint_url", "r2_bucket", "r2_access_key_id", "r2_secret_access_key", "runpod_api_key"
 ]
-# Where a credential was found: the keyring, the environment fallback, nowhere, or the request itself
+# Where a stored credential is set: the keyring, the environment fallback, or nowhere (a status).
+type StatusSource = Literal["keyring", "environment", "missing"]
+# Where a credential was found for a request: a status's source, or the request itself
 # (`check_credentials` with typed values; never in a status).
-type CredentialSource = Literal["keyring", "environment", "missing", "request"]
+type CredentialSource = StatusSource | Literal["request"]
 # State of the keyring: usable, no backend on this system, or the backend failed (locked, broken).
 type KeyringState = Literal["available", "unavailable", "failed"]
 # A service whose credentials `check_credentials` tries.
@@ -210,7 +212,7 @@ class CredentialStatus(FrozenModel):
     name: CredentialName
     # Environment variable used when the keyring has no entry.
     environment_variable: str
-    source: CredentialSource
+    source: StatusSource
 
 
 class CredentialsStatusResponse(FrozenModel):

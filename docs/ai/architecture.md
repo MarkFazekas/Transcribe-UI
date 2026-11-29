@@ -1843,13 +1843,18 @@ database):
     only (source `request`), nothing is stored, and fields left out come from the store; the
     CLI's request file takes the same fields. R2 lists one key of the bucket
     (`r2_auth_failed`, `r2_access_denied`, `r2_bucket_not_found`, `r2_unreachable`,
-    `r2_failed`); Runpod probes every scope of `REQUIRED_SCOPES` at once (`runpod/scopes.py`: no
-    endpoint tells a key's scopes; each read scope lists its collection, the pods with
-    `limit=1`, each write scope deletes an id no object can have, so nothing is ever created,
-    changed or deleted; a 403 is a missing scope, other API answers mean the key may use it;
-    `research/runpod.md`) and names every missing one in one `runpod_key_missing_scope`
-    (details `missing_scopes`, in that order; the accounts page lists them, each with what it
-    is for), a 401 is `runpod_key_rejected` (`runpod_key_rejected`,
+    `r2_failed`); Runpod probes every scope of `REQUIRED_SCOPES`, three at a time (`runpod/scopes.py`:
+    no endpoint tells a key's scopes; each read scope lists its collection, the pods with
+    `limit=1`, and only a 2xx grants it; each write scope deletes an id no Runpod id or name
+    can be, with a space in it, so nothing is ever created, changed or deleted, and any 2xx
+    or 4xx but 401, 403 and 429 grants it, leniently, since that side is unverified; a 403 is
+    a missing scope; `research/runpod.md`). A 401 anywhere wins (`runpod_key_rejected`), then
+    any other failure (429, 5xx, a transport error, an unexpected answer to a listing:
+    `cloud_unreachable`), then the missing scopes: every one named in one
+    `runpod_key_missing_scope` (details `missing_scopes`, in that order; the accounts page
+    lists them, each with what it is for), or, when all nine are refused,
+    `runpod_key_refused` (blocked key, restricted account or no scope at all)
+    (`runpod_key_rejected`, `runpod_key_refused`,
     `runpod_key_missing_scope`, `cloud_unreachable`; `credentials_missing` /
     `credentials_invalid` from the store). Each check's client makes 2 attempts with a 5 s
     connect and a 10 s read timeout (the Runpod check waits at most 1 s between them, even for

@@ -9,6 +9,7 @@ capacity. Its clock is the test's (`now`), so nothing sleeps.
 
 import json
 import re
+import threading
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -439,6 +440,8 @@ class FakeRunpodApi:
         self.volumes = Volumes(self, "globalVolumes", "gsb_")
         self._api_key = api_key
         self._failures: dict[tuple[str, str], deque[Failure]] = {}
+        # Requests arrive from several threads (the key check's probes): one is answered at a time.
+        self._lock = threading.Lock()
 
     def now(self) -> datetime:
         """Return the fake's current time."""
@@ -470,20 +473,21 @@ class FakeRunpodApi:
         hook = self.settings.on_request
         if hook is not None:
             hook(request)
-        if request.url.host != FAKE_API_HOST or not path.startswith(FAKE_API_PREFIX):
-            return problem(HTTP_NOT_FOUND, "unknown host or path")
-        if not authorised:
-            return problem(HTTP_UNAUTHORIZED, "invalid API key")
-        scopes = self.settings.scopes
-        if scopes is not None and required_scope(request.method, path) not in scopes:
-            return problem(HTTP_FORBIDDEN, "the API key lacks the scope")
-        queued = self._failures.get((request.method, path))
-        failure = queued.popleft() if queued else Failure()
-        refused = _refusal(failure, request)
-        if refused is not None:
-            return refused
-        response = self._serve(request, path.removeprefix(FAKE_API_PREFIX))
-        return _after(failure, request, response)
+        with self._lock:
+            if request.url.host != FAKE_API_HOST or not path.startswith(FAKE_API_PREFIX):
+                return problem(HTTP_NOT_FOUND, "unknown host or path")
+            if not authorised:
+                return problem(HTTP_UNAUTHORIZED, "invalid API key")
+            scopes = self.settings.scopes
+            if scopes is not None and required_scope(request.method, path) not in scopes:
+                return problem(HTTP_FORBIDDEN, "the API key lacks the scope")
+            queued = self._failures.get((request.method, path))
+            failure = queued.popleft() if queued else Failure()
+            refused = _refusal(failure, request)
+            if refused is not None:
+                return refused
+            response = self._serve(request, path.removeprefix(FAKE_API_PREFIX))
+            return _after(failure, request, response)
 
     def _serve(self, request: httpx.Request, path: str) -> httpx.Response:
         self.queued_pods.advance()

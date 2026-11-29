@@ -1,7 +1,9 @@
 """The accounts section: a field per credential, where each is set, Save and Test (architecture §3.6).
 
-Fields never show a stored value (none ever reaches the GUI): they start empty with a
-placeholder, show what is typed masked, and are cleared once it was stored.
+Fields never show a stored value (none ever reaches the GUI): they start empty with an
+example as placeholder and are cleared once what was typed is stored or discarded. The
+endpoint, the bucket and the access key ID show what is typed; the secret access key and the
+Runpod API key hide it, with an eye that shows it on request (hidden again once cleared).
 """
 
 from dataclasses import dataclass
@@ -33,6 +35,8 @@ class CredentialField:
     edit: QLineEdit
     source: QLabel
     error: QLabel
+    # The eye of a hidden credential (None: shown as typed).
+    reveal: RevealAction | None
 
 
 # The widgets of each credential, by credential name.
@@ -53,11 +57,10 @@ class AccountControls:
 
 def _field(name: str, parent: QWidget) -> CredentialField:
     edit = QLineEdit(parent)
-    if name not in SHOWN_CREDENTIALS:
-        # Hidden, with the eye that shows it (to check what was pasted, white space included).
-        RevealAction(edit)
+    # Hidden, with the eye that shows it (to check what was pasted, white space included).
+    reveal = None if name in SHOWN_CREDENTIALS else RevealAction(edit)
     fit_texts(edit, credential_placeholders(name))
-    return CredentialField(edit, wrapped_label("", parent), error_line(parent))
+    return CredentialField(edit, wrapped_label("", parent), error_line(parent), reveal)
 
 
 def _group(title: str, names: tuple[str, ...], fields: Fields, note: QWidget) -> QGroupBox:
@@ -110,8 +113,10 @@ def _checks_text(shown: AccountsState) -> str:
 
 def _paint_field(field: CredentialField, row: AccountRow, *, saving: bool) -> None:
     if not row.typed and field.edit.text():
-        # Stored: what was typed is not kept in the field.
+        # Stored or discarded: what was typed is not kept in the field, and a secret is hidden again.
         field.edit.clear()
+        if field.reveal is not None:
+            field.reveal.hide_value()
     # Nothing is typed while a store is in flight.
     field.edit.setEnabled(not saving)
     field.edit.setPlaceholderText(row.placeholder)

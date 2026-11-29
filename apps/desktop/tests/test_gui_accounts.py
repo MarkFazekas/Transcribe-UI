@@ -201,6 +201,18 @@ def test_the_test_tries_what_was_typed(backend: Backend) -> None:
     )
 
 
+def test_typing_clears_the_last_test(backend: Backend) -> None:
+    """A test's results are of the values then: typing or discarding clears them."""
+    area = _typed_area(backend, {})
+    area.accounts.test()
+    assert area.accounts.shown.checks
+    area.accounts.type_value(BUCKET, TEST_BUCKET)
+    after_typing = area.accounts.shown.checks
+    area.accounts.test()
+    area.accounts.discard_typed()
+    assert (after_typing, area.accounts.shown.checks) == ((), ())
+
+
 def test_a_refused_typed_value_is_marked_on_test(backend: Backend) -> None:
     """A typed value the request's validator refuses is marked; nothing is sent."""
     area = _typed_area(backend, {"r2_endpoint_url": "http://not-https.example"})

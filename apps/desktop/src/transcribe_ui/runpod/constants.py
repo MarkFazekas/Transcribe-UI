@@ -35,7 +35,7 @@ CHECK_READ_TIMEOUT_S: Final = 10.0
 # within about 30 s: 2 x (5 s connect + 10 s read) + this.
 CHECK_RETRY_WAIT_MAX_S: Final = 1.0
 # Message of a passed Runpod credential check.
-RUNPOD_CHECK_PASSED: Final = "Runpod accepted the API key and the pod list can be read."
+RUNPOD_CHECK_PASSED: Final = "Runpod accepted the API key, and it has every permission the app needs."
 # Code of a passed Runpod credential check (a failed check has the code of its error).
 RUNPOD_CHECK_PASSED_CODE: Final = "runpod_check_passed"
 # Longest single sleep while waiting to retry, so a cancel is noticed within this time.
@@ -112,12 +112,11 @@ REQUIRED_SCOPES: Final = (
     SCOPE_CATALOG_READ,
 )
 
-# Id a scope probe deletes: no Runpod object can have it (ids are letters and digits), so a probe
-# with the scope gets a 404 or 400 and never deletes anything.
-SCOPE_PROBE_ID: Final = "transcribe-ui-scope-check-no-such-id"
-# Statuses (besides 403) with which a scope probe's call shows the key may use the scope: a refused
-# body, an unknown id, a conflict or a request that cannot be processed (all after the scope check).
-SCOPE_PROBE_ANSWERS: Final = frozenset((400, 404, 409, 422))
+# Id a scope probe deletes: no Runpod object can have it (no Runpod id or name has a space; sent
+# as `%20`), so a probe with the scope gets a client error and never deletes anything.
+SCOPE_PROBE_ID: Final = "no such id (transcribe-ui scope check)"
+# How many scope probes run at the same time (the check takes about three calls' time).
+SCOPE_PROBE_WORKERS: Final = 3
 # Pod status of a terminated pod (the only status in which a pod no longer exists).
 POD_TERMINATED: Final = "TERMINATED"
 # Pod status of a running pod (its first sighting starts the desktop deadline).
@@ -168,6 +167,8 @@ ENV_REFERENCE_FORMAT: Final = "{{{{ RUNPOD_SECRET_{name} }}}}"
 ERROR_RUNPOD_KEY_REJECTED: Final = "runpod_key_rejected"
 # Error code: the API key lacks a scope the call needs (HTTP 403; details name the scope).
 ERROR_RUNPOD_KEY_SCOPE: Final = "runpod_key_missing_scope"
+# Error code: Runpod refused every scope probe of the key (blocked key, restricted account, or no scope).
+ERROR_RUNPOD_KEY_REFUSED: Final = "runpod_key_refused"
 # Error code: Runpod could not be reached or answered unexpectedly; nothing more was done.
 ERROR_CLOUD_UNREACHABLE: Final = "cloud_unreachable"
 # Error code: a create may or may not have taken effect; running `setup_cloud` again adopts it.

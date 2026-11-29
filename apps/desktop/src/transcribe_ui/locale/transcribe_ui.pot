@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 01:05+0100\n"
+"POT-Creation-Date: 2026-11-29 01:29+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1782,7 +1782,7 @@ msgid "Runpod API key"
 msgstr ""
 
 #: src/transcribe_ui/i18n/check_texts.py
-msgid "Runpod accepted the API key and the cloud machines can be listed."
+msgid "Runpod accepted the API key, and it has every permission the app needs."
 msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
@@ -1812,6 +1812,13 @@ msgid ""
 "Runpod holds {count} Global Volumes named {name}. They may hold result "
 "backups, so the app deletes none of them: delete the ones you do not need"
 " in the Runpod console (Storage page), then run the cloud setup again."
+msgstr ""
+
+#: src/transcribe_ui/i18n/error_texts.py
+msgid ""
+"Runpod refused every request of the API key: the key may be blocked, the "
+"account restricted, or the key has none of the permissions. Check the key"
+" in the Runpod console."
 msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
@@ -2997,8 +3004,8 @@ msgstr ""
 
 #: src/transcribe_ui/cli/credentials_command.py
 msgid ""
-"Type each credential and press Enter; the keys and the secret are not "
-"shown as you type."
+"Type each credential and press Enter; the secret access key and the "
+"Runpod API key are not shown as you type."
 msgstr ""
 
 #: src/transcribe_ui/i18n/language_names.py

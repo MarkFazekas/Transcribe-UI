@@ -72,11 +72,14 @@ class RevealAction(QAction):
         self.setCheckable(True)
         self.toggled.connect(self._show)
         field.addAction(self, QLineEdit.ActionPosition.TrailingPosition)
-        for button in field.findChildren(QToolButton):
-            if button.defaultAction() is self:
-                # Reachable with Tab and Space, as the field's own buttons are not by default.
-                button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.button = _action_button(field, self)
+        # Reachable with Tab and Space, as the field's own buttons are not by default.
+        self.button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._show(shown=False)
+
+    def hide_value(self) -> None:
+        """Hide the value again (its field was emptied)."""
+        self.setChecked(False)
 
     def _show(self, shown: bool) -> None:  # noqa: FBT001 -- the signature of `toggled`.
         self._field.setEchoMode(QLineEdit.EchoMode.Normal if shown else QLineEdit.EchoMode.Password)
@@ -84,6 +87,13 @@ class RevealAction(QAction):
         text = tr("Hide") if shown else tr("Show")
         self.setText(text)
         self.setToolTip(text)
+        self.button.setAccessibleName(text)
+
+
+def _action_button(field: QLineEdit, action: QAction) -> QToolButton:
+    """Return the button Qt made for a field's action."""
+    made = field.findChildren(QToolButton)
+    return next(button for button in made if button.defaultAction() is action)
 
 
 def _header(parent: QWidget) -> QToolButton:

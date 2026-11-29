@@ -174,6 +174,51 @@ def test_check_falls_back_to_stored_values(tmp_path: Path) -> None:
     assert outcomes == ["r2_check_passed", "r2_bucket_not_found", "r2_bucket_not_found"]
 
 
+# A Runpod key typed into the form (not the one the fake account accepts), and a typed key with spaces.
+TYPED_RUNPOD_KEY = "rpa_TYPEDSENTINEL0123456789"
+TYPED_BAD_KEY = f"{SENTINELS[0]} with spaces"
+
+
+@pytest.mark.usefixtures(MOTO_BUCKET)
+@pytest.mark.parametrize(
+    ("steps", "routes", "expected"),
+    [
+        # A typed value the validator refuses: nothing is tried and nothing is echoed.
+        ([check_request(r2_access_key_id=TYPED_BAD_KEY)], None, None),
+        # A typed Runpod key is tried instead of the stored one (the fake account rejects it).
+        ([store_request(), check_request(runpod_api_key=TYPED_RUNPOD_KEY)], None, ("ok", "runpod_key_rejected")),
+        # A typed bucket wins over the environment's.
+        (
+            [check_request(r2_bucket="no-such-bucket")],
+            StoreRoutes(NoKeyring, R2_ENVIRONMENT),
+            ("r2_bucket_not_found", "credentials_missing"),
+        ),
+        # Typed values need no keyring.
+        ([check_request(**r2_fields())], StoreRoutes(NoKeyring), ("ok", "credentials_missing")),
+    ],
+    ids=["invalid-typed", "typed-runpod-key", "typed-over-environment", "no-keyring"],
+)
+def test_typed_values_in_a_check(
+    tmp_path: Path,
+    steps: list[str],
+    routes: StoreRoutes | None,
+    expected: tuple[str, str] | None,
+) -> None:
+    """Typed values on both legs: refused without echo, or tried instead of the stored or environment ones."""
+    exchanges = run_parity(tmp_path, steps, routes)
+    _assert_no_credentials(exchanges)
+    shown = " ".join(exchange.golden() for exchange in exchanges)
+    assert TYPED_RUNPOD_KEY not in shown
+    assert TYPED_BAD_KEY not in shown
+    last = exchanges[-1]
+    if expected is None:
+        assert last.exit_code == EXIT_INVALID_REQUEST
+        return
+    checks = json.loads(last.response)["checks"]
+    r2, runpod = ("ok" if check["outcome"] == "ok" else check["code"] for check in checks)
+    assert (r2, runpod) == expected
+
+
 def test_store_without_keyring_names_the_variables(tmp_path: Path) -> None:
     """With no keyring backend, storing fails with an error naming the environment variables."""
     exchange = run_one(tmp_path, store_request(), StoreRoutes(NoKeyring))

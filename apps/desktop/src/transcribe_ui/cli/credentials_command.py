@@ -73,7 +73,12 @@ def store_typed_credentials(prompt: Prompt, backend: Backend, stdout: BinaryIO) 
     """
     if not prompt.interactive():
         return respond(stdout, failure(ERROR_INVALID_ARGUMENTS, NOT_A_TERMINAL_MESSAGE))
-    prompt.tell(tr("Type each credential and press Enter; the keys and the secret are not shown as you type."))
+    prompt.tell(
+        tr(
+            "Type each credential and press Enter; the secret access key and the Runpod API key are not shown as you"
+            " type.",
+        ),
+    )
     prompt.tell(tr("Press Enter alone to keep what is stored."))
     try:
         answers = _answers(prompt)

@@ -1192,15 +1192,6 @@
       ],
       "type": "string"
     },
-    "CredentialSource": {
-      "enum": [
-        "keyring",
-        "environment",
-        "missing",
-        "request"
-      ],
-      "type": "string"
-    },
     "CredentialStatus": {
       "additionalProperties": false,
       "description": "Whether one credential is set, and where from.",
@@ -1213,7 +1204,7 @@
           "$ref": "#/$defs/CredentialName"
         },
         "source": {
-          "$ref": "#/$defs/CredentialSource"
+          "$ref": "#/$defs/StatusSource"
         }
       },
       "required": [
@@ -4345,6 +4336,14 @@
       ],
       "title": "StartReviewResponse",
       "type": "object"
+    },
+    "StatusSource": {
+      "enum": [
+        "keyring",
+        "environment",
+        "missing"
+      ],
+      "type": "string"
     },
     "StoreCredentialsResponse": {
       "additionalProperties": false,

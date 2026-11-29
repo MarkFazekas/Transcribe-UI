@@ -14,7 +14,7 @@ def check_texts() -> CodeTable:
     """Return the entries of the credential checks that passed (a failed check has an error code)."""
     return {
         "r2_check_passed": tr("R2 accepted the credentials and the bucket can be listed."),
-        "runpod_check_passed": tr("Runpod accepted the API key and the cloud machines can be listed."),
+        "runpod_check_passed": tr("Runpod accepted the API key, and it has every permission the app needs."),
         # Shown next to the fields (the set-up wizard or Accounts): no way to another page.
         "credentials_missing.available": _missing_here,
         "runpod_key_missing_scope": _missing_scopes,

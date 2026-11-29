@@ -159,6 +159,8 @@ class AccountsViewModel(ViewModel):
         self.shown.errors.pop(name, None)
         self.shown.typed = frozenset(self._typed)
         self.shown.message = ""
+        # A test's results were of the values before this change.
+        self.shown.checks = ()
         self.changed()
 
     def save(self, on_stored: Proceed | None = None) -> None:
@@ -207,6 +209,7 @@ class AccountsViewModel(ViewModel):
         self.shown.typed = frozenset()
         self.shown.errors = {}
         self.shown.message = ""
+        self.shown.checks = ()
         self.changed()
 
     def _loaded(self, proceed: Proceed | None, response: Response) -> None:

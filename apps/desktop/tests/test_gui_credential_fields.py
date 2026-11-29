@@ -9,6 +9,7 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLineEdit
 from pytestqt.qtbot import QtBot
 
@@ -25,19 +26,26 @@ from transcribe_ui.runpod.constants import REQUIRED_SCOPES
 
 PASSWORD = QLineEdit.EchoMode.Password
 NORMAL = QLineEdit.EchoMode.Normal
+# A value typed into a secret's field.
+TYPED = "typed-secret-value"
 # The generic hint the examples replaced.
 GENERIC_HINT = "Enter the value"
 
 
 @pytest.fixture
-def view(qtbot: QtBot, tmp_path: Path) -> Iterator[AccountsView]:
-    """Return the accounts view over a seeded backend whose credentials are all missing."""
+def model(tmp_path: Path) -> Iterator[AccountsViewModel]:
+    """Return the accounts view-model over a seeded backend whose credentials are all missing."""
     with closing(Backend(seeded_ports(tmp_path))) as backend:
-        model = AccountsViewModel(Recorded(backend), AreaHooks())
-        shown = AccountsView(model)
-        qtbot.addWidget(shown)
-        model.load()
-        yield shown
+        yield AccountsViewModel(Recorded(backend), AreaHooks())
+
+
+@pytest.fixture
+def view(qtbot: QtBot, model: AccountsViewModel) -> AccountsView:
+    """Return the accounts view over `model`, loaded."""
+    shown = AccountsView(model)
+    qtbot.addWidget(shown)
+    model.load()
+    return shown
 
 
 def _reveal(edit: QLineEdit) -> RevealAction:
@@ -66,6 +74,27 @@ def test_the_eye_shows_and_hides_a_secret(view: AccountsView) -> None:
         assert (edit.echoMode(), eye.text()) == (NORMAL, "Hide")
         eye.trigger()
         assert edit.echoMode() == PASSWORD
+
+
+def test_the_eye_is_a_reachable_button(view: AccountsView) -> None:
+    """Each eye is a button reachable with Tab, named for screen readers by what it does."""
+    for name, field in view.fields.items():
+        if name in SHOWN_CREDENTIALS:
+            continue
+        button = _reveal(field.edit).button
+        assert (button.focusPolicy(), button.accessibleName()) == (Qt.FocusPolicy.StrongFocus, "Show")
+
+
+def test_a_cleared_secret_is_hidden_again(view: AccountsView, model: AccountsViewModel) -> None:
+    """A shown secret is hidden again once its field is emptied (here: the typed value discarded)."""
+    edit = view.fields["r2_secret_access_key"].edit
+    eye = _reveal(edit)
+    edit.setText(TYPED)
+    model.type_value("r2_secret_access_key", TYPED)
+    eye.trigger()
+    assert edit.echoMode() == NORMAL
+    model.discard_typed()
+    assert (edit.text(), edit.echoMode(), eye.isChecked()) == ("", PASSWORD, False)
 
 
 def test_empty_fields_show_examples(view: AccountsView) -> None:

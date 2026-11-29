@@ -19,10 +19,12 @@ from transcribe_ui.runpod.constants import (
     CHECK_READ_TIMEOUT_S,
     CHECK_RETRY_WAIT_MAX_S,
     ERROR_CLOUD_UNREACHABLE,
+    ERROR_RUNPOD_KEY_REFUSED,
     ERROR_RUNPOD_KEY_REJECTED,
     ERROR_RUNPOD_KEY_SCOPE,
     HTTP_FORBIDDEN,
     HTTP_UNAUTHORIZED,
+    REQUIRED_SCOPES,
     SECRET_FOR_ENV,
 )
 from transcribe_ui.runpod.errors import RunpodApiError
@@ -87,7 +89,17 @@ def api_failure(error: RunpodApiError) -> DomainError:
 
 
 def missing_scopes_error(missing: tuple[str, ...]) -> DomainError:
-    """Return the error of a key that lacks scopes: every missing one, in `REQUIRED_SCOPES` order (names only)."""
+    """Return the error of a key that lacks scopes: every missing one, in `REQUIRED_SCOPES` order (names only).
+
+    A key refused every probe is told apart (`runpod_key_refused`): it may be blocked, its account
+    restricted, or it has no scope at all; listing all nine would hide that.
+    """
+    if set(missing) >= set(REQUIRED_SCOPES):
+        message = (
+            "Runpod refused every request of the API key: the key may be blocked, the account restricted,"
+            " or the key has none of the permissions. Check the key in the Runpod console."
+        )
+        return DomainError(ERROR_RUNPOD_KEY_REFUSED, message)
     listed = ", ".join(missing)
     message = f"The Runpod API key lacks the permissions {listed}. Create a key with the permissions the app lists."
     details: dict[str, JsonValue] = {"scope": missing[0], "missing_scopes": list(missing)}

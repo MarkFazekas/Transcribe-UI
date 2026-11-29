@@ -2,14 +2,22 @@
 
 Runpod has no endpoint that tells a key's scopes (`GET /v2/account` gives only the account's id
 and e-mail), so each scope of `REQUIRED_SCOPES` is probed with a call that can never create,
-change or delete anything, even with every scope: a read scope lists its collection (the pods
-with `limit=1`; no body is parsed: pods carry secrets in their `env`), a write scope deletes an
-id no object can have (`SCOPE_PROBE_ID`). A 403 means the scope is missing; any other answer
-of the API (2xx, 400, 404, 409, 422) means the key may use it. A 401 or a failure of the API
-fails the whole check. The probes run concurrently, so the check takes about one call's time.
+change or delete anything, even with every scope:
+
+- a read scope lists its collection (the pods with `limit=1`; no body is parsed: pods carry
+  secrets in their `env`); only a 2xx means the key has it;
+- a write scope deletes an id no object can have (`SCOPE_PROBE_ID`); any 2xx or 4xx but 401,
+  403 and 429 means the key has it (lenient: the answer with the scope is not verified yet,
+  `research/runpod.md`).
+
+A 403 means the scope is missing. When probes disagree, the outcome is the first that applies:
+a 401 (the key is rejected), then any other failure (429, 5xx, a transport error, an
+unexpected answer to a listing: nothing can be said), then the missing scopes. At most
+`SCOPE_PROBE_WORKERS` probes run at the same time.
 """
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 
 from transcribe_ui.runpod import constants
 from transcribe_ui.runpod.calls import Call, Endpoint, item_path
@@ -17,48 +25,114 @@ from transcribe_ui.runpod.errors import RunpodApiError
 from transcribe_ui.runpod.session import RunpodHttp
 
 
-def _endpoints() -> tuple[Endpoint, ...]:
+@dataclass(frozen=True)
+class ProbedCollection:
+    """A collection whose read and write scopes are probed."""
+
+    endpoint: Endpoint
+    # Whether its list pages (then one entry is asked for).
+    paged: bool
+
+
+@dataclass(frozen=True)
+class ScopeProbe:
+    """The harmless call that needs a scope, and whether it probes a write scope (lenient) or a read one."""
+
+    call: Call
+    write: bool
+
+
+# What a probe found: whether the key has its scope, or the error that ends the check.
+type ProbeAnswer = bool | RunpodApiError
+
+
+def _collections() -> tuple[ProbedCollection, ...]:
     return (
-        Endpoint(constants.PODS_PATH, "pod", "pods", constants.SCOPE_PODS_READ, constants.SCOPE_PODS_WRITE),
-        Endpoint(
-            constants.TEMPLATES_PATH,
-            "template",
-            "templates",
-            constants.SCOPE_TEMPLATES_READ,
-            constants.SCOPE_TEMPLATES_WRITE,
+        ProbedCollection(
+            Endpoint(constants.PODS_PATH, "pod", "pods", constants.SCOPE_PODS_READ, constants.SCOPE_PODS_WRITE),
+            paged=True,
         ),
-        Endpoint(
-            constants.SECRETS_PATH, "secret", "secrets", constants.SCOPE_SECRETS_READ, constants.SCOPE_SECRETS_WRITE
+        ProbedCollection(
+            Endpoint(
+                constants.TEMPLATES_PATH,
+                "template",
+                "templates",
+                constants.SCOPE_TEMPLATES_READ,
+                constants.SCOPE_TEMPLATES_WRITE,
+            ),
+            paged=False,
         ),
-        Endpoint(
-            constants.GLOBAL_VOLUMES_PATH,
-            "global volume",
-            "global volumes",
-            constants.SCOPE_VOLUMES_READ,
-            constants.SCOPE_VOLUMES_WRITE,
+        ProbedCollection(
+            Endpoint(
+                constants.SECRETS_PATH, "secret", "secrets", constants.SCOPE_SECRETS_READ, constants.SCOPE_SECRETS_WRITE
+            ),
+            paged=False,
+        ),
+        ProbedCollection(
+            Endpoint(
+                constants.GLOBAL_VOLUMES_PATH,
+                "global volume",
+                "global volumes",
+                constants.SCOPE_VOLUMES_READ,
+                constants.SCOPE_VOLUMES_WRITE,
+            ),
+            paged=False,
         ),
     )
 
 
-def scope_probes() -> dict[str, Call]:
-    """Return the harmless call that needs each required scope, by scope."""
-    probes: dict[str, Call] = {}
-    for endpoint in _endpoints():
-        # The pod list pages (`limit=1` keeps it short); the others are listed as the app lists them.
-        query = {constants.LIMIT_PARAMETER: "1"} if endpoint.path == constants.PODS_PATH else None
-        probes[endpoint.read_scope] = endpoint.listing(query)
-        # Deletes an id no object can have: with the scope the answer is a 404 (or 400), never a deletion.
-        probes[endpoint.write_scope] = Call(
-            "DELETE",
-            item_path(endpoint.path, constants.SCOPE_PROBE_ID),
-            endpoint.one,
-            endpoint.write_scope,
-            missing_ok=True,
-        )
-    probes[constants.SCOPE_CATALOG_READ] = Call(
-        "GET", constants.GPU_CATALOG_PATH, "gpu types", constants.SCOPE_CATALOG_READ
-    )
+def _delete_probe(endpoint: Endpoint) -> ScopeProbe:
+    path = item_path(endpoint.path, constants.SCOPE_PROBE_ID)
+    call = Call("DELETE", path, endpoint.one, endpoint.write_scope, missing_ok=True)
+    return ScopeProbe(call, write=True)
+
+
+def scope_probes() -> dict[str, ScopeProbe]:
+    """Return the harmless probe of each required scope, by scope, in `REQUIRED_SCOPES` order."""
+    probes: dict[str, ScopeProbe] = {}
+    for collection in _collections():
+        endpoint = collection.endpoint
+        query = {constants.LIMIT_PARAMETER: "1"} if collection.paged else None
+        probes[endpoint.read_scope] = ScopeProbe(endpoint.listing(query), write=False)
+        probes[endpoint.write_scope] = _delete_probe(endpoint)
+    catalog = Call("GET", constants.GPU_CATALOG_PATH, "gpu types", constants.SCOPE_CATALOG_READ)
+    probes[constants.SCOPE_CATALOG_READ] = ScopeProbe(catalog, write=False)
     return {scope: probes[scope] for scope in constants.REQUIRED_SCOPES}
+
+
+def _failure_status(status: int | None) -> bool:
+    """Return whether a probe's answer is a failure of the check rather than about the scope."""
+    if status is None:
+        return True
+    return status == constants.HTTP_TOO_MANY_REQUESTS or status >= constants.HTTP_SERVER_ERROR
+
+
+def judge(probe: ScopeProbe, error: RunpodApiError | None) -> ProbeAnswer:
+    """Return what a probe's outcome says: True (granted), False (missing), or the error that ends the check."""
+    if error is None:
+        return True
+    status = error.status
+    if status == constants.HTTP_FORBIDDEN:
+        return False
+    if status == constants.HTTP_UNAUTHORIZED or _failure_status(status) or not probe.write:
+        return error
+    return True
+
+
+def decide(answers: dict[str, ProbeAnswer]) -> tuple[str, ...]:
+    """Return the missing scopes, or raise the error that wins: a 401 first, then any other failure.
+
+    Raises:
+        RunpodApiError: The key was rejected, or the API failed for a probe.
+    """
+    errors = [answer for answer in answers.values() if isinstance(answer, RunpodApiError)]
+    rejected = [error for error in errors if error.status == constants.HTTP_UNAUTHORIZED]
+    if rejected:
+        raise rejected[0]
+    if errors:
+        raise errors[0]
+    missing = [scope for scope, answer in answers.items() if answer is False]
+    return tuple(missing)
 
 
 class ScopesApi:
@@ -75,18 +149,13 @@ class ScopesApi:
             RunpodApiError: The key was rejected (401) or the API failed for a probe.
         """
         probes = scope_probes()
-        with ThreadPoolExecutor(max_workers=len(probes)) as pool:
-            granted = list(pool.map(self._granted, probes.values()))
-        answers = zip(probes, granted, strict=True)
-        return tuple(scope for scope, has in answers if not has)
+        with ThreadPoolExecutor(max_workers=constants.SCOPE_PROBE_WORKERS) as pool:
+            answers = list(pool.map(self._answer, probes.values()))
+        return decide(dict(zip(probes, answers, strict=True)))
 
-    def _granted(self, call: Call) -> bool:
+    def _answer(self, probe: ScopeProbe) -> ProbeAnswer:
         try:
-            self._http.send(call)
+            self._http.send(probe.call)
         except RunpodApiError as error:
-            if error.status == constants.HTTP_FORBIDDEN:
-                return False
-            if error.status in constants.SCOPE_PROBE_ANSWERS:
-                return True
-            raise
-        return True
+            return judge(probe, error)
+        return judge(probe, None)

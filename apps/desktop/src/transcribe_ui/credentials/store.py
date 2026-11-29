@@ -290,7 +290,12 @@ class CredentialStore:
 
 def _status(name: CredentialName, lookup: Lookup) -> CredentialStatus:
     environment_variable = ENVIRONMENT_VARIABLES[name]
-    return CredentialStatus(name=name, environment_variable=environment_variable, source=lookup.source(name))
+    source = lookup.source(name)
+    if source == "request":
+        # Statuses come from the store alone; a lookup with typed values is never reported.
+        msg = "a credential given in a request has no status"
+        raise ValueError(msg)
+    return CredentialStatus(name=name, environment_variable=environment_variable, source=source)
 
 
 def _r2_field(name: CredentialName) -> str:

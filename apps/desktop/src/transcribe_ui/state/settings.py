@@ -18,7 +18,7 @@ import logging
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 
 from pydantic import JsonValue, TypeAdapter, ValidationError
@@ -105,6 +105,22 @@ def _stored_field[Field](
         return rule.default
 
 
+@cache
+def _language_rule() -> FieldRule[LanguageSetting]:
+    return FieldRule(LANGUAGE_FIELD, TypeAdapter[LanguageSetting](LanguageSetting), DEFAULT_LANGUAGE_SETTING)
+
+
+@cache
+def _appearance_rule() -> FieldRule[AppearanceSetting]:
+    adapter = TypeAdapter[AppearanceSetting](AppearanceSetting)
+    return FieldRule(APPEARANCE_FIELD, adapter, DEFAULT_APPEARANCE_SETTING)
+
+
+@cache
+def _tint_rule() -> FieldRule[bool]:
+    return FieldRule(TINTED_BACKGROUNDS_FIELD, TypeAdapter[bool](bool), DEFAULT_TINTED_BACKGROUNDS)
+
+
 class SettingsStore:
     """Reads and writes the settings file; a missing file means the defaults."""
 
@@ -149,8 +165,7 @@ class SettingsStore:
         The frontends read it once at start-up, before anything else: a broken settings file must
         not keep the app from starting, and a broken field elsewhere must not change the language.
         """
-        adapter = TypeAdapter[LanguageSetting](LanguageSetting)
-        return self._start_field(LANGUAGE_FIELD, adapter, DEFAULT_LANGUAGE_SETTING)
+        return _stored_field(self._start_object(), _language_rule(), self._invalid)
 
     def appearance(self) -> AppearanceChoice:
         """Return the appearance and the background tint; each its default when it cannot be read.
@@ -158,18 +173,10 @@ class SettingsStore:
         The GUI reads them at start-up, before its window shows, under the same rule as `language`
         (other fields are not checked); the file is read once for both.
         """
-        try:
-            stored = self._read_object()
-        except SettingsInvalidError:
-            stored = None
-        found = {} if stored is None else stored
-        scheme = FieldRule(
-            APPEARANCE_FIELD, TypeAdapter[AppearanceSetting](AppearanceSetting), DEFAULT_APPEARANCE_SETTING
-        )
-        tint = FieldRule(TINTED_BACKGROUNDS_FIELD, TypeAdapter[bool](bool), DEFAULT_TINTED_BACKGROUNDS)
+        found = self._start_object()
         return AppearanceChoice(
-            appearance=_stored_field(found, scheme, self._invalid),
-            tinted_backgrounds=_stored_field(found, tint, self._invalid),
+            appearance=_stored_field(found, _appearance_rule(), self._invalid),
+            tinted_backgrounds=_stored_field(found, _tint_rule(), self._invalid),
         )
 
     def save(self, settings: Settings) -> None:
@@ -185,14 +192,13 @@ class SettingsStore:
             logger.exception("Cannot write the settings file %s", self._path)
             raise SettingsUnwritableError from error
 
-    def _start_field[Field](self, field: str, adapter: TypeAdapter[Field], default: Field) -> Field:
-        """Return one field read on its own at start-up; `default` when the file or the field is not valid."""
+    def _start_object(self) -> Mapping[str, JsonValue]:
+        """Return the file's object for a start-up read; empty when there is none or it cannot be read."""
         try:
             stored = self._read_object()
         except SettingsInvalidError:
-            return default
-        rule = FieldRule(field, adapter, default)
-        return _stored_field({} if stored is None else stored, rule, self._invalid)
+            return {}
+        return {} if stored is None else stored
 
     def _read_object(self) -> JsonObject | None:
         """Return the file's JSON object, or None when there is no file.

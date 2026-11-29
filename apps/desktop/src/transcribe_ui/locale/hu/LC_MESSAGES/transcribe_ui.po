@@ -1874,8 +1874,10 @@ msgid "Runpod API key"
 msgstr "Runpod API-kulcs"
 
 #: src/transcribe_ui/i18n/check_texts.py
-msgid "Runpod accepted the API key and the cloud machines can be listed."
-msgstr "A Runpod elfogadta az API-kulcsot, és a felhőgépek listázhatók."
+msgid "Runpod accepted the API key, and it has every permission the app needs."
+msgstr ""
+"A Runpod elfogadta az API-kulcsot, és a kulcs minden jogosultsággal "
+"rendelkezik, ami az appnak kell."
 
 #: src/transcribe_ui/i18n/error_texts.py
 #, python-brace-format
@@ -1913,6 +1915,16 @@ msgstr ""
 "eredménymentéseket tárolhatnak, ezért az alkalmazás egyiket sem törli: a "
 "feleslegeseket törölje a Runpod konzolján (Storage oldal), majd futtassa "
 "újra a felhőbeállítást."
+
+#: src/transcribe_ui/i18n/error_texts.py
+msgid ""
+"Runpod refused every request of the API key: the key may be blocked, the "
+"account restricted, or the key has none of the permissions. Check the key"
+" in the Runpod console."
+msgstr ""
+"A Runpod az API-kulcs minden kérését elutasította: lehet, hogy a kulcs le"
+" van tiltva, a fiók korlátozva van, vagy a kulcsnak egyik jogosultsága "
+"sincs meg. Ellenőrizze a kulcsot a Runpod konzolján."
 
 #: src/transcribe_ui/i18n/error_texts.py
 msgid ""
@@ -3239,11 +3251,11 @@ msgstr "Írjon be egy új értéket a cseréjéhez"
 
 #: src/transcribe_ui/cli/credentials_command.py
 msgid ""
-"Type each credential and press Enter; the keys and the secret are not "
-"shown as you type."
+"Type each credential and press Enter; the secret access key and the "
+"Runpod API key are not shown as you type."
 msgstr ""
-"Írja be egyenként a hozzáférési adatokat, és nyomjon Entert; a kulcsok és"
-" a titkos kulcs gépelés közben nem jelennek meg."
+"Írja be sorban a hozzáférési adatokat, és nyomjon Entert; a titkos "
+"hozzáférési kulcs és a Runpod API-kulcs gépelés közben nem látszik."
 
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Ukrainian"
