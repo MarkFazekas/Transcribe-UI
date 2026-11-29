@@ -4,12 +4,14 @@ Usage: `uv run scripts/smoke_worker_image.py <image>`
 
 Starts an S3 server (moto, in Docker) and a fake Runpod API on localhost, uploads one batch
 with a short tone and the run's lease listing it, and runs the image as a pod would
-(entry → worker → self-termination) with `TRANSCRIBE_ENGINE=fake`. Checks: the container exited 0 and the pod was deleted through the
-API; the job result and `_done.json` exist and the run status is "finished". Then, inside the
-image: the CUDA libraries of the torch wheels load (no GPU needed), and without any network the
-GPU stack imports, the Whisper model resolves the way the engine loads it
-(`local_files_only`), the baked aligners of the default languages load, WhisperX's Silero VAD
-is built and run on silence exactly as the engine does, the Whisper model's and the Hugging Face
+(entry → worker → self-termination) with `TRANSCRIBE_ENGINE=fake`.
+
+Checks: the container exited 0 and the pod was deleted through the API; the job result and
+`_done.json` exist and the run status is "finished". Then, inside the image: the CUDA libraries
+of the torch wheels load (no GPU needed), and without any network (and in Hugging Face's offline
+mode) the GPU stack imports, the Whisper model resolves the way the engine loads it
+(`local_files_only`), the baked aligners of the default languages load, WhisperX's Silero VAD is
+built and run on silence exactly as the engine does, the Whisper model's and the Hugging Face
 aligners' repositories are in the cache, and none of them holds its weights twice
 (`pytorch_model.bin` and a converted `model.safetensors`).
 """
@@ -169,7 +171,7 @@ def check_image_contents(image: str) -> None:
     """
     python = ("run", "--rm", "--entrypoint", "python")
     cuda = docker(*python, image, "-c", CUDA_LIBRARY_CHECK)
-    offline = docker(*python, "--network", "none", image, "-c", OFFLINE_MODEL_CHECK)
+    offline = docker(*python, "--network", "none", "--env", "HF_HUB_OFFLINE=1", image, "-c", OFFLINE_MODEL_CHECK)
     if cuda or offline:
         msg = f"image contents: CUDA libraries exit {cuda}, offline models exit {offline}"
         raise SmokeError(msg)
