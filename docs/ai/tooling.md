@@ -67,8 +67,27 @@ prints one block per target with each step's time; a failed step prints its outp
   once per shipped platform: `--platform linux`, `win32` and `darwin`, on any host. The worker
   (Linux only) and the contracts have no such branches and get one run. This is why CI needs no
   Windows or macOS lint job.
-- No pytest-xdist: the suites are small and process start-up would eat the gain; it may come
-  only as the last resort and only with the architect's approval.
+- pytest-xdist (approved by the architect): `check.py` runs the `desktop` and `worker` tests
+  with `-n auto --dist load` (one worker per CPU, each test to the next free worker). The
+  `contracts` and `tooling` suites stay serial: on 4-CPU runners xdist saved them nothing
+  (contracts 1-2 s either way, tooling 10 s against 7-9 s). Measured pytest step times on
+  GitHub's 4-CPU runners, desktop (two or three runs, seconds):
+
+  | Leg | serial | `load` | `loadfile` |
+  |---|---|---|---|
+  | desktop, ubuntu-24.04 | 475-570 | 172-199 | 201-234 |
+  | desktop, windows-2025 | 730-842 | 295-454 | 355-385 |
+  | worker, ubuntu-24.04 | 59 | 20-24 | 26-27 |
+
+  `load` beat `loadfile`, whose long files (`test_gui_review_view.py`, `test_cleanup.py`)
+  keep one worker busy at the end. `--dist loadgroup` groups nothing with pytest 9: xdist 3.8
+  adds the group to `item._nodeid`, which pytest 9 no longer reads (it keeps the id in
+  `_id`), so the 20 000-file `large_tree` session fixture is built once per worker that needs
+  it (up to three times; 25-45 s each on Windows under load instead of 8 s serially).
+- Random orders (pytest-randomly, seven seeds, both OSes) and `load`/`loadfile` runs found no
+  dependency between tests. pytest-randomly stays installed
+  but off (`-p no:randomly` in `addopts`); `uv run pytest -p randomly [--randomly-seed=N]
+  <tests>` runs a suite in a random order to check again.
 
 CI runs the same script per changed target, lint and tests as separate jobs (CI/CD below).
 The `tooling` target (`.claude/hooks`, `scripts`) runs `scripts/tests` (the pure parts of
