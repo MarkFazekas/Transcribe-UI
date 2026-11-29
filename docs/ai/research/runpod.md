@@ -201,6 +201,18 @@ Sources: https://docs.runpod.io/api-reference-v2/templates/create-a-template.md 
   or 4xx but 401, 403 and 429 as "has the scope" (for a listing only a 2xx). The probe id has
   spaces (`no such id (transcribe-ui scope check)`), so no Runpod id or name can match it.
 
+- [I] A "Read Only" key is recognised by its probes alone: every listing answers 2xx and every
+  write probe 403 (observed above). The desktop calls that `read_only` (`runpod/scopes.py`
+  `key_access`); a key created with custom scopes that grants exactly the reads would look the
+  same, which is the same thing for the app.
+- [V] Deleting a Global Volume (the desktop's `delete_backup_volume`, M8.10):
+  `DELETE /v2/global-volumes/{id}`, 204, 409 while mounted (stopped pods included), scope
+  `volumes:write` (section 10, from the API reference page delete-a-global-volume.md; not
+  called yet). [?] Whether a 404 is answered for an id that was deleted already (the client
+  treats a 404 as gone, like every delete) and whether a pod queued with the volume fails to
+  deploy once it is deleted; the desktop refuses the delete while a queued pod of the app
+  waits.
+
 ## Items to test with a real key (cheap)
 1. Pod-scoped RUNPOD_API_KEY can DELETE its own pod (204)?
 2. `{{ RUNPOD_SECRET_x }}` in direct-create `env`.
