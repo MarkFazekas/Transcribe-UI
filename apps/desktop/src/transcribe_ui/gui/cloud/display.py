@@ -3,9 +3,8 @@
 Qt-free. Everything shown comes from the backend's responses: a run's stage, its pod and worker
 state, the current job, the counts, the progress, the remaining time, elapsed time and cost, the
 deadline and the end. Only presentation is decided here: texts, number, money, date and duration
-formats, the remaining-time countdown to the backend's `estimated_finish_at` (display only, M6.12),
-and, while the run is not final, elapsed time and cost counted on each second by the backend's
-rule (`runs/elapsed.py`, M8.8); the counts and the progress stay as of the last check.
+formats, and the remaining-time countdown to the backend's `estimated_finish_at` (display only,
+M6.12); the clock of the current run, counted on each second, is `clock.py` (M8.8).
 """
 
 from dataclasses import dataclass
@@ -17,7 +16,6 @@ from transcribe_ui.i18n.catalog import tr
 from transcribe_ui.i18n.formats import format_datetime, format_duration, format_number
 from transcribe_ui.i18n.texts import code_text
 from transcribe_ui.runs.constants import FINAL_RUN_STATUSES, WAITING_RUN_STAGES
-from transcribe_ui.runs.elapsed import elapsed_at, ticks
 from transcribe_ui.runs.responses import RunProgress, RunStage, WorkerProgress
 
 
@@ -47,9 +45,6 @@ class RunView:
     progress_text: str
     # When the backend expects the work to be done (UTC), or None.
     finish_at: datetime | None
-    # Elapsed time and cost so far, as of `updated` (to the end once final; "" while unknown).
-    elapsed: str
-    cost: str
     deadline: str
     # When the last check was (with seconds), or that there was none yet.
     updated: str
@@ -157,27 +152,6 @@ def _money(usd: float | None) -> str:
     return "" if usd is None else money(usd)
 
 
-def clock_texts(progress: RunProgress | None, now: datetime) -> tuple[str, str, str]:
-    """Return the remaining time, the elapsed time and the cost so far as of `now` ("" each when unknown).
-
-    While the run is not final, the remaining time counts down to `estimated_finish_at` and the
-    elapsed time and the cost count on from the pod's creation (`runs/elapsed.py`); once final,
-    there is no remaining time and the others are as stored (to the run's end).
-    """
-    if progress is None:
-        return "", "", ""
-    finish = None if is_final(progress) else progress.estimated_finish_at
-    elapsed, cost = elapsed_at(progress, now)
-    return countdown_text(finish, now), _duration(elapsed), _money(cost)
-
-
-def clock_moves(progress: RunProgress | None) -> bool:
-    """Return whether `clock_texts` changes with time: a countdown to show, or an elapsed time that grows."""
-    if progress is None or is_final(progress):
-        return False
-    return progress.estimated_finish_at is not None or ticks(progress)
-
-
 def _end_reason(progress: RunProgress) -> str:
     reason = progress.end_reason
     return "" if reason is None else code_text("run_end_reason", reason)
@@ -209,8 +183,6 @@ def run_view(progress: RunProgress) -> RunView:
         progress=shown_progress,
         progress_text=progress_text,
         finish_at=None if final else progress.estimated_finish_at,
-        elapsed=_duration(progress.elapsed_s),
-        cost=_money(progress.cost_so_far_usd),
         deadline=local_time(progress.deadline),
         updated=_updated(progress),
         end_reason=_end_reason(progress),

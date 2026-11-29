@@ -6,12 +6,14 @@ jumps a whole column per step on the job page (32 long paths), and an upload box
 move as the bar of each file comes and goes.
 """
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QHelpEvent
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QHelpEvent, QMouseEvent
+from PySide6.QtGui import Qt as GuiQt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QHeaderView,
+    QPushButton,
     QStyleOptionViewItem,
     QToolTip,
     QVBoxLayout,
@@ -23,7 +25,15 @@ from transcribe_ui.gui.constants import TABLE_MAX_ROWS
 from transcribe_ui.gui.jobs.constants import FILE_COLUMN, PATH_COLUMN
 from transcribe_ui.gui.review.status import UploadView
 from transcribe_ui.gui.review.widgets import UploadBox
-from transcribe_ui.gui.tables import ElidingDelegate, RowTable, fill_table, fitted_height, row_table, size_columns
+from transcribe_ui.gui.tables import (
+    NO_WRAP,
+    ElidingDelegate,
+    RowTable,
+    fill_table,
+    fitted_height,
+    row_table,
+    size_columns,
+)
 
 # The job page's columns (`gui/jobs/view.py`).
 JOB_COLUMNS = ("Retry", "File", "Language", "Kind", "Status", "Reason", "File status", "Problem", "Path")
@@ -38,6 +48,10 @@ TABLE_WIDTH = 1000
 TABLE_HEIGHT = 600
 # A narrower table's width, in pixels.
 SHORT_WIDTH = 700
+# A file name too long for its column.
+LONG_NAME = "a very long name of a lecture recorded in the spring term" * 4
+# A mouse move with no button or modifier held.
+NO_BUTTONS = (Qt.MouseButton.NoButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
 # The current file's line of an upload, and its share sent.
 PART = "Current file: 5.2 MB of 10.5 MB sent"
 HALF = 50
@@ -93,10 +107,9 @@ def test_the_job_page_needs_no_horizontal_bar(qtbot: QtBot) -> None:
     per_pixel = QAbstractItemView.ScrollMode.ScrollPerPixel
     assert (table.horizontalScrollMode(), table.verticalScrollMode()) == (per_pixel, per_pixel)
     assert (table.horizontalScrollBar().maximum(), header.length()) == (0, table.viewport().width())
-    assert (header.sectionResizeMode(PATH_COLUMN), header.stretchLastSection()) == (
-        QHeaderView.ResizeMode.Stretch,
-        False,
-    )
+    shown = (header.sectionResizeMode(PATH_COLUMN), header.stretchLastSection(), header.highlightSections())
+    # No bold header after a click on a row (the architect took it for a fault).
+    assert shown == (QHeaderView.ResizeMode.Stretch, False, False)
 
 
 def test_a_narrow_table_scrolls_by_pixels(qtbot: QtBot) -> None:
@@ -125,8 +138,40 @@ def test_paths_are_elided_in_the_middle(qtbot: QtBot) -> None:
     table.resize(SHORT_WIDTH, TABLE_HEIGHT)
     QApplication.processEvents()
     _ask_tooltip(table, PATH_COLUMN)
-    assert QToolTip.text() == _path(0)
+    assert QToolTip.text() == GuiQt.convertFromPlainText(_path(0), NO_WRAP)
     QToolTip.hideText()
+
+
+def test_a_tooltip_shows_markup_literally(qtbot: QtBot) -> None:
+    """A file named like rich text shows its name in the tooltip, not formatted text."""
+    table = _job_table(qtbot)
+    name = f"<b>{LONG_NAME}</b>.mp4"
+    fill_table(table, [["", name, "English", "", "", "", "", "", name]])
+    QApplication.processEvents()
+    _ask_tooltip(table, PATH_COLUMN)
+    assert "&lt;b&gt;" in QToolTip.text()
+    QToolTip.hideText()
+
+
+def test_the_tooltip_leaves_with_the_cell(qtbot: QtBot) -> None:
+    """The tooltip belongs to its cell: moved off the cell, it hides."""
+    table = _job_table(qtbot)
+    table.resize(SHORT_WIDTH, TABLE_HEIGHT)
+    QApplication.processEvents()
+    _ask_tooltip(table, PATH_COLUMN)
+    assert QToolTip.isVisible()
+    away = QPointF(1, 1)
+    QApplication.sendEvent(table, QMouseEvent(QEvent.Type.MouseMove, away, table.mapToGlobal(away), *NO_BUTTONS))
+    qtbot.waitUntil(lambda: not QToolTip.isVisible())
+
+
+def test_a_refill_drops_the_old_rows_buttons(qtbot: QtBot) -> None:
+    """A button set in a row does not survive a refill with as many rows (it would act on the old row)."""
+    table = _fitted(qtbot, ["Kind", "Name", "Action"])
+    fill_table(table, [["Pod", "first", ""]])
+    table.setCellWidget(0, 2, QPushButton("Terminate", table))
+    fill_table(table, [["Pod", "second", ""]])
+    assert table.cellWidget(0, 2) is None
 
 
 def test_a_short_text_shows_no_tooltip(qtbot: QtBot) -> None:

@@ -3,8 +3,10 @@
 Elapsed time counts from the pod's creation (`pod_created_at`); the cost so far is that time at
 the pod's price per hour. `RunProgress` measures both to the run's end, else to its last refresh
 (`runs/progress.py`); a frontend that shows a run that is not final may measure them to its own
-clock each second (`elapsed_at`), never below the stored values. Both are display estimates;
-Runpod's own bill is what counts.
+clock each second (`elapsed_at`), never below the stored values. Once the run has ended they are
+the stored values, to `ended_at`, which the check that saw the end records and which may lie
+before a frontend's last tick: a frontend that must not step back keeps the larger value for the
+same run (the GUI's `RunClock`). Both are display estimates; Runpod's own bill is what counts.
 """
 
 from datetime import datetime
@@ -28,8 +30,9 @@ def cost_usd(elapsed: float | None, price_per_hour: float | None) -> float | Non
 
 
 def ticks(progress: RunProgress) -> bool:
-    """Return whether the run's elapsed time still grows: it is not final and its pod's creation is known."""
-    return progress.run.status not in FINAL_RUN_STATUSES and progress.pod_created_at is not None
+    """Return whether the run's elapsed time still grows: it has not ended and its pod's creation is known."""
+    ended = progress.run.status in FINAL_RUN_STATUSES or progress.ended_at is not None
+    return not ended and progress.pod_created_at is not None
 
 
 def elapsed_at(progress: RunProgress, now: datetime) -> tuple[float | None, float | None]:

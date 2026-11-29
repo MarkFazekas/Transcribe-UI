@@ -20,8 +20,8 @@ from support.launch import FOREIGN_BATCH_ID
 from support.worker_sim import SimulatedJob, finished, transcribing
 from transcribe_contracts.classes import JobRef
 from transcribe_ui.gui.accent import PrimaryButton
+from transcribe_ui.gui.cloud.clock import clock_moves, clock_texts
 from transcribe_ui.gui.cloud.constants import HISTORY_ACTION_COLUMN, MACHINE_ACTION_COLUMN, PLAN_ACTION_COLUMN
-from transcribe_ui.gui.cloud.display import clock_moves, clock_texts
 from transcribe_ui.gui.cloud.download_step import DownloadStep
 from transcribe_ui.gui.cloud.start_view import StartDialog
 from transcribe_ui.gui.cloud.view import CloudPage, PageCallbacks

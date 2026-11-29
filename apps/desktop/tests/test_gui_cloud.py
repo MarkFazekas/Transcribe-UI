@@ -30,6 +30,7 @@ from support.worker_sim import SimulatedJob, finished, transcribing
 from transcribe_contracts.classes import JobRef
 from transcribe_ui.api.classes import ErrorBody, ErrorResponse, Request
 from transcribe_ui.gui.activity import Activity
+from transcribe_ui.gui.cloud.clock import clock_texts
 from transcribe_ui.gui.cloud.display import RunView, countdown_text, run_view
 from transcribe_ui.gui.cloud.startup import register_startup
 from transcribe_ui.gui.cloud.status import status_items
@@ -57,6 +58,7 @@ LATE_BATCH_ID = "batch_20260102_090000"
 # The Qt-free modules of the Cloud area.
 QT_FREE_MODULES = (
     "transcribe_ui.gui.cloud.area",
+    "transcribe_ui.gui.cloud.clock",
     "transcribe_ui.gui.cloud.commands",
     "transcribe_ui.gui.cloud.constants",
     "transcribe_ui.gui.cloud.display",
@@ -172,8 +174,8 @@ def _transcribe(world: CloudWorld, area: CloudArea, run_id: str) -> None:
         FIRST_BATCH_ID,
         "0/2",
     )
-    remaining = countdown_text(shown.finish_at, world.now())
-    assert (remaining.endswith(" left"), shown.elapsed, shown.cost, area.outlet.alerts) == (
+    remaining, elapsed, cost = clock_texts(area.models.runs.current, world.now())
+    assert (remaining.endswith(" left"), elapsed, cost, area.outlet.alerts) == (
         True,
         "20 min 0 s",
         "0.09 USD",

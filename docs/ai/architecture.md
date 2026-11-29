@@ -365,7 +365,11 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   columns are `Interactive`, sized to their contents once per fill (`size_columns`, at most
   `COLUMN_MAX_CHARS` = 32 average characters; wider text is elided and the user can widen the
   column). Paths and file names are elided in the middle (`ElidingDelegate`); any cell whose
-  text does not fit shows it in full as its tooltip. Scrolling is per pixel in both directions
+  text does not fit shows it in full as its tooltip (as plain text, so a name like `<b>x</b>.mp4`
+  shows literally; tied to the cell's rectangle, so it hides when the mouse leaves the cell). A
+  click on a row no longer draws the header bold (`setHighlightSections(False)`; the architect
+  on the start dialog: "The top of the table is bold because I clicked into it"). A refill
+  (`fill_table`) empties the table first, so no row button stays wired to an old row. Scrolling is per pixel in both directions
   (Qt's default on Windows is per item: the job page's scroll bar jumped a whole column, up to
   577 px, per step: the "stuttering" scroll bar). A column of row buttons (Terminate, Worker
   log, Delete from cloud) is hidden while no row has a button. Tables that are not the main
@@ -557,9 +561,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     and a create in flight for it. Scans run on the scan pool and previews on the short
     pool, so New job works while uploads fill the long pool.
 - **Cloud** (`gui/cloud/`; Qt-free `constants.py`, `ports.py` (the `Timer` and clock ports,
-  the outlet), `display.py`, `plan_display.py`, `commands.py`, `runs.py`, `poll.py`,
+  the outlet, the run panel's links), `display.py`, `clock.py`, `plan_display.py`, `commands.py`, `runs.py`, `poll.py`,
   `run_actions.py`, `machines.py`, `start_form.py`, `start.py`, `status.py`, `area.py`; Qt
-  `startup.py`, `timers.py`, `run_panel.py`, `sections.py`, `start_view.py`, `status_view.py`,
+  `startup.py`, `timers.py`, `run_panel.py`, `download_step.py`, `sections.py`, `start_view.py`, `status_view.py`,
   `view.py`, `outlet.py`, `install.py`). The Cloud page shows a check banner, the current run,
   the cloud machines and the run history; the status bar line and the start dialog belong to
   the area too.
@@ -573,7 +577,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     and cost so far counted on each second from the pod's creation while the run is not final
     (M8.8, `clock_texts`: the backend's rule in `runs/elapsed.py` over the response's
     `pod_created_at` and `price_per_hour_usd`, never below the stored values; to the end once
-    final), the deadline, the last check's time,
+    final; `clock.py` `RunClock` keeps, per run, the largest value shown, so the values do not step back
+    once when the run turns final with an `ended_at` before the last tick, while the history
+    shows the stored ones), the deadline, the last check's time,
     the outcome, the worker's error and a deadline stop's `stop_error`; a kept worker log opens
     with the system's viewer. A final run shows nothing live (the backend leaves out its pod
     status and current job, and a worker that had not reported its end shows "Stopped before its

@@ -16,8 +16,8 @@ from PySide6.QtWidgets import QHBoxLayout, QPushButton, QScrollArea, QVBoxLayout
 
 from transcribe_ui.gui.cloud.area import CloudModels
 from transcribe_ui.gui.cloud.download_step import OpenDownload
-from transcribe_ui.gui.cloud.ports import Clock
-from transcribe_ui.gui.cloud.run_panel import OpenJob, RunLinks, RunPanel
+from transcribe_ui.gui.cloud.ports import Clock, RunLinks
+from transcribe_ui.gui.cloud.run_panel import OpenJob, RunPanel
 from transcribe_ui.gui.cloud.sections import CheckBanner, HistorySection, KeyBanner, MachinesSection, OnFix
 from transcribe_ui.gui.cloud.start_view import StartDialog
 from transcribe_ui.gui.dialogs import wrapped_label

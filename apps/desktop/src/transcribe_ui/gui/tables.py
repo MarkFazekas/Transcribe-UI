@@ -14,6 +14,7 @@ from typing import override
 import shiboken6
 from PySide6.QtCore import QEvent, QModelIndex, QObject, QPersistentModelIndex, Qt
 from PySide6.QtGui import QHelpEvent, QPainter, QPaintEvent, QPalette
+from PySide6.QtGui import Qt as GuiQt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHeaderView,
@@ -34,6 +35,8 @@ from transcribe_ui.gui.constants import COLUMN_MAX_CHARS, NO_COLUMNS, TABLE_MAX_
 type AnyIndex = QModelIndex | QPersistentModelIndex
 # A view the set-up applies to: a table, or a tree shown as a list of rows.
 type RowView = QTableView | QTreeView
+# The text of a tooltip is one line, as the cell shows it.
+NO_WRAP = GuiQt.WhiteSpaceMode.WhiteSpaceNoWrap
 
 
 def column_header(view: RowView) -> QHeaderView:
@@ -69,8 +72,10 @@ class ElidingDelegate(QStyledItemDelegate):
         own_tooltip = index.data(Qt.ItemDataRole.ToolTipRole)
         if not is_tooltip or own_tooltip or not self._elided(view, option, index):
             return super().helpEvent(event, view, option, index)
-        text = str(index.data(Qt.ItemDataRole.DisplayRole))
-        QToolTip.showText(event.globalPos(), text, view)
+        # As plain text (a file named `<b>x</b>.mp4` shows literally); hidden once the mouse leaves the cell.
+        shown = str(index.data(Qt.ItemDataRole.DisplayRole))
+        text = GuiQt.convertFromPlainText(shown, NO_WRAP)
+        QToolTip.showText(event.globalPos(), text, view, option.rect)
         return True
 
     def _elided(self, view: QAbstractItemView, option: QStyleOptionViewItem, index: AnyIndex) -> bool:
@@ -93,6 +98,8 @@ def set_up_columns(view: RowView, stretch: int, middle: frozenset[int] = NO_COLU
     """
     header = column_header(view)
     header.setStretchLastSection(False)
+    # A click selects a row; the header is not drawn bold for it (the architect took it for a fault).
+    header.setHighlightSections(False)
     header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
     header.setSectionResizeMode(stretch, QHeaderView.ResizeMode.Stretch)
     view.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
@@ -228,7 +235,9 @@ def read_only_cell(text: str) -> QTableWidgetItem:
 
 
 def fill_table(table: QTableWidget, rows: list[list[str]]) -> None:
-    """Replace the table's rows with read-only cells."""
+    """Replace the table's rows with read-only cells (the old rows' cell widgets, such as buttons, go with them)."""
+    # `setItem` keeps a row's cell widget: emptied first, no button stays wired to an old row's action.
+    table.setRowCount(0)
     table.setRowCount(len(rows))
     for row_index, row in enumerate(rows):
         for column_index, text in enumerate(row):

@@ -9,7 +9,6 @@ below it do not move.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
 from functools import partial
 from html import escape
 
@@ -18,11 +17,12 @@ from PySide6.QtWidgets import QFormLayout, QGroupBox, QHBoxLayout, QLabel, QProg
 
 from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.cloud.area import CloudModels
+from transcribe_ui.gui.cloud.clock import RunClock, clock_moves
 from transcribe_ui.gui.cloud.constants import CLOCK_FIELDS, COUNTDOWN_TICK_MS, PROGRESS_SCALE
-from transcribe_ui.gui.cloud.display import RunView, clock_moves, clock_texts, run_view
-from transcribe_ui.gui.cloud.download_step import DownloadStep, OpenDownload
+from transcribe_ui.gui.cloud.display import RunView, run_view
+from transcribe_ui.gui.cloud.download_step import DownloadStep
 from transcribe_ui.gui.cloud.key import needs_key_hint
-from transcribe_ui.gui.cloud.ports import Clock
+from transcribe_ui.gui.cloud.ports import Clock, RunLinks
 from transcribe_ui.gui.dialogs import open_file, wrapped_label
 from transcribe_ui.i18n.catalog import tr
 
@@ -98,18 +98,6 @@ def _texts(view: RunView) -> dict[str, str]:
         "worker_error": view.worker_error,
         "stop_error": view.stop_error,
     }
-
-
-@dataclass(frozen=True)
-class RunLinks:
-    """Where the run panel's buttons and links lead outside it."""
-
-    # Start transcription (opens the start dialog).
-    on_start: Action
-    # A click on the current job's link.
-    open_job: OpenJob
-    # Download subtitles... after a final run (a job's batch id).
-    open_download: OpenDownload
 
 
 class RunButtons(QWidget):
@@ -225,6 +213,7 @@ class RunPanel(QGroupBox):
         )
         self.fields = RunFields(links.open_job, self)
         self.countdown = QTimer(self)
+        self._run_clock = RunClock()
         self._view: RunView | None = None
         self._build()
 
@@ -244,7 +233,8 @@ class RunPanel(QGroupBox):
     def show_clock(self) -> None:
         """Repaint the remaining time, the elapsed time and the cost; the timer runs only while one of them moves."""
         current = self._models.runs.current
-        self.fields.show_clock(*clock_texts(current, self._clock()))
+        texts = self._run_clock.texts(current, self._clock())
+        self.fields.show_clock(*texts)
         if not clock_moves(current):
             self.countdown.stop()
         elif not self.countdown.isActive():
