@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping
 
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
+from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.settings.account_texts import notice_text
 from transcribe_ui.gui.settings.constants import NoticeKind
@@ -70,7 +71,8 @@ class RestartQuestion(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(wrapped_label(restart_question(), self))
         buttons = QDialogButtonBox(self)
-        self.restart_button = buttons.addButton(tr("Restart now"), QDialogButtonBox.ButtonRole.AcceptRole)
+        self.restart_button = PrimaryButton(tr("Restart now"), self)
+        buttons.addButton(self.restart_button, QDialogButtonBox.ButtonRole.AcceptRole)
         buttons.addButton(tr("Later"), QDialogButtonBox.ButtonRole.RejectRole)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)

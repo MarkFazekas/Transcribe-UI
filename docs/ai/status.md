@@ -28,11 +28,8 @@ the status change on the current branch. On a merge conflict in this file, re-de
 
 - M8.6 (README for users, `docs/cli.md`, `scripts/screenshots.py` with its tour
   `apps/desktop/tests/screenshots.py` and the PNGs in `docs/images/`, the docs link check) on
-  `docs/m8.6-readme`: built. Built against `main` before M8.7 (#61, Appearance) merged: once #61
-  is on `main`, merge `main` into the branch, regenerate the screenshots
-  (`uv run scripts/screenshots.py`) and add `"appearance"` to the `update_settings` example and
-  field list of `docs/cli.md` (one line each); the README's "Settings > Preferences" names may
-  need the section's new name.
+  `docs/m8.6-readme` (#62): built, with `main` (M8.7) merged in and the screenshots showing
+  M8.7's look.
 
 ## Waiting on humans
 
@@ -52,13 +49,13 @@ the status change on the current branch. On a merge conflict in this file, re-de
    until everything else works (architect); nothing waits on it, and it still needs the
    architect present and their go.
 3. M8 (desktop release) is planned in `docs/ai/plans/m8.md` (merged, #51); M8.1 (#53,
-   c43bf73), M8.2 (#56, c63861e), M8.4 (#57, 2e80fbe), M8.3 (#58, f3749d0) and M8.5 (#60,
-   f58c463; the first pre-release is published) are merged, M8.6 is in review (above), and M8
-   does not wait for M7. Then the architect's Windows acceptance (A24) of the latest release's
-   files, and then M8 is marked built (architecture §10). M7's completing PR turns
-   `PRERELEASE` off in `scripts/release_desktop.py`, switches the README and `docs/cli.md` to
-   `/releases/latest/download/` links and drops the README's pre-release note. Windows is the
-   focus platform; macOS work stays minimal (architect).
+   c43bf73), M8.2 (#56, c63861e), M8.4 (#57, 2e80fbe), M8.3 (#58, f3749d0), M8.5 (#60,
+   f58c463; the first pre-release is published) and M8.7 (#61, fa16e1c; appearance) are merged,
+   M8.6 is in review (above), and M8 does not wait for M7. Then the architect's Windows
+   acceptance (A24) of the latest release's files, and then M8 is marked built (architecture
+   §10). M7's completing PR turns `PRERELEASE` off in `scripts/release_desktop.py`, switches
+   the README and `docs/cli.md` to `/releases/latest/download/` links and drops the README's
+   pre-release note. Windows is the focus platform; macOS work stays minimal (architect).
 4. From now on every database schema change, including any change of a stored payload's
    shape (an added field too), is a new Alembic revision (architecture §3.8); the initial
    revision is no longer edited.

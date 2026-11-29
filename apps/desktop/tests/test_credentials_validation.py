@@ -102,4 +102,4 @@ def test_valid_request_hides_secrets_in_repr() -> None:
     )
     assert SENTINEL not in repr(request)
     assert SENTINEL not in request.model_dump_json()
-    assert request.to_store() == {"r2_secret_access_key": SENTINEL, "runpod_api_key": SENTINEL}
+    assert request.given() == {"r2_secret_access_key": SENTINEL, "runpod_api_key": SENTINEL}

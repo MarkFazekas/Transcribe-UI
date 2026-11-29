@@ -11,6 +11,13 @@ from transcribe_ui.runpod.constants import ERROR_CLOUD_NOT_SET_UP, ERROR_CLOUD_S
 from transcribe_ui.runs.constants import ERROR_CLEANUP_PENDING
 from transcribe_ui.state.constants import ERROR_APP_BUSY
 
+# A colour scheme the GUI paints in.
+type Scheme = Literal["light", "dark"]
+# An opaque sRGB colour: red, green and blue, each 0 to 255.
+type Rgb = tuple[int, int, int]
+# Colours of a palette: `QPalette.ColorRole` name -> colour (a hexadecimal `#` colour).
+type RolePalette = Mapping[str, str]
+
 # Name of a thread pool of the GUI's request bridge.
 type PoolName = Literal["scan", "long", "short", "poll"]
 # Where a call is: waiting in its pool, running on a pool thread, or completed.
@@ -190,3 +197,115 @@ ICON_FOLDER: Final = "icons"
 ICON_FILE_PATTERN: Final = "transcribe-ui-{size}.png"
 # The pixel sizes of the bundled icon PNGs.
 ICON_SIZES: Final = (16, 24, 32, 48, 64, 128, 256)
+
+# Name of Qt's Windows platform plugin (`QGuiApplication.platformName()`); there an unknown scheme means high contrast.
+WINDOWS_PLATFORM: Final = "windows"
+# The light colour scheme.
+LIGHT: Final[Scheme] = "light"
+# The dark colour scheme.
+DARK: Final[Scheme] = "dark"
+# Accent colour when the platform reports none: the blue of the app icon.
+FALLBACK_ACCENT: Final = "#1565C0"
+# Share of the accent mixed into the window background (palette role Window), by scheme.
+WINDOW_TINT: Final[Mapping[Scheme, float]] = MappingProxyType({LIGHT: 0.1, DARK: 0.1})
+# Share of the accent mixed into the background of fields, lists and tab pages (palette role Base), by scheme.
+BASE_TINT: Final[Mapping[Scheme, float]] = MappingProxyType({LIGHT: 0.03, DARK: 0.06})
+# Share of the accent mixed into the selected item of the left navigation, by scheme.
+SELECTED_TINT: Final[Mapping[Scheme, float]] = MappingProxyType({LIGHT: 0.22, DARK: 0.35})
+# Least contrast of normal text on a tinted surface (WCAG 2.2 AAA, 7:1); a weaker tint is used when needed.
+SURFACE_TEXT_CONTRAST: Final = 7.0
+# Least contrast of placeholder and link text on a tinted surface (WCAG 2.2 AA, 4.5:1).
+SECONDARY_TEXT_CONTRAST: Final = 4.5
+# Share of its contrast on the surface without tint a text keeps on a tint when the platform shows it
+# below its least contrast already (Qt's placeholder text is half-transparent: 4:1 on white).
+PLATFORM_CONTRAST_SHARE: Final = 0.95
+# Least contrast of the preferred text colour on a primary button (WCAG 2.2 AA, 4.5:1); else the better of black and white.
+ACCENT_TEXT_CONTRAST: Final = 4.5
+# Share of the accent mixed into a next-step (primary) button's face, by scheme: a soft accent, not a fill.
+PRIMARY_TINT: Final[Mapping[Scheme, float]] = MappingProxyType({LIGHT: 0.2, DARK: 0.32})
+# Accent share added to that face while the mouse is over the button.
+PRIMARY_HOVER_EXTRA: Final = 0.08
+# Accent share added to that face while the button is pressed.
+PRIMARY_PRESSED_EXTRA: Final = 0.16
+# Step by which a tint is weakened until its text reads.
+TINT_STEP: Final = 0.01
+# Width of the accent mark of the selected navigation item, in pixels.
+NAVIGATION_MARK_WIDTH: Final = 3.0
+# Corner radius of that mark, in pixels.
+NAVIGATION_MARK_RADIUS: Final = 1.5
+# Gap between the item's edge and that mark, in pixels.
+NAVIGATION_MARK_INSET: Final = 3.0
+# Largest value of a colour channel.
+CHANNEL_MAX: Final = 255
+# Black.
+BLACK: Final[Rgb] = (0, 0, 0)
+# White.
+WHITE: Final[Rgb] = (CHANNEL_MAX, CHANNEL_MAX, CHANNEL_MAX)
+# WCAG 2.2 relative luminance: channels up to this value are linear, divided by `SRGB_LINEAR_SCALE` ...
+SRGB_LINEAR_LIMIT: Final = 0.04045
+# ... and others are `((value + SRGB_OFFSET) / SRGB_SCALE) ** SRGB_GAMMA`.
+SRGB_LINEAR_SCALE: Final = 12.92
+# Offset of the sRGB transfer function.
+SRGB_OFFSET: Final = 0.055
+# Scale of the sRGB transfer function.
+SRGB_SCALE: Final = 1.055
+# Exponent of the sRGB transfer function.
+SRGB_GAMMA: Final = 2.4
+# Weights of the linear red, green and blue channels in the relative luminance.
+LUMINANCE_WEIGHTS: Final = (0.2126, 0.7152, 0.0722)
+# Offset added to both luminances of a contrast ratio (WCAG 2.2: the flare of the display).
+LUMINANCE_OFFSET: Final = 0.05
+# White as a palette colour.
+PALETTE_WHITE: Final = "#FFFFFF"
+# Palette used when the platform cannot switch to the chosen scheme (a Linux desktop without a theme that can),
+# by scheme: `QPalette.ColorRole` name -> colour; Windows' own colours (Qt's Windows theme and windows11 style).
+FALLBACK_PALETTES: Final[Mapping[Scheme, RolePalette]] = MappingProxyType(
+    {
+        LIGHT: MappingProxyType(
+            {
+                "Window": "#F3F3F3",
+                "WindowText": "#1B1B1B",
+                "Base": PALETTE_WHITE,
+                "AlternateBase": "#F6F6F6",
+                "Text": "#1B1B1B",
+                "PlaceholderText": "#606060",
+                "Button": "#FBFBFB",
+                "ButtonText": "#1B1B1B",
+                "BrightText": PALETTE_WHITE,
+                "ToolTipBase": "#F9F9F9",
+                "ToolTipText": "#1B1B1B",
+                "Light": PALETTE_WHITE,
+                "Midlight": "#F0F0F0",
+                "Mid": "#C8C8C8",
+                "Dark": "#A0A0A0",
+                "Shadow": "#000000",
+                "Link": "#0050A0",
+                "LinkVisited": "#5A2D91",
+            },
+        ),
+        DARK: MappingProxyType(
+            {
+                "Window": "#1E1E1E",
+                "WindowText": PALETTE_WHITE,
+                "Base": "#2D2D2D",
+                "AlternateBase": "#262626",
+                "Text": PALETTE_WHITE,
+                "PlaceholderText": "#9E9E9E",
+                "Button": "#3C3C3C",
+                "ButtonText": PALETTE_WHITE,
+                "BrightText": PALETTE_WHITE,
+                "ToolTipBase": "#3C3C3C",
+                "ToolTipText": "#D4D4D4",
+                "Light": "#787878",
+                "Midlight": "#5A5A5A",
+                "Mid": "#282828",
+                "Dark": "#1E1E1E",
+                "Shadow": "#000000",
+                "Link": "#99CCFF",
+                "LinkVisited": "#D0B0FF",
+            },
+        ),
+    },
+)
+# Text colour of disabled widgets in the fallback palettes, by scheme.
+FALLBACK_DISABLED_TEXT: Final[Mapping[Scheme, str]] = MappingProxyType({LIGHT: "#A0A0A0", DARK: "#787878"})

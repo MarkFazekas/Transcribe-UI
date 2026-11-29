@@ -4,7 +4,8 @@ Qt-free. The form's state is a `SettingsDraft`; Save turns it into the whole `up
 document. A document the request's validator refuses gets the backend's `invalid_request`
 response (without a round trip), shown at the refused fields; a refused save never changes what
 the user typed. After a save that changes the language of the texts, the window asks to
-restart (Q32): the language is resolved once at start-up.
+restart (Q32): the language is resolved once at start-up. The appearance of loaded and saved
+settings is applied at once (`AreaHooks.on_appearance`).
 """
 
 from collections.abc import Callable
@@ -12,6 +13,7 @@ from dataclasses import dataclass, field
 from functools import partial
 
 from transcribe_ui.api.classes import (
+    AppearanceChoice,
     ErrorResponse,
     GetSettingsRequest,
     GetSettingsResponse,
@@ -129,6 +131,7 @@ class PreferencesViewModel(ViewModel):
     def _loaded(self, proceed: Proceed | None, response: Response) -> None:
         if isinstance(response, GetSettingsResponse):
             self.shown = ready_state(draft_of(response.settings), response.languages, "")
+            self._hooks.on_appearance(AppearanceChoice.of(response.settings))
         elif isinstance(response, ErrorResponse) and self.shown.state != "ready":
             self.shown.state = "failed"
             self.shown.load_error = error_message(response.error)
@@ -142,6 +145,7 @@ class PreferencesViewModel(ViewModel):
             saved = draft_of(response.settings)
             self.shown = ready_state(saved, response.languages, tr("Saved."))
             self.changed()
+            self._hooks.on_appearance(AppearanceChoice.of(response.settings))
             self._hooks.on_saved()
             # Asked once per change: a later save that keeps the language (after Later) does not ask again.
             if language != self._language_before and changes_language(language, self._system_language):

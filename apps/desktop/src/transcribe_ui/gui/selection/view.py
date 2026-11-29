@@ -11,6 +11,7 @@ from functools import partial
 from PySide6.QtCore import QDir, QModelIndex, QPersistentModelIndex
 from PySide6.QtWidgets import QFileDialog, QHeaderView, QLabel, QPushButton, QTreeView, QVBoxLayout, QWidget
 
+from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.jobs.widgets import ErrorBanner
 from transcribe_ui.gui.selection.constants import NAME_COLUMN, NAME_COLUMN_WIDTH
@@ -39,9 +40,15 @@ def choose_folder_dialog(parent: QWidget, start: str) -> str:
     return QDir.toNativeSeparators(chosen) if chosen else ""
 
 
-def _button(text: str, on_click: Callable[[], object], parent: QWidget) -> QPushButton:
-    """Return a button that calls `on_click` without the `checked` argument."""
-    button = QPushButton(text, parent)
+def _button(
+    text: str,
+    on_click: Callable[[], object],
+    parent: QWidget,
+    *,
+    primary: bool = False,
+) -> QPushButton:
+    """Return a button that calls `on_click` without the `checked` argument (`primary`: in the accent colour)."""
+    button = PrimaryButton(text, parent) if primary else QPushButton(text, parent)
     button.clicked.connect(partial(_call, on_click))
     return button
 
@@ -197,7 +204,7 @@ class Footer(QWidget):
         self.totals = QLabel(self)
         self.hint = QLabel(self)
         self.clear_button = _button(tr("Clear selection"), model.ticks.clear, self)
-        self.save_button = _button(tr("Create job"), model.save, self)
+        self.save_button = _button(tr("Create job"), model.save, self, primary=True)
         rows = plain_box(self, QVBoxLayout)
         label = QLabel(tr("Transcribe into:"), self)
         rows.addLayout(line_of((label, self.languages), stretch=True))

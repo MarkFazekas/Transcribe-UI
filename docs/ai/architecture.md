@@ -126,8 +126,9 @@ docs/human/, docs/ai/     see CLAUDE.md
       them). The default stays `ndjson`.
     - `transcribe-ui credentials` asks for each credential in turn (R2 endpoint URL, bucket,
       access key ID, secret access key, Runpod API key), so no value sits in a file or in the
-      shell history: the endpoint and the bucket with echo (read from stdin, the label on
-      stderr), the keys and the secret without (`getpass`); Enter alone skips a field (the
+      shell history: the endpoint, the bucket and the access key ID with echo (read from
+      stdin, the label on stderr), the secret access key and the Runpod API key without
+      (`getpass`; `credentials/constants.py` `SHOWN_CREDENTIALS`, the GUI's rule too); Enter alone skips a field (the
       stored value stays). Each answer is checked at once by the request's own validation
       (a one-field `store_credentials` document); a refused one shows the field's rule (never
       the value) and is asked again, so a typo does not lose the answers after it. Guidance
@@ -245,7 +246,9 @@ docs/human/, docs/ai/     see CLAUDE.md
     Hungarian `1 234,5` with a no-break space, `2026. 11. 27.`; both 24-hour time; durations
     `1 h 5 min` / `1 ó 5 p`).
   - Not translated: subtitle content and its language codes, Whisper language names in
-    requests and responses, file and folder names, log records, the worker's error texts, and
+    requests and responses (the GUI shows each language by its code in the language of the
+    texts, `i18n/language_names.py`: Whisper's English names, Hungarian from Unicode CLDR,
+    capitalised as list entries), file and folder names, log records, the worker's error texts, and
     the GUI entry's `display_unavailable` answer (written before Qt starts, like the CLI's
     JSON).
 
@@ -298,15 +301,70 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   reaches the window's deleted views. A view deleted while its window lives must call the
   function its view-model's `subscribe` returned (none is today: pages and the set-up wizard
   live as long as the window).
+- **Appearance** (M8.7, `gui/appearance.py`, `gui/accent.py`, Qt-free `gui/colours.py`;
+  facts in `research/qt-appearance.md`). The platform's style stays (`windows11` on Windows,
+  the native one on macOS, Qt's default elsewhere); no style sheet, no proxy style. The
+  `appearance` setting (`system`, `light`, `dark`) and `tinted_backgrounds` (an
+  `AppearanceChoice`) are read at start-up like the language (`Backend.appearance_choice`, each
+  its default when unreadable) and applied before the window is
+  built (`application.use_appearance`), then after every load and save of the settings
+  (`AreaHooks.on_appearance`, `GuiContext.apply_appearance`), live: `QStyleHints.setColorScheme`
+  (`unsetColorScheme` for `system`). `Appearance.refresh` resets the application palette to the
+  platform's, and when the platform did not switch to the requested scheme (the palette's
+  window colour says which it shows; the offscreen platform and some Linux desktops) it uses
+  `FALLBACK_PALETTES` (Windows 11's colours). It sets `Accent` to the accent colour (the
+  platform's `Accent`, else its `Highlight`, else the icon's blue `FALLBACK_ACCENT`), and the
+  selection (`Highlight`, `HighlightedText`) to it when the accent is not the platform's own;
+  with the `tinted_backgrounds` setting (option B; on by default, the architect's choice; off
+  is option A: only `Window` and `Base` return to the platform's, while the selected navigation
+  item and the primary buttons keep the accent) it mixes the accent into `Window` (10 %) and
+  `Base` (3 % light, 6 % dark), weakened step by step until, on each, its text keeps 7:1 (WCAG
+  AAA) and placeholder and link text keep 4.5:1 (AA) (`gui/colours.py` `readable_tint`; the
+  texts' transparency is taken into account; a text the platform itself shows below that, Qt's
+  half-transparent placeholder at 4:1 on white, keeps 95 % of its own contrast). Buttons and
+  fields keep the style's own fills (an application palette never counts as their own). The
+  palette is built again in the next event loop pass after `colorSchemeChanged` (the OS
+  switched while the setting is `system`), a change of the OS's contrast preference, and an
+  `ApplicationPaletteChange` that `refresh` did not cause itself (`GuiApplication` in
+  `gui/application.py` reports it; for example a new accent colour of the OS while the app
+  runs); changes before that pass share one rebuild. A rebuild's own palette changes start no
+  other only because Qt 6.12 delivers them synchronously (`sendEvent`); a Qt that posted them
+  would make rebuilds loop, and `test_gui_appearance_wiring.py` (exactly one rebuild per
+  platform change) would fail on that upgrade. Each rebuild requests the scheme again (so it
+  returns after high contrast whichever signal the OS sends first). High contrast
+  (`QAccessibilityHints` `contrastPreference`, which Qt's Windows theme reports whatever scheme
+  the app requested, and on Windows also the scheme `Unknown`) is left alone: no scheme request, no palette, and the
+  two accent details below paint natively; turning it off applies the setting again.
+  - Next-step (primary) buttons (`PrimaryButton`): the one action that completes the task of
+    its page, wizard step or dialog, or moves a job to its next step, stands out: Create job
+    (New job), Upload (review), Start transcription (Cloud page), Start (start dialog),
+    Download (download dialog), Save (Settings: preferences, accounts), Set up (Settings: cloud
+    setup), Next / Finish (set-up wizard; its accounts page's Save is not primary there, Next
+    stores), Restart now (language restart), and on the job page Continue to review, Review,
+    Upload and Download (`gui/jobs/constants.py` `NEXT_STEP_BUTTONS`). Destructive actions
+    (delete, clean up, stop) and secondary ones (Edit selection, Back, Cancel, Retry, Test,
+    Browse, Details) stay plain. The style (one helper, `primary_palette`; the architect asked
+    for "not such a strong turquoise, but at least a secondary style") is a soft accent: the
+    button's own palette has `Button` = `Base` tinted with the accent (20 % light, 32 % dark;
+    8 and 16 points more while hovered and pressed; weakened until the button's text keeps
+    7:1), the style draws it as a default button (the windows11 style outlines that in the
+    accent), and its text is bold. It does not depend on the background tint setting. A
+    disabled one looks like any disabled button; high contrast keeps the native look (only the
+    bold text stays); macOS's native style shows its default button.
+  - Left navigation (`NavigationDelegate`): the selected page is drawn by the style as an
+    unselected item with a background of `Base` tinted with the accent (22 % light, 35 % dark,
+    weakened to keep 7:1 for the text) and a 3 px accent mark at its leading edge; the windows11
+    style's own selection fill is a fixed grey.
 - **Package**: Qt-free modules `executor.py` (the `Executor` port, call handles, channels,
   `SyncExecutor`), `viewmodel.py` (the view-model base: an injected `Executor` and change
   listeners), `activity.py` (the activity panel's view-model), `feedback.py` (error and
   confirmation display data), `writer_lock.py` (the lock notice's view-model), `display.py`,
   `main.py`, `constants.py`, `texts.py` (texts several modules show: page titles, fix labels,
-  activity states); Qt modules `bridge.py` (`QtExecutor`), `signals.py` (the bus and
+  activity states), `colours.py`; Qt modules `bridge.py` (`QtExecutor`), `signals.py` (the bus and
   the start-up hooks), `shell.py` (main window, wiring), `pages.py` (navigation, pages, lock
   notice), `closing.py` (Q30), `dialogs.py`, `activity_view.py`, `messages.py`, `context.py`,
-  `language.py`, `smoke.py` (the smoke mode), `app.py`. A test imports the Qt-free modules in a subprocess and checks that PySide6 stays
+  `language.py`, `smoke.py` (the smoke mode), `appearance.py`, `accent.py`, `application.py`,
+  `app.py`. A test imports the Qt-free modules in a subprocess and checks that PySide6 stays
   unloaded; another parses every module outside `gui/` and refuses any import of `PySide6`,
   `shiboken6` or `transcribe_ui.gui` at any nesting level. Areas (`settings/`, `selection/`, `jobs/`, `review/`, `cloud/`, `download/`,
   `cleanup/`) each get `viewmodel.py` and `view.py` in their part, and an install function that
@@ -807,13 +865,17 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   Preferences, Accounts, Cloud setup, About; `open_settings(section)` selects one), its section
   views, `wizard.py`, `notice_view.py`, `install.py` (`install_settings(window)`, one line in
   `gui/areas.py`).
-  - Preferences: one form over the whole `Settings` (languages with on/off and a word timing
-    mark, the stored order kept and a newly enabled language added last; video and audio
-    extensions typed on one line, split at spaces, commas and semicolons, sent as typed;
-    hidden entries; ffmpeg/ffprobe and the output folder as text fields with Browse (native
-    dialogs, the OS's separators; empty or blank means none); the placement defaults, all
-    fields always editable; the language: System language, English, Magyar, the last two in
-    their own language). Save sends `update_settings` with the whole document; Undo changes
+  - Preferences (the tab "General" in Hungarian, "Általános"): one form over the whole
+    `Settings`, in this order: video and audio extensions typed on one line, split at spaces,
+    commas and semicolons, sent as typed; hidden entries; ffmpeg/ffprobe and the output folder
+    as text fields with Browse (native dialogs, the OS's separators; empty or blank means none;
+    each at least as wide as its placeholder); the placement defaults, all fields always
+    editable; the appearance (Same as the system, Light, Dark) and "Tint the backgrounds with the
+    accent colour" (both applied when saved, without a restart); the
+    language: System language, English, Magyar, the last two in their own language; last the
+    transcription languages with on/off and a word timing mark (names in the language of the
+    texts; the filter also finds Whisper's English name and the code), the stored order kept
+    and a newly enabled language added last. Save sends `update_settings` with the whole document; Undo changes
     restores the stored settings. The form's document is validated as the backend validates
     a request document (`api.schema.parse_request`), so a refused one gets exactly the
     `invalid_request` the backend and the CLI give for it, without a round trip; each refused
@@ -835,9 +897,20 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     `PYINSTALLER_RESET_ENVIRONMENT=1`, so it unpacks its own files; on macOS the main executable
     inside `Transcribe-UI.app`, which unpacks nothing), keeping this process's environment; from source the interpreter runs `transcribe_ui.gui.main.run`; a start
     that fails is logged.
-  - Accounts: a masked field per credential (the endpoint and bucket too, §3.6; labels and the
-    hints of refused values are the CLI's, `i18n/credential_texts.py`), empty with a
-    placeholder; where each is set (keyring, environment variable, not set) from
+  - Accounts: a field per credential (labels, refusal hints, examples and the scope
+    explanations in `i18n/credential_texts.py`, shared with the CLI): the endpoint, the bucket
+    and the access key ID in plain text, the secret access key and the Runpod API key hidden
+    with a trailing eye (`gui/settings/credential_widgets.py` `RevealAction`: a painted icon,
+    reachable with Tab, "Show"/"Hide"; it starts hidden) to check a pasted value's white space;
+    the rule is `SHOWN_CREDENTIALS`, as the CLI's echo. Each field is empty with a placeholder:
+    its own example while the credential is not set (`e.g. https://<account-id>.r2.cloudflarestorage.com`,
+    `e.g. transcribe-ui`, a fake 32-hex key ID, "64 hexadecimal characters", `e.g. rpa_...`),
+    else "Type a new value to replace it". Under the R2 fields one line says the token needs
+    Object Read & Write on the bucket; under the Runpod key a collapsed "Required permissions"
+    section (`PermissionsSection`, keyboard reachable) lists `runpod/constants.py`
+    `REQUIRED_SCOPES` grouped by resource, each with what the app does with it, and that
+    templates, secrets and volumes serve the first cloud setup (a test fails on a scope
+    without an explanation); where each is set (keyring, environment variable, not set) from
     `credentials_status`; the keyring's state when it is not usable; the note that the Runpod
     key is optional (§3.9). Save sends `store_credentials` with only the fields typed into,
     validated like the preferences (a refused value keeps what was typed and shows a hint);
@@ -845,8 +918,12 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     while a store is in flight, and a store drops only the values it sent. Typed values stay in
     the view-model as `SecretStr` until then (the wizard forgets those not stored when it opens
     and closes, so no value outlives its field); display data name credentials and sources,
-    never values. Test sends `check_credentials` and shows one line per service (the catalog text of
-    its code).
+    never values. Test sends `check_credentials` with the values typed and not saved yet (so it
+    works before Save; a refused one is marked as on Save; typing or discarding clears the
+    results, and a test answering for values changed meanwhile is dropped) and shows one line
+    per service (the
+    catalog text of its code; a missing credential is named by its field label, with "fill
+    them in above", since the fields are on the same page in the wizard and in Accounts).
   - Cloud setup: Check (`cloud_setup_status`: a row per object with its state, outdated
     fields named), Set up / Update (`setup_cloud` in the activity panel under the key
     `setup_cloud`, then a new check; the summary of what was created, updated or left, until
@@ -1762,9 +1839,25 @@ database):
     sends no `refresh_status` (nothing in the cloud can be checked; the first-start wizard asks
     for R2), and the settings area opens the first-start wizard (one rule for both areas).
   - `check_credentials`: per service an outcome `ok`, `missing` or `failed` with the error
-    code and message (a failed check is a success response). R2 lists one key of the bucket
+    code and message (a failed check is a success response). It may carry any credential
+    field of `store_credentials` (`CredentialValues`, the same validation and
+    `hide_input_in_errors`): a given one is tried instead of the stored one, for this check
+    only (source `request`), nothing is stored, and fields left out come from the store; the
+    CLI's request file takes the same fields. R2 lists one key of the bucket
     (`r2_auth_failed`, `r2_access_denied`, `r2_bucket_not_found`, `r2_unreachable`,
-    `r2_failed`); Runpod reads one entry of the pod list (`runpod_key_rejected`,
+    `r2_failed`); Runpod probes every scope of `REQUIRED_SCOPES`, three at a time (`runpod/scopes.py`:
+    no endpoint tells a key's scopes; each read scope lists its collection, the pods with
+    `limit=1`, and only a 2xx grants it; each write scope deletes an id no Runpod id or name
+    can be, with a space in it (sent as one quoted path segment), so nothing is ever created,
+    changed or deleted, and a 2xx or any 4xx but 401, 403 and 429 grants it, leniently, since
+    that side is unverified (a 3xx is an unexpected answer); a 403 is
+    a missing scope; `research/runpod.md`). A 401 anywhere wins (`runpod_key_rejected`), then
+    any other failure (429, 5xx, a transport error, an unexpected answer to a listing:
+    `cloud_unreachable`), then the missing scopes: every one named in one
+    `runpod_key_missing_scope` (details `missing_scopes`, in that order; the accounts page
+    lists them, each with what it is for), or, when all nine are refused,
+    `runpod_key_refused` (blocked key, restricted account or no scope at all)
+    (`runpod_key_rejected`, `runpod_key_refused`,
     `runpod_key_missing_scope`, `cloud_unreachable`; `credentials_missing` /
     `credentials_invalid` from the store). Each check's client makes 2 attempts with a 5 s
     connect and a 10 s read timeout (the Runpod check waits at most 1 s between them, even for
@@ -1846,8 +1939,9 @@ database):
   `duplicated`; `require_cloud_setup` gives `launch_worker` the template and volume ids, or
   refuses with `cloud_volume_duplicated` (the same message with the ids), `cloud_not_set_up` or
   `cloud_setup_outdated` (duplicates included), so no pod mounts an arbitrary volume.
-- `runpod/check.py` is the Runpod check of `check_credentials` (§3.6; `GET /v2/pods?limit=1`,
-  body not parsed, 2 attempts, 5 s connect and 10 s read timeouts).
+- `runpod/check.py` is the Runpod check of `check_credentials` (§3.6; the scope probes of
+  `runpod/scopes.py`, run concurrently, bodies not parsed, 2 attempts each, 5 s connect and
+  10 s read timeouts).
 - `POST /v2/pods` with: `gpu {id: "NVIDIA RTX A5000", count: 1, minCudaVersion: "12.8"}` (excludes
   A5000 hosts that report CUDA 12.4), `cloud: SECURE` (on-demand; spot no longer exists),
   `disk: 60`, the Global Volume mount, the template (which alone pins the image tag), non-secret
@@ -2380,8 +2474,10 @@ directories, the settings store, the locks and the lazily opened database.
   video and audio extensions (defaults and rules shared with the scan, §3.2), include hidden
   entries, the ffmpeg/ffprobe path override (absolute in the Windows or the POSIX sense, so the
   rule does not depend on the machine; the tool lookup also checks it on this computer),
-  placement defaults (strategy, output folder, folder count, overwrite) and the language of the
-  texts (`system`, `en`, `hu`; §3.1). `update_settings`
+  placement defaults (strategy, output folder, folder count, overwrite), the language of the
+  texts (`system`, `en`, `hu`; §3.1) and the GUI's appearance (`system`, `light`, `dark`) and
+  background tint (`tinted_backgrounds`, default on) (§3.1 "Appearance"; the CLI only stores
+  them). `update_settings`
   replaces the whole document: every field is required, so a partial document is refused with
   `invalid_request` instead of resetting the missing fields. `reset_settings` stores the
   defaults (also over a file that cannot be read; the GUI's Restore defaults, M6.3). Every
@@ -2397,7 +2493,8 @@ directories, the settings store, the locks and the lazily opened database.
   unreadable or invalid file gives `settings_invalid` until settings are saved again; a failed
   write gives `settings_unwritable`. Readers: `get_settings`/`update_settings`, the GUI (to
   fill request fields), the media tool lookup (only the ffmpeg/ffprobe paths, §3.4) and each
-  frontend's language choice at start-up (only `language`, §3.1). Other
+  frontend's language choice at start-up (only `language`, §3.1) and the GUI's appearance at
+  start-up (only `appearance` and `tinted_backgrounds`, each its default when unreadable). Other
   request handling never reads it: machine-dependent inputs (scan options, placement options,
   test mode) are request fields.
 - **Logging**: a frontend wraps its run in `log_to_file(<its log file>)`: a human-readable
@@ -3266,7 +3363,10 @@ next step are in `docs/ai/status.md`.
   `LANGUAGE=hu` showing an app help text in Hungarian) and bundle the `.mo` catalogs (§3.1
   "Language of the texts"). M8.5 publishes the first pre-release; M8 is marked **(built)**
   only after the architect's Windows acceptance (A24) of its files, which follows M8.6.
-- **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5): README for users (with
+- **M8.7** (part of M8, `plans/m8.md`; **(built)**): appearance from the architect's Windows
+  trial: the accent colour on primary buttons and the selected navigation item, accent-tinted
+  backgrounds, the `appearance` setting applied live (§3.1 "GUI", "Appearance").
+- **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5 and M8.7): README for users (with
   `docs/cli.md`) and screenshots from a script that renders the GUI offscreen
   (`scripts/screenshots.py`, `tooling.md` "User docs and screenshots") **(built)**; the
   architect's Windows acceptance (A24) of the latest release's files follows it and marks M8

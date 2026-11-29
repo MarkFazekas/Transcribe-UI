@@ -33,7 +33,12 @@ class SettingsArea:
         """Build the area over the window's context and register its page and start-up steps."""
         self._window = window
         context = window.context
-        hooks = AreaHooks(window.show_error, context.signals.settings_changed.emit, self.ask_restart)
+        hooks = AreaHooks(
+            window.show_error,
+            context.signals.settings_changed.emit,
+            self.ask_restart,
+            context.apply_appearance,
+        )
         ports = ModelPorts(context.executor, context.activity, context.log_dir, context.system_language)
         self.models = build_models(ports, hooks, self.open_wizard)
         self.page = SettingsPage(self.models, window.show_error, window)

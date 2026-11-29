@@ -2,7 +2,8 @@
 
 It is read by `get_settings`/`update_settings`, by the GUI (to fill request fields), by
 the media tool lookup (the ffmpeg/ffprobe override, `tool_paths`, read when a tool is run) and
-by both frontends at start-up (`language`, through `Backend.language_setting`).
+by the frontends at start-up (`language` through `Backend.language_setting`, and the GUI's
+`appearance` and `tinted_backgrounds` through `Backend.appearance_choice`).
 Other request handling never reads it: machine-dependent inputs are request fields (plan m5
 §1). Several processes may write it; the last writer wins.
 
@@ -15,21 +16,26 @@ older app saves.
 import json
 import logging
 import os
-from collections.abc import Mapping
-from functools import partial
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from functools import cache, partial
 from pathlib import Path
 
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from transcribe_contracts.constants import DEFAULT_LANGUAGES
-from transcribe_ui.api.classes import LanguageSetting, PlacementDefaults, Settings
+from transcribe_ui.api.classes import AppearanceChoice, AppearanceSetting, LanguageSetting, PlacementDefaults, Settings
 from transcribe_ui.discovery.constants import DEFAULT_AUDIO_EXTENSIONS, DEFAULT_VIDEO_EXTENSIONS
 from transcribe_ui.state.classes import ToolPaths
 from transcribe_ui.state.constants import (
+    APPEARANCE_FIELD,
+    DEFAULT_APPEARANCE_SETTING,
     DEFAULT_LANGUAGE_SETTING,
     DEFAULT_PLACEMENT_FOLDER_COUNT,
     DEFAULT_PLACEMENT_STRATEGY,
+    DEFAULT_TINTED_BACKGROUNDS,
     LANGUAGE_FIELD,
+    TINTED_BACKGROUNDS_FIELD,
 )
 from transcribe_ui.state.errors import SettingsInvalidError, SettingsUnwritableError
 from transcribe_ui.state.files import remove_stale_temp_files, sync_folder, temp_file, with_sharing_retries
@@ -56,6 +62,8 @@ def default_settings() -> Settings:
             overwrite=False,
         ),
         language=DEFAULT_LANGUAGE_SETTING,
+        appearance=DEFAULT_APPEARANCE_SETTING,
+        tinted_backgrounds=DEFAULT_TINTED_BACKGROUNDS,
     )
 
 
@@ -71,6 +79,46 @@ def _known_fields(defaults: Mapping[str, JsonValue], stored: Mapping[str, JsonVa
         else:
             merged[key] = stored_value
     return merged
+
+
+@dataclass(frozen=True)
+class FieldRule[Field]:
+    """A settings field read on its own at start-up: its name, how it is validated, its fallback."""
+
+    name: str
+    adapter: TypeAdapter[Field]
+    default: Field
+
+
+def _stored_field[Field](
+    stored: Mapping[str, JsonValue],
+    rule: FieldRule[Field],
+    invalid: Callable[[Exception], object],
+) -> Field:
+    """Return a field of the file's object; its default when it is missing or not valid (told to `invalid`)."""
+    if rule.name not in stored:
+        return rule.default
+    try:
+        return rule.adapter.validate_python(stored[rule.name])
+    except ValidationError as error:
+        invalid(error)
+        return rule.default
+
+
+@cache
+def _language_rule() -> FieldRule[LanguageSetting]:
+    return FieldRule(LANGUAGE_FIELD, TypeAdapter[LanguageSetting](LanguageSetting), DEFAULT_LANGUAGE_SETTING)
+
+
+@cache
+def _appearance_rule() -> FieldRule[AppearanceSetting]:
+    adapter = TypeAdapter[AppearanceSetting](AppearanceSetting)
+    return FieldRule(APPEARANCE_FIELD, adapter, DEFAULT_APPEARANCE_SETTING)
+
+
+@cache
+def _tint_rule() -> FieldRule[bool]:
+    return FieldRule(TINTED_BACKGROUNDS_FIELD, TypeAdapter[bool](bool), DEFAULT_TINTED_BACKGROUNDS)
 
 
 class SettingsStore:
@@ -117,17 +165,19 @@ class SettingsStore:
         The frontends read it once at start-up, before anything else: a broken settings file must
         not keep the app from starting, and a broken field elsewhere must not change the language.
         """
-        try:
-            stored = self._read_object()
-        except SettingsInvalidError:
-            return DEFAULT_LANGUAGE_SETTING
-        if stored is None or LANGUAGE_FIELD not in stored:
-            return DEFAULT_LANGUAGE_SETTING
-        try:
-            return TypeAdapter[LanguageSetting](LanguageSetting).validate_python(stored[LANGUAGE_FIELD])
-        except ValidationError as error:
-            self._invalid(error)
-            return DEFAULT_LANGUAGE_SETTING
+        return _stored_field(self._start_object(), _language_rule(), self._invalid)
+
+    def appearance(self) -> AppearanceChoice:
+        """Return the appearance and the background tint; each its default when it cannot be read.
+
+        The GUI reads them at start-up, before its window shows, under the same rule as `language`
+        (other fields are not checked); the file is read once for both.
+        """
+        found = self._start_object()
+        return AppearanceChoice(
+            appearance=_stored_field(found, _appearance_rule(), self._invalid),
+            tinted_backgrounds=_stored_field(found, _tint_rule(), self._invalid),
+        )
 
     def save(self, settings: Settings) -> None:
         """Replace the file with these settings; readers see either the old or the new file.
@@ -141,6 +191,14 @@ class SettingsStore:
         except OSError as error:
             logger.exception("Cannot write the settings file %s", self._path)
             raise SettingsUnwritableError from error
+
+    def _start_object(self) -> Mapping[str, JsonValue]:
+        """Return the file's object for a start-up read; empty when there is none or it cannot be read."""
+        try:
+            stored = self._read_object()
+        except SettingsInvalidError:
+            return {}
+        return {} if stored is None else stored
 
     def _read_object(self) -> JsonObject | None:
         """Return the file's JSON object, or None when there is no file.

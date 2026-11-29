@@ -1,5 +1,7 @@
 """The texts of the credentials a user types: labels and rules (CLI `credentials`, GUI Accounts page)."""
 
+from pydantic import JsonValue
+
 from transcribe_ui.credentials.classes import CredentialName
 from transcribe_ui.credentials.constants import (
     R2_ACCESS_KEY_ID,
@@ -10,6 +12,7 @@ from transcribe_ui.credentials.constants import (
     TOKEN_MAX_LENGTH,
 )
 from transcribe_ui.i18n.catalog import tr
+from transcribe_ui.i18n.constants import LIST_SEPARATOR
 
 
 def credential_labels() -> dict[CredentialName, str]:
@@ -45,3 +48,52 @@ def credential_rules() -> dict[CredentialName, str]:
         R2_SECRET_ACCESS_KEY: key_rule,
         RUNPOD_API_KEY: key_rule,
     }
+
+
+def credential_examples() -> dict[CredentialName, str]:
+    """Return the example or format shown in a credential's empty field (clearly not a real value)."""
+    return {
+        R2_ENDPOINT_URL: tr("e.g. https://<account-id>.r2.cloudflarestorage.com"),
+        R2_BUCKET: tr("e.g. transcribe-ui"),
+        R2_ACCESS_KEY_ID: tr("e.g. 0123456789abcdef0123456789abcdef"),
+        R2_SECRET_ACCESS_KEY: tr("64 hexadecimal characters"),
+        RUNPOD_API_KEY: tr("e.g. rpa_..."),
+    }
+
+
+def scope_explanations() -> dict[str, str]:
+    """Return what the app does with each Runpod resource its key needs scopes of, by resource (`pods`)."""
+    return {
+        "pods": tr("start, watch and stop the transcription machine (pod), and cancel a queued start."),
+        "templates": tr("create and update the Runpod template that tells the pod which worker image to run."),
+        "secrets": tr(
+            "store the R2 values as Runpod secrets so the pod can reach the bucket; the app sees only the"
+            " secret names, never the values.",
+        ),
+        "volumes": tr("create the small Global Volume that keeps backup copies of the results."),
+        "catalog": tr("read GPU prices for the cost estimate before a run."),
+    }
+
+
+def credential_names_text(names: JsonValue) -> str:
+    """Return credential names (a detail's list) as their field labels, joined (an unknown name as it is)."""
+    labels: dict[str, str] = dict(credential_labels().items())
+    listed = names if isinstance(names, list) else [names]
+    shown = [_label(labels, str(name)) for name in listed]
+    return LIST_SEPARATOR.join(shown)
+
+
+def _label(labels: dict[str, str], name: str) -> str:
+    return labels.get(name, name)
+
+
+def scope_resource(scope: str) -> str:
+    """Return the Runpod resource of a scope (`pods` of `pods:read`)."""
+    resource, _separator, _access = scope.partition(":")
+    return resource
+
+
+def scope_line(scope: str) -> str:
+    """Return a scope with what the app does with it ("pods:write: start, watch ...")."""
+    explanation = scope_explanations().get(scope_resource(scope), "")
+    return f"{scope}: {explanation}" if explanation else scope

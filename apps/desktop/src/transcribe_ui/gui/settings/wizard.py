@@ -6,6 +6,7 @@ done here also shows in Settings. It can be closed at any step ("Set up later").
 
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
+from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.settings.accounts import AccountsViewModel
 from transcribe_ui.gui.settings.accounts_view import AccountsView
 from transcribe_ui.gui.settings.cloud_setup import CloudSetupViewModel
@@ -18,7 +19,8 @@ def _pages(
     accounts: AccountsViewModel, cloud: CloudSetupViewModel, show_error: ShowError, parent: QWidget
 ) -> QStackedWidget:
     pages = QStackedWidget(parent)
-    pages.addWidget(AccountsView(accounts, pages))
+    # Next stores what was typed and is the wizard's primary button, so the page's Save is not.
+    pages.addWidget(AccountsView(accounts, pages, primary_save=False))
     pages.addWidget(CloudSetupView(cloud, show_error, pages))
     return pages
 
@@ -42,7 +44,7 @@ class SetupWizard(QDialog):
         self.step_label = QLabel(self)
         self.pages = _pages(accounts, cloud, show_error, self)
         self.back_button = QPushButton(tr("Back"), self)
-        self.next_button = QPushButton(self)
+        self.next_button = PrimaryButton("", self)
         self._lay_out()
         # Values typed here and not stored would make Save look enabled over empty fields once the
         # wizard is closed (and `start` forgets what was typed elsewhere).

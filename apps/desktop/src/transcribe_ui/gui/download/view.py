@@ -11,6 +11,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPushButton, QWidget
 
+from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.constants import PROGRESS_REPAINT_MS
 from transcribe_ui.gui.download.chooser import FileChooser
 from transcribe_ui.gui.download.constants import CUSTOM, DIALOG_MARGINS, DOWNLOAD_STEP
@@ -21,6 +22,12 @@ from transcribe_ui.gui.download.viewmodel import DownloadModel
 from transcribe_ui.gui.download.widgets import stacked
 from transcribe_ui.gui.steps.view import StepHeader
 from transcribe_ui.i18n.catalog import tr
+
+
+def _download_button(buttons: QDialogButtonBox, parent: QWidget) -> PrimaryButton:
+    button = PrimaryButton(tr("Download"), parent)
+    buttons.addButton(button, QDialogButtonBox.ButtonRole.ActionRole)
+    return button
 
 
 class DownloadDialog(QDialog):
@@ -37,7 +44,7 @@ class DownloadDialog(QDialog):
         self.plan_panel = PlanPanel(model, self)
         self.run_panel = RunPanel(model, self)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
-        self.download_button = buttons.addButton(tr("Download"), QDialogButtonBox.ButtonRole.ActionRole)
+        self.download_button = _download_button(buttons, self)
         self.download_button.clicked.connect(model.download)
         buttons.rejected.connect(self.reject)
         widgets = (

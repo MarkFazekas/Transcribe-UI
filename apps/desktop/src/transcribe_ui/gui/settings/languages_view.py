@@ -1,4 +1,8 @@
-"""The settings page's language list: every Whisper language with an on/off box and its word timing mark."""
+"""The settings page's language list: every Whisper language with an on/off box and its word timing mark.
+
+Names are shown in the language of the texts (`i18n/language_names.py`); the filter also finds
+Whisper's English name and the code.
+"""
 
 from collections.abc import Callable
 
@@ -13,7 +17,9 @@ from transcribe_ui.gui.settings.constants import (
     LANGUAGE_TABLE_HEIGHT,
     NAME_COLUMN,
 )
+from transcribe_ui.gui.settings.widgets import fit_texts
 from transcribe_ui.i18n.catalog import tr
+from transcribe_ui.i18n.language_names import language_names
 
 # Every Whisper language as the settings page lists it.
 type Languages = tuple[LanguageOption, ...]
@@ -27,8 +33,8 @@ def _cell(text: str) -> QTableWidgetItem:
     return cell
 
 
-def _name_cell(language: LanguageOption) -> QTableWidgetItem:
-    cell = _cell(language.name)
+def _name_cell(language: LanguageOption, name: str) -> QTableWidgetItem:
+    cell = _cell(name)
     cell.setFlags(cell.flags() | Qt.ItemFlag.ItemIsUserCheckable)
     # A cell shows its box only once it has a check state.
     cell.setCheckState(Qt.CheckState.Unchecked)
@@ -50,9 +56,9 @@ def _table(parent: QWidget) -> QTableWidget:
     return table
 
 
-def _matches(language: LanguageOption, wanted: str) -> bool:
-    searched = (language.name.casefold(), language.code.casefold())
-    return any(wanted in text for text in searched)
+def _matches(language: LanguageOption, shown: str, wanted: str) -> bool:
+    searched = (shown, language.name, language.code)
+    return any(wanted in text.casefold() for text in searched)
 
 
 def _listed(languages: Languages) -> list[tuple[str, str, bool]]:
@@ -70,6 +76,7 @@ class LanguageTable(QWidget):
         self._painting = False
         self.filter_edit = QLineEdit(self)
         self.filter_edit.setPlaceholderText(tr("Filter languages"))
+        fit_texts(self.filter_edit, (self.filter_edit.placeholderText(),))
         self.filter_edit.textChanged.connect(self._filter)
         self.table = _table(self)
         self.table.itemChanged.connect(self._changed)
@@ -100,9 +107,11 @@ class LanguageTable(QWidget):
     def _rebuild(self) -> None:
         self.table.setRowCount(len(self._languages))
         word_timing = tr("yes")
+        names = language_names()
         for row, language in enumerate(self._languages):
             alignment = word_timing if language.alignment else ""
-            self.table.setItem(row, NAME_COLUMN, _name_cell(language))
+            name = names.get(language.code, language.name)
+            self.table.setItem(row, NAME_COLUMN, _name_cell(language, name))
             self.table.setItem(row, CODE_COLUMN, _cell(language.code))
             self.table.setItem(row, ALIGNMENT_COLUMN, _cell(alignment))
         self.table.resizeColumnsToContents()
@@ -116,5 +125,7 @@ class LanguageTable(QWidget):
 
     def _filter(self, typed: str) -> None:
         wanted = typed.strip().casefold()
+        names = language_names()
         for row, language in enumerate(self._languages):
-            self.table.setRowHidden(row, not _matches(language, wanted))
+            shown = names.get(language.code, language.name)
+            self.table.setRowHidden(row, not _matches(language, shown, wanted))

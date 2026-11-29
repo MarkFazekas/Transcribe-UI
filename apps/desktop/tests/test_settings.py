@@ -39,6 +39,8 @@ def _updated_settings() -> dict[str, object]:
             "overwrite": True,
         },
         "language": HUNGARIAN,
+        "appearance": "dark",
+        "tinted_backgrounds": False,
     }
 
 
@@ -80,6 +82,8 @@ def test_settings_round_trip_matches_on_both_legs(tmp_path: Path) -> None:
         ("empty_path", _defaults_with(ffmpeg_path="")),
         ("relative_tool_path", _defaults_with(ffprobe_path="bin/ffprobe")),
         ("unknown_field", _defaults_with(theme="dark")),
+        ("unknown_appearance", _defaults_with(appearance="blue")),
+        ("tint_not_a_flag", _defaults_with(tinted_backgrounds="sometimes")),
         # A partial document is refused, never completed with defaults (that would reset fields).
         ("partial", {"enabled_languages": [HUNGARIAN]}),
     ],

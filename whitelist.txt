@@ -49,6 +49,7 @@ crockford
 ctranslate2
 ctrl
 cuda
+dark1
 datas
 dbapi
 defs
@@ -164,6 +165,8 @@ islower
 isprintable
 isreg
 isspace
+itemviewitem
+itemviewitemtext
 iterdir
 jobobject
 joinpath
@@ -184,6 +187,8 @@ libdir
 libwayland
 libwinpthread
 libz
+light2
+lineedit
 lineno
 linesep
 linkname
@@ -195,6 +200,8 @@ lookups
 lpcwstr
 lseek
 lstat
+luminance
+luminances
 lzfse
 m2ts
 m5
@@ -218,6 +225,7 @@ mkv
 mkvmerge
 mofile
 moto
+mouseover
 mov
 mp4
 msgid
@@ -274,6 +282,7 @@ preprocess
 preselected
 prog
 pthreads
+pushbutton
 pyannote
 pydantic
 pyinstaller
@@ -309,8 +318,10 @@ rereview
 restype
 retryable
 rfile
+rgb
 rglob
 rowcount
+rrggbb
 runnable
 runnables
 runpod
@@ -340,6 +351,7 @@ snakers4
 splitext
 sqlalchemy
 sqlite3
+srgb
 srt
 stacklevel
 starmap
@@ -399,9 +411,11 @@ w64
 watchdog
 wav
 wayland
+wcag
 weakref
 wfile
 whisperx
+windows11
 winjob
 wintypes
 writeframes
@@ -414,7 +428,6 @@ yue
 yyyymmdd
 zlib
 zoneinfo
-icns
 ico
 svg
 ihdr
@@ -430,11 +443,9 @@ dpkg
 cpython
 bootloader
 libpython3
-onedir
 python313
 qf
 stdlib
-m8
 tkinter
 dbus
 agpl

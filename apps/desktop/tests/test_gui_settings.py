@@ -97,6 +97,8 @@ def _edited(draft: SettingsDraft, root: Path) -> SettingsDraft:
         folder_count=2,
         overwrite=True,
         language=HUNGARIAN,
+        appearance="dark",
+        tinted_backgrounds=False,
     )
 
 
@@ -122,7 +124,14 @@ def test_save_sends_the_whole_form(tmp_path: Path, gui_root: Path, backend: Back
     # Saved: the form shows the stored settings; the window hears of the save and of the new language.
     shown = model.shown
     assert (shown.message, shown.can_save, shown.errors, shown.draft) == ("Saved.", False, {}, shown.saved)
-    assert (heard.saves, heard.language_changes, heard.errors) == (1, 1, [])
+    # The appearance of the loaded, then of the saved settings is applied at once.
+    applied = [(choice.appearance, choice.tinted_backgrounds) for choice in heard.appearances]
+    assert (heard.saves, heard.language_changes, heard.errors, applied) == (
+        1,
+        1,
+        [],
+        [("system", True), ("dark", False)],
+    )
 
 
 def test_a_language_ticked_again_goes_last(backend: Backend) -> None:

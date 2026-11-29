@@ -219,14 +219,6 @@ def rename_reason_texts() -> CodeTable:
     }
 
 
-def check_texts() -> CodeTable:
-    """Return the entries of the credential checks that passed (a failed check has an error code)."""
-    return {
-        "r2_check_passed": tr("R2 accepted the credentials and the bucket can be listed."),
-        "runpod_check_passed": tr("Runpod accepted the API key and the cloud machines can be listed."),
-    }
-
-
 def result_error_texts() -> CodeTable:
     """Return the entries of the job failures the desktop decides (`result_error_code`)."""
     return {
