@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QStackedWidget,
     QTableWidgetItem,
@@ -20,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from transcribe_ui.gui.dialogs import wrapped_label
+from transcribe_ui.gui.jobs.commands import rename_request
 from transcribe_ui.gui.jobs.constants import CELL_SEPARATOR, FILE_COLUMN, NOTES_COLUMN, PATH_COLUMN, RETRY_COLUMN
 from transcribe_ui.gui.jobs.display import JobButton, JobRow, TranscriptionRow, advice_summary
 from transcribe_ui.gui.jobs.viewmodel import JobPageModel, JobsListModel
@@ -27,11 +29,13 @@ from transcribe_ui.gui.jobs.widgets import ButtonRow, ErrorBanner
 from transcribe_ui.gui.steps.view import StepHeader
 from transcribe_ui.gui.tables import fill_table, row_table, size_columns
 from transcribe_ui.i18n.catalog import tr
+from transcribe_ui.state.constants import BATCH_NAME_LENGTH
 
 
 def _list_columns() -> list[str]:
     return [
         tr("Created"),
+        tr("Name"),
         tr("Job"),
         tr("Step"),
         tr("Status"),
@@ -45,6 +49,7 @@ def _list_columns() -> list[str]:
 def _list_cells(row: JobRow) -> list[str]:
     return [
         row.created,
+        row.name,
         row.batch_id,
         row.stage_text,
         row.status,
@@ -144,14 +149,75 @@ class JobsListView(QWidget):
             self.model.press(batch_id, button.key)
 
 
-class JobHeaderView(QWidget):
-    """The job's title, its status and counts, its labels, and the careful advice."""
+# Called with the job's id and the typed name (empty: its default name back).
+type OnRename = Callable[[str, str], object]
 
-    def __init__(self, parent: QWidget) -> None:
-        """Start empty."""
+
+class NameLine(QWidget):
+    """The job's name in a field, with Rename.
+
+    The field shows the job's name (the user's, or its default); Rename (or Enter) sends the
+    typed name while it differs from the shown one and makes a request (`rename_request`); an
+    empty name gives the job its default name back. A reload keeps a name being typed (the field
+    modified since it was shown or sent).
+    """
+
+    def __init__(self, on_rename: OnRename, parent: QWidget) -> None:
+        """Start empty and disabled; Rename calls `on_rename` with the job's id and the typed name."""
+        super().__init__(parent)
+        self._on_rename = on_rename
+        # The job's name as last shown, and its id ("" before a job is loaded).
+        self._shown_name = ""
+        self._batch_id = ""
+        self.field = self._name_field()
+        self.rename_button = QPushButton(tr("Rename"), self)
+        self.rename_button.clicked.connect(self._rename)
+        line = QHBoxLayout(self)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.addWidget(self.field, 1)
+        line.addWidget(self.rename_button)
+        self._edited()
+
+    def show_name(self, name: str, batch_id: str) -> None:
+        """Show the job's name, unless the user is typing another name for the same job (the field is modified)."""
+        if batch_id != self._batch_id or not self.field.isModified():
+            self.field.setText(name)
+        self._shown_name = name
+        self._batch_id = batch_id
+        self._edited()
+
+    def _name_field(self) -> QLineEdit:
+        field = QLineEdit(self)
+        field.setMaxLength(BATCH_NAME_LENGTH)
+        field.setPlaceholderText(tr("The job's name (empty: the date and the folder's name)"))
+        field.setAccessibleName(tr("Name of the job"))
+        field.textChanged.connect(self._edited)
+        field.returnPressed.connect(self._rename)
+        return field
+
+    def _edited(self, *_text: object) -> None:
+        typed = self.field.text()
+        changed = bool(self._batch_id) and typed.strip() != self._shown_name
+        request = rename_request(self._batch_id, typed) if changed else None
+        self.rename_button.setEnabled(request is not None)
+
+    def _rename(self) -> None:
+        if self.rename_button.isEnabled():
+            self._on_rename(self._batch_id, self.field.text())
+            # Sent: the answer's reload shows the stored name (trimmed, or the default for an empty one).
+            self.field.setModified(False)
+
+
+class JobHeaderView(QWidget):
+    """The job's name with Rename, its id and creation time, its status and counts, its labels, and the careful advice."""
+
+    def __init__(self, on_rename: OnRename, parent: QWidget) -> None:
+        """Start empty; Rename calls `on_rename` with the job's id and the typed name."""
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        self.name = NameLine(on_rename, self)
+        layout.addWidget(self.name)
         self.title = QLabel(self)
         layout.addWidget(self.title)
         self.summary = wrapped_label("", self)
@@ -174,7 +240,9 @@ class JobHeaderView(QWidget):
             self.title.setText(batch_id or "")
             self.summary.setText("")
             self.labels.setText("")
+            self.name.show_name("", batch_id or "")
             return
+        self.name.show_name(header.name, header.batch_id)
         title = tr("Job {batch_id}, created {created}")
         named = {"batch_id": header.batch_id, "created": header.created}
         self.title.setText(title.format_map(named))
@@ -224,9 +292,10 @@ class JobPageView(QWidget):
         self,
         model: JobPageModel,
         on_back: Callable[[], object],
+        on_rename: OnRename,
         parent: QWidget | None = None,
     ) -> None:
-        """Bind to `model`; "All jobs" calls `on_back`."""
+        """Bind to `model`; "All jobs" calls `on_back`, Rename `on_rename` (`JobCommands.rename`)."""
         super().__init__(parent)
         self.model = model
         layout = QVBoxLayout(self)
@@ -234,7 +303,7 @@ class JobPageView(QWidget):
         back.clicked.connect(on_back)
         layout.addWidget(back, 0, Qt.AlignmentFlag.AlignLeft)
         self.steps = StepHeader(self)
-        self.header = JobHeaderView(self)
+        self.header = JobHeaderView(on_rename, self)
         self.banner = ErrorBanner(model.reload, self)
         self.table = row_table(
             _page_columns(),
@@ -305,11 +374,17 @@ class JobPageView(QWidget):
 class JobsPage(QStackedWidget):
     """The Jobs page: the list, or one job's page."""
 
-    def __init__(self, list_model: JobsListModel, page_model: JobPageModel, parent: QWidget | None = None) -> None:
-        """Start on the list."""
+    def __init__(
+        self,
+        list_model: JobsListModel,
+        page_model: JobPageModel,
+        on_rename: OnRename,
+        parent: QWidget | None = None,
+    ) -> None:
+        """Start on the list; a job's Rename calls `on_rename` (`JobCommands.rename`)."""
         super().__init__(parent)
         self.list_view = JobsListView(list_model, self)
-        self.page_view = JobPageView(page_model, self.show_list, self)
+        self.page_view = JobPageView(page_model, self.show_list, on_rename, self)
         self.addWidget(self.list_view)
         self.addWidget(self.page_view)
 

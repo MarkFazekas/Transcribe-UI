@@ -122,6 +122,9 @@ class BatchSummary(FrozenModel):
     """A batch as the batch list shows it."""
 
     batch_id: BatchId
+    # The batch's name, shown instead of its id: the user's (`rename_batch`), else the default,
+    # `YYYYMMDD_<folder>` (its creation date and its scan folder's name).
+    name: str
     phase: BatchPhase
     created_at: AwareDatetime
     updated_at: AwareDatetime

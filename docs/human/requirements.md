@@ -131,6 +131,8 @@ folder, another for another folder).
   jobs are interrupted or have subtitles ready.
 - Job history is kept forever, with an option to hide finished and cleaned-up jobs. History
   only contains file names, paths and statuses (no audio) *(accepted proposal)*.
+- A job's (batch's) display name can be edited; by default it is the name of the selected
+  parent folder with a `YYYYMMDD_` prefix *(architect, 2026-11-29)*.
 
 ## Cloud cleanup
 

@@ -495,12 +495,16 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   widgets `widgets.py`, `view.py`; `install.py`). The Jobs page is a list and a job page.
   - The list sends `list_batches` (backend order, newest first; "Show hidden jobs" sets
     `include_hidden`) at start-up (slot `batches`) and on every `batches_changed`; each row
-    shows the creation time (local), id, stage, phase, file and transcription counts, languages
-    and labels; Open or a double click emits `open_job`; Hide or Show for the selected job. The
+    shows the creation time (local), name, id, stage, phase, file and transcription counts,
+    languages and labels; Open or a double click emits `open_job`; Hide or Show for the selected job. The
     selection is kept by batch id across reloads (cleared once the job is no longer listed),
     and the table is rebuilt only when its rows changed.
   - The job page (`open_job`) sends `get_batch` and reloads on `batches_changed` naming its job
-    (or any job); it shows the step header, the phase, counts, languages and labels, and one
+    (or any job); it shows the job's name in a field with Rename (`NameLine`, M8.13: Rename or
+    Enter sends `rename_batch` while the typed name differs from the shown one and makes a
+    request, `commands.rename_request`; an empty name gives the default back; a reload keeps a
+    name being typed; the answer emits `batches_changed`), the id and the creation time, the
+    step header, the phase, counts, languages and labels, and one
     row per transcription: file, language, kind, status, the reason of a failure (the catalog
     text of `result_error_code`, else the worker's own `result_error`), the file's phase and
     problem, its path. A careful-advised transcription's reason is what repeats most ("“blah”
@@ -1162,6 +1166,20 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
 
 - **Batch id**: `batch_YYYYMMDD_HHmmss` (local time of creation; on collision a `_2`, `_3`
   suffix). It is also the R2 prefix.
+- **Names** (M8.13; requirements "Batches": an editable display name, by default the folder's
+  name after the date): `BatchSummary.name` is shown instead of the id. The default
+  (`batches/names.py`) is the batch's local creation date from its id, `_`, and the name of its
+  scan folder (`20261127_Videos`); a drive or share root gives its letter or share name, `/` the
+  date alone; a batch without a date in its id takes its creation time's. The name the user gave
+  is the column `batches.name` (null: the default), set by `create_batch` (`name`, default empty)
+  and `rename_batch` (`batches/naming.py`), a request allowed in every phase. A name is one line
+  without control characters, at most 80 characters (`BATCH_NAME_LENGTH`), the spaces around it
+  dropped (`BatchName`, `invalid_request` otherwise); an empty name stores null, so the default
+  follows the batch again (also after `edit_batch` changes its scan folder). Names need not be
+  unique: the id stays the key, also in R2, and only this computer knows the name (a batch
+  adopted from another computer shows its default name). A rename is one conditional `UPDATE`
+  of its own column and takes no batch lock, so a batch is renamed while its upload runs; no
+  other request writes the column.
 - **One batch per selection**: each item carries its target languages; its audio is
   converted and uploaded once and transcribed once per language. The worker orders the work by
   language so each per-language alignment model is loaded once (§5.3).
@@ -2564,7 +2582,9 @@ directories, the settings store, the locks and the lazily opened database.
   null, the table `known_leases`: the live run leases the last refresh read, `state/leases.py`,
   §3.9 "Run scope", and the table `pending_cleanups`, §3.3 "Unknown batch") and
   `careful_by_choice` (M8.9: adds `result_checks` to job payloads as null, and `careful` (false)
-  and `careful_paths` (empty) to stored selections, §3.3 "Careful advice", "Composition"). The data dir also holds
+  and `careful_paths` (empty) to stored selections, §3.3 "Careful advice", "Composition") and
+  `batch_name` (M8.13: adds the nullable column `batches.name`, null for every stored batch: its
+  default name, §3.3 "Names"). The data dir also holds
   the file `installation_id` (§3.9 "Downloading twice"). Every change
   is a new revision, including any change of a stored payload's shape (a field added, removed,
   renamed or retyped, a literal value dropped; the payload models forbid unknown fields, so an
@@ -3570,6 +3590,8 @@ next step are in `docs/ai/status.md`.
   size hints agree, the run's elapsed time and cost counted each second, Download subtitles...
   as the Cloud page's next step after a final run, a final run without live values, and a set-up
   wizard whose wrapped lines are never squeezed (§3.1 "Tables", "Cloud", "Settings").
+- **M8.13** (part of M8, `plans/m8.md`; **(built)**): an editable job name, by default the
+  scan folder's name after the creation date (§3.3 "Names", §3.1 "Jobs").
 - **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5 and M8.7): README for users (with
   `docs/cli.md`) and screenshots from a script that renders the GUI offscreen
   (`scripts/screenshots.py`, `tooling.md` "User docs and screenshots") **(built)**; the

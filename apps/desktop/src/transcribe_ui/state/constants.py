@@ -42,6 +42,8 @@ CONSTRAINT_NAMING_CONVENTION: Final = MappingProxyType(
 CASCADE: Final = "CASCADE"
 # Length of a batch id column (`batch_YYYYMMDD_HHmmss` plus a collision suffix, with room).
 BATCH_ID_LENGTH: Final = 40
+# Longest name of a batch, in characters: the length of its column (`rename_batch` refuses longer names).
+BATCH_NAME_LENGTH: Final = 80
 # Length of a ULID column.
 ULID_COLUMN_LENGTH: Final = 26
 # Length of a language code column (ISO 639-1 or 639-3).

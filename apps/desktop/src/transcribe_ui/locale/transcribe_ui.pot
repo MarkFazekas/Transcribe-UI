@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 19:55+0100\n"
+"POT-Creation-Date: 2026-11-29 20:45+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1349,11 +1349,15 @@ msgstr ""
 msgid "Myanmar"
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/sections.py
+#: src/transcribe_ui/gui/cloud/sections.py src/transcribe_ui/gui/jobs/view.py
 #: src/transcribe_ui/gui/selection/models.py
 #: src/transcribe_ui/gui/selection/widgets.py
 #: src/transcribe_ui/gui/settings/cloud_view.py
 msgid "Name"
+msgstr ""
+
+#: src/transcribe_ui/gui/jobs/view.py
+msgid "Name of the job"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/key.py
@@ -1718,6 +1722,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/review/display.py
 msgid "Removed from the job"
+msgstr ""
+
+#: src/transcribe_ui/gui/jobs/view.py
+msgid "Rename"
 msgstr ""
 
 #: src/transcribe_ui/gui/jobs/display.py
@@ -2717,6 +2725,10 @@ msgstr ""
 msgid ""
 "The job's audio will be deleted from the cloud; its subtitles stay, but "
 "it can no longer be retried."
+msgstr ""
+
+#: src/transcribe_ui/gui/jobs/view.py
+msgid "The job's name (empty: the date and the folder's name)"
 msgstr ""
 
 #: src/transcribe_ui/i18n/code_texts.py

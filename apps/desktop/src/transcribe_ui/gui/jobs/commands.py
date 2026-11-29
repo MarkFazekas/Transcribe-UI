@@ -1,6 +1,6 @@
 """The requests the jobs pages send themselves, and the outlet through which they reach the window.
 
-Qt-free. Hide, show, delete and continue to review are sent one at a time per job (a double
+Qt-free. Hide, show, rename, delete and continue to review are sent one at a time per job (a double
 click sends once). A confirmation comes from the backend (`delete_batch` asks) and is confirmed
 by re-sending the request with each `set_to`; an error opens the window's error dialog; a change
 emits `batches_changed`, so every page showing the job reloads.
@@ -14,7 +14,12 @@ from typing import Protocol
 from pydantic import ValidationError
 
 from transcribe_ui.api.classes import ErrorResponse, NeedsConfirmation, Request, Response
-from transcribe_ui.batches.classes import DeleteBatchRequest, SetBatchHiddenRequest, StartReviewRequest
+from transcribe_ui.batches.classes import (
+    DeleteBatchRequest,
+    RenameBatchRequest,
+    SetBatchHiddenRequest,
+    StartReviewRequest,
+)
 from transcribe_ui.gui.constants import BATCHES_CHANGED_SIGNAL
 from transcribe_ui.gui.executor import ExclusiveChannel, Executor
 from transcribe_ui.gui.feedback import (
@@ -31,6 +36,14 @@ logger = logging.getLogger(__name__)
 
 # Called with the response of a request that succeeded.
 type Succeeded = Callable[[Response], None]
+
+
+def rename_request(batch_id: str, name: str) -> RenameBatchRequest | None:
+    """Return the request that gives the job `name` (empty: its default name back), or None when it refuses the name."""
+    try:
+        return RenameBatchRequest(action="rename_batch", batch_id=batch_id, name=name)
+    except ValidationError:
+        return None
 
 
 class JobOutlet(Protocol):
@@ -65,6 +78,12 @@ class JobCommands:
         elif key == "continue_review":
             started = StartReviewRequest(action="start_review", batch_id=batch_id)
             self.send(batch_id, started, partial(self._review_started, batch_id))
+
+    def rename(self, batch_id: str, name: str) -> None:
+        """Give the job `name` (empty: its default name back); a name the request refuses sends nothing."""
+        request = rename_request(batch_id, name)
+        if request is not None:
+            self.send(batch_id, request, partial(self._changed, batch_id))
 
     def send(self, batch_id: str, request: Request, on_success: Succeeded) -> None:
         """Send a request about a job (refused while the job's previous one is in flight: a double click)."""

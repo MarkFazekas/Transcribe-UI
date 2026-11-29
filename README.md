@@ -248,6 +248,8 @@ you press **Refresh now**.
 
 ### 4. Download, retry, clean up
 
+A job is named after its date and the folder you chose its files in (`20261127_Videos`); type
+another name at the top of its page and press **Rename** (an empty name gives the default back).
 The job's page on **Jobs** shows every transcription with its result. **Download** places the
 subtitles with the option you choose, and before anything is written it lists what will be
 placed and what is skipped (an existing file, a missing folder, no speech). You can download
