@@ -58,6 +58,8 @@ HUNGARIAN = "hu"
 JSON_TYPE = "application/json"
 OK = "ok"
 FAILED = "failed"
+# Logger of the disk use lines (`pipeline/audio.py`).
+DISK_LOGGER = "transcribe_worker.pipeline.audio"
 ENGINE_START_TIMEOUT_S = 60.0
 DEFAULT_JOB_TIMEOUT_S = 600.0
 SHORT_JOB_TIMEOUT_S = 3.0
@@ -577,6 +579,31 @@ def test_log_file_is_uploaded(run_once: Callable[[], int], store: S3ObjectStore,
     assert run_once() == EXIT_OK
 
     assert store.read(layout.run_log_key(RUN_ID)) == log_file.read_bytes()
+
+
+def test_disk_use_is_logged_around_the_batches(
+    run_once: Callable[[], int],
+    store: S3ObjectStore,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Disk use is logged at start, after each batch's language pass and at the end."""
+    put_batch(store, BATCH_A, [Source(SPEECH, (HUNGARIAN, ENGLISH))])
+    put_batch(store, BATCH_B, (SPEECH_SOURCE,))
+    caplog.set_level(logging.INFO, logger=DISK_LOGGER)
+
+    exit_code = run_once()
+
+    lines = [record.getMessage() for record in caplog.records if record.name == DISK_LOGGER]
+    moments = tuple(line.split(": ", 1)[0] for line in lines)
+    expected = (
+        "disk use at start",
+        f"disk use after batch {BATCH_A} ({ENGLISH})",
+        f"disk use after batch {BATCH_B} ({ENGLISH})",
+        f"disk use after batch {BATCH_A} ({HUNGARIAN})",
+        "disk use at the end",
+    )
+    assert (exit_code, moments) == (EXIT_OK, expected)
+    assert all(" total " in line and " free " in line for line in lines)
 
 
 def test_log_lines_are_json_with_traceback() -> None:

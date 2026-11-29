@@ -41,6 +41,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # cuBLAS and cuDNN come from the torch wheels; CTranslate2 finds them through this path.
 ENV LD_LIBRARY_PATH=/opt/venv/lib/python3.13/site-packages/nvidia/cublas/lib:/opt/venv/lib/python3.13/site-packages/nvidia/cudnn/lib:${LD_LIBRARY_PATH}
 
+# Loading a pytorch_model.bin-only model (the Hungarian alignment model) would otherwise start
+# transformers' background safetensors conversion, which downloads a second, unused copy of the
+# weights (1.26 GB) at bake time and again on any start that lacks it.
+ENV DISABLE_SAFETENSORS_CONVERSION=true
+
 RUN python -m transcribe_worker.engine.bake
 
 # tini reaps zombies and forwards signals; the entry never exits while the pod exists. Runpod

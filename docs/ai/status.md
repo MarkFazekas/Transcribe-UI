@@ -34,9 +34,10 @@ the status change on the current branch. On a merge conflict in this file, re-de
 
 ## Waiting on humans
 
-- The architect's next Runpod run verifies the new worker image (M8.9, above). No open
-  question. The architect runs the M8 manual acceptance on Windows (A24) with the
-  files of the latest release; M8 is marked built after it. M5 and M6 are built.
+- The architect's next Runpod run verifies the new worker image: M8.11's zstd layers and the
+  dropped duplicate weights (#66, merged), and M8.9's changes once #63 is merged. No open
+  question. The architect runs the M8 manual acceptance on Windows (A24) with the files of the
+  latest release; M8 is marked built after it. M5 and M6 are built.
 
 ## Next
 
@@ -52,9 +53,10 @@ the status change on the current branch. On a merge conflict in this file, re-de
    architect present and their go.
 3. M8 (desktop release) is planned in `docs/ai/plans/m8.md` (merged, #51); M8.1 (#53,
    c43bf73), M8.2 (#56, c63861e), M8.4 (#57, 2e80fbe), M8.3 (#58, f3749d0), M8.5 (#60,
-   f58c463; the first pre-release is published), M8.7 (#61, fa16e1c; appearance) and M8.6
-   (#62, 9b85acc; README, `docs/cli.md`, screenshots) are merged, M8.9 is in review (above), and
-   M8 does not wait for M7. Then the architect's Windows
+   f58c463; the first pre-release is published), M8.7 (#61, fa16e1c; appearance), M8.6 (#62,
+   9b85acc; README, `docs/cli.md`, screenshots) and M8.11 (#66, 1ba1af9; worker start-up: zstd
+   layers, no duplicate weights) are merged, M8.9 is in review (above), and M8 does not wait
+   for M7. Then the architect's Windows
    acceptance (A24) of the latest release's files, and then M8 is marked built (architecture
    §10). M7's completing PR turns `PRERELEASE` off in `scripts/release_desktop.py`, switches
    the README and `docs/cli.md` to `/releases/latest/download/` links and drops the README's

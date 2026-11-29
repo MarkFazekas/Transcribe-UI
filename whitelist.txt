@@ -280,6 +280,7 @@ prefetch
 prefetcher
 preprocess
 preselected
+pretrained
 prog
 pthreads
 pushbutton
@@ -326,6 +327,7 @@ rrggbb
 runnable
 runnables
 runpod
+safetensors
 samefile
 sdk
 selectable
