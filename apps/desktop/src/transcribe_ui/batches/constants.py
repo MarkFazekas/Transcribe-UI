@@ -1,6 +1,5 @@
 """Constants of the batches: ids, phases, job states and error codes (architecture §3.3)."""
 
-import re
 from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Final, get_args
@@ -15,10 +14,12 @@ from transcribe_ui.upload.constants import JOB_EXTRACTED, UPLOAD_PHASES, UPLOADI
 
 # strftime format of a batch id from the local creation time (`batch_YYYYMMDD_HHmmss`).
 BATCH_ID_FORMAT: Final = "batch_%Y%m%d_%H%M%S"
-# The date of a batch id (`batch_YYYYMMDD_...`, the local creation date) as its first group.
-BATCH_ID_DATE: Final = re.compile(r"^batch_(\d{8})_")
-# strftime format of the date that starts a default batch name, when the id has none.
-NAME_DATE_FORMAT: Final = "%Y%m%d"
+# What every batch id starts with (`batch_YYYYMMDD_...`).
+BATCH_ID_PREFIX: Final = "batch_"
+# Length of the date (`YYYYMMDD`, the local creation date) after `BATCH_ID_PREFIX` in a batch id.
+BATCH_ID_DATE_LENGTH: Final = 8
+# The path flavors a stored batch payload names (its `path_flavor`).
+PATH_FLAVORS: Final = frozenset(("windows", "posix"))
 # Between the date and the folder's name of a default batch name (`20261127_Videos`).
 NAME_SEPARATOR: Final = "_"
 # First collision suffix of a batch id (`_2`, then `_3`, ...).

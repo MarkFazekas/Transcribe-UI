@@ -58,6 +58,8 @@ FILM_TRACK = 1
 MIN_RETRY_CALLS = 8
 # Keys of a finished retry batch: its manifest and its one copied audio object.
 RETRY_KEYS = 2
+# The name the user gives the source batch.
+SOURCE_NAME = "Lectures, autumn"
 # The source's ids: the retry batch's id comes next.
 BOTH_BATCHES = (FIRST_BATCH_ID, SECOND_BATCH_ID)
 
@@ -97,6 +99,13 @@ def test_retry_copies_the_flagged_job_carefully(world: RunsWorld) -> None:
     assert jobs == [("en", "careful", _copied_key(world))]
     source_audio = audio_key(FIRST_BATCH_ID, FILM_ID, FILM_EXTENSION, FILM_TRACK)
     assert world.store.head(source_audio) is not None
+
+
+def test_retry_batch_copies_the_source_name(world: RunsWorld) -> None:
+    """A retry batch keeps the name the user gave the source (architecture §3.3 "Names")."""
+    send(world, batch_request("rename_batch", name=SOURCE_NAME))
+    retried = ok_as(send(world, retry_document()), CreateRetryBatchResponse)
+    assert (retried.batch.batch_id, retried.batch.name) == (SECOND_BATCH_ID, SOURCE_NAME)
 
 
 def test_retry_batch_keeps_no_composition(world: RunsWorld) -> None:

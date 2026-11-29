@@ -6,7 +6,7 @@ name; an empty name gives the default back. A reload keeps a name being typed, a
 request refuses leaves Rename disabled.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
 
@@ -19,12 +19,13 @@ from pytestqt.qtbot import QtBot
 from support.actions import scenario_batch_id
 from support.gated import wait_for
 from support.gui import window_over
-from support.jobs import scenario_ports
+from support.jobs import RecordingRunner, scenario_ports
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.ports import Ports
 from transcribe_ui.gui.constants import PAGE_JOBS
-from transcribe_ui.gui.jobs.view import JobsPage
+from transcribe_ui.gui.jobs.view import JobsPage, NameLine, OnRename
 from transcribe_ui.gui.shell import MainWindow
+from transcribe_ui.state.constants import BATCH_NAME_LENGTH
 
 # The job renamed (a job still being composed).
 SCENARIO = "composing"
@@ -34,6 +35,12 @@ GIVEN = "Holiday 2025"
 REFUSED = "bell\x07name"
 # The date that starts the job's default name (from its id).
 DEFAULT_DATE = "20261127_"
+# A job id and names for the name line alone.
+BATCH_ID = "batch_20261127_130000"
+OLD_NAME = "20261127_Videos"
+OTHER_NAME = "Lectures"
+# A name of the longest length a name may have.
+LONGEST = "n" * BATCH_NAME_LENGTH
 
 
 @pytest.fixture
@@ -45,12 +52,22 @@ def ports(tmp_path: Path) -> Iterator[Ports]:
 
 
 @pytest.fixture
-def window(qtbot: QtBot, ports: Ports, tmp_path: Path) -> Iterator[MainWindow]:
-    """Return the window over the seeded backend, its start-up steps run; drained afterwards."""
-    created = window_over(qtbot, Backend(ports), tmp_path)
+def runner(ports: Ports) -> RecordingRunner:
+    """Return the seeded backend, recording the requests it gets."""
+    return RecordingRunner(Backend(ports))
+
+
+@pytest.fixture
+def window(qtbot: QtBot, runner: RecordingRunner, tmp_path: Path) -> Iterator[MainWindow]:
+    """Return the window over the recording backend, its start-up steps run; drained afterwards."""
+    created = window_over(qtbot, runner, tmp_path)
     created.context.hooks.run()
     yield created
     wait_for(qtbot, lambda: not created.busy())
+
+
+def _renames(runner: RecordingRunner) -> int:
+    return sum(request.action == "rename_batch" for request in runner.requests)
 
 
 def _opened(qtbot: QtBot, window: MainWindow) -> JobsPage:
@@ -111,13 +128,65 @@ def test_a_reload_keeps_a_name_being_typed(qtbot: QtBot, window: MainWindow) -> 
     assert (line.field.text(), line.rename_button.isEnabled()) == (GIVEN, True)
 
 
-def test_a_refused_name_cannot_be_sent(qtbot: QtBot, window: MainWindow) -> None:
+def test_a_refused_name_cannot_be_sent(qtbot: QtBot, window: MainWindow, runner: RecordingRunner) -> None:
     """A name the request refuses (a control character) leaves Rename disabled; Enter sends nothing."""
     jobs = _opened(qtbot, window)
     line = jobs.page_view.header.name
+    before = _shown_name(jobs)
     # Pasted (a control character cannot be typed).
     line.field.setText(REFUSED)
     line.field.setModified(True)
-    sent_before = window.busy()
     line.field.returnPressed.emit()
-    assert (line.rename_button.isEnabled(), window.busy(), _shown_name(jobs)) == (False, sent_before, _shown_name(jobs))
+    wait_for(qtbot, lambda: not window.busy())
+    assert (line.rename_button.isEnabled(), _renames(runner), _shown_name(jobs)) == (False, 0, before)
+
+
+def test_reopening_the_job_starts_afresh(qtbot: QtBot, window: MainWindow) -> None:
+    """A half-typed name is gone when the job is left and opened again: the field shows the job's name."""
+    jobs = _opened(qtbot, window)
+    line = jobs.page_view.header.name
+    default = _shown_name(jobs)
+    _type(line.field, GIVEN)
+    jobs.show_list()
+    _opened(qtbot, window)
+    wait_for(qtbot, lambda: line.field.text() == default)
+    assert line.rename_button.isEnabled() is False
+
+
+def _line(qtbot: QtBot, on_rename: OnRename) -> NameLine:
+    line = NameLine(on_rename)
+    qtbot.addWidget(line)
+    return line
+
+
+def test_an_untouched_long_name_cannot_be_renamed(qtbot: QtBot) -> None:
+    """A default name of the longest length shows whole, and Rename stays disabled until it is edited."""
+    line = _line(qtbot, lambda *_sent: None)
+    line.show_name(LONGEST, BATCH_ID)
+    assert (line.field.text(), line.rename_button.isEnabled()) == (LONGEST, False)
+
+
+def _sent_line(qtbot: QtBot, stored: list[Callable[[], object]]) -> NameLine:
+    """Return a name line showing `OLD_NAME` on which `GIVEN` was typed and sent; `stored` gets its callback."""
+    line = _line(qtbot, lambda _batch_id, _name, done: stored.append(done))
+    line.show_name(OLD_NAME, BATCH_ID)
+    _type(line.field, GIVEN)
+    line.rename_button.click()
+    return line
+
+
+def test_a_rename_not_stored_keeps_the_typed_name(qtbot: QtBot) -> None:
+    """Until the backend stored the name (refused in flight, an error), a reload keeps what was typed."""
+    stored: list[Callable[[], object]] = []
+    line = _sent_line(qtbot, stored)
+    line.show_name(OLD_NAME, BATCH_ID)
+    assert (len(stored), line.field.text()) == (1, GIVEN)
+
+
+def test_a_stored_rename_shows_the_stored_name(qtbot: QtBot) -> None:
+    """Once the backend stored it, the reload shows the stored name (trimmed, or the default)."""
+    stored: list[Callable[[], object]] = []
+    line = _sent_line(qtbot, stored)
+    stored[0]()
+    line.show_name(OTHER_NAME, BATCH_ID)
+    assert line.field.text() == OTHER_NAME

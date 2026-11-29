@@ -503,7 +503,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (or any job); it shows the job's name in a field with Rename (`NameLine`, M8.13: Rename or
     Enter sends `rename_batch` while the typed name differs from the shown one and makes a
     request, `commands.rename_request`; an empty name gives the default back; a reload keeps a
-    name being typed; the answer emits `batches_changed`), the id and the creation time, the
+    name being typed until the backend stored it, and opening a job starts afresh; the answer
+    emits `batches_changed`), the id and the creation time, the
     step header, the phase, counts, languages and labels, and one
     row per transcription: file, language, kind, status, the reason of a failure (the catalog
     text of `result_error_code`, else the worker's own `result_error`), the file's phase and
@@ -1170,16 +1171,21 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   name after the date): `BatchSummary.name` is shown instead of the id. The default
   (`batches/names.py`) is the batch's local creation date from its id, `_`, and the name of its
   scan folder (`20261127_Videos`); a drive or share root gives its letter or share name, `/` the
-  date alone; a batch without a date in its id takes its creation time's. The name the user gave
-  is the column `batches.name` (null: the default), set by `create_batch` (`name`, default empty)
-  and `rename_batch` (`batches/naming.py`), a request allowed in every phase. A name is one line
-  without control characters, at most 80 characters (`BATCH_NAME_LENGTH`), the spaces around it
-  dropped (`BatchName`, `invalid_request` otherwise); an empty name stores null, so the default
-  follows the batch again (also after `edit_batch` changes its scan folder). Names need not be
-  unique: the id stays the key, also in R2, and only this computer knows the name (a batch
-  adopted from another computer shows its default name). A rename is one conditional `UPDATE`
-  of its own column and takes no batch lock, so a batch is renamed while its upload runs; no
-  other request writes the column.
+  date alone. The default always passes the name checks, so a frontend can send it back as it
+  is: a character a name may not hold becomes a space, and a long folder's name is cut to keep
+  the name within 80 characters. A summary reads the scan folder from the stored payload without
+  validating the whole payload (`actions.stored_name`), so a payload of an odd shape still lists,
+  with the date alone. The name the user gave is the column `batches.name` (null: the default),
+  set by `create_batch` (`name`, default empty) and `rename_batch` (`batches/naming.py`), a
+  request allowed in every phase; a retry batch (`create_retry_batch`) copies its source's (null
+  stays null). A name is one line without control, format (bidi) or line and paragraph separator
+  characters (`BATCH_NAME_REFUSED_CATEGORIES`), at most 80 characters (`BATCH_NAME_LENGTH`), the
+  spaces around it dropped (`BatchName`, `invalid_request` otherwise); an empty name stores null,
+  so the default follows the batch again (also after `edit_batch` changes its scan folder).
+  Names need not be unique: the id stays the key, also in R2, and only this computer knows the
+  name (a batch adopted from another computer shows its default name). A rename is one
+  conditional `UPDATE` of its own column and takes no batch lock, so a batch is renamed while
+  its upload runs; no other request writes the column.
 - **One batch per selection**: each item carries its target languages; its audio is
   converted and uploaded once and transcribed once per language. The worker orders the work by
   language so each per-language alignment model is loaded once (§5.3).

@@ -79,11 +79,15 @@ class JobCommands:
             started = StartReviewRequest(action="start_review", batch_id=batch_id)
             self.send(batch_id, started, partial(self._review_started, batch_id))
 
-    def rename(self, batch_id: str, name: str) -> None:
-        """Give the job `name` (empty: its default name back); a name the request refuses sends nothing."""
+    def rename(self, batch_id: str, name: str, renamed: Callable[[], object]) -> None:
+        """Give the job `name` (empty: its default name back); `renamed` runs once the backend stored it.
+
+        A name the request refuses sends nothing; a refusal (a request in flight, an error) does
+        not call `renamed`.
+        """
         request = rename_request(batch_id, name)
         if request is not None:
-            self.send(batch_id, request, partial(self._changed, batch_id))
+            self.send(batch_id, request, partial(self._renamed, batch_id, renamed))
 
     def send(self, batch_id: str, request: Request, on_success: Succeeded) -> None:
         """Send a request about a job (refused while the job's previous one is in flight: a double click)."""
@@ -108,6 +112,11 @@ class JobCommands:
             self._outlet.show_error(confirmation_mismatch(request), None)
             return
         self.send(batch_id, confirmed, on_success)
+
+    def _renamed(self, batch_id: str, renamed: Callable[[], object], response: Response) -> None:
+        # First, so the reload `batches_changed` starts shows the stored name in place of the typed one.
+        renamed()
+        self._changed(batch_id, response)
 
     def _changed(self, batch_id: str, _response: Response) -> None:
         self._outlet.emit(BATCHES_CHANGED_SIGNAL, (batch_id,))

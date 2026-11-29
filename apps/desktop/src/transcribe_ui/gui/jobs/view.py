@@ -149,8 +149,8 @@ class JobsListView(QWidget):
             self.model.press(batch_id, button.key)
 
 
-# Called with the job's id and the typed name (empty: its default name back).
-type OnRename = Callable[[str, str], object]
+# Called with the job's id, the typed name (empty: its default name back) and what to do once it is stored.
+type OnRename = Callable[[str, str, Callable[[], object]], object]
 
 
 class NameLine(QWidget):
@@ -159,10 +159,10 @@ class NameLine(QWidget):
     The field shows the job's name (the user's, or its default); Rename (or Enter) sends the
     typed name while it differs from the shown one and makes a request (`rename_request`); an
     empty name gives the job its default name back. A reload keeps a name being typed (the field
-    modified since it was shown or sent).
+    modified since it was shown, until the backend stored it); opening a job starts afresh.
     """
 
-    def __init__(self, on_rename: OnRename, parent: QWidget) -> None:
+    def __init__(self, on_rename: OnRename, parent: QWidget | None = None) -> None:
         """Start empty and disabled; Rename calls `on_rename` with the job's id and the typed name."""
         super().__init__(parent)
         self._on_rename = on_rename
@@ -186,6 +186,13 @@ class NameLine(QWidget):
         self._batch_id = batch_id
         self._edited()
 
+    def opening(self, batch_id: str) -> None:
+        """Start afresh for a job being opened (also the one shown before): nothing typed is kept."""
+        self.field.setText("")
+        self._shown_name = ""
+        self._batch_id = batch_id
+        self._edited()
+
     def _name_field(self) -> QLineEdit:
         field = QLineEdit(self)
         field.setMaxLength(BATCH_NAME_LENGTH)
@@ -203,9 +210,11 @@ class NameLine(QWidget):
 
     def _rename(self) -> None:
         if self.rename_button.isEnabled():
-            self._on_rename(self._batch_id, self.field.text())
-            # Sent: the answer's reload shows the stored name (trimmed, or the default for an empty one).
-            self.field.setModified(False)
+            self._on_rename(self._batch_id, self.field.text(), self._stored)
+
+    def _stored(self) -> None:
+        # Stored: the reload that follows shows the stored name (trimmed, or the default for an empty one).
+        self.field.setModified(False)
 
 
 class JobHeaderView(QWidget):
@@ -240,7 +249,7 @@ class JobHeaderView(QWidget):
             self.title.setText(batch_id or "")
             self.summary.setText("")
             self.labels.setText("")
-            self.name.show_name("", batch_id or "")
+            self.name.opening(batch_id or "")
             return
         self.name.show_name(header.name, header.batch_id)
         title = tr("Job {batch_id}, created {created}")

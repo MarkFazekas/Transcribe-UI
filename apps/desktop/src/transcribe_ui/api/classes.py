@@ -13,7 +13,6 @@ from pydantic import AfterValidator, Field, JsonValue, NonNegativeInt, PositiveI
 from transcribe_ui.api.base import FrozenModel, LocalPath, SetPath, ToolPath, WhisperLanguage, check_distinct
 from transcribe_ui.batches import classes as batch_requests
 from transcribe_ui.batches import cloud_responses as cloud_batch_responses
-from transcribe_ui.batches import name_responses
 from transcribe_ui.batches import responses as batch_responses
 from transcribe_ui.cleanup import classes as cleanup_models
 from transcribe_ui.credentials.classes import (
@@ -311,7 +310,7 @@ type SuccessResponse = Annotated[
     | cloud_batch_responses.AdoptCloudBatchResponse
     | batch_responses.GetBatchResponse
     | batch_responses.SetBatchHiddenResponse
-    | name_responses.RenameBatchResponse
+    | batch_responses.RenameBatchResponse
     | RunUploadResponse
     | run_responses.PlanLaunchResponse
     | run_responses.LaunchWorkerResponse

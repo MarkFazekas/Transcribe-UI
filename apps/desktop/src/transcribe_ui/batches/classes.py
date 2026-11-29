@@ -9,7 +9,7 @@ from pydantic import AfterValidator, Field, NonNegativeInt, StringConstraints, m
 from transcribe_contracts.classes import BatchId, Ulid
 from transcribe_ui.api.base import FrozenModel, LocalPath, WhisperLanguage
 from transcribe_ui.discovery.classes import ScanSpec, SelectionOperation
-from transcribe_ui.state.constants import BATCH_NAME_LENGTH
+from transcribe_ui.state.constants import BATCH_NAME_LENGTH, BATCH_NAME_REFUSED_CATEGORIES
 
 
 def _unique(entries: Sequence[Hashable], what: str) -> None:
@@ -19,8 +19,8 @@ def _unique(entries: Sequence[Hashable], what: str) -> None:
 
 
 def _one_line(name: str) -> str:
-    if any(unicodedata.category(character) == "Cc" for character in name):
-        msg = "a name is one line of text, without control characters"
+    if any(unicodedata.category(character) in BATCH_NAME_REFUSED_CATEGORIES for character in name):
+        msg = "a name is one line of text, without control, format or separator characters"
         raise ValueError(msg)
     return name
 

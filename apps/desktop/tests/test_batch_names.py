@@ -1,29 +1,46 @@
 """A batch's name: the default `YYYYMMDD_<folder>`, a name given at creation, `rename_batch` (§3.3 "Names").
 
 The backend owns the default and the checks: the list, the job and `rename_batch` answer the
-name; an empty name gives the default back; a name over 80 characters, or with a control
-character, is refused as an invalid request; renaming works in every phase and needs no batch
-lock.
+name; an empty name gives the default back; a name over 80 characters, or with a control, format
+or separator character, is refused as an invalid request; the default always passes those
+checks; renaming works in every phase and needs no batch lock; the default follows the scan
+folder of `edit_batch`; a stored payload of an odd shape still lists, with the date alone.
 """
 
-from datetime import datetime
+import json
 
 import pytest
+from pydantic import JsonValue
 
 from support.batch_backend import Document, error_code, run, run_ok
-from support.batches import FIRST_BATCH_ID, MEDIA, SECOND_BATCH_ID, batch_request, create_request
+from support.batches import (
+    FIRST_BATCH_ID,
+    MEDIA,
+    MEDIA_ROOT,
+    SECOND_BATCH_ID,
+    batch_request,
+    composition,
+    create_request,
+)
+from support.fakes import FIXED_NOW
 from support.parity import Leg
 from transcribe_ui.api.base import PathFlavor
 from transcribe_ui.api.constants import ERROR_INVALID_REQUEST
+from transcribe_ui.batches.classes import RenameBatchRequest
 from transcribe_ui.batches.names import default_name, folder_name
 from transcribe_ui.state.constants import BATCH_NAME_LENGTH
+from transcribe_ui.state.models import BatchRow
 
 # The default name of the first batch: its creation date (from its id) and its scan folder.
 FIRST_DEFAULT = f"20261127_{MEDIA}"
 # A name the user gives.
 GIVEN = "Holiday 2025"
-# A creation time late on the day before the date of `FIRST_BATCH_ID`, in UTC.
-CREATED = datetime.fromisoformat("2026-11-26T23:30:00+00:00")
+# The date that starts the default names of the seeded batches (their ids').
+DATE = "20261127"
+# A folder name longer than a name may be.
+LONG_FOLDER = "f" * BATCH_NAME_LENGTH
+# The folder inside the media folder an edited selection is scanned in.
+MOVIES = "Movies"
 # The language of the batches.
 LANGUAGE = "en"
 # The request renaming a batch.
@@ -68,15 +85,35 @@ def test_the_folder_name_of_a_scan_root(scan_root: str, flavor: PathFlavor, fold
     assert folder_name(scan_root, flavor) == folder
 
 
-def test_the_default_name_takes_the_date_of_the_id() -> None:
-    """The date comes from the id (the local creation date); without one, from the creation time; `/` adds none."""
-    created = CREATED
-    names = (
-        default_name(FIRST_BATCH_ID, created, "Videos"),
-        default_name("adopted", created, "Videos"),
-        default_name(FIRST_BATCH_ID, created, ""),
-    )
-    assert names == ("20261127_Videos", "20261126_Videos", "20261127")
+@pytest.mark.parametrize(
+    ("folder", "name"),
+    [
+        ("Videos", f"{DATE}_Videos"),
+        ("", DATE),
+        ("two\nlines", f"{DATE}_two lines"),
+        ("line\u2028separator", f"{DATE}_line separator"),
+        ("\u202eright to left", f"{DATE}_right to left"),
+        (LONG_FOLDER, f"{DATE}_{LONG_FOLDER[: BATCH_NAME_LENGTH - len(DATE) - 1]}"),
+    ],
+)
+def test_the_default_name_is_a_valid_name(folder: str, name: str) -> None:
+    """The id's date and the folder's name; a character a name may not hold becomes a space; a long one is cut.
+
+    The default always passes the request's checks, so it can be sent back as it is.
+    """
+    shown = default_name(FIRST_BATCH_ID, folder)
+    request = RenameBatchRequest(action="rename_batch", batch_id=FIRST_BATCH_ID, name=shown)
+    assert (shown, request.name) == (name, name)
+
+
+def _store(leg: Leg, payload: dict[str, JsonValue]) -> None:
+    """Store the batch `SECOND_BATCH_ID` with `payload` as it is (a batch of another app version or computer)."""
+    with leg.ports.state.session() as session:
+        row = BatchRow(batch_id=SECOND_BATCH_ID, phase="composing", audio_deleted=False, hidden=False)
+        row.created_at = FIXED_NOW
+        row.updated_at = FIXED_NOW
+        row.payload = payload
+        session.add(row)
 
 
 def test_a_new_batch_has_its_default_name(batch_leg: Leg) -> None:
@@ -118,9 +155,19 @@ def test_rename_needs_no_batch_lock(batch_leg: Leg) -> None:
     assert _answered_name(renamed) == GIVEN
 
 
-@pytest.mark.parametrize("name", ["x" * (BATCH_NAME_LENGTH + 1), "two\nlines", "tab\tinside"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "x" * (BATCH_NAME_LENGTH + 1),
+        "two\nlines",
+        "tab\tinside",
+        "line\u2028separator",
+        "para\u2029graph",
+        "\u202eflip",
+    ],
+)
 def test_a_bad_name_is_refused(batch_leg: Leg, name: str) -> None:
-    """A name over 80 characters, or with a control character, is an invalid request; nothing changes."""
+    """Over 80 characters, or a control, format (bidi) or separator character: an invalid request; nothing changes."""
     run_ok(batch_leg, create_request(LANGUAGE, confirm_existing_languages=True))
     refused = run(batch_leg, batch_request(RENAME, name=name))
     assert (error_code(refused), _names(batch_leg)) == (ERROR_INVALID_REQUEST, [FIRST_DEFAULT])
@@ -130,3 +177,34 @@ def test_renaming_an_unknown_batch_is_refused(batch_leg: Leg) -> None:
     """A batch that does not exist is refused as not found."""
     refused = run(batch_leg, batch_request(RENAME, batch_id=SECOND_BATCH_ID, name=GIVEN))
     assert error_code(refused) == "batch_not_found"
+
+
+def test_a_windows_scan_root_names_its_folder(batch_leg: Leg) -> None:
+    """A batch scanned on Windows (a drive path) gets its folder's name in `get_batch` too."""
+    _store(batch_leg, {"scan_root": r"D:\Films\Holiday", "path_flavor": "windows", "languages": [LANGUAGE]})
+    got = run_ok(batch_leg, batch_request("get_batch", batch_id=SECOND_BATCH_ID))
+    assert _answered_name(got) == f"{DATE}_Holiday"
+
+
+def test_a_long_default_can_be_sent_back(batch_leg: Leg) -> None:
+    """A folder name too long for a name is cut; the listed default is accepted by `rename_batch` as it is."""
+    _store(batch_leg, {"scan_root": f"/media/{LONG_FOLDER}", "path_flavor": "posix", "languages": [LANGUAGE]})
+    listed = _names(batch_leg)
+    renamed = run_ok(batch_leg, batch_request(RENAME, batch_id=SECOND_BATCH_ID, name=listed[0]))
+    assert (len(listed[0]), _answered_name(renamed)) == (BATCH_NAME_LENGTH, listed[0])
+
+
+def test_an_odd_payload_still_lists(batch_leg: Leg) -> None:
+    """A stored payload without a scan folder of the known shape lists with the date alone; the others as ever."""
+    run_ok(batch_leg, create_request(LANGUAGE, confirm_existing_languages=True))
+    _store(batch_leg, {"scan_root": 1, "path_flavor": "mac", "languages": [LANGUAGE]})
+    assert sorted(_names(batch_leg)) == sorted([DATE, FIRST_DEFAULT])
+
+
+def test_the_default_follows_an_edited_scan_folder(batch_leg: Leg) -> None:
+    """Without a name of its own, a batch whose selection moves to another folder is named after it."""
+    run_ok(batch_leg, create_request(LANGUAGE, confirm_existing_languages=True))
+    folder = f"{MEDIA_ROOT}/{MOVIES}"
+    edited = {**composition(LANGUAGE, paths=(folder,), confirm_existing_languages=True), "scan": {"root": folder}}
+    run_ok(batch_leg, json.dumps({"action": "edit_batch", "batch_id": FIRST_BATCH_ID, **edited}))
+    assert _names(batch_leg) == [f"{DATE}_{MOVIES}"]

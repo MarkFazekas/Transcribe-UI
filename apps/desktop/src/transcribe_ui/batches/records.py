@@ -10,7 +10,6 @@ from pydantic import AwareDatetime, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from transcribe_ui.batches import choices, names
 from transcribe_ui.batches.actions import (
     NO_JOBS,
     ItemCounts,
@@ -25,7 +24,9 @@ from transcribe_ui.batches.actions import (
     placed_job_ids,
     retried_of,
     stored_cleanup_pending,
+    stored_name,
 )
+from transcribe_ui.batches.choices import choice_problem
 from transcribe_ui.batches.constants import ITEM_REVIEW_PHASES
 from transcribe_ui.batches.payloads import BatchPayload, ItemPayload, ItemPhase, JobKind, JobPayload, StoredComposition
 from transcribe_ui.batches.responses import BatchDetail, BatchItem, BatchSelection, BatchSummary, JobView
@@ -78,8 +79,7 @@ class StoredItem:
     def resolved(self) -> bool:
         """Return whether the item is probed without a problem and every job's choice fits it."""
         payload = self.payload
-        jobs = self.jobs
-        problems = [choices.choice_problem(payload, job.kind, job.payload) for job in jobs]
+        problems = [choice_problem(payload, job.kind, job.payload) for job in self.jobs]
         return all(problem is None for problem in problems)
 
     def in_review(self) -> bool:
@@ -158,7 +158,7 @@ def job_view(member: ItemPayload, job: StoredJob, *, retried: bool = False) -> J
         track_index=payload.track_index,
         stream_index=payload.stream_index,
         status=status,
-        resolved=choices.choice_problem(member, job.kind, payload) is None,
+        resolved=choice_problem(member, job.kind, payload) is None,
         result_error=payload.result_error,
         result_error_code=payload.result_error_code,
         flagged=flags.flagged,
@@ -205,7 +205,7 @@ def batch_summary(
     facts = batch_facts(row, item_counts, jobs, copying=copying, scope=scope)
     return BatchSummary(
         batch_id=row.batch_id,
-        name=names.batch_name(row, BatchPayload.model_validate(row.payload)),
+        name=stored_name(row),
         phase=cast("BatchPhase", row.phase),
         created_at=row.created_at,
         updated_at=row.updated_at,

@@ -3,9 +3,9 @@
 from transcribe_ui.api.ports import RequestContext
 from transcribe_ui.batches.classes import RenameBatchRequest
 from transcribe_ui.batches.constants import ALL_PHASES
-from transcribe_ui.batches.name_responses import RenameBatchResponse
 from transcribe_ui.batches.phases import load_batch, touch_batch
 from transcribe_ui.batches.records import stored_items, summary_of
+from transcribe_ui.batches.responses import RenameBatchResponse
 
 
 def rename_batch(request: RenameBatchRequest, context: RequestContext) -> RenameBatchResponse:

@@ -1,18 +1,19 @@
-"""A batch's name, shown instead of its id: the user's, or the default `YYYYMMDD_<folder>` (§3.3).
+"""A batch's default name, `YYYYMMDD_<folder>`, shown while the user gave none (architecture §3.3 "Names").
 
-The default is the batch's local creation date (from its id, `batch_YYYYMMDD_...`) and the name
-of the folder its files were chosen in (its scan root): `20261127_Videos`. A drive or share root
-gives its drive letter or share name, `/` the date alone. The name the user gave (`rename_batch`)
-replaces it; an empty name gives the default back.
+The default is the batch's local creation date (from its id, `batch_YYYYMMDD_...`) and the name of
+the folder its files were chosen in (its scan root): `20261127_Videos`. A drive or share root
+gives its drive letter or share name, `/` the date alone. It always passes `BatchName`, so the
+GUI and the CLI can send it back as it is: a character a name may not hold (a control character,
+a line or paragraph separator, an invisible format character) becomes a space, and a long
+folder's name is cut so the name keeps to `BATCH_NAME_LENGTH`.
 """
 
-from datetime import datetime
+import unicodedata
 from pathlib import PurePath, PurePosixPath, PureWindowsPath
 from typing import Literal
 
-from transcribe_ui.batches.constants import BATCH_ID_DATE, NAME_DATE_FORMAT, NAME_SEPARATOR
-from transcribe_ui.batches.payloads import BatchPayload
-from transcribe_ui.state.models import BatchRow
+from transcribe_ui.batches.constants import BATCH_ID_DATE_LENGTH, BATCH_ID_PREFIX, NAME_SEPARATOR
+from transcribe_ui.state.constants import BATCH_NAME_LENGTH, BATCH_NAME_REFUSED_CATEGORIES
 
 
 def folder_name(scan_root: str, path_flavor: Literal["windows", "posix"]) -> str:
@@ -25,15 +26,14 @@ def folder_name(scan_root: str, path_flavor: Literal["windows", "posix"]) -> str
     return drive.rsplit("/", 1)[-1]
 
 
-def default_name(batch_id: str, created_at: datetime, folder: str) -> str:
+def _shown(character: str) -> str:
+    return " " if unicodedata.category(character) in BATCH_NAME_REFUSED_CATEGORIES else character
+
+
+def default_name(batch_id: str, folder: str) -> str:
     """Return the default name of a batch: its creation date, then its folder's name (`20261127_Videos`)."""
-    found = BATCH_ID_DATE.match(batch_id)
-    date = found.group(1) if found else created_at.strftime(NAME_DATE_FORMAT)
-    return f"{date}{NAME_SEPARATOR}{folder}" if folder else date
-
-
-def batch_name(row: BatchRow, payload: BatchPayload) -> str:
-    """Return the name a batch is shown with: the user's, else its default name."""
-    if row.name:
-        return row.name
-    return default_name(row.batch_id, row.created_at, folder_name(payload.scan_root, payload.path_flavor))
+    date = batch_id.removeprefix(BATCH_ID_PREFIX)[:BATCH_ID_DATE_LENGTH]
+    room = BATCH_NAME_LENGTH - len(date) - len(NAME_SEPARATOR)
+    cleaned = "".join(map(_shown, folder)).strip()
+    shown = cleaned[:room].strip()
+    return f"{date}{NAME_SEPARATOR}{shown}" if shown else date
