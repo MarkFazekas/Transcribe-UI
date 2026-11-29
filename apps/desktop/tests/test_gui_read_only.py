@@ -23,7 +23,7 @@ from support.runpod import NO_CREDENTIALS, READ_ONLY_SCOPES, TEST_R2, Cloud
 from support.runpod_api import FAKE_API_KEY, FakeSettings
 from support.runs import RunsWorld
 from transcribe_ui.api.backend import Backend
-from transcribe_ui.credentials.classes import StoreCredentialsRequest
+from transcribe_ui.credentials.classes import CredentialName, StoreCredentialsRequest
 from transcribe_ui.gui.activity import Activity
 from transcribe_ui.gui.cloud.sections import KeyBanner
 from transcribe_ui.gui.cloud.view import CloudPage
@@ -100,8 +100,8 @@ def _read_only_cloud() -> Cloud:
     return Cloud(credentials=NO_CREDENTIALS, settings=FakeSettings(scopes=READ_ONLY_SCOPES))
 
 
-def _stores(area: Area) -> list[dict[str, str]]:
-    return [dict(request.given()) for request in area.executor.sent if isinstance(request, StoreCredentialsRequest)]
+def _stores(area: Area) -> list[dict[CredentialName, str]]:
+    return [request.given() for request in area.executor.sent if isinstance(request, StoreCredentialsRequest)]
 
 
 def test_save_asks_about_a_read_only_key(make_area: Areas) -> None:
