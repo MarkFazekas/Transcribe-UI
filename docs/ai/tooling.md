@@ -47,10 +47,10 @@ uv run mypy <member src dirs>
 uv run pytest <member tests dir>
 ```
 
-`uv run scripts/check.py [--fix] [--only {lint,test}] [--slowest] [target ...]` runs all of
-these per target in parallel (the repo tooling and each workspace member at the same time;
-steps within a target run in order, with a separate mypy cache per target and platform) and
-prints one block per target with each step's time; a failed step prints its output.
+`uv run scripts/check.py [--fix] [--only {lint,test}] [--slowest] [--split N/M] [target ...]`
+runs all of these per target in parallel (the repo tooling and each workspace member at the same
+time; steps within a target run in order, with a separate mypy cache per target and platform)
+and prints one block per target with each step's time; a failed step prints its output.
 
 - `--only lint`: ruff format --check, ruff check, flake8, mypy and (desktop) the catalog check.
   `--only test`: pytest only. Default: both (local use and the agents). `--fix` belongs to the
@@ -91,12 +91,15 @@ prints one block per target with each step's time; a failed step prints its outp
   runners (its pytest step took ~450 s of a ~9 min job; Ubuntu's ~4.4 min leg stays whole). The
   default `duration_based_chunks` algorithm cuts the suite, in collection order, into
   contiguous chunks of about equal recorded time, so a module's tests and fixtures mostly stay
-  in one shard; the shards together are exactly the full suite, each test in one shard
-  (checked by comparing `pytest --collect-only -q` of both groups with the unsplit collection).
+  in one shard; the shards together are exactly the full suite, each test in one shard, by
+  pytest-split's construction (checked once by comparing `pytest --collect-only -q` of both
+  groups with the unsplit collection; no test guards it).
   A test missing from the file counts as the average recorded duration, so a stale file only
-  costs balance, never coverage. Refresh it after larger test changes (Linux timings are fine;
-  the shards only need the ratios; `--store-durations` works under xdist, the controller writes
-  the file last; `--clean-durations` drops removed tests):
+  costs balance, never coverage. Durations recorded on Linux balance the Windows shards well
+  enough (the shards only need the ratios); regenerate the file from a Windows run when the two
+  Windows shards' times drift more than about 20% apart. Refresh it after larger test changes
+  too (`--store-durations` works under xdist, the controller writes the file last;
+  `--clean-durations` drops removed tests):
   `uv run pytest -q -n auto --dist load apps/desktop/tests --store-durations --clean-durations
   --durations-path apps/desktop/tests/.test_durations`.
 - Random orders (pytest-randomly, seven seeds, both OSes) and `load`/`loadfile` runs found no
@@ -352,7 +355,8 @@ only the next `main` run would build it. `scripts/tests/test_release_desktop_sco
 `scope`'s `relevant` and its whole `decide` step with bash over a table of paths (every data
 pattern of the PyInstaller hook, every script in `scripts/`, plus paths that must not build) and
 checks that the push `paths:` list builds every path a pull request builds; a new hook data
-pattern or script fails it until the table classifies it.
+pattern or script fails it until the table classifies it. `ci.yml`'s `tooling` filter lists the
+workflow and the hook, so a change to either runs it.
 
 Deployment credentials live in GitHub environments whose deployment branch policy allows only
 `main`, so jobs on other branches (even with an edited workflow) never receive them:

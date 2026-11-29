@@ -54,6 +54,9 @@ jobs:
               - LICENSE
               - CLAUDE.md
               - apps/desktop/src/transcribe_ui/api/routes.py
+              # Read by the scope test (scripts/tests/test_release_desktop_scope.py).
+              - .github/workflows/release-desktop.yml
+              - apps/desktop/packaging/hooks/hook-transcribe_ui.py
             contracts:
               - *shared
               - packages/contracts/**
