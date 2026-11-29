@@ -13,6 +13,7 @@ from typing import override
 
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QSize, Qt, Signal
 from PySide6.QtGui import QPainter
+from PySide6.QtGui import Qt as GuiQt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QListView,
@@ -72,7 +73,7 @@ class IndentedNavigationDelegate(NavigationDelegate):
 
 @dataclass(frozen=True)
 class SubEntry:
-    """An entry below a page: its text, what screen readers say for it, and its tooltip."""
+    """An entry below a page: its text, what screen readers say for it, and its tooltip (plain text)."""
 
     title: str
     accessible_name: str
@@ -161,7 +162,8 @@ class NavigationList(QListWidget):
             self.insertItem(row, _entry(key, shown.title, SUB_LEVEL))
         entry = self.item(row)
         entry.setText(shown.title)
-        entry.setToolTip(shown.tooltip)
+        # As plain text: a job named `<b>x</b>` shows literally.
+        entry.setToolTip(GuiQt.convertFromPlainText(shown.tooltip))
         entry.setData(Qt.ItemDataRole.AccessibleTextRole, shown.accessible_name)
 
     def _chosen(self, index: QModelIndex | QPersistentModelIndex) -> None:

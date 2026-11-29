@@ -1,7 +1,7 @@
 """The main window over the seeded scenarios, with the pages of a job's steps shown in turn (plan m8 M8.12)."""
 
 import sys
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import closing, contextmanager
 from pathlib import Path
 from types import MappingProxyType
@@ -18,6 +18,7 @@ from support.gui import window_over
 from support.jobs import scenario_ports
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.gui.constants import PAGE_JOBS, PAGE_NEW_JOB
+from transcribe_ui.gui.executor import RequestRunner
 from transcribe_ui.gui.jobs.view import JobsPage
 from transcribe_ui.gui.review.view import ReviewPage
 from transcribe_ui.gui.selection.view import NewJobPage
@@ -34,16 +35,25 @@ SMALL_SCREEN_ROOM = (1280, 672)
 NO_NAMES: Mapping[str, str] = MappingProxyType({})
 
 
+def _as_is(backend: Backend) -> RequestRunner:
+    return backend
+
+
 @contextmanager
-def scenario_window(qtbot: QtBot, tmp_path: Path, names: Mapping[str, str] = NO_NAMES) -> Iterator[MainWindow]:
+def scenario_window(
+    qtbot: QtBot,
+    tmp_path: Path,
+    names: Mapping[str, str] = NO_NAMES,
+    runner: Callable[[Backend], RequestRunner] = _as_is,
+) -> Iterator[MainWindow]:
     """Show the main window over a database of every scenario's batch (`support.actions`) for the block.
 
     `names` gives scenarios (by scenario name) a name of their own; the others show their default
-    name, the same for every scenario (one date, one scan folder). Its start-up steps are run;
-    afterwards (also when the block failed) the calls still running are waited for and the
-    database is closed. A GUI test
-    module's `window` fixture wraps it (the desktop `conftest.py` stays free of Qt: the release's
-    media tests load it on a runner without Qt's libraries).
+    name, the same for every scenario (one date, one scan folder). The window sends its requests
+    to what `runner` makes of the backend (the backend itself by default). Its start-up steps are
+    run; afterwards (also when the block failed) the calls still running are waited for and the
+    database is closed. A GUI test module's `window` fixture wraps it (the desktop `conftest.py`
+    stays free of Qt: the release's media tests load it on a runner without Qt's libraries).
     """
     ports = scenario_ports(tmp_path)
     with ports.state.session() as session:
@@ -52,7 +62,7 @@ def scenario_window(qtbot: QtBot, tmp_path: Path, names: Mapping[str, str] = NO_
             assert row is not None
             row.name = name
     with closing(ports.state):
-        window = window_over(qtbot, Backend(ports), tmp_path)
+        window = window_over(qtbot, runner(Backend(ports)), tmp_path)
         window.context.hooks.run()
         try:
             yield window

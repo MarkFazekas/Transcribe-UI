@@ -490,32 +490,35 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   below, and the step bar at the very bottom. Pages are marked whether they need the database
   (Settings does not).
   - Small screens (M8.12; main session for the architect: the main window fits a 1280x720
-    screen area): `PageArea` shows every page in a frameless scroll area (`pages.scrolled`; a page
-    that is a scroll area itself, Cloud, as it is). A page fills the area while the window is large
-    enough and scrolls when it is smaller, so no page sets the window's least size; no page's
-    scroll area is a Tab stop (Cloud's own neither). Measured offscreen, the pages' own least size went from 950x650 (the New
-    job page's width, the Settings page's height) to 357x252, and 357x266 with Windows-like
-    padded controls. The window's least size is then `MINIMUM_WINDOW_SIZE`, 800x560 (usable with
-    the pages scrolling, inside 1280x720 with the frame and the taskbar); it opens at
-    `DEFAULT_WINDOW_SIZE`, 1200x760, less on a smaller screen (its available area minus
-    `WINDOW_FRAME_ROOM` for the frame), never below the least size (`shell.opening_size`,
-    `show_on_screen` in `run_gui`). A test checks the least size with Qt's style and a padded
-    one, and writes the measured sizes and the screen's room to its output.
+    screen area): `PageArea` shows every page in a frameless scroll area (`pages.scrolled`; a
+    page that is a scroll area itself, Cloud, as it is). A page fills the area while the window
+    is large enough and scrolls when it is smaller, so no page sets the window's least size; no
+    page's scroll area is a Tab stop (Cloud's own neither). Measured offscreen, the pages' own
+    least size went from 950x650 (the New job page's width, the Settings page's height) to
+    357x252, and 357x266 with Windows-like padded controls. The window's least size is then
+    `MINIMUM_WINDOW_SIZE`, 800x560 (usable with the pages scrolling, inside 1280x720 with the
+    frame and the taskbar); it opens at `DEFAULT_WINDOW_SIZE`, 1200x760, less on a smaller
+    screen (its available area minus `WINDOW_FRAME_ROOM` for the frame), never below the least
+    size (`shell.opening_size`, `show_on_screen` in `run_gui`). A test checks the least size with
+    Qt's style and a padded one, and writes the measured sizes and the screen's room to its
+    output.
   - The navigation (`gui/navigation/`, M8.12; the architect: "the batch-specific part should be
     indented"): a page's entry can have one entry below it, indented by the style's tree
     indentation (`PM_TreeViewIndentation`) and painted by `NavigationDelegate` like any entry
     (the selected one's tint and mark move in with it). While the Jobs page shows a job (its
-    page or its review and upload), the job's name (M8.13: `BatchSummary.name` as the page or the
-    review loaded it, the id while it loads) is that entry below Jobs
-    (`navigation/job_entry.py`, following the Jobs page's stack, `open_job`, `open_review` and
-    the two pages' loads, so also a rename), selected while the Jobs page shows. Choosing Jobs itself (a click, or Enter:
-    the list's `clicked` and `activated`, `NavigationList.page_entry_chosen`; on macOS the
-    activation key is Cmd+O, Return does not activate) shows the list (as
-    All jobs does), which removes the entry; moving the current entry (the arrow keys,
-    `show_page`) only shows the page, so the job's entry stays reachable by keyboard and
-    `show_page(PAGE_JOBS)` selects it while there is one. `PageArea` maps entries to pages by
-    key, not by row. Entries are never wider than the list (no sideways scrolling): a longer
-    text is elided in the middle; the job's entry has its name and id as tooltip and
+    page or its review and upload), the job's name (M8.13: `BatchSummary.name` as the job page
+    loaded it, else as the review did, the id while it loads; only the job page renames a job
+    and loads it again after a rename, while the review may still hold the job as it loaded it
+    before) is that entry below Jobs (`navigation/job_entry.py`, following the Jobs page's stack,
+    `open_job`, `open_review` and the two pages' loads, so also a rename), selected while the
+    Jobs page shows. Choosing Jobs itself (a click, or Enter: the list's `clicked` and
+    `activated`, `NavigationList.page_entry_chosen`; on macOS the activation key is Cmd+O, Return
+    does not activate) shows the list (as All jobs does), which removes the entry; moving the
+    current entry (the arrow keys, `show_page`) only shows the page, so the job's entry stays
+    reachable by keyboard and `show_page(PAGE_JOBS)` selects it while there is one. `PageArea`
+    maps entries to pages by key, not by row. Entries are never wider than the list (no sideways
+    scrolling): a longer text is elided in the middle; the job's entry has its name and id as
+    tooltip (the id alone while it loads; plain text, so a name with markup shows as typed) and
     "Job <name>" as its accessible name.
 - **Step header** (`gui/steps/`; Qt-free `viewmodel.py`, `colours.py`): the four steps 1 Files, 2
   Review & upload, 3 Transcription, 4 Download, rendered from the job's `stage` (steps before it
@@ -565,9 +568,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (or any job); it shows the job's name in a field with Rename (`NameLine`, M8.13: Rename or
     Enter sends `rename_batch` while the typed name differs from the shown one and makes a
     request, `commands.rename_request`; an empty name gives the default back; a reload keeps a
-    name being typed until the backend stored it, and opening a job starts afresh; the answer
-    emits `batches_changed`), the id and the creation time, the
-    step header, the phase, counts, languages and labels, and one
+    name being typed until the backend stored it, also one typed while another was sent, and
+    opening a job starts afresh; the answer emits `batches_changed`), the id and the creation
+    time, the step header, the phase, counts, languages and labels, and one
     row per transcription: file, language, kind, status, the reason of a failure (the catalog
     text of `result_error_code`, else the worker's own `result_error`), the file's phase and
     problem, its path. A careful-advised transcription's reason is what repeats most ("“blah”
@@ -1282,8 +1285,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   validating the whole payload (`actions.stored_name`), so a payload of an odd shape still lists,
   with the date alone. The name the user gave is the column `batches.name` (null: the default),
   set by `create_batch` (`name`, default empty) and `rename_batch` (`batches/naming.py`), a
-  request allowed in every phase; a retry batch (`create_retry_batch`) copies its source's (null
-  stays null). A name is one line without control characters or line and paragraph separators
+  request allowed in every phase; a retry batch (`create_retry_batch`) copies its source's as it
+  is when the retry batch is created (null stays null). A name is one line without control characters or line and paragraph separators
   (`BATCH_NAME_REFUSED_CATEGORIES`) and without bidirectional controls (directional marks,
   embedding, override and isolate controls: `BATCH_NAME_REFUSED_CHARACTERS`); other format
   characters stay allowed (the zero-width joiners of Persian, Indic scripts and emoji sequences,
