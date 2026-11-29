@@ -10,23 +10,18 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import pytest
 
 from support.batches import FILM
+from support.buckets import shared_r2_clients
 from support.upload import change_source
 from transcribe_ui.api.ports import CancelFlag, CancelToken, Ports, RequestContext
-from transcribe_ui.credentials.classes import R2Credentials
 from transcribe_ui.media.classes import ConvertedAudio, ProbeResult
 from transcribe_ui.media.ports import MediaTools
 from transcribe_ui.runs.cloud import open_store
-from transcribe_ui.storage.client import ClientLimits, r2_client
 from transcribe_ui.storage.multipart import UploadProgress
 from transcribe_ui.storage.r2 import ObjectInfo, ObjectStore
-
-if TYPE_CHECKING:
-    from types_boto3_s3.client import S3Client
 
 
 class Crash(BaseException):  # noqa: WPS418 -- like a real kill, it must pass the backend's `except Exception`
@@ -149,44 +144,6 @@ class TripMedia:
 def trip_media(ports: Ports) -> Ports:
     """Wrap the ports' media tools in `TripMedia` (its wire is replaced per attempt), with shared R2 clients."""
     return replace(shared_r2_clients(ports), media=TripMedia(ports.media))
-
-
-def shared_r2_clients(ports: Ports) -> Ports:
-    """Make the ports reuse one R2 client per connection settings, whatever the bucket.
-
-    Building a boto3 client loads the S3 service model (the app builds one per request); the
-    interruption tests send hundreds of requests, each attempt on its own bucket, so they reuse
-    the clients. A client is not tied to a bucket: the object store names the bucket per call.
-    """
-    return replace(ports, r2_clients=_shared_client)
-
-
-# What a client is built from: the endpoint, the key pair and the limits (not the bucket).
-type _ClientKey = tuple[str, str, str, ClientLimits]
-
-
-class _ClientCache:
-    """R2 clients of the interruption tests, by connection settings (single-threaded tests only)."""
-
-    def __init__(self) -> None:
-        """Start empty."""
-        self.clients: dict[_ClientKey, S3Client] = {}
-
-    def __call__(self, credentials: R2Credentials, limits: ClientLimits) -> "S3Client":
-        """Return the client of the settings, built on first use."""
-        key = (
-            str(credentials.endpoint_url),
-            credentials.access_key_id.get_secret_value(),
-            credentials.secret_access_key.get_secret_value(),
-            limits,
-        )
-        if key not in self.clients:
-            self.clients[key] = r2_client(credentials, limits)
-        return self.clients[key]
-
-
-# The shared clients.
-_shared_client = _ClientCache()
 
 
 # Builds the object store `run_upload` uses from the one `open_store` opened.

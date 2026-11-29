@@ -11,10 +11,10 @@ from pydantic import ValidationError
 
 from support.batch_backend import error_code, error_of
 from support.batches import FILM, FIRST_BATCH_ID, SECOND_BATCH_ID, batch_request, seeded_keys
-from support.buckets import create_bucket
+from support.buckets import create_bucket, shared_r2_clients
 from support.credentials import TEST_BUCKET, moto_bucket
 from support.fakes import FIXED_NOW
-from support.interrupt import Crash, TripStore, Tripwire, patch_upload_store, shared_r2_clients
+from support.interrupt import Crash, TripStore, Tripwire, patch_upload_store
 from support.runs import RunsWorld, seed_uploaded
 from support.storage import store_client
 from support.upload import bucket_state, outcome_of, recorded_keys, review, upload, upload_world

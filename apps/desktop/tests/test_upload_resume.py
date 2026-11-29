@@ -136,6 +136,7 @@ def test_interrupt_after_every_step_then_resume(
                     # A cancel after the last check comes too late: the upload finished.
                     assert _resumed(world, monkeypatch) == READY, at
                 assert _final(world, name) == reference, at
+    template.assert_tree_unchanged()
     assert at > MIN_CALLS
     interrupted = "cancelled" if cancel else "crashed"
     assert endings - {READY} == {interrupted}

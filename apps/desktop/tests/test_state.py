@@ -10,7 +10,7 @@ from contextlib import closing
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
-from typing import Final
+from typing import Any, ClassVar, Final
 
 import pytest
 from alembic import command as alembic_command
@@ -21,6 +21,7 @@ from sqlalchemy import select
 
 from support.fakes import FIXED_NOW, TEST_RUNS_LOCK_WAIT_S, app_paths_under, seeded_ports
 from support.routes import database_routes
+from transcribe_ui.api import wiring
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.classes import ErrorBody, ErrorResponse, GetAppInfoRequest, Response
 from transcribe_ui.api.schema import response_adapter
@@ -111,10 +112,24 @@ def test_fresh_start_creates_and_migrates_the_database(tmp_path: Path) -> None:
     assert _sqlite_value(database_file, "SELECT version_num FROM alembic_version") == HEAD
 
 
-def test_app_commits_survive_a_power_loss(tmp_path: Path) -> None:
-    """The app's state flushes every commit to disk (`synchronous` FULL); the test ports skip the flush."""
+class _RecordingState(LocalState):
+    """The `LocalState` the wiring builds, kept for the test."""
+
+    built: ClassVar[list[LocalState]] = []
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:  # noqa: ANN401 -- passed on unchanged
+        """Build the state and keep it."""
+        super().__init__(*args, **kwargs)
+        self.built.append(self)
+
+
+def test_app_commits_survive_a_power_loss(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app's state (as `build_backend` wires it) flushes every commit to disk; the test ports skip the flush."""
+    monkeypatch.setattr(wiring, "LocalState", _RecordingState)
+    monkeypatch.setattr(_RecordingState, "built", [])
+    wiring.build_backend(app_paths_under(tmp_path / "app"))
     synchronous = []
-    for state in (LocalState(app_paths_under(tmp_path / "app")), seeded_ports(tmp_path / "tests").state):
+    for state in (*_RecordingState.built, seeded_ports(tmp_path / "tests").state):
         with closing(state), state.open_database().engine.connect() as connection:
             synchronous.append(connection.exec_driver_sql("PRAGMA synchronous").scalar())
     assert synchronous == [SYNCHRONOUS_FULL, SYNCHRONOUS_NORMAL]

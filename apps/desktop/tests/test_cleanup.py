@@ -212,4 +212,5 @@ def test_cleanup_interrupted_at_every_call_resumes(
             if not _killed_then_resumed(template, tmp_path, monkeypatch, Tripwire(at=at, after=after)):
                 break
             fired += 1
+    template.assert_tree_unchanged()
     assert fired >= MIN_CLEANUP_CALLS

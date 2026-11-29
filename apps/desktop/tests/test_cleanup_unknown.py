@@ -11,11 +11,11 @@ import pytest
 
 from support.batch_backend import error_code, error_of
 from support.batches import FIRST_BATCH_ID
-from support.buckets import create_bucket
+from support.buckets import create_bucket, shared_r2_clients
 from support.cleanup import AUDIO, CLEANUP, EVERYTHING, cleanup_document, keys_under, patch_store, seed_world, send
 from support.confirm import confirmed_document
 from support.credentials import moto_bucket
-from support.interrupt import Crash, TripStore, Tripwire, shared_r2_clients
+from support.interrupt import Crash, TripStore, Tripwire
 from support.launch import FOREIGN_BATCH_ID, foreign_manifest, ok_as, write_foreign
 from support.runs import JSON_TYPE, RUN_ID, RunsWorld
 from support.upload import upload_world
