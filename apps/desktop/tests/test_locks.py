@@ -113,6 +113,20 @@ def test_runs_lock_wait_stops_on_cancel() -> None:
     assert (waiting.asked, flag.is_cancelled()) == (1, True)
 
 
+def _fail_on_hold() -> None:
+    message = "the simulated launch failed"
+    raise ValueError(message)
+
+
+def test_a_failing_holder_raises_its_error() -> None:
+    """An error of the holder's `on_hold` reaches the test (not a "did not take the lock"); the lock is free again."""
+    locks = LockRegistry(runs_wait_s=THREAD_TIMEOUT_S)
+    with pytest.raises(ValueError, match="simulated launch"), runs_lock_held(locks, _fail_on_hold):
+        pytest.fail("the block ran although the holder failed")
+    with locks.runs():
+        assert locks.holds_runs()
+
+
 def test_try_batch_skips_a_busy_batch() -> None:
     """`try_batch` takes a free batch lock and yields False for a held one, which it leaves held."""
     locks = LockRegistry()

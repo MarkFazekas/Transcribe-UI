@@ -4,8 +4,12 @@ Qt-free. One per batch, kept while the window lives, so the dialog reopens with 
 choices. The first opening loads the settings (`get_settings`) and the batch (`get_batch`) side
 by side and, once both answered, pre-fills the choices from the settings' placement defaults
 (`mirror` for a job uploaded from another computer: the summary's `adopted`); only then does it plan,
-so no plan of choices about to change is sent. Every later opening loads the batch (for the
-step header) and the plan.
+so no plan of choices about to change is sent. Choices the user made before the answers stay (the
+settings then pre-fill nothing), but the job's `mirror` still applies. If that first batch load
+failed, the first batch summary that loads later (a plan's, or Retry's batch) still sets `mirror`;
+either way not once the user chose a strategy. Every later opening loads the batch (for the step header) and the plan.
+A reload stays consistent when an executor answers at once (a batch or plan answer that changes
+the choices reloads them, and the outer reload sends no second plan).
 Each change of a choice asks for the plan again (`plan_download`, or for a custom plan the
 `check_only` import of its file), latest wins, so the table always shows what the download would
 do with the current choices; the folder count and level ticks wait `PLAN_DELAY_MS` for the next
@@ -27,12 +31,13 @@ from transcribe_ui.gui.download.export import PlanExport
 from transcribe_ui.gui.download.form import (
     DownloadForm,
     FormChanges,
+    batch_choices,
     download_request,
     first_choices,
     form_hint,
     plan_request,
 )
-from transcribe_ui.gui.download.loading import Deferral, Loaded, after_load, failed_some
+from transcribe_ui.gui.download.loading import Deferral, Loaded, after_load, failed_some, plan_asked
 from transcribe_ui.gui.download.running import DownloadOutlet, DownloadRun
 from transcribe_ui.gui.executor import CallHandle, Executor, LatestChannel
 from transcribe_ui.gui.viewmodel import ViewModel
@@ -87,22 +92,29 @@ class DownloadModel(ViewModel):
         state = self._state
         self._deferral.cancel()
         state.generation += 1
+        generation = state.generation
         if state.plan_call is not None:
             state.plan_call.cancel()
             state.plan_call = None
         if batch:
             loaded = GetBatchRequest(action="get_batch", batch_id=self.batch_id)
             self._loads.send(constants.BATCH_KEY, loaded, partial(self._loaded, None))
+            if state.generation != generation:
+                # Answered at once (a synchronous executor), the batch changed the choices: their reload planned.
+                return
         request = plan_request(self.batch_id, self.form, self.plan_path)
-        self.loaded = replace(self.loaded, loading=request is not None)
+        self.loaded = plan_asked(self.loaded, planning=request is not None)
         self.changed()
         if request is None:
             return
         if soon:
             self._deferral.call_later(partial(self.reload, batch=False))
             return
-        answered = partial(self._loaded, state.generation)
-        state.plan_call = self._loads.send(constants.PLAN_KEY, request, answered)
+        answered = partial(self._loaded, generation)
+        call = self._loads.send(constants.PLAN_KEY, request, answered)
+        if state.generation == generation:
+            # Otherwise the plan, answered at once, changed the choices, and their reload keeps its own call.
+            state.plan_call = call
 
     def edit(self, *, soon: bool = False, **changes: Unpack[FormChanges]) -> None:
         """Take changed choices and ask for their plan (`soon`: after the delay, for steps and ticks in a row)."""
@@ -111,6 +123,7 @@ class DownloadModel(ViewModel):
             return
         if form.strategy != self.form.strategy:
             self.export.clear()
+            self._state.strategy_pending = False
         self.form = form
         self._state.edited = True
         self.reload(batch=False, soon=soon)
@@ -158,6 +171,11 @@ class DownloadModel(ViewModel):
         state.filled = True
         if not state.edited:
             self.form = first_choices(state.settings, state.first_batch)
+        summary = self.loaded.summary
+        if state.strategy_pending and summary is not None:
+            # Choices the user made meanwhile stay, but the job's strategy applies unless one was chosen.
+            state.strategy_pending = False
+            self.form = batch_choices(self.form, summary)
         self.reload(batch=state.changed_meanwhile)
 
     def _loaded(self, generation: int | None, response: Response) -> None:
@@ -165,6 +183,12 @@ class DownloadModel(ViewModel):
         if generation is None or generation == self._state.generation:
             self.loaded = after_load(self.loaded, response)
             self.changed()
+        state = self._state
+        summary = self.loaded.summary
+        if state.filled and state.strategy_pending and summary is not None:
+            # The pre-fill had no batch: its first summary sets the strategy (planned again if it changed).
+            state.strategy_pending = False
+            self.edit(strategy=batch_choices(self.form, summary).strategy)
 
     def _downloaded(self, response: Response) -> None:
         # Whatever the answer (done, stopped, failed), outcomes may have been recorded: every page
@@ -189,6 +213,9 @@ class _ModelState:
     settings: Response | None = None
     first_batch: Response | None = None
     filled: bool = False
+    # The job's strategy (`mirror` for another computer's job) waits for the batch's summary: the
+    # pre-fill sets it, or the first summary that loads after it; not once the user chose a strategy.
+    strategy_pending: bool = True
     # The batch changed elsewhere before the pre-fill: it loads the batch again then.
     changed_meanwhile: bool = False
     # The user changed a choice (a late settings answer then pre-fills nothing).

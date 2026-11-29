@@ -32,6 +32,7 @@ from transcribe_worker.entry.constants import (
 from transcribe_worker.entry.pod_api import PodApiError, RunpodPodApi, terminate_until_gone
 from transcribe_worker.entry.supervisor import EntryPorts, run_with_timeout, supervise
 from transcribe_worker.entry.watchdog import watch
+from transcribe_worker.pipeline.constants import ENV_WORK_DIR
 
 POD_ID = "pod_test123"
 API_KEY = "test-key"
@@ -474,10 +475,12 @@ def test_protocol_errors_are_pod_api_errors(monkeypatch: pytest.MonkeyPatch) -> 
     assert "secret" not in str(caught.value)
 
 
-def _clean_env(base_url: str) -> dict[str, str]:
-    """Environment of the real entry: nothing inherited except what Python needs."""
+def _clean_env(base_url: str, work_dir: Path) -> dict[str, str]:
+    """Environment of the real entry: nothing inherited except what Python needs; its own work folder."""
     inherited = {name: os.environ[name] for name in ("PATH", "SYSTEMROOT") if name in os.environ}
     return inherited | {
+        # Not the shared default below /tmp: tests on parallel xdist workers would share it.
+        ENV_WORK_DIR: str(work_dir),
         "RUNPOD_POD_ID": POD_ID,
         "RUNPOD_API_KEY": API_KEY,
         "RUNPOD_API_BASE_URL": base_url,
@@ -498,7 +501,7 @@ def _kill_watchdog(stderr: str) -> None:
 
 @contextmanager
 def _entry_process(base_url: str, log: Path) -> Iterator[subprocess.Popen[bytes]]:
-    """Start the real entry with its stderr in `log`; afterwards kill it if still running and its watchdog.
+    """Start the real entry (its work folder next to `log`) with its stderr in `log`; afterwards kill it and its watchdog.
 
     A file, not a pipe: the watchdog inherits stderr and sleeps until MAX_RUNTIME_S, so reading a
     pipe to its end would wait for the watchdog, not for the entry.
@@ -506,7 +509,7 @@ def _entry_process(base_url: str, log: Path) -> Iterator[subprocess.Popen[bytes]
     with log.open("wb") as stderr:
         process = subprocess.Popen(
             [sys.executable, "-m", "transcribe_worker.entry.supervisor"],
-            env=_clean_env(base_url),
+            env=_clean_env(base_url, log.parent / "work"),
             stderr=stderr,
         )
     with ExitStack() as cleanup:

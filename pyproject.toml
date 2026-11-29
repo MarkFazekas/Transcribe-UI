@@ -32,10 +32,10 @@ dev = [
     "pytest-mock>=3.15.1",
     # Parallel test runs (scripts/check.py runs pytest with `-n auto`).
     "pytest-xdist>=3.8.0",
+    # Cross-process lock of the xdist workers' shared test data (the desktop's `large_tree`).
+    "filelock>=4.3.1",
     # Duration-based shards of a suite (`scripts/check.py --split N/M`; the Windows desktop leg in CI).
     "pytest-split>=0.11.0",
-    # Random test order, off by default (`-p no:randomly`); opt in with `-p randomly` to find order dependencies.
-    "pytest-randomly>=5.1.0",
     # GUI tests (qtbot, offscreen); added for all of M6 by M6.2.
     "pytest-qt>=4.5.0",
     "moto[s3]>=5.2.3",
@@ -171,17 +171,7 @@ docstring-code-format = true
 
 [tool.pytest.ini_options]
 # importlib mode: several workspace members have `tests/` dirs without `__init__.py`.
-addopts = [
-    "--strict-markers",
-    "--strict-config",
-    "-ra",
-    "--import-mode=importlib",
-    "-m",
-    "not integration",
-    # pytest-randomly stays off: tests run in file order unless `-p randomly` turns it on.
-    "-p",
-    "no:randomly",
-]
+addopts = ["--strict-markers", "--strict-config", "-ra", "--import-mode=importlib", "-m", "not integration"]
 xfail_strict = true
 # The desktop tests import their helpers as `support.*` (importlib mode adds no test dir to sys.path);
 # the tooling tests import the scripts they test as top-level modules.
