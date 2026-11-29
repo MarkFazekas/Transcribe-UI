@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import override
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
@@ -66,6 +67,8 @@ class CloudPage(QScrollArea):
         super().__init__(parent)
         self._models = models
         self.setWidgetResizable(True)
+        # Not a Tab stop of its own, as the other pages' scroll areas (`pages.scrolled`).
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         body = QWidget(self)
         layout = QVBoxLayout(body)
         self.check_banner = CheckBanner(callbacks.retry_checks, callbacks.fix, body)

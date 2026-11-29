@@ -14,11 +14,10 @@ from contextlib import contextmanager
 from typing import override
 
 import pytest
-from PySide6.QtCore import QEvent, QSize, Qt
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QAbstractButton,
-    QAbstractItemView,
     QApplication,
     QProxyStyle,
     QScrollArea,
@@ -149,14 +148,14 @@ def _holder(window: MainWindow, key: str) -> QWidget | None:
 
 
 def test_every_page_scrolls_in_its_own_area(window: MainWindow) -> None:
-    """Each page is in a resizing scroll area that is no Tab stop, or is a scroll area itself (Cloud)."""
+    """Each page is in a resizing scroll area that is no Tab stop (Cloud is one itself)."""
     shown = {}
     for key, _needs_database in PAGES:
         holder = _holder(window, key)
         assert isinstance(holder, QScrollArea)
-        own = holder is window.pages.page(key)
-        shown[key] = own or (holder.widgetResizable(), holder.focusPolicy()) == (True, Qt.FocusPolicy.NoFocus)
-    assert all(shown.values()), shown
+        shown[key] = (holder.widgetResizable(), holder.focusPolicy())
+    assert shown == dict.fromkeys(shown, (True, Qt.FocusPolicy.NoFocus))
+    assert len(shown) == len(PAGES)
 
 
 def test_the_opening_size_fits_the_screen() -> None:
@@ -181,33 +180,18 @@ def _tab_stops(page: QWidget) -> list[QWidget]:
     return [widget for widget in tab_stops(page) if widget.isVisible() and widget.isEnabled()]
 
 
-def _tab(window: MainWindow, focused: QWidget) -> None:
-    """Press Tab on `focused`; a table is left as Tab leaves its last cell.
-
-    The key event goes to `focused` itself, as Qt delivers it to the focused widget, so the test
-    does not depend on which window the platform makes active (on Windows CI the focus did not
-    move from a page's first control while the test read the application's focus). Qt's tables move cell by cell on Tab and wrap from the
-    last cell to the first, so Tab never leaves them (a known trap of Qt's `tabKeyNavigation`, plan
-    m8 M8.12, outside this test); the window's own move (`MainWindow.focusNextPrevChild`, what Tab
-    does past a table) steps past it.
-    """
-    if isinstance(focused, QAbstractItemView) and focused.tabKeyNavigation():
-        window.focusNextPrevChild(True)  # noqa: FBT003 -- Qt's virtual takes the direction positionally
-        return
-    for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
-        QApplication.sendEvent(focused, QKeyEvent(kind, Qt.Key.Key_Tab, Qt.KeyboardModifier.NoModifier))
-
-
 def _tabbed(window: MainWindow, page: QWidget, header: StepHeader) -> list[QWidget]:
     """Press Tab from the page's first control until Next has the focus; return the widgets focused.
 
-    It reads the window's own focus widget, which does not depend on which window is active.
+    Each Tab goes to the focused widget (`QTest.keyClick`), and the test reads the window's own
+    focus widget, so it does not depend on which window the platform makes active (on Windows CI
+    the application's focus did not follow). Tables do not keep Tab (`gui/tables.py`).
     """
     first = _tab_stops(page)[0]
     first.setFocus()
     focused: list[QWidget] = [first]
     while focused[-1] is not header.next_button and len(focused) < MOST_TABS:
-        _tab(window, focused[-1])
+        QTest.keyClick(focused[-1], Qt.Key.Key_Tab)
         now = window.focusWidget()
         assert now is not None, _named(focused)
         focused.append(now)
