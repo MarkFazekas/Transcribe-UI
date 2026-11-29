@@ -811,6 +811,10 @@ msgstr "Feladat letöltése: {batch_id}"
 msgid "Download subtitles of job {batch_id}"
 msgstr "Feladat feliratainak letöltése: {batch_id}"
 
+#: src/transcribe_ui/gui/cloud/download_step.py
+msgid "Download subtitles..."
+msgstr "Feliratok letöltése..."
+
 #: src/transcribe_ui/gui/download/others_view.py
 msgid "Download..."
 msgstr "Letöltés..."
@@ -1166,6 +1170,11 @@ msgstr "Jávai"
 #: src/transcribe_ui/gui/jobs/view.py
 msgid "Job"
 msgstr "Feladat"
+
+#: src/transcribe_ui/gui/cloud/download_step.py
+#, python-brace-format
+msgid "Job {batch_id}"
+msgstr "{batch_id} feladat"
 
 #: src/transcribe_ui/gui/jobs/view.py
 #, python-brace-format
@@ -2302,6 +2311,10 @@ msgstr ""
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Stopped"
 msgstr "Leállítva"
+
+#: src/transcribe_ui/i18n/state_texts.py
+msgid "Stopped before its end"
+msgstr "A vége előtt leállt"
 
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Stopped by the user."

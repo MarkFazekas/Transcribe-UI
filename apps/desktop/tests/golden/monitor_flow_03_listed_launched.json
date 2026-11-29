@@ -38,7 +38,8 @@
         "worker_log": null,
         "progress_fraction": null,
         "remaining_estimate_s": null,
-        "estimated_finish_at": null
+        "estimated_finish_at": null,
+        "downloadable_batch_ids": []
       }
     ]
   },

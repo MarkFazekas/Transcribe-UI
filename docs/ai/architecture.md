@@ -337,7 +337,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   two accent details below paint natively; turning it off applies the setting again.
   - Next-step (primary) buttons (`PrimaryButton`): the one action that completes the task of
     its page, wizard step or dialog, or moves a job to its next step, stands out: Create job
-    (New job), Upload (review), Start transcription (Cloud page), Start (start dialog),
+    (New job), Upload (review), Start transcription (Cloud page; plain while Download
+    subtitles... is offered, `PrimaryButton.mark_next_step`), Download subtitles... (Cloud page
+    after a final run, M8.8), Start (start dialog),
     Download (download dialog), Save (Settings: preferences, accounts), Set up (Settings: cloud
     setup), Next / Finish (set-up wizard; its accounts page's Save is not primary there, Next
     stores), Restart now (language restart), and on the job page Continue to review, Review,
@@ -573,7 +575,13 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     `pod_created_at` and `price_per_hour_usd`, never below the stored values; to the end once
     final), the deadline, the last check's time,
     the outcome, the worker's error and a deadline stop's `stop_error`; a kept worker log opens
-    with the system's viewer.
+    with the system's viewer. A final run shows nothing live (the backend leaves out its pod
+    status and current job, and a worker that had not reported its end shows "Stopped before its
+    end"). When it lists `downloadable_batch_ids`, **Download subtitles...** (`download_step.py`,
+    the next step; Start transcription is plain meanwhile) opens the job's download dialog
+    (`open_download`, the job page's own dialog: the same `plan_download`/`run_download`), one
+    job at a click, several from a menu (M8.8; the architect: "after this, there should be a
+    download step").
   - The poll (`poll.py`): while the list holds a run that is not final, right after a
     launch, or while the last check said that results are awaited (`awaiting_results`),
     `refresh_status` every `REFRESH_INTERVAL_S` (300 s) on the `poll` pool and a
@@ -980,7 +988,11 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     credential is missing, else at the cloud setup when an object is missing or outdated
     (`duplicated` alone is left to the page). It can be closed ("Set up later"); without a
     Runpod key accounts is its last step. On accounts, Next / Finish first stores what was
-    typed and moves on once it is stored; a refused value keeps the step open with its hint. A notice above the pages stays while the cause
+    typed and moves on once it is stored; a refused value keeps the step open with its hint. It
+    opens at its size hint at least, and its minimum height is what its wrapped lines need at its
+    minimum width (`dialogs.keep_wrapped_lines`, again whenever the accounts or the cloud setup
+    change: Qt's own minimum ignores that a wrapped line needs more height when narrower, so
+    the R2 permission line was drawn over "Not set"; M8.8). A notice above the pages stays while the cause
     lasts: R2 incomplete (with the Runpod note; Open accounts), the cloud setup missing or
     outdated (Open cloud setup), or a failed cloud check (its text; Retry), each with Hide (for
     the session).
@@ -2346,15 +2358,19 @@ database):
   The response lists every run that was not final before the refresh (`RunProgress`, built from
   the stored run only (`runs/progress.py`): the run, `stage` (`launching`, `waiting` for a
   machine, `starting`, `transcribing`, `stopping` while the worker is done and its pod still
-  exists, or the final status), the pod status as last read, the stored worker report (state,
-  current job with its file `name` from this database (None for a batch or item it does not
-  know), done/total, error), `first_running_at`, the desktop `deadline`, `elapsed_s` and
+  exists, or the final status), the pod status as last read (None once final), the stored worker
+  report (state, current job with its file `name` from this database (None for a batch or item it
+  does not know), done/total, error; once final no current job, and `stopped` for a worker that
+  had not reported its end), `first_running_at`, the desktop `deadline`, `elapsed_s` and
   `cost_so_far_usd` (from the pod's creation until `elapsed_until`: the run's end, else its
   `refreshed_at`, never the moment of the request; at its price; a display estimate), with
   `pod_created_at` and `price_per_hour_usd`, so a frontend counts a run that is not final on to
   its own clock by the same rule (`runs/elapsed.py` `elapsed_at`; the GUI each second, M8.8),
-  `ended_at`, `end_reason`, `stop_error`, the kept `worker_log` path, and three progress fields
-  below), the checked `ready` batches with their job counts and phase, the `busy` ones, and
+  `ended_at`, `end_reason`, `stop_error`, the kept `worker_log` path, three progress fields
+  below, and once final `downloadable_batch_ids`: its covered batches of this computer whose
+  subtitles can be downloaded now, `plan_download` allowed and `subtitles_ready`, by the batch
+  list's own rules (`batches/listing.py` `downloadable_batches`, one grouped query for every final
+  run listed)), the checked `ready` batches with their job counts and phase, the `busy` ones, and
   `awaiting_results`.
   `cancel_worker`, and `terminate_pod` and
   `cancel_queued_pod` when they end a local run, record `ended_at` and the end reason
@@ -3402,8 +3418,9 @@ next step are in `docs/ai/status.md`.
   app-flow test on Windows: one table set-up for every table (main column stretched, no empty
   trailing section, rows fitted where a table is not the page's content, middle-elided paths
   with tooltips, per-pixel scrolling), progress bars that keep their space, a start dialog whose
-  size hints agree, and the run's elapsed time and cost counted each second (§3.1 "Tables",
-  "Cloud").
+  size hints agree, the run's elapsed time and cost counted each second, Download subtitles...
+  as the Cloud page's next step after a final run, a final run without live values, and a set-up
+  wizard whose wrapped lines are never squeezed (§3.1 "Tables", "Cloud", "Settings").
 - **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5 and M8.7): README for users (with
   `docs/cli.md`) and screenshots from a script that renders the GUI offscreen
   (`scripts/screenshots.py`, `tooling.md` "User docs and screenshots") **(built)**; the

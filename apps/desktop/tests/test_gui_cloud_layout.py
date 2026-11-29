@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
 from support.batches import FIRST_BATCH_ID
@@ -22,6 +22,7 @@ from transcribe_contracts.classes import JobRef
 from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.cloud.constants import HISTORY_ACTION_COLUMN, MACHINE_ACTION_COLUMN, PLAN_ACTION_COLUMN
 from transcribe_ui.gui.cloud.display import clock_moves, clock_texts
+from transcribe_ui.gui.cloud.download_step import DownloadStep
 from transcribe_ui.gui.cloud.start_view import StartDialog
 from transcribe_ui.gui.cloud.view import CloudPage, PageCallbacks
 from transcribe_ui.gui.tables import RowTable, fitted_height
@@ -69,10 +70,17 @@ def clock(world: CloudWorld) -> MovingClock:
 
 
 @pytest.fixture
-def page(qtbot: QtBot, area: CloudArea, clock: MovingClock) -> CloudPage:
+def downloads() -> list[str]:
+    """Return the batch ids the page asked to open the download dialog of."""
+    return []
+
+
+@pytest.fixture
+def page(qtbot: QtBot, area: CloudArea, clock: MovingClock, downloads: list[str]) -> CloudPage:
     """Return the shown Cloud page over the area."""
     callbacks = PageCallbacks(
         open_job=lambda _batch_id: None,
+        open_download=downloads.append,
         delete_unknown=lambda _batch_id: None,
         fix=lambda _fix: None,
         retry_checks=lambda: None,
@@ -192,3 +200,64 @@ def test_a_final_run_keeps_its_elapsed_time(
     assert (clock_moves(ended), panel.countdown.isActive(), panel.fields.progress.isHidden()) == (False, False, True)
     assert (stored, _clock_labels(page)[0]) == (clock_texts(ended, world.now() + 10 * TICK), stored[1])
     assert isinstance(panel.buttons.start_button, PrimaryButton)
+
+
+def _finish(world: CloudWorld, area: CloudArea, run_id: str) -> None:
+    jobs = (SimulatedJob(FILM_ID, "en", "ok"), SimulatedJob(PODCAST_ID, "en", "no_speech"))
+    finished(world.cloud, world.store, run_id, FIRST_BATCH_ID, jobs)
+    area.timers.poll.fire()
+
+
+def test_a_final_run_shows_nothing_live(world: CloudWorld, area: CloudArea, page: CloudPage) -> None:
+    """Stopped while transcribing: no pod status, no current file, the worker shows that it was stopped."""
+    _launch(world, area)
+    area.outlet.accept = True
+    area.models.actions.stop()
+    ended = area.models.runs.current
+    assert ended is not None
+    assert ended.worker is not None
+    assert (ended.stage, ended.pod_status, ended.worker.current, ended.worker.state) == (
+        "cancelled",
+        None,
+        None,
+        "stopped",
+    )
+    labels = page.run_panel.fields.labels
+    shown = (labels["pod"].isHidden(), labels["file"].isHidden(), labels["worker"].text())
+    assert shown == (True, True, "Stopped before its end")
+    assert ended.downloadable_batch_ids == ()
+
+
+def test_download_is_the_next_step_after_a_run(
+    world: CloudWorld,
+    area: CloudArea,
+    page: CloudPage,
+    downloads: list[str],
+) -> None:
+    """A final run with subtitles offers Download subtitles... as the next step; it opens the job's download."""
+    run_id = _launch(world, area)
+    buttons = page.run_panel.buttons
+    assert (buttons.download_button.isHidden(), buttons.start_button.next_step) == (True, True)
+    _finish(world, area, run_id)
+    ended = area.models.runs.current
+    assert ended is not None
+    assert (ended.downloadable_batch_ids, ended.pod_status) == ((FIRST_BATCH_ID,), None)
+    assert (buttons.download_button.isHidden(), buttons.start_button.next_step) == (False, False)
+    buttons.download_button.click()
+    assert downloads == [FIRST_BATCH_ID]
+
+
+def test_several_jobs_are_picked_from_a_menu(qtbot: QtBot, downloads: list[str]) -> None:
+    """A run that finished several jobs offers them in a menu; a pick opens that job's download."""
+    holder = QWidget()
+    qtbot.addWidget(holder)
+    step = DownloadStep(downloads.append, holder)
+    step.show_batches((FIRST_BATCH_ID, FOREIGN_BATCH_ID))
+    step.click()
+    menu = step.jobs_menu
+    assert menu is not None
+    actions = menu.actions()
+    assert [action.text() for action in actions] == [f"Job {FIRST_BATCH_ID}", f"Job {FOREIGN_BATCH_ID}"]
+    actions[1].trigger()
+    assert downloads == [FOREIGN_BATCH_ID]
+    menu.close()

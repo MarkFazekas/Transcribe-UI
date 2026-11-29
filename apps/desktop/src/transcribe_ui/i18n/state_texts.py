@@ -115,4 +115,5 @@ def worker_state_texts() -> CodeTable:
         "finished": tr("Finished"),
         "failed": tr("Failed"),
         "unreadable": tr("Report unreadable"),
+        "stopped": tr("Stopped before its end"),
     }

@@ -41,6 +41,22 @@ def wrapped_label(text: str, parent: QWidget) -> QLabel:
     return label
 
 
+def keep_wrapped_lines(window: QWidget) -> None:
+    """Make the window's minimum height what its wrapped lines need at its minimum width.
+
+    Qt's minimum of a window ignores that a wrapped label needs more lines when narrower, so at its
+    minimum size the lines would overlap. A wrapped text needs less height when wider, so the
+    height at the minimum width holds at every allowed width. Call it again when the contents change.
+    """
+    layout = window.layout()
+    if layout is None:
+        return
+    layout.activate()
+    needed = layout.totalMinimumHeightForWidth(window.minimumSizeHint().width())
+    if needed != window.minimumHeight():
+        window.setMinimumHeight(needed)
+
+
 def keep_space(widget: QWidget, *, kept: bool) -> None:
     """Make the widget keep its space in the layout while hidden (`kept`), so the widgets around it do not move."""
     policy = widget.sizePolicy()
@@ -67,6 +83,11 @@ def add_details(layout: QVBoxLayout, details: Details, parent: QWidget) -> None:
     for detail_table in details.tables:
         layout.addWidget(QLabel(detail_table.title, parent))
         layout.addWidget(read_only_table(detail_table.columns, detail_table.rows, parent))
+
+
+def open_file(path: Path) -> None:
+    """Open a file (a kept worker log) with the system's viewer."""
+    QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
 
 def open_folder(folder: Path) -> None:

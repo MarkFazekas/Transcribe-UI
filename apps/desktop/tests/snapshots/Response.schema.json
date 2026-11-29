@@ -3309,6 +3309,14 @@
           "title": "Deadline",
           "type": "string"
         },
+        "downloadable_batch_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Downloadable Batch Ids",
+          "type": "array"
+        },
         "elapsed_s": {
           "anyOf": [
             {
@@ -3513,7 +3521,8 @@
         "worker_log",
         "progress_fraction",
         "remaining_estimate_s",
-        "estimated_finish_at"
+        "estimated_finish_at",
+        "downloadable_batch_ids"
       ],
       "title": "RunProgress",
       "type": "object"

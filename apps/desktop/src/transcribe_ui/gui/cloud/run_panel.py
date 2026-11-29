@@ -9,32 +9,27 @@ below it do not move.
 """
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from functools import partial
 from html import escape
-from pathlib import Path
 
-from PySide6.QtCore import QTimer, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFormLayout, QGroupBox, QHBoxLayout, QLabel, QProgressBar, QPushButton, QWidget
 
 from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.cloud.area import CloudModels
 from transcribe_ui.gui.cloud.constants import CLOCK_FIELDS, COUNTDOWN_TICK_MS, PROGRESS_SCALE
 from transcribe_ui.gui.cloud.display import RunView, clock_moves, clock_texts, run_view
+from transcribe_ui.gui.cloud.download_step import DownloadStep, OpenDownload
 from transcribe_ui.gui.cloud.key import needs_key_hint
 from transcribe_ui.gui.cloud.ports import Clock
-from transcribe_ui.gui.dialogs import wrapped_label
+from transcribe_ui.gui.dialogs import open_file, wrapped_label
 from transcribe_ui.i18n.catalog import tr
 
 # Opens a job's page (its batch id).
 type OpenJob = Callable[[str], object]
 # What a button does.
 type Action = Callable[[], object]
-
-
-def open_file(path: Path) -> None:
-    """Open a file (a kept worker log) with the system's viewer."""
-    QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
 
 def _call(action: Action, *_qt_arguments: object) -> None:
@@ -45,6 +40,13 @@ def push_button(text: str, on_click: Action, parent: QWidget, *, primary: bool =
     """Return a button that calls `on_click` (without Qt's `checked` argument; `primary`: in the accent colour)."""
     button = PrimaryButton(text, parent) if primary else QPushButton(text, parent)
     button.clicked.connect(partial(_call, on_click))
+    return button
+
+
+def _start_button(on_start: Action, parent: QWidget) -> PrimaryButton:
+    """Return Start transcription: the next step, except while subtitles wait for their download."""
+    button = PrimaryButton(tr("Start transcription..."), parent)
+    button.clicked.connect(partial(_call, on_start))
     return button
 
 
@@ -98,19 +100,32 @@ def _texts(view: RunView) -> dict[str, str]:
     }
 
 
-class RunButtons(QWidget):
-    """Start transcription, Stop or Cancel (Q34), Refresh now."""
+@dataclass(frozen=True)
+class RunLinks:
+    """Where the run panel's buttons and links lead outside it."""
 
-    def __init__(self, models: CloudModels, on_start: Action, parent: QWidget) -> None:
-        """Start transcription calls `on_start`; Stop and Refresh now call the view-models."""
+    # Start transcription (opens the start dialog).
+    on_start: Action
+    # A click on the current job's link.
+    open_job: OpenJob
+    # Download subtitles... after a final run (a job's batch id).
+    open_download: OpenDownload
+
+
+class RunButtons(QWidget):
+    """Download subtitles... after a final run, Start transcription, Stop or Cancel (Q34), Refresh now."""
+
+    def __init__(self, models: CloudModels, links: RunLinks, parent: QWidget) -> None:
+        """Start transcription and Download subtitles... call `links`; Stop and Refresh now call the view-models."""
         super().__init__(parent)
         self._models = models
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.start_button = push_button(tr("Start transcription..."), on_start, self, primary=True)
+        self.download_button = DownloadStep(links.open_download, self)
+        self.start_button = _start_button(links.on_start, self)
         self.stop_button = push_button(tr("Stop"), models.actions.stop, self)
         self.refresh_button = push_button(tr("Refresh now"), models.poll.refresh_now, self)
-        for button in (self.start_button, self.stop_button, self.refresh_button):
+        for button in (self.download_button, self.start_button, self.stop_button, self.refresh_button):
             layout.addWidget(button)
         layout.addStretch()
 
@@ -129,6 +144,12 @@ class RunButtons(QWidget):
         self.stop_button.setEnabled(not models.actions.stopping and not missing)
         self.stop_button.setToolTip(no_key)
         self.refresh_button.setEnabled(not models.poll.checking)
+        self._show_downloads(() if view is None else view.downloads)
+
+    def _show_downloads(self, downloads: tuple[str, ...]) -> None:
+        self.download_button.show_batches(downloads)
+        # One next step at a time: while subtitles wait for their download, that is the next step.
+        self.start_button.mark_next_step(not downloads)
 
 
 class RunFields(QWidget):
@@ -189,21 +210,20 @@ class RunPanel(QGroupBox):
         self,
         models: CloudModels,
         clock: Clock,
-        on_start: Action,
-        on_open_job: OpenJob,
+        links: RunLinks,
         parent: QWidget | None = None,
     ) -> None:
-        """Bind to the view-models; Start transcription calls `on_start`, a job's link `on_open_job`."""
+        """Bind to the view-models; the buttons and the job's link lead to `links`."""
         super().__init__(tr("Transcription in the cloud"), parent)
         self._models = models
         self._clock = clock
-        self.buttons = RunButtons(models, on_start, self)
+        self.buttons = RunButtons(models, links, self)
         self.note = wrapped_label("", self)
         self._empty = wrapped_label(
             tr("No transcription has run yet. Start transcription sends every uploaded job to a cloud machine."),
             self,
         )
-        self.fields = RunFields(on_open_job, self)
+        self.fields = RunFields(links.open_job, self)
         self.countdown = QTimer(self)
         self._view: RunView | None = None
         self._build()

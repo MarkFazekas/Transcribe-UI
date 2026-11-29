@@ -7,6 +7,7 @@ done here also shows in Settings. It can be closed at any step ("Set up later").
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
 from transcribe_ui.gui.accent import PrimaryButton
+from transcribe_ui.gui.dialogs import keep_wrapped_lines
 from transcribe_ui.gui.settings.accounts import AccountsViewModel
 from transcribe_ui.gui.settings.accounts_view import AccountsView
 from transcribe_ui.gui.settings.cloud_setup import CloudSetupViewModel
@@ -51,6 +52,8 @@ class SetupWizard(QDialog):
         self.finished.connect(self._close)
         self.finished.connect(accounts.discard_typed)
         accounts.subscribe(self._repaint)
+        # Their texts change the height the wrapped lines need (hints, the check's state).
+        cloud.subscribe(self._fit)
         self._repaint()
 
     def start(self, step: WizardStep) -> None:
@@ -58,6 +61,8 @@ class SetupWizard(QDialog):
         self._closed = False
         self._accounts.discard_typed()
         self.show_step(step)
+        # Opens at its size hint (at least), never at a minimum that squeezes its lines.
+        self.resize(self.size().expandedTo(self.sizeHint()))
         self.open()
 
     def show_step(self, step: WizardStep) -> None:
@@ -120,6 +125,10 @@ class SetupWizard(QDialog):
         saving = self._accounts.shown.saving
         self.next_button.setEnabled(not saving)
         self.back_button.setEnabled(not saving)
+        self._fit()
+
+    def _fit(self) -> None:
+        keep_wrapped_lines(self)
 
     def _close(self) -> None:
         self._closed = True

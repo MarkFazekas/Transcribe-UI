@@ -22,7 +22,7 @@
           "created_at": "2026-11-27T12:00:00Z"
         },
         "stage": "finished",
-        "pod_status": "RUNNING",
+        "pod_status": null,
         "worker": {
           "state": "finished",
           "updated_at": "2026-11-27T12:31:00Z",
@@ -45,7 +45,10 @@
         "worker_log": "<root>/app/log/worker-01M8EE0VG08BW9FC8PBW4Q3DY4.log",
         "progress_fraction": 1.0,
         "remaining_estimate_s": null,
-        "estimated_finish_at": null
+        "estimated_finish_at": null,
+        "downloadable_batch_ids": [
+          "batch_20261127_130000"
+        ]
       }
     ]
   },

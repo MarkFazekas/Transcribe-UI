@@ -396,6 +396,9 @@ From the first app-flow test on Windows, build 0.1.0+20261128.f58c463 *(architec
   scrollbar stutters."
 - Cloud page, "Transcription in the cloud", during a run (Elapsed 35 min 3 s, last check
   01:51:59): "Here the elapsed time counter does not move."
+- Cloud page after the user stopped a run (state "Stopped", result "Stopped by the user", 25 of
+  32 done): "Here, after this, there should be a download step. Not going back to the job
+  screen."
 - On these and the other findings of the test run: "When the run has finished, solve what we
   discussed."
 

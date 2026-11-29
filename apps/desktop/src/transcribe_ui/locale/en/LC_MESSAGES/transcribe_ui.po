@@ -750,6 +750,10 @@ msgstr ""
 msgid "Download subtitles of job {batch_id}"
 msgstr ""
 
+#: src/transcribe_ui/gui/cloud/download_step.py
+msgid "Download subtitles..."
+msgstr ""
+
 #: src/transcribe_ui/gui/download/others_view.py
 msgid "Download..."
 msgstr ""
@@ -1094,6 +1098,11 @@ msgstr ""
 #: src/transcribe_ui/gui/download/others_table.py
 #: src/transcribe_ui/gui/jobs/view.py
 msgid "Job"
+msgstr ""
+
+#: src/transcribe_ui/gui/cloud/download_step.py
+#, python-brace-format
+msgid "Job {batch_id}"
 msgstr ""
 
 #: src/transcribe_ui/gui/jobs/view.py
@@ -2171,6 +2180,10 @@ msgstr ""
 
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Stopped"
+msgstr ""
+
+#: src/transcribe_ui/i18n/state_texts.py
+msgid "Stopped before its end"
 msgstr ""
 
 #: src/transcribe_ui/i18n/state_texts.py

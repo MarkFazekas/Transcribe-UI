@@ -19,9 +19,8 @@ from transcribe_ui.gui.cloud.display import HistoryRow, history_row
 from transcribe_ui.gui.cloud.key import RunpodKey, missing_key_text, needs_key_hint
 from transcribe_ui.gui.cloud.machines import MachinesModel
 from transcribe_ui.gui.cloud.plan_display import MachineRow
-from transcribe_ui.gui.cloud.run_panel import open_file
 from transcribe_ui.gui.cloud.runs import RunList
-from transcribe_ui.gui.dialogs import wrapped_label
+from transcribe_ui.gui.dialogs import open_file, wrapped_label
 from transcribe_ui.gui.feedback import ErrorView, Fix
 from transcribe_ui.gui.tables import fill_table, row_table, size_columns
 from transcribe_ui.gui.texts import fix_label

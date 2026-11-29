@@ -15,8 +15,9 @@ from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from transcribe_ui.gui.cloud.area import CloudModels
+from transcribe_ui.gui.cloud.download_step import OpenDownload
 from transcribe_ui.gui.cloud.ports import Clock
-from transcribe_ui.gui.cloud.run_panel import OpenJob, RunPanel
+from transcribe_ui.gui.cloud.run_panel import OpenJob, RunLinks, RunPanel
 from transcribe_ui.gui.cloud.sections import CheckBanner, HistorySection, KeyBanner, MachinesSection, OnFix
 from transcribe_ui.gui.cloud.start_view import StartDialog
 from transcribe_ui.gui.dialogs import wrapped_label
@@ -28,6 +29,8 @@ class PageCallbacks:
     """What the page's links and buttons lead to outside the page."""
 
     open_job: OpenJob
+    # Opens a job's download dialog (Download subtitles... after a final run).
+    open_download: OpenDownload
     delete_unknown: Callable[[str], object]
     fix: OnFix
     retry_checks: Callable[[], object]
@@ -68,7 +71,8 @@ class CloudPage(QScrollArea):
         self.check_banner = CheckBanner(callbacks.retry_checks, callbacks.fix, body)
         self._key_banner = KeyBanner(callbacks.fix, body)
         self.attention = AttentionBanner(self.show_machines, body)
-        self.run_panel = RunPanel(models, clock, self.open_start, callbacks.open_job, body)
+        links = RunLinks(on_start=self.open_start, open_job=callbacks.open_job, open_download=callbacks.open_download)
+        self.run_panel = RunPanel(models, clock, links, body)
         self.start_dialog = StartDialog(models.start, callbacks.delete_unknown, callbacks.fix, self)
         self.machines = MachinesSection(models.machines, models.key, body)
         self.history = HistorySection(models.runs, body)

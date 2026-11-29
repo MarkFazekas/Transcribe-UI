@@ -1390,9 +1390,17 @@ read).
   batches (default `false`).
 - Response: `runs`, every run that was not final before, as it is now, each with its `run`, its
   `stage` (`launching`, `waiting`, `starting`, `transcribing`, `stopping`, `finished`, `failed`,
-  `cancelled`, `launch_failed`), the `worker`'s own report (`state`, `current`, `done_jobs`,
-  `total_jobs`, `error`), the times and the cost so far, `end_reason`, and the estimate of the
-  remaining time (`progress_fraction`, `remaining_estimate_s`, `estimated_finish_at`);
+  `cancelled`, `launch_failed`), the `pod_status` Runpod reported, the `worker`'s own report
+  (`state`, `current`, `done_jobs`, `total_jobs`, `error`), the times, `end_reason`, and the
+  estimate of the remaining time (`progress_fraction`, `remaining_estimate_s`,
+  `estimated_finish_at`). The elapsed time (`elapsed_s`) and the cost so far (`cost_so_far_usd`)
+  count from the machine's creation (`pod_created_at`) at its `price_per_hour_usd` up to
+  `elapsed_until`: the run's end, else this refresh. The response is a snapshot: it does not count
+  on afterwards (the window counts a run that is not final on each second from `pod_created_at`
+  by the same rule; a script can do the same). A final run shows nothing live: `pod_status` is
+  `null`, the worker has no `current` job, and a worker that had not reported its end shows the
+  state `stopped`; `downloadable_batch_ids` lists the run's jobs whose subtitles can be
+  downloaded now (see [`plan_download`](#plan_download)), empty while the run is not final;
   `batches`, each `ready` batch with its `phase` and the counts of its jobs by result (`ok`,
   `no_speech`, `failed`, `pending`); `busy`, batches skipped because something else works on
   them; `awaiting_results`, `true` while a batch still waits for results; `finished_cleanups`.
@@ -1410,13 +1418,17 @@ read).
     {
       "run": {"run_id": "01M8EE0VG0SF0HC9WMQZPAKEPH", "status": "finished", "…": "…"},
       "stage": "finished",
-      "pod_status": "RUNNING",
+      "pod_status": null,
       "worker": {"state": "finished", "updated_at": "2026-11-28T12:20:00Z", "current": null, "done_jobs": 6, "total_jobs": 6, "error": null},
+      "pod_created_at": "2026-11-28T12:00:00Z",
       "elapsed_s": 1260.0,
+      "price_per_hour_usd": 0.27,
       "cost_so_far_usd": 0.09,
+      "elapsed_until": "2026-11-28T12:21:00Z",
       "ended_at": "2026-11-28T12:21:00Z",
       "end_reason": "worker_finished",
       "progress_fraction": 1.0,
+      "downloadable_batch_ids": ["batch_20261128_101500"],
       "…": "…"
     }
   ],
@@ -1433,7 +1445,7 @@ read).
 
 Lists the latest runs as stored, newest first. It reads only the database and makes no call to R2
 or Runpod, so the elapsed time and cost are as of each run's end, or of its last
-[`refresh_status`](#refresh_status). Needs the database.
+[`refresh_status`](#refresh_status) (`elapsed_until`), never of the request. Needs the database.
 
 - Request fields: `limit`: how many runs to return at most, 1 to 1000 (default 20).
 - Response: `runs`, each as in [`refresh_status`](#refresh_status).
