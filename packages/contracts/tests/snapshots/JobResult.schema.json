@@ -62,7 +62,7 @@
         },
         "kind": {
           "$ref": "#/$defs/RepeatKind",
-          "description": "`words`: a word or phrase repeated in a row inside one segment; `segments`: consecutive segments with the same text."
+          "description": "An open set: `words` (a word or phrase repeated in a row inside one segment), `segments` (consecutive segments with the same text); a reader skips kinds it does not know."
         },
         "segment_index": {
           "description": "Index of the (first) segment in the raw transcript, from 0.",
@@ -99,10 +99,7 @@
       "type": "object"
     },
     "RepeatKind": {
-      "enum": [
-        "words",
-        "segments"
-      ],
+      "pattern": "^[a-z][a-z_]{0,31}$",
       "type": "string"
     },
     "SchemaVersion": {
@@ -122,16 +119,31 @@
             }
           ],
           "default": null,
-          "description": "Highest zlib compression ratio of a 500-character window; None when the text is too short.",
+          "description": "Highest zlib compression ratio of a 500-character window (one byte per distinct character, so every script compares alike); None when the text is too short.",
           "title": "Compression Ratio"
         },
         "repeats": {
           "default": [],
+          "description": "Repeats found, possibly only some of them (see `total`), in no guaranteed order.",
           "items": {
             "$ref": "#/$defs/RepeatFinding"
           },
           "title": "Repeats",
           "type": "array"
+        },
+        "total": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Repeats found in all, `repeats` holding at most a capped number of them; None: not counted.",
+          "title": "Total"
         }
       },
       "title": "TranscriptChecks",

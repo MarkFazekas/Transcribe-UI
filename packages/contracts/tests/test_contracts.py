@@ -206,7 +206,8 @@ def test_inconsistent_job_result_is_refused(changes: dict[str, object], message:
     [
         ({"checks.repeats.0.count": 1}, "greater than or equal to 2"),
         ({"checks.repeats.0.text": ""}, "at least 1 character"),
-        ({"checks.repeats.0.kind": "letters"}, "'words' or 'segments'"),
+        ({"checks.repeats.0.kind": "Not A Kind"}, "should match pattern"),
+        ({"checks.total": 1}, "total is smaller"),
         ({"checks.compression_ratio": -1}, "greater than or equal to 0"),
     ],
 )
@@ -214,6 +215,14 @@ def test_invalid_checks_are_refused(changes: dict[str, object], message: str) ->
     """A repeat is at least two in a row, with its text; the compression ratio is not negative."""
     with pytest.raises(ContractError, match=message):
         read_job_result(RESULT_KEY, _changed(RESULT_FIXTURE, changes))
+
+
+def test_unknown_repeat_kind_is_read() -> None:
+    """The repeat kinds are an open set: a later worker's new kind reads (the desktop skips it)."""
+    body = _changed(RESULT_FIXTURE, {"checks.repeats.0.kind": "phonemes"})
+    checks = read_job_result(RESULT_KEY, body).checks
+    assert checks is not None
+    assert checks.repeats[0].kind == "phonemes"
 
 
 def test_job_result_without_checks_reads() -> None:

@@ -1,4 +1,4 @@
-"""Constants of the worker entry (PID 1) and its watchdog."""
+"""Constants of the worker entry (tini's child) and its watchdog."""
 
 from typing import Final
 

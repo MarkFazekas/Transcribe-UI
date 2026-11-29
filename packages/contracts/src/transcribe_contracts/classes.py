@@ -31,6 +31,7 @@ from transcribe_contracts.constants import (
     DOT_PARTS,
     LANGUAGE_CODE_PATTERN,
     PATH_SEPARATORS,
+    REPEAT_KIND_PATTERN,
     SCHEMA_MAJOR,
     SCHEMA_VERSION,
     SCHEMA_VERSION_PATTERN,
@@ -72,7 +73,8 @@ type PathFlavor = Literal["windows", "posix"]
 type TranscriptionMode = Literal["normal", "careful"]
 type JobStatus = Literal["ok", "no_speech", "failed"]
 type RunState = Literal["starting", "transcribing", "finished", "failed"]
-type RepeatKind = Literal["words", "segments"]
+# An open set (`REPEAT_KIND_PATTERN`): `words` and `segments` today; readers skip kinds they do not know.
+type RepeatKind = Annotated[str, StringConstraints(pattern=REPEAT_KIND_PATTERN)]
 
 
 class ContractModel(BaseModel):
@@ -211,8 +213,8 @@ class RepeatFinding(ContractModel):
 
     kind: RepeatKind = Field(
         description=(
-            "`words`: a word or phrase repeated in a row inside one segment; "
-            "`segments`: consecutive segments with the same text."
+            "An open set: `words` (a word or phrase repeated in a row inside one segment), "
+            "`segments` (consecutive segments with the same text); a reader skips kinds it does not know."
         ),
     )
     text: NonEmptyText = Field(
@@ -227,11 +229,27 @@ class RepeatFinding(ContractModel):
 class TranscriptChecks(ContractModel):
     """What the worker's quality checks found in a job's raw transcript (1.2); the desktop judges it."""
 
-    repeats: tuple[RepeatFinding, ...] = ()
+    repeats: tuple[RepeatFinding, ...] = Field(
+        default=(),
+        description="Repeats found, possibly only some of them (see `total`), in no guaranteed order.",
+    )
+    total: NonNegativeInt | None = Field(
+        default=None,
+        description="Repeats found in all, `repeats` holding at most a capped number of them; None: not counted.",
+    )
     compression_ratio: NonNegativeFloat | None = Field(
         default=None,
-        description="Highest zlib compression ratio of a 500-character window; None when the text is too short.",
+        description=(
+            "Highest zlib compression ratio of a 500-character window (one byte per distinct character, so every "
+            "script compares alike); None when the text is too short."
+        ),
     )
+
+    @model_validator(mode="after")
+    def _check_total(self) -> Self:
+        if self.total is not None and self.total < len(self.repeats):
+            _fail("total is smaller than the repeats listed")
+        return self
 
 
 class JobResult(ContractModel):

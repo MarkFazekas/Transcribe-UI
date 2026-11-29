@@ -68,6 +68,8 @@ PUNCTUATION_CATEGORY_PREFIX: Final = "P"
 MAX_ORDINAL_DIGITS: Final = 2
 # Unicode general categories of combining marks kept in comparison keys (non-spacing and spacing).
 KEPT_MARK_CATEGORIES: Final = frozenset(("Mn", "Mc"))
+# Characters kept in comparison keys between two word characters, so "don't" and "uh-huh" stay whole.
+WORD_JOINERS: Final = frozenset("'\u2019-")
 
 # Milliseconds in one second (SRT timestamps).
 MS_PER_SECOND: Final = 1000
@@ -78,6 +80,17 @@ SECONDS_PER_MINUTE: Final = 60
 
 # Characters of transcript text compressed at once (normal text compresses better the longer it is).
 COMPRESSION_WINDOW_CHARS: Final = 500
+# Characters between the starts of two windows: half a window, so a loop across a window edge is
+# still seen whole in the window over it.
+COMPRESSION_WINDOW_STEP_CHARS: Final = 250
+# Distinct characters a window codes in one byte each (in first-seen order); the rest take
+# RELABEL_ESCAPE plus two bytes. One byte per character makes the ratio the same for every
+# script: UTF-8 spends 3 bytes on Thai or CJK, whose shared lead bytes would compress anyway.
+RELABEL_ONE_BYTE_CODES: Final = 255
+# First byte of a character coded in three bytes.
+RELABEL_ESCAPE: Final = 255
+# Bytes after RELABEL_ESCAPE.
+RELABEL_WIDE_BYTES: Final = 2
 # Shortest text whose compression ratio is reported.
 MIN_COMPRESSION_CHARS: Final = 100
 # Decimals of the reported compression ratio.

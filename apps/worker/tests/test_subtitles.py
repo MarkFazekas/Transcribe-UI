@@ -436,7 +436,7 @@ def test_normal_speech_has_no_repeats() -> None:
 )
 def test_nothing_to_report(source: Transcript) -> None:
     """Empty output and runs shorter than three report nothing; a short text has no compression ratio."""
-    assert check(source) == TranscriptChecks(repeats=(), compression_ratio=None)
+    assert check(source) == TranscriptChecks(repeats=(), total=0, compression_ratio=None)
 
 
 # A finding as (kind, text, words, count, segment index, segment start).
@@ -506,9 +506,10 @@ def test_repeats_are_capped_and_shortened() -> None:
     ]
     source = plain(*loops, long_text, long_text, long_text)
 
-    reported = check(source).repeats
+    checks = check(source)
+    reported = checks.repeats
 
-    assert len(reported) == MAX_REPORTED_REPEATS
+    assert (len(reported), checks.total) == (MAX_REPORTED_REPEATS, MAX_REPORTED_REPEATS + 5 + 1)
     assert [rep.count for rep in reported] == sorted((rep.count for rep in reported), reverse=True)
     assert reported[0].count == MIN_REPORTED_REPEATS + MAX_REPORTED_REPEATS + 4
     long_finding = check(plain(long_text, long_text, long_text)).repeats[0]

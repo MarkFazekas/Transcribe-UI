@@ -393,7 +393,7 @@ def test_job_lines_are_logged(store: S3ObjectStore, config: WorkerConfig, caplog
     assert not any("carefully" in message for message in messages)
     assert any("language 'en' (forced, no detection), normal mode, 5 s of audio" in message for message in messages)
     done = [message for message in messages if " done: ok, normal mode, 5 s of audio in " in message]
-    most = f"1 repeats reported, most: {LOOP_KEY!r} {engine_constants.FAKE_LOOP_COUNT}x in a row"
+    most = f"1 repeats found, most: {LOOP_KEY!r} {engine_constants.FAKE_LOOP_COUNT}x in a row"
     assert [most in message for message in done] == [True]
 
 
@@ -414,6 +414,26 @@ def test_careful_job_runs_careful(run_once: Callable[[], int], store: S3ObjectSt
         read_result(store, BATCH_A, failing).checks,
     )
     assert compute_types == (NORMAL, None)
+
+
+def _broken_check(_transcript: Transcript) -> None:
+    msg = "checker bug"
+    raise ValueError(msg)
+
+
+def test_a_failing_check_keeps_the_transcription(
+    store: S3ObjectStore,
+    config: WorkerConfig,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression (M8.9 review): a bug in the checks loses only the checks, never a good transcription."""
+    monkeypatch.setattr("transcribe_worker.pipeline.process.check", _broken_check)
+    healthy = put_batch(store, BATCH_A, list(ONE_SPEECH))[0]
+
+    assert run(store, config) == EXIT_OK
+
+    kept = read_result(store, BATCH_A, healthy)
+    assert (kept.status, kept.checks) == (OK, None)
 
 
 def test_existing_results_are_kept(run_once: Callable[[], int], store: S3ObjectStore) -> None:

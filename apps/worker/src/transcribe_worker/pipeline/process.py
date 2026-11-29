@@ -57,7 +57,7 @@ class JobOutput:
 
 @dataclass(frozen=True)
 class _Success:
-    checks: TranscriptChecks
+    checks: TranscriptChecks | None
     aligned: bool
     cue_count: int
 
@@ -107,9 +107,18 @@ def _transcribe_to_srt(
     transcript = _run(context, planned, wav)
     cues = build_cues(clean(transcript))
     srt = srt_format.to_srt(cues)
-    checks = check(transcript)
+    checks = _checks(transcript, planned.json_key)
     cue_count = len(cues)
     return _Success(checks, transcript.aligned, cue_count), srt.encode()
+
+
+def _checks(transcript: Transcript, key: str) -> TranscriptChecks | None:
+    """Return the transcript's checks; a failing check only loses them (logged), never the transcription."""
+    try:
+        return check(transcript)
+    except Exception:
+        logger.warning("the checks of %s failed; the result has none", key, exc_info=True)
+        return None
 
 
 def _run(context: JobContext, planned: PlannedJob, wav: Path) -> Transcript:
@@ -162,19 +171,21 @@ def _log_done(job_result: JobResult, key: str) -> None:
     speed = f" ({audio_s / wall_s:.1f}x real time)" if wall_s > 0 else ""
     checks = job_result.checks
     repeats = () if checks is None else checks.repeats
+    counted = None if checks is None else checks.total
+    total = len(repeats) if counted is None else counted
     most = ""
     if repeats:
         top = repeats[0]
         most = f", most: {top.text!r} {top.count}x in a row"
     logger.info(
-        "job %s done: %s, %s mode, %.0f s of audio in %.0f s%s, %d repeats reported%s",
+        "job %s done: %s, %s mode, %.0f s of audio in %.0f s%s, %d repeats found%s",
         key,
         job_result.status,
         job_result.mode,
         audio_s,
         wall_s,
         speed,
-        len(repeats),
+        total,
         most,
     )
 
