@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.review.constants import CHOICE_COLUMN, PERCENT
 from transcribe_ui.gui.review.index import TableRows
@@ -40,9 +41,15 @@ def _call(on_click: Callable[[], object], *_ignored: object) -> None:
     on_click()
 
 
-def action_button(text: str, on_click: Callable[[], object], parent: QWidget) -> QPushButton:
+def action_button(
+    text: str,
+    on_click: Callable[[], object],
+    parent: QWidget,
+    *,
+    primary: bool = False,
+) -> QPushButton:
     """Return a button that never reacts to a stray Enter (no default, no auto-default)."""
-    button = QPushButton(text, parent)
+    button = PrimaryButton(text, parent) if primary else QPushButton(text, parent)
     button.setAutoDefault(False)
     button.setDefault(False)
     button.clicked.connect(partial(_call, on_click))

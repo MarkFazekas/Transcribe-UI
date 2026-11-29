@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
+from transcribe_ui.gui.accent import NavigationDelegate
 from transcribe_ui.gui.constants import PAGES
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.texts import page_title
@@ -70,6 +71,8 @@ class PageArea(QWidget):
         super().__init__(parent)
         self._lock = lock
         self.navigation = QListWidget(self)
+        # The selected page in the accent colour (`gui/appearance.py`).
+        self.navigation.setItemDelegate(NavigationDelegate(self.navigation))
         self.stack = QStackedWidget(self)
         self.notice = LockNotice(lock, self)
         self._body = QStackedWidget(self)

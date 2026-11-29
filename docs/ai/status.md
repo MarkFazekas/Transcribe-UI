@@ -26,14 +26,8 @@ the status change on the current branch. On a merge conflict in this file, re-de
 
 ## In progress
 
-- M8.5 (the release job: `release-check` and `publish`, `scripts/release_desktop*.py`, the
-  release notes template, the FFmpeg source tarball as a release asset, the README's download
-  and first-start sections) on `feat/m8.5-release-job`: built. Its pull request run exercises
-  `release-check` (the file set, the tarball, the notes in the job summary, a read-only dry run
-  of the publication); the first real publication is the run of its merge. Before the merge the
-  architect creates the `desktop-release` environment (`tooling.md` "CI/CD"); after it the main
-  session checks that the run published the pre-release with nine files and checks the Linux
-  CLI's `--version` from it on WSL.
+- M8.7 (appearance) on `feat/m8.7-appearance`: built; the architect checks the look on the
+  pull request's Windows build artifact.
 
 ## Waiting on humans
 
@@ -52,14 +46,18 @@ the status change on the current branch. On a merge conflict in this file, re-de
    pushes it on `main`; an older image ignores the lease). The M4 Runpod trial run is deferred
    until everything else works (architect); nothing waits on it, and it still needs the
    architect present and their go.
-3. M8 (desktop release) is planned in `docs/ai/plans/m8.md` (merged, #51); M8.1 (#53,
-   c43bf73), M8.2 (#56, c63861e), M8.4 (#57, 2e80fbe) and M8.3 (#58, f3749d0) are merged, M8.5
-   is in review (above), and M8 does not wait for M7. Then M8.6 (README for users, screenshots
-   script, `docs/cli.md`; links to the releases page while releases are pre-releases), the
-   architect's Windows acceptance (A24) of the latest release's files, and then M8 is marked
-   built (architecture §10). M7's completing PR turns `PRERELEASE` off in
-   `scripts/release_desktop.py` and switches the README to `/releases/latest/download/` links.
-   Windows is the focus platform; macOS work stays minimal (architect).
+3. M8 (desktop release) is planned in `docs/ai/plans/m8.md` (merged, #51). M8.1 (#53,
+   c43bf73), M8.2 (#56, c63861e), M8.4 (#57, 2e80fbe), M8.3 (#58, f3749d0) and M8.5 (#60,
+   f58c463) are merged. M8.5's merge run publishes the first pre-release; the main session
+   checks that it has the nine files and the Linux CLI's `--version` on WSL. M8.7 (appearance:
+   accent colour, tinted backgrounds, the Appearance setting; from the architect's Windows
+   trial) is in review (above). M8 does not wait for M7. Then M8.6 (README for users,
+   screenshots script, `docs/cli.md`; links to the releases page while releases are
+   pre-releases; after M8.7, whose look its screenshots show), the architect's Windows
+   acceptance (A24) of the latest release's files, and then M8 is marked built (architecture
+   §10). M7's completing PR turns `PRERELEASE` off in `scripts/release_desktop.py` and switches
+   the README to `/releases/latest/download/` links. Windows is the focus platform; macOS work
+   stays minimal (architect).
 4. From now on every database schema change, including any change of a stored payload's
    shape (an added field too), is a new Alembic revision (architecture §3.8); the initial
    revision is no longer edited.

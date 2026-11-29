@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.cloud.constants import TRANSCRIPTION_STAGE
 from transcribe_ui.gui.cloud.plan_display import PlanBatchRow, PlanView
 from transcribe_ui.gui.cloud.sections import CheckBanner, OnFix
@@ -195,7 +196,7 @@ class StartDialog(QDialog):
         self.plan = PlanSection(on_delete_unknown, self)
         self.options = StartOptions(model, self)
         self.error = CheckBanner(model.retry, self._fix, self)
-        self.start_button = QPushButton(tr("Start"), self)
+        self.start_button = PrimaryButton(tr("Start"), self)
         self._build()
 
     def refresh(self) -> None:

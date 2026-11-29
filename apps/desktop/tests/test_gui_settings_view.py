@@ -123,7 +123,9 @@ def test_the_wizard_stores_the_accounts(qtbot: QtBot, tmp_path: Path, backend: B
     accounts = _settings(window).models.accounts
     wait_for(qtbot, lambda: accounts.shown.message == "Saved." and not window.busy())
     fields = {(edit.text(), edit.echoMode()) for edit in edits}
-    assert (fields, _notice(window).isVisible()) == ({("", QLineEdit.EchoMode.Password)}, False)
+    # Emptied after the store; the endpoint, bucket and key ID in plain text, the secret hidden.
+    plain_and_hidden = {("", QLineEdit.EchoMode.Normal), ("", QLineEdit.EchoMode.Password)}
+    assert (fields, _notice(window).isVisible()) == (plain_and_hidden, False)
     shown = _texts(window, wizard)
     assert ("Stored in the keyring" in shown, [secret for secret in NEVER_SHOWN if secret in shown]) == (True, [])
     # No Runpod key: accounts is the last step.

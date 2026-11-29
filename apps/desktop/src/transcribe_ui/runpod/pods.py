@@ -4,7 +4,6 @@ from transcribe_ui.runpod.bodies import CreatePod
 from transcribe_ui.runpod.calls import Endpoint
 from transcribe_ui.runpod.constants import (
     HTTP_ACCEPTED,
-    LIMIT_PARAMETER,
     POD_STATUSES,
     PODS_PATH,
     QUEUED_POD_STATUSES,
@@ -76,7 +75,3 @@ class PodsApi:
     def cancel_queued(self, queued_pod_id: str) -> bool:
         """Cancel a queued pod (a pod it already created stays); False if unknown (404)."""
         return self._http.send(self._queued.delete(queued_pod_id)) is not None
-
-    def probe(self) -> None:
-        """Read one entry of the pod list, to check the key; the body is not even parsed."""
-        self._http.require(self._pods.listing({LIMIT_PARAMETER: "1"}))

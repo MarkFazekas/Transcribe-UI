@@ -107,6 +107,22 @@ def store_request(**overrides: str) -> str:
     return json.dumps({"action": "store_credentials", **fields})
 
 
+def check_request(**fields: str) -> str:
+    """Return a `check_credentials` request document trying `fields` instead of the stored values."""
+    return json.dumps({"action": "check_credentials", **fields})
+
+
+def r2_fields(**overrides: str) -> dict[str, str]:
+    """Return every test R2 credential by name (as a form holds them typed)."""
+    return {
+        "r2_endpoint_url": TEST_ENDPOINT,
+        "r2_bucket": TEST_BUCKET,
+        "r2_access_key_id": TEST_ACCESS_KEY_ID,
+        "r2_secret_access_key": TEST_SECRET,
+        **overrides,
+    }
+
+
 @contextmanager
 def moto_bucket() -> Iterator[None]:
     """Serve `TEST_BUCKET` at `TEST_ENDPOINT` from moto for the duration of the block.

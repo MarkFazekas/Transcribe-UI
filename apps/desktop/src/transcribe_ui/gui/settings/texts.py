@@ -3,7 +3,7 @@
 Qt-free. Each text is translated when it is shown (`tr`), never at import time.
 """
 
-from transcribe_ui.api.classes import LanguageSetting
+from transcribe_ui.api.classes import AppearanceSetting, LanguageSetting
 from transcribe_ui.discovery.constants import SIDECAR_EXTENSIONS
 from transcribe_ui.gui.constants import SECTION_ACCOUNTS, SECTION_CLOUD_SETUP
 from transcribe_ui.gui.settings.constants import FORM_FIELD, LANGUAGE_NATIVE_NAMES, SECTION_ABOUT, SECTION_PREFERENCES
@@ -27,6 +27,16 @@ def language_choice(choice: LanguageSetting) -> str:
     if choice == "system":
         return tr("System language")
     return LANGUAGE_NATIVE_NAMES[choice]
+
+
+def appearance_choice(choice: AppearanceSetting) -> str:
+    """Return how the appearance setting's choice is listed."""
+    labels: dict[AppearanceSetting, str] = {
+        "system": tr("Same as the system"),
+        "light": tr("Light"),
+        "dark": tr("Dark"),
+    }
+    return labels[choice]
 
 
 def strategy_label(strategy: PlacementStrategy) -> str:

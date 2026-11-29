@@ -1,6 +1,6 @@
 """Typed Runpod REST v2 client (architecture §3.7).
 
-Pods, queued pods, templates, secrets, Global Volumes and the GPU catalog. Every method raises
+Pods, queued pods, templates, secrets, Global Volumes, the GPU catalog, and the key's scopes. Every method raises
 `RunpodApiError` on failure, and a create may raise `AmbiguousCreateError` (the retry policy is
 in `runpod/retry.py`).
 """
@@ -14,6 +14,7 @@ from pydantic import SecretStr
 from transcribe_ui.runpod.account import CatalogApi, SecretsApi, TemplatesApi, VolumesApi
 from transcribe_ui.runpod.constants import API_BASE_URL
 from transcribe_ui.runpod.pods import PodsApi
+from transcribe_ui.runpod.scopes import ScopesApi
 from transcribe_ui.runpod.session import RunpodHttp
 from transcribe_ui.runpod.timing import Timing
 
@@ -36,6 +37,7 @@ class RunpodClient:
         self.secrets = SecretsApi(self._http)
         self.volumes = VolumesApi(self._http)
         self.catalog = CatalogApi(self._http)
+        self.scopes = ScopesApi(self._http)
 
     def __enter__(self) -> Self:
         """Return the client."""

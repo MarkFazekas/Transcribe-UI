@@ -9,8 +9,8 @@ from collections.abc import Callable, Mapping
 from types import MappingProxyType
 
 from transcribe_ui.api.classes import ProgressEvent
+from transcribe_ui.i18n.check_texts import check_texts
 from transcribe_ui.i18n.code_texts import (
-    check_texts,
     confirmation_texts,
     download_failure_texts,
     item_problem_texts,

@@ -3,11 +3,16 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from transcribe_ui.api.classes import AppearanceChoice
 from transcribe_ui.gui.feedback import ErrorView
 
 
 def _nothing() -> None:
     """Default of a hook nobody listens to."""
+
+
+def _keep(_choice: AppearanceChoice) -> None:
+    """Default appearance hook: nothing is painted differently (view-model tests)."""
 
 
 def _drop(_view: ErrorView) -> None:
@@ -24,3 +29,5 @@ class AreaHooks:
     on_saved: Callable[[], object] = _nothing
     # A save changed the language the texts would be shown in (the window asks to restart).
     on_language_changed: Callable[[], object] = _nothing
+    # Settings were loaded or saved: paint the GUI in their appearance (live, no restart).
+    on_appearance: Callable[[AppearanceChoice], object] = _keep

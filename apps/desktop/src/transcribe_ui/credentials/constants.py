@@ -20,6 +20,9 @@ RUNPOD_API_KEY: Final = "runpod_api_key"
 
 # Every credential, in the order responses list them (and `StoreCredentialsRequest` declares them).
 CREDENTIAL_ORDER: Final = (R2_ENDPOINT_URL, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, RUNPOD_API_KEY)
+# Credentials the frontends show as typed (the CLI echoes them, the GUI shows them in plain text);
+# the secret access key and the Runpod API key stay hidden (the GUI's eye shows them on request).
+SHOWN_CREDENTIALS: Final = frozenset((R2_ENDPOINT_URL, R2_BUCKET, R2_ACCESS_KEY_ID))
 # The credentials an R2 connection needs.
 R2_CREDENTIALS: Final = (R2_ENDPOINT_URL, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY)
 # Credential name -> environment variable of the fallback (the names of `.env` and of the worker).

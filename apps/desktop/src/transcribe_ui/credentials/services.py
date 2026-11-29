@@ -1,11 +1,14 @@
 """Handlers of `store_credentials`, `credentials_status` and `check_credentials` (DB-free, §3.6)."""
 
+from collections.abc import Mapping
+
 from transcribe_ui.api.errors import DomainError
 from transcribe_ui.api.ports import RequestContext
 from transcribe_ui.credentials.checks import failed_check
 from transcribe_ui.credentials.classes import (
     CheckCredentialsRequest,
     CheckCredentialsResponse,
+    CredentialName,
     CredentialsStatusRequest,
     CredentialsStatusResponse,
     ServiceCheck,
@@ -19,7 +22,7 @@ from transcribe_ui.storage.client import CHECK_LIMITS, open_object_store
 
 def store_credentials(request: StoreCredentialsRequest, context: RequestContext) -> StoreCredentialsResponse:
     """Store the request's credentials in the keyring; the response names them, never the values."""
-    stored = context.ports.credentials.store(request.to_store())
+    stored = context.ports.credentials.store(request.given())
     return StoreCredentialsResponse(stored=stored)
 
 
@@ -34,18 +37,22 @@ def credentials_status(_request: CredentialsStatusRequest, context: RequestConte
     )
 
 
-def check_credentials(_request: CheckCredentialsRequest, context: RequestContext) -> CheckCredentialsResponse:
-    """Try the credentials: R2 lists one key of the bucket, Runpod one pod (short timeouts, 2 attempts)."""
+def check_credentials(request: CheckCredentialsRequest, context: RequestContext) -> CheckCredentialsResponse:
+    """Try the credentials: R2 lists one key of the bucket, Runpod one pod (short timeouts, 2 attempts).
+
+    The credentials the request gives are tried instead of the stored ones; nothing is stored.
+    """
+    given = request.given()
     context.check_cancelled()
-    r2 = _check_r2(context)
+    r2 = _check_r2(context, given)
     context.check_cancelled()
-    return CheckCredentialsResponse(checks=(r2, check_runpod(context)))
+    return CheckCredentialsResponse(checks=(r2, check_runpod(context, given)))
 
 
-def _check_r2(context: RequestContext) -> ServiceCheck:
+def _check_r2(context: RequestContext, given: Mapping[CredentialName, str]) -> ServiceCheck:
     ports = context.ports
     try:
-        open_object_store(ports.credentials, ports.r2_clients, CHECK_LIMITS).check_access()
+        open_object_store(ports.credentials, ports.r2_clients, CHECK_LIMITS, given).check_access()
     except DomainError as error:
         return failed_check("r2", error)
     return ServiceCheck(service="r2", outcome="ok", code=R2_CHECK_PASSED_CODE, message=R2_CHECK_PASSED)

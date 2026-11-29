@@ -356,6 +356,51 @@ Naming and conflicts:
 - A Claude hook runs a code review in a sub-agent before the session returns with code or any
   other change.
 
+## Appearance
+
+After trying the build of `main` on Windows *(architect, 2026-11-28)*:
+
+- "Can we add some theme selector or colours to the app?" Then: "Actually, for the light theme
+  I would like some colour instead of grey, for example light blue or some 'colour'."
+- On the options shown (`docs/ai/plans/m8.md`, M8.7): "Does B contain A?" and "Maybe
+  the icon + A will be enough."
+- Later: "Look at option B too." and "The grey background may not be so good."
+- Looking at the job page of the build 0.1.0+20261128.f58c463, where "Edit selection",
+  "Continue to review" and "Delete" look the same *(2026-11-29)*: "It could be clearer which one
+  is the next-step button. Its face could be a different colour, not such a strong turquoise,
+  but at least a secondary style."
+- "In Settings, on General, can we move the language selector to the bottom?" Asked which
+  selector was meant: "You understand it right."
+- "In option B, how much hassle is it to turn off the background tint?" To the proposal "B as
+  the default, with a 'Tinted background' checkbox in Settings → Appearance, also as an
+  `update_settings` field in the CLI": "Let it be so."
+
+## Credentials and the set-up wizard
+
+After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
+
+- On the placeholder "Adja meg az értéket" ("Enter the value") in every field: "Instead of
+  'enter a value', there should be an example input, e.g. https://asd.r2.cloudflarestorage.com
+  and things like that."
+- "The endpoint URL, for example, is not a password, so I don't know why it is masked."
+- "Perhaps the secret key alone is what needs password formatting, but there should be an eye
+  icon there too, visible / not visible, because when pasting you have to watch the
+  whitespace."
+- On the wizard's Test, with the four R2 fields typed in and not saved: "I pressed Test and
+  then it says it is not filled in."
+- "Below the Runpod API key it should be written what it needs access to." Then: "OK, then
+  the required permissions should be under the Runpod API key in an expandable section, with
+  an explanation."
+- "The Runpod API key check is not right. It only got Pods Read and it said it is fine. There
+  should be an itemised list of which permissions are still needed if not all of them are
+  present."
+
+## Name
+
+- "It comes across a bit silly that Transcribe UI has a CLI :D What would be a good name for
+  the repo, for the app?" *(architect, 2026-11-29)*. After names were proposed (Subrun,
+  Subforge, Cuewright and others): "Let it stay Transcribe UI."
+
 ## README
 
 - Before MCP, once we are done, a README update should be planned too (architect,

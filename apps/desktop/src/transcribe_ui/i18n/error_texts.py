@@ -6,7 +6,32 @@ backend calls batches, and transcriptions what it calls jobs.
 """
 
 from transcribe_ui.i18n.catalog import tr
-from transcribe_ui.i18n.codes import CodeTable
+from transcribe_ui.i18n.codes import CodeTable, Details
+from transcribe_ui.i18n.constants import LIST_SEPARATOR
+from transcribe_ui.i18n.credential_texts import credential_names_text
+
+
+def missing_fields(details: Details) -> dict[str, str]:
+    """Return the fields of a `credentials_missing` text: the credentials' labels and their variables."""
+    variables = details.get("variables")
+    listed = variables if isinstance(variables, list) else []
+    return {
+        "missing": credential_names_text(details.get("missing")),
+        "variables": LIST_SEPARATOR.join(map(str, listed)),
+    }
+
+
+def _missing_without_keyring(details: Details) -> str:
+    return tr(
+        "Some credentials are not set: {missing}. The keyring cannot be used; set the environment variables "
+        "{variables}.",
+    ).format_map(missing_fields(details))
+
+
+def _missing_with_keyring(details: Details) -> str:
+    return tr("Some credentials are not set: {missing}. Enter them under Settings, Accounts.").format_map(
+        missing_fields(details),
+    )
 
 
 def _local_errors() -> CodeTable:
@@ -78,13 +103,9 @@ def _local_errors() -> CodeTable:
 def _cloud_errors() -> CodeTable:
     """Errors of the credentials, R2, Runpod, the upload, the runs, the downloads and the cleanup."""
     return {
-        "credentials_missing": tr(
-            "Some credentials are not set: {missing}. The keyring cannot be used; set the environment variables "
-            "{variables}.",
-        ),
-        "credentials_missing.available": tr(
-            "Some credentials are not set: {missing}. Enter them under Settings, Accounts.",
-        ),
+        # The credentials by their field labels (the details hold their names).
+        "credentials_missing": _missing_without_keyring,
+        "credentials_missing.available": _missing_with_keyring,
         "credentials_invalid": tr("Some credentials are not valid: {invalid}. Enter them again."),
         "keyring_unavailable": tr(
             "This system has no keyring to store credentials in. Set the environment variables {variables} instead.",
@@ -104,6 +125,10 @@ def _cloud_errors() -> CodeTable:
         "r2_object_too_large": tr("The file is too large for an R2 upload."),
         "r2_failed": tr("The R2 request failed; the details are in the log."),
         "runpod_key_rejected": tr("Runpod rejected the API key (expired, revoked or mistyped). Enter a valid key."),
+        "runpod_key_refused": tr(
+            "Runpod refused every request of the API key: the key may be blocked, the account restricted, or the "
+            "key has none of the permissions. Check the key in the Runpod console.",
+        ),
         "runpod_key_missing_scope": tr(
             "The Runpod API key lacks the permission {scope}. Create a key with the permissions the app lists.",
         ),

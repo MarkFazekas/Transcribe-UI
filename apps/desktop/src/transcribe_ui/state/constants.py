@@ -123,3 +123,11 @@ DEFAULT_PLACEMENT_FOLDER_COUNT: Final = 1
 DEFAULT_LANGUAGE_SETTING: Final = "system"
 # Settings field of the language, read on its own at the frontends' start-up.
 LANGUAGE_FIELD: Final = "language"
+# Appearance setting of a fresh installation, and of a settings file that cannot be read: the OS decides.
+DEFAULT_APPEARANCE_SETTING: Final = "system"
+# Settings field of the appearance, read on its own at the GUI's start-up.
+APPEARANCE_FIELD: Final = "appearance"
+# Background tint of a fresh installation and of a settings file that cannot be read: on (architect, M8.7).
+DEFAULT_TINTED_BACKGROUNDS: Final = True
+# Settings field of the background tint, read on its own at the GUI's start-up.
+TINTED_BACKGROUNDS_FIELD: Final = "tinted_backgrounds"

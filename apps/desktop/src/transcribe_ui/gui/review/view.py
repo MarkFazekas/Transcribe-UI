@@ -85,7 +85,8 @@ class ActionRow(QWidget):
         self.discard_button = action_button(tr("Discard changes"), model.editor.discard, self)
         self.remove_button = action_button(tr("Remove ticked files from the job"), model.commands.remove_ticked, self)
         self.remove_button.setToolTip(tr("Tick the files to remove in the tables above."))
-        self.upload_button = action_button(tr("Upload"), partial(start_upload, model), self)
+        upload = partial(start_upload, model)
+        self.upload_button = action_button(tr("Upload"), upload, self, primary=True)
         self.hint = wrapped_label("", self)
         self._lay_out()
 

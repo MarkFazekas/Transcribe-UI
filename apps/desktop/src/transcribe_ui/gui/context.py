@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from transcribe_ui.api.backend import Backend
+from transcribe_ui.api.classes import AppearanceChoice
 from transcribe_ui.gui.activity import Activity
 from transcribe_ui.gui.bridge import QtExecutor
 from transcribe_ui.gui.closing import QuitNow
@@ -13,9 +14,16 @@ from transcribe_ui.gui.signals import GuiSignals, StartupHooks
 from transcribe_ui.gui.writer_lock import WriterLockGate
 from transcribe_ui.i18n.constants import DEFAULT_LANGUAGE, Language
 
+# Paints the GUI in the scheme and tint of the appearance settings (`gui/appearance.py`).
+type ApplyAppearance = Callable[[AppearanceChoice], None]
+
 
 def _never_active() -> bool:
     return False
+
+
+def _keep_appearance(_choice: AppearanceChoice) -> None:
+    """Default of `apply_appearance`: the window keeps the platform's look (tests without `run_gui`)."""
 
 
 @dataclass
@@ -36,12 +44,15 @@ class GuiContext:
     restart: RestartRequest = field(default_factory=RestartRequest)
     # The language the `system` setting shows, from the OS language read once at start-up.
     system_language: Language = DEFAULT_LANGUAGE
+    # Paints the GUI in the scheme of the `appearance` setting (`gui/appearance.py`; set by `run_gui`).
+    apply_appearance: ApplyAppearance = _keep_appearance
 
 
 def build_context(
     backend: Backend,
     quit_now: QuitNow | None = None,
     system_language: Language = DEFAULT_LANGUAGE,
+    apply_appearance: ApplyAppearance = _keep_appearance,
 ) -> GuiContext:
     """Return the executor, the bus and the shared view-models of a window over `backend`."""
     executor = QtExecutor(backend)
@@ -54,4 +65,5 @@ def build_context(
         log_dir=backend.log_dir,
         quit_now=QuitNow() if quit_now is None else quit_now,
         system_language=system_language,
+        apply_appearance=apply_appearance,
     )

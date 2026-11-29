@@ -44,6 +44,10 @@ ACTION_BUTTONS: Final[Mapping[str, JobButtonKey]] = MappingProxyType(
         "show_batch": "show",
     },
 )
+# Buttons that move a job to its next step: drawn as the page's next-step button (`PrimaryButton`).
+NEXT_STEP_BUTTONS: Final[frozenset[JobButtonKey]] = frozenset(
+    ("continue_review", REVIEW_BUTTON, "upload", DOWNLOAD_BUTTON)
+)
 # Buttons that only emit their bus signal (`gui/signals.py`) with the batch id, and that signal's name.
 SIGNAL_BUTTONS: Final[Mapping[JobButtonKey, str]] = MappingProxyType(
     {

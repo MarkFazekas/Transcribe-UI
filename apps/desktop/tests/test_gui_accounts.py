@@ -5,7 +5,7 @@ Credentials never reach display data, the log or a golden file: the sentinel val
 the log).
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import closing
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -124,7 +124,7 @@ def test_typed_credentials_are_stored_not_shown(backend: Backend) -> None:
     assert area.typed() == [BUCKET, RUNPOD_KEY]
     _assert_nothing_shown(area)
     area.accounts.save()
-    assert [request.to_store() for request in _stores(area)] == [{BUCKET: TEST_BUCKET, RUNPOD_KEY: TEST_RUNPOD_KEY}]
+    assert [request.given() for request in _stores(area)] == [{BUCKET: TEST_BUCKET, RUNPOD_KEY: TEST_RUNPOD_KEY}]
     stored_now = {row.name for row in area.accounts.shown.rows() if row.source == "Stored in the keyring"}
     assert stored_now == {BUCKET, RUNPOD_KEY}
     assert (area.accounts.shown.message, area.typed(), area.heard.errors) == ("Saved.", [], [])
@@ -174,6 +174,90 @@ def test_the_credential_test_reports_each_service(backend: Backend) -> None:
         False,
     )
     _assert_nothing_shown(area)
+
+
+def _typed_area(backend: Backend, typed: Mapping[str, str]) -> Area:
+    """Return the area with its status loaded and `typed` typed into the fields (not stored)."""
+    area = _area(backend)
+    area.accounts.load()
+    for name, value_typed in typed.items():
+        area.accounts.type_value(name, value_typed)
+    return area
+
+
+def test_the_test_tries_what_was_typed(backend: Backend) -> None:
+    """Test before Save tries the typed values (nothing stored); a missing Runpod key is named by its label."""
+    with moto_bucket():
+        area = _typed_area(backend, R2_TYPED)
+        area.accounts.test()
+    checks = area.accounts.shown.checks
+    assert [(check.service, check.outcome_label) for check in checks] == [("R2 storage", "OK"), ("Runpod", "Not set")]
+    assert checks[1].text == "Not filled in: Runpod API key. Fill them in above, then test again."
+    shown = area.shown()
+    assert (_stores(area), area.typed(), [secret for secret in NEVER_SHOWN if secret in shown]) == (
+        [],
+        list(R2_TYPED),
+        [],
+    )
+
+
+def test_typing_clears_the_last_test(backend: Backend) -> None:
+    """A test's results are of the values then: typing or discarding clears them."""
+    area = _typed_area(backend, {})
+    area.accounts.test()
+    assert area.accounts.shown.checks
+    area.accounts.type_value(BUCKET, TEST_BUCKET)
+    after_typing = area.accounts.shown.checks
+    area.accounts.test()
+    area.accounts.discard_typed()
+    assert (after_typing, area.accounts.shown.checks) == ((), ())
+
+
+def test_a_test_answering_after_typing_is_not_shown(backend: Backend) -> None:
+    """A test still running when the values change answers for the old values: its results are dropped."""
+    executor = Deferred(backend)
+    area = _area(backend, executor)
+    area.accounts.test()
+    area.accounts.type_value(BUCKET, TEST_BUCKET)
+    executor.answer("check_credentials")
+    shown = area.accounts.shown
+    assert (shown.checks, shown.checking) == ((), False)
+
+
+def test_a_test_answering_after_a_discard_is_not_shown(backend: Backend) -> None:
+    """A test still running when the typed values are discarded: its results are dropped."""
+    executor = Deferred(backend)
+    area = _area(backend, executor)
+    area.accounts.type_value(BUCKET, TEST_BUCKET)
+    area.accounts.test()
+    area.accounts.discard_typed()
+    executor.answer("check_credentials")
+    shown = area.accounts.shown
+    assert (shown.checks, shown.checking) == ((), False)
+
+
+def test_a_fresh_test_after_a_stale_one_is_shown(backend: Backend) -> None:
+    """After a dropped answer, a new test of the current values shows its results."""
+    executor = Deferred(backend)
+    area = _area(backend, executor)
+    area.accounts.test()
+    area.accounts.type_value(BUCKET, TEST_BUCKET)
+    executor.answer("check_credentials")
+    area.accounts.test()
+    executor.answer("check_credentials")
+    assert len(area.accounts.shown.checks) == len(("r2", "runpod"))
+
+
+def test_a_refused_typed_value_is_marked_on_test(backend: Backend) -> None:
+    """A typed value the request's validator refuses is marked; nothing is sent."""
+    area = _typed_area(backend, {"r2_endpoint_url": "http://not-https.example"})
+    area.accounts.test()
+    shown = area.accounts.shown
+    assert (list(shown.errors), shown.message, shown.checks) == (
+        ["r2_endpoint_url"],
+        "Fix the marked fields, then test again.",
+        (),
+    )
 
 
 def test_missing_r2_opens_the_wizard(backend: Backend) -> None:

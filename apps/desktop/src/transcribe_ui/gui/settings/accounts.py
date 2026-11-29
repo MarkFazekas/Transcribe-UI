@@ -14,7 +14,6 @@ from pydantic import JsonValue, SecretStr
 
 from transcribe_ui.api.classes import ErrorResponse, Request, Response
 from transcribe_ui.credentials.classes import (
-    CheckCredentialsRequest,
     CheckCredentialsResponse,
     CheckOutcome,
     CredentialName,
@@ -27,7 +26,7 @@ from transcribe_ui.credentials.classes import (
 from transcribe_ui.gui.executor import Executor
 from transcribe_ui.gui.feedback import error_message, error_view
 from transcribe_ui.gui.settings import account_texts
-from transcribe_ui.gui.settings.constants import CREDENTIALS_LOCATION
+from transcribe_ui.gui.settings.constants import CHECK_LOCATION, CREDENTIALS_LOCATION
 from transcribe_ui.gui.settings.hooks import AreaHooks
 from transcribe_ui.gui.settings.problems import field_errors, validated
 from transcribe_ui.gui.viewmodel import ViewModel
@@ -77,7 +76,16 @@ def _unsent(sent: Typed, typed: tuple[str, SecretStr]) -> bool:
 
 def store_request(typed: Mapping[str, SecretStr]) -> Request | ErrorResponse:
     """Return the `store_credentials` request of the typed values, or the backend's `invalid_request` for it."""
-    document: dict[str, JsonValue] = {"action": "store_credentials"}
+    return _credentials_request("store_credentials", typed)
+
+
+def check_request(typed: Mapping[str, SecretStr]) -> Request | ErrorResponse:
+    """Return the `check_credentials` request that tries the typed values (else the stored ones), or its refusal."""
+    return _credentials_request("check_credentials", typed)
+
+
+def _credentials_request(action: str, typed: Mapping[str, SecretStr]) -> Request | ErrorResponse:
+    document: dict[str, JsonValue] = {"action": action}
     for name, secret in typed.items():
         document[name] = secret.get_secret_value()
     return validated(document)
@@ -136,6 +144,8 @@ class AccountsViewModel(ViewModel):
         self._hooks = hooks
         self.shown = AccountsState()
         self._typed: dict[str, SecretStr] = {}
+        # Bumped whenever what was typed changes: a test answering for older values is not shown.
+        self._typed_version = 0
 
     def load(self, proceed: Proceed | None = None) -> None:
         """Read where each credential is set (`credentials_status`); `proceed` is called when answered."""
@@ -151,6 +161,9 @@ class AccountsViewModel(ViewModel):
         self.shown.errors.pop(name, None)
         self.shown.typed = frozenset(self._typed)
         self.shown.message = ""
+        # A test's results were of the values before this change.
+        self.shown.checks = ()
+        self._typed_version += 1
         self.changed()
 
     def save(self, on_stored: Proceed | None = None) -> None:
@@ -174,20 +187,33 @@ class AccountsViewModel(ViewModel):
         self.executor.submit(request, partial(self._stored, sent, on_stored))
 
     def test(self) -> None:
-        """Try the credentials against R2 and Runpod (`check_credentials`; up to about half a minute)."""
+        """Try the credentials against R2 and Runpod (`check_credentials`; up to about half a minute).
+
+        What is typed and not saved is tried instead of the stored values (nothing is stored);
+        a value the request's validator refuses is marked as a refused save would be.
+        """
         if self.shown.checking:
+            return
+        request = check_request(self._typed)
+        if isinstance(request, ErrorResponse):
+            errors = field_errors(request, CHECK_LOCATION, account_texts.credential_hint)
+            self.shown.errors = errors or {}
+            self.shown.message = tr("Fix the marked fields, then test again.")
+            self.changed()
             return
         self.shown.checking = True
         self.shown.checks = ()
         self.changed()
-        self.executor.submit(CheckCredentialsRequest(action="check_credentials"), self._checked)
+        self.executor.submit(request, partial(self._checked, self._typed_version))
 
     def discard_typed(self) -> None:
         """Forget what was typed and not stored (its fields are emptied: no value outlives its field)."""
         self._typed = {}
+        self._typed_version += 1
         self.shown.typed = frozenset()
         self.shown.errors = {}
         self.shown.message = ""
+        self.shown.checks = ()
         self.changed()
 
     def _loaded(self, proceed: Proceed | None, response: Response) -> None:
@@ -223,8 +249,12 @@ class AccountsViewModel(ViewModel):
         if on_stored is not None:
             on_stored()
 
-    def _checked(self, response: Response) -> None:
+    def _checked(self, version: int, response: Response) -> None:
         self.shown.checking = False
+        if version != self._typed_version:
+            # The values changed while it ran: its results are not of what the fields hold now.
+            self.changed()
+            return
         if isinstance(response, CheckCredentialsResponse):
             self.shown.checks = tuple(map(_check_row, response.checks))
         self.changed()

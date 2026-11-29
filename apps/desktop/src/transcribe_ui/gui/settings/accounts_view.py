@@ -1,7 +1,9 @@
-"""The accounts section: a masked field per credential, where each is set, Save and Test (architecture §3.6).
+"""The accounts section: a field per credential, where each is set, Save and Test (architecture §3.6).
 
-Fields never show a stored value (none ever reaches the GUI): they start empty with a
-placeholder, show what is typed masked, and are cleared once it was stored.
+Fields never show a stored value (none ever reaches the GUI): they start empty with an
+example as placeholder and are cleared once what was typed is stored or discarded. The
+endpoint, the bucket and the access key ID show what is typed; the secret access key and the
+Runpod API key hide it, with an eye that shows it on request (hidden again once cleared).
 """
 
 from dataclasses import dataclass
@@ -9,12 +11,20 @@ from functools import partial
 
 from PySide6.QtWidgets import QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
-from transcribe_ui.credentials.constants import CREDENTIAL_ORDER, R2_CREDENTIALS
+from transcribe_ui.credentials.constants import CREDENTIAL_ORDER, R2_CREDENTIALS, SHOWN_CREDENTIALS
+from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.dialogs import wrapped_label
-from transcribe_ui.gui.settings.account_texts import credential_label, keyring_note, runpod_optional_note
+from transcribe_ui.gui.settings.account_texts import (
+    credential_label,
+    credential_placeholders,
+    keyring_note,
+    r2_permission_note,
+    runpod_optional_note,
+)
 from transcribe_ui.gui.settings.accounts import AccountRow, AccountsState, AccountsViewModel, CheckRow
 from transcribe_ui.gui.settings.constants import FORM_FIELD, OPTIONAL_CREDENTIAL
-from transcribe_ui.gui.settings.widgets import error_line, show_text
+from transcribe_ui.gui.settings.credential_widgets import PermissionsSection, RevealAction
+from transcribe_ui.gui.settings.widgets import error_line, fit_texts, show_text
 from transcribe_ui.i18n.catalog import tr
 
 
@@ -25,6 +35,8 @@ class CredentialField:
     edit: QLineEdit
     source: QLabel
     error: QLabel
+    # The eye of a hidden credential (None: shown as typed).
+    reveal: RevealAction | None
 
 
 # The widgets of each credential, by credential name.
@@ -43,13 +55,15 @@ class AccountControls:
     checks_label: QLabel
 
 
-def _field(parent: QWidget) -> CredentialField:
+def _field(name: str, parent: QWidget) -> CredentialField:
     edit = QLineEdit(parent)
-    edit.setEchoMode(QLineEdit.EchoMode.Password)
-    return CredentialField(edit, wrapped_label("", parent), error_line(parent))
+    # Hidden, with the eye that shows it (to check what was pasted, white space included).
+    reveal = None if name in SHOWN_CREDENTIALS else RevealAction(edit)
+    fit_texts(edit, credential_placeholders(name))
+    return CredentialField(edit, wrapped_label("", parent), error_line(parent), reveal)
 
 
-def _group(title: str, names: tuple[str, ...], fields: Fields) -> QGroupBox:
+def _group(title: str, names: tuple[str, ...], fields: Fields, note: QWidget) -> QGroupBox:
     group = QGroupBox(title)
     rows = QFormLayout(group)
     for name in names:
@@ -57,16 +71,18 @@ def _group(title: str, names: tuple[str, ...], fields: Fields) -> QGroupBox:
         rows.addRow(credential_label(name), field.edit)
         rows.addRow("", field.source)
         rows.addRow("", field.error)
+    rows.addRow(note)
     return group
 
 
-def _controls(parent: QWidget) -> AccountControls:
+def _controls(parent: QWidget, *, primary_save: bool) -> AccountControls:
+    save = tr("Save")
     return AccountControls(
         keyring_label=wrapped_label("", parent),
         load_label=wrapped_label("", parent),
         message_label=wrapped_label("", parent),
         test_button=QPushButton(tr("Test"), parent),
-        save_button=QPushButton(tr("Save"), parent),
+        save_button=PrimaryButton(save, parent) if primary_save else QPushButton(save, parent),
         checks_label=wrapped_label("", parent),
     )
 
@@ -97,7 +113,7 @@ def _checks_text(shown: AccountsState) -> str:
 
 def _paint_field(field: CredentialField, row: AccountRow, *, saving: bool) -> None:
     if not row.typed and field.edit.text():
-        # Stored: what was typed is not kept in the field.
+        # Stored or discarded: what was typed is not kept in the field (a secret's eye hides it again).
         field.edit.clear()
     # Nothing is typed while a store is in flight.
     field.edit.setEnabled(not saving)
@@ -109,12 +125,13 @@ def _paint_field(field: CredentialField, row: AccountRow, *, saving: bool) -> No
 class AccountsView(QWidget):
     """The credentials, bound to an `AccountsViewModel`; also the wizard's first step."""
 
-    def __init__(self, model: AccountsViewModel, parent: QWidget | None = None) -> None:
-        """Build the fields and follow `model`."""
+    def __init__(self, model: AccountsViewModel, parent: QWidget | None = None, *, primary_save: bool = True) -> None:
+        """Build the fields and follow `model`; `primary_save`: Save is the page's primary button (not in the wizard)."""
         super().__init__(parent)
         self._model = model
-        self.fields: Fields = {name: _field(self) for name in CREDENTIAL_ORDER}
-        self.controls = _controls(self)
+        self.fields: Fields = {name: _field(name, self) for name in CREDENTIAL_ORDER}
+        self.permissions = PermissionsSection(self)
+        self.controls = _controls(self, primary_save=primary_save)
         self._lay_out()
         for name, field in self.fields.items():
             field.edit.textEdited.connect(partial(model.type_value, name))
@@ -129,8 +146,10 @@ class AccountsView(QWidget):
         layout.addWidget(wrapped_label(runpod_optional_note(), self))
         layout.addWidget(controls.keyring_label)
         layout.addWidget(controls.load_label)
-        layout.addWidget(_group(tr("R2 storage (required)"), R2_CREDENTIALS, self.fields))
-        layout.addWidget(_group(tr("Runpod (optional)"), (OPTIONAL_CREDENTIAL,), self.fields))
+        r2_note = wrapped_label(r2_permission_note(), self)
+        layout.addWidget(_group(tr("R2 storage (required)"), R2_CREDENTIALS, self.fields, r2_note))
+        runpod = _group(tr("Runpod (optional)"), (OPTIONAL_CREDENTIAL,), self.fields, self.permissions)
+        layout.addWidget(runpod)
         layout.addLayout(_buttons(controls))
         layout.addWidget(controls.checks_label)
         layout.addStretch()

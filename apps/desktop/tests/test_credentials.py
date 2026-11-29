@@ -5,6 +5,7 @@ appear in a response, a progress event or a log record, whatever the request and
 """
 
 import dataclasses
+import json
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from types import MappingProxyType
@@ -19,8 +20,10 @@ from support.credentials import (
     TEST_ENDPOINT,
     LockedKeyring,
     NoKeyring,
+    check_request,
     memory_store,
     moto_bucket,
+    r2_fields,
     store_request,
 )
 from support.fakes import seeded_ports
@@ -41,6 +44,8 @@ if TYPE_CHECKING:
 # Golden files are named after the action first: `.gitignore` drops `credentials*.json`.
 
 STATUS = '{"action": "credentials_status"}'
+# Fixture serving the test bucket from moto.
+MOTO_BUCKET = "bucket"
 CHECK = '{"action": "check_credentials"}'
 # Every test checks the log records for credentials.
 pytestmark = pytest.mark.usefixtures("no_credential_logs")
@@ -121,7 +126,7 @@ def _locked_keyring() -> LockedKeyring:
     return LockedKeyring(allowed_writes=2)
 
 
-@pytest.mark.usefixtures("bucket")
+@pytest.mark.usefixtures(MOTO_BUCKET)
 def test_store_status_and_check_flow(tmp_path: Path) -> None:
     """Credentials stored in the keyring are reported by name and source and pass the R2 check."""
     exchanges = run_parity(tmp_path, [STATUS, store_request(), STATUS, CHECK])
@@ -139,13 +144,79 @@ def test_check_without_credentials_reports_missing(tmp_path: Path) -> None:
     assert_golden("check_credentials_missing.json", exchange.golden())
 
 
-@pytest.mark.usefixtures("bucket")
+@pytest.mark.usefixtures(MOTO_BUCKET)
 def test_check_reports_unknown_bucket(tmp_path: Path) -> None:
     """A bucket R2 does not have fails the check with `r2_bucket_not_found`."""
     exchanges = run_parity(tmp_path, [store_request(r2_bucket="no-such-bucket"), CHECK])
     _assert_no_credentials(exchanges)
     assert '"r2_bucket_not_found"' in exchanges[1].response
     assert_golden("check_credentials_unknown_bucket.json", exchanges[1].golden())
+
+
+@pytest.mark.usefixtures(MOTO_BUCKET)
+def test_check_tries_typed_values_and_stores_nothing(tmp_path: Path) -> None:
+    """Typed values are tried with nothing stored: R2 passes, and the status afterwards is still empty."""
+    exchanges = run_parity(tmp_path, [check_request(**r2_fields()), STATUS])
+    _assert_no_credentials(exchanges)
+    assert '"outcome": "ok"' in exchanges[0].response
+    assert_golden("check_credentials_typed.json", exchanges[0].golden())
+    assert exchanges[1].golden() == run_one(tmp_path / "empty", STATUS).golden()
+
+
+@pytest.mark.usefixtures(MOTO_BUCKET)
+def test_check_falls_back_to_stored_values(tmp_path: Path) -> None:
+    """A partly typed form: the typed bucket is tried with the stored endpoint and keys (a wrong one fails)."""
+    stored = store_request(r2_bucket="stored-bucket")
+    typed_right, typed_wrong = check_request(r2_bucket=TEST_BUCKET), check_request(r2_bucket="no-such-bucket")
+    exchanges = run_parity(tmp_path, [stored, typed_right, typed_wrong, CHECK])
+    _assert_no_credentials(exchanges)
+    outcomes = [json.loads(exchange.response)["checks"][0]["code"] for exchange in exchanges[1:]]
+    assert outcomes == ["r2_check_passed", "r2_bucket_not_found", "r2_bucket_not_found"]
+
+
+# A Runpod key typed into the form (not the one the fake account accepts), and a typed key with spaces.
+TYPED_RUNPOD_KEY = "rpa_TYPEDSENTINEL0123456789"
+TYPED_BAD_KEY = f"{SENTINELS[0]} with spaces"
+
+
+@pytest.mark.usefixtures(MOTO_BUCKET)
+@pytest.mark.parametrize(
+    ("steps", "routes", "expected"),
+    [
+        # A typed value the validator refuses: nothing is tried and nothing is echoed.
+        ([check_request(r2_access_key_id=TYPED_BAD_KEY)], None, None),
+        # A typed Runpod key is tried instead of the stored one (the fake account rejects it).
+        ([store_request(), check_request(runpod_api_key=TYPED_RUNPOD_KEY)], None, ("ok", "runpod_key_rejected")),
+        # A typed bucket wins over the environment's.
+        (
+            [check_request(r2_bucket="no-such-bucket")],
+            StoreRoutes(NoKeyring, R2_ENVIRONMENT),
+            ("r2_bucket_not_found", "credentials_missing"),
+        ),
+        # Typed values need no keyring.
+        ([check_request(**r2_fields())], StoreRoutes(NoKeyring), ("ok", "credentials_missing")),
+    ],
+    ids=["invalid-typed", "typed-runpod-key", "typed-over-environment", "no-keyring"],
+)
+def test_typed_values_in_a_check(
+    tmp_path: Path,
+    steps: list[str],
+    routes: StoreRoutes | None,
+    expected: tuple[str, str] | None,
+) -> None:
+    """Typed values on both legs: refused without echo, or tried instead of the stored or environment ones."""
+    exchanges = run_parity(tmp_path, steps, routes)
+    _assert_no_credentials(exchanges)
+    shown = " ".join(exchange.golden() for exchange in exchanges)
+    assert TYPED_RUNPOD_KEY not in shown
+    assert TYPED_BAD_KEY not in shown
+    last = exchanges[-1]
+    if expected is None:
+        assert last.exit_code == EXIT_INVALID_REQUEST
+        return
+    checks = json.loads(last.response)["checks"]
+    r2, runpod = ("ok" if check["outcome"] == "ok" else check["code"] for check in checks)
+    assert (r2, runpod) == expected
 
 
 def test_store_without_keyring_names_the_variables(tmp_path: Path) -> None:
@@ -156,7 +227,7 @@ def test_store_without_keyring_names_the_variables(tmp_path: Path) -> None:
     assert_golden("store_credentials_no_keyring.json", exchange.golden())
 
 
-@pytest.mark.usefixtures("bucket")
+@pytest.mark.usefixtures(MOTO_BUCKET)
 def test_environment_fallback_without_keyring(tmp_path: Path) -> None:
     """Without a keyring the environment variables are used, reported as such, and work."""
     exchanges = run_parity(tmp_path, [STATUS, CHECK], StoreRoutes(NoKeyring, R2_ENVIRONMENT))
@@ -252,7 +323,7 @@ class RecordingClients:
         return r2_client(credentials, limits)
 
 
-@pytest.mark.usefixtures("bucket")
+@pytest.mark.usefixtures(MOTO_BUCKET)
 def test_check_uses_short_limits(tmp_path: Path) -> None:
     """`check_credentials` builds its client with 2 attempts and short timeouts."""
     clients = RecordingClients()

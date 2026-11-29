@@ -182,6 +182,25 @@ Sources: https://docs.runpod.io/api-reference-v2/templates/create-a-template.md 
 .../catalog/list-gpu-types.md , .../pods/list-pods.md , .../pods/list-queued-pods.md ,
 .../pods/create-a-pod.md
 
+## A key's scopes (2026-11-29)
+- [V] No endpoint tells a key's scopes: `GET /v2/account` answers only the account's `id` and
+  `email` (it needs `account:read` itself); the organization endpoints list roles and member
+  capabilities, not the scopes of a key
+  (https://docs.runpod.io/llms.txt, https://docs.runpod.io/api-reference-v2/account/get-your-account.md).
+- [V] Observed with the "Read Only" key (`RUNPOD_API_KEY_READONLY`), only GET listings and
+  DELETE of an id no object can have (`transcribe-ui-scope-check-no-such-id`): `GET /v2/pods?limit=1`,
+  `GET /v2/templates`, `GET /v2/account/secrets`, `GET /v2/global-volumes`,
+  `GET /v2/catalog/gpus` answer 200; `DELETE /v2/pods/<id>`, `/v2/templates/<id>`,
+  `/v2/account/secrets/<id>`, `/v2/global-volumes/<id>` answer 403. So the scope is checked
+  before the id is looked up, and a missing write scope shows as 403 on such a DELETE.
+- [V] 2026-11-29, again with the "Read Only" key and the id the check now uses: `DELETE
+  /v2/{pods,templates,account/secrets,global-volumes}/no%20such%20id%20%28transcribe-ui%20scope%20check%29`
+  answers 403 on all four, so Runpod checks the scope before it validates the id.
+- [I] With the write scope the same DELETE answers 404 (or 400): unverified until a key with
+  write scopes is tried (item 9 below). The desktop's check counts, for a write probe, any 2xx
+  or 4xx but 401, 403 and 429 as "has the scope" (for a listing only a 2xx). The probe id has
+  spaces (`no such id (transcribe-ui scope check)`), so no Runpod id or name can match it.
+
 ## Items to test with a real key (cheap)
 1. Pod-scoped RUNPOD_API_KEY can DELETE its own pod (204)?
 2. `{{ RUNPOD_SECRET_x }}` in direct-create `env`.
@@ -199,6 +218,9 @@ Sources: https://docs.runpod.io/api-reference-v2/templates/create-a-template.md 
    acknowledgement, after two empty lookups (architecture §3.7 "Cancel"). M7 also checks how long
    a cancelled queued pod can still read `QUEUED` right after the 204 (the desktop keeps the
    acknowledgement over such a read; a later refresh that still reads `QUEUED` voids it).
+9. The scope check (`runpod/scopes.py`) with a key that has every scope: each write probe
+   (DELETE of `no such id (transcribe-ui scope check)` on pods, templates, secrets, global
+   volumes) answers 404 or 400, never 403, and the check reports OK.
 8. Whether a queued pod can still deploy after its `expiresAt` (a scheduler attempt that started
    before it and is still running at that moment), or after a cancel answered 204 (an attempt
    under way when the cancel arrived): the settle rule above assumes neither happens.
