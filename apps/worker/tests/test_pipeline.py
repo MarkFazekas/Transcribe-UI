@@ -8,7 +8,6 @@ import errno
 import itertools
 import json
 import logging
-import multiprocessing
 import shutil
 import sys
 import wave
@@ -715,9 +714,11 @@ def test_engine_gone_while_idle_fails_one_job(tmp_path: Path, request: pytest.Fi
     quitting.write_bytes(b"FAKE:quit")
     engine = EngineProcess(ENGINE_FACTORIES["fake"], ENGINE_START_TIMEOUT_S)
     request.addfinalizer(engine.close)  # closed also when an assertion fails
-    others = set(multiprocessing.active_children())
     engine.transcribe(quitting, ENGLISH, careful=False, timeout_s=ENGINE_START_TIMEOUT_S)
-    _wait_until_ended(set(multiprocessing.active_children()) - others)
+    process = engine._process  # noqa: SLF001, WPS437 - the engine's child process, to wait for its death
+    assert process is not None, "the engine process was not started"
+    process.join(IDLE_DEATH_WAIT_S)
+    assert process.exitcode is not None, f"the engine still runs {IDLE_DEATH_WAIT_S} s after its answer"
     with pytest.raises(EngineError, match=r"gone|died"):
         engine.transcribe(script, ENGLISH, careful=False, timeout_s=SHORT_JOB_TIMEOUT_S)
 
@@ -725,14 +726,6 @@ def test_engine_gone_while_idle_fails_one_job(tmp_path: Path, request: pytest.Fi
 
     assert isinstance(transcript, Transcript)
     assert "Hello world." in transcript.text
-
-
-def _wait_until_ended(processes: set[multiprocessing.process.BaseProcess]) -> None:
-    """Wait until each of the processes (the engine) has ended, `IDLE_DEATH_WAIT_S` at most."""
-    assert processes, "the engine process was not started"
-    for process in processes:
-        process.join(IDLE_DEATH_WAIT_S)
-        assert not process.is_alive(), f"the engine still runs {IDLE_DEATH_WAIT_S} s after its answer"
 
 
 def full_disk_decode(source: Path, target: Path) -> None:

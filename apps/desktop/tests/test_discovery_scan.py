@@ -209,13 +209,13 @@ def test_scan_stops_when_cancelled(tmp_path: Path) -> None:
     assert response.error.code == "cancelled"
 
 
-def test_large_tree_scans_within_budget(large_tree: Path) -> None:
+def test_large_tree_scans_within_budget(large_tree: Path, tmp_path: Path) -> None:
     """20 000 files scan within a generous budget and report progress (regression guard)."""
     folders, per_folder = LARGE_TREE_SHAPE
     progress = RecordingProgress()
     request = ScanTreeRequest(action="scan_tree", root=str(large_tree))
     started = time.monotonic()
-    response = Backend(seeded_ports(large_tree)).execute(request, progress)
+    response = Backend(seeded_ports(tmp_path)).execute(request, progress)
     elapsed = time.monotonic() - started
     assert isinstance(response, ScanTreeResponse)
     assert len(response.files) == folders * per_folder

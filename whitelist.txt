@@ -490,3 +490,4 @@ prerelease
 a25
 checksums
 addfinalizer
+filelock

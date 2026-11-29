@@ -8,7 +8,7 @@ target run one after the other, and each target's output is printed as one block
 finishes, with each step's time. A failed step prints its output. `--fix` formats and applies
 safe ruff fixes first. `--only lint` runs ruff, flake8, mypy and the catalog check, `--only
 test` only pytest (default: both). The desktop and worker tests run on pytest-xdist workers;
-when both run, each gets at most half of the CPUs, and `--serial` runs them without workers.
+when one call runs both, each gets at most half of the CPUs; `--serial` runs them without workers.
 pytest reports the slowest tests; a failed run shows them in its output, and `--slowest` prints
 them for a passing run too and, in GitHub Actions, appends them to the job summary. `--split
 N/M` runs only shard N of M of each selected suite (pytest-split, by the durations file in the

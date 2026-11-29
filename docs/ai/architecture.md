@@ -810,11 +810,13 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     folder count, overwrite), with `mirror` for an adopted job (`BatchSummary.adopted`; its
     originals are on another computer, so `next_to_media` is refused); only then does it plan.
     If that `get_batch` failed, the first batch summary that loads later (a plan's, or Retry's
-    `get_batch`) still sets `mirror` for an adopted job, unless the user chose a strategy
-    meanwhile. A batch that loads clears the error of a failed batch load; a plan's error stays
-    until a plan loads or the choices make none (a hint instead). Every later opening loads
-    `get_batch` (the stage) and the plan. A settings answer that
-    arrives after the user changed a choice pre-fills nothing; a `batches_changed` for the job
+    `get_batch`) still sets `mirror` for an adopted job; a strategy the user chose meanwhile
+    stays. A batch that loads clears the error of a failed batch load; a plan's error stays
+    until a plan loads or the choices make none (a hint instead). A reload stays consistent with
+    an executor that answers at once (a batch or plan answer that changes the choices reloads
+    them; no second plan is sent). Every later opening loads `get_batch` (the stage) and the
+    plan. A settings answer that arrives after the user changed a choice pre-fills nothing (the
+    job's `mirror` still applies unless the user chose a strategy); a `batches_changed` for the job
     before the pre-fill is remembered (so is a reopening then, since a hidden dialog hears no
     change), and the pre-fill then loads `get_batch` again with its plan. Each change of a choice sends the plan again on a `latest` channel:
     `plan_download` for a strategy, the `check_only` import for a custom plan (on the `short`

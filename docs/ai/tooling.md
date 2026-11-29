@@ -69,13 +69,15 @@ prints one block per target with each step's time; a failed step prints its outp
   Windows or macOS lint job.
 - pytest-xdist (approved by the architect, 2026-11-29): `check.py` runs the `desktop` and
   `worker` tests with `-n auto --dist load` (one worker per CPU, each test to the next free
-  worker). When one `check.py` call runs both (locally, without target names), each gets at most
-  half of the CPUs (`--maxprocesses`; `scripts/check_xdist.py`), so together they start no more
-  workers than there are CPUs; `--serial` runs them without workers. `PYTEST_XDIST_AUTO_NUM_WORKERS=N` sets how many
-  workers `-n auto` starts. The `contracts` and `tooling` suites stay serial: measured on
-  GitHub's 4-CPU runners, contracts took 1-2 s either way and tooling 10 s serially against 7-9 s
-  on workers, a gain too small for the extra worker processes. Measured pytest step times on
-  those runners (two or three runs, seconds):
+  worker). Whenever one `check.py` call runs both (with no target names, or with both named),
+  each is capped at half of the logical CPUs (`--maxprocesses`; `scripts/check_xdist.py`), so
+  together they start about as many workers as there are CPUs, not twice as many (`-n auto`
+  counts physical cores when psutil is installed, so the cap can be above what it starts; on one
+  CPU each still gets one worker). `--serial` runs them without workers;
+  `PYTEST_XDIST_AUTO_NUM_WORKERS=N` sets how many workers `-n auto` starts. The `contracts` and
+  `tooling` suites stay serial: measured on GitHub's 4-CPU runners, contracts took 1-2 s either
+  way and tooling 10 s serially against 7-9 s on workers, a gain too small for the extra worker
+  processes. Measured pytest step times on those runners (two or three runs, seconds):
 
   | Leg | serial | `load` | `loadfile` |
   |---|---|---|---|
@@ -89,8 +91,9 @@ prints one block per target with each step's time; a failed step prints its outp
   measured too and grouped nothing: the tests of the 20 000-file `large_tree` session fixture
   still ran on different workers, each building the tree. Reading xdist 3.8 and pytest 9
   suggests why (a hypothesis): xdist adds the group to `item._nodeid`, which pytest 9 no longer
-  reads. Instead, `large_tree` is built once per run: the first worker that needs it builds it
-  below the run's temp folder, the others wait for it (`support/trees.py`).
+  reads. Instead, `large_tree` is built once per run below the run's temp folder, under a
+  filelock lock (`support/trees.py`): the first worker that needs it builds it, the others wait
+  for the lock; a builder that died leaves no done mark, so the next holder builds it again.
 - Plain `uv run pytest <tests>` runs serially (`addopts` has no `-n`). With `-n auto` in the
   command, add `-n 0` (or `-p no:xdist`) for `--pdb`, breakpoints and tracebacks without the
   worker wrapping.

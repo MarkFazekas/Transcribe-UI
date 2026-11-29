@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from support.batches import FIRST_BATCH_ID
 from support.jobs import RecordingOutlet
 from support.parity import Leg
-from transcribe_ui.api.classes import ProgressEvent, Request, Response
+from transcribe_ui.api.classes import ErrorBody, ErrorResponse, ProgressEvent, Request, Response
 from transcribe_ui.api.ports import CancelFlag, CancelToken, ProgressSink
 from transcribe_ui.gui.activity import Activity
 from transcribe_ui.gui.constants import CallState
@@ -187,3 +187,28 @@ def held_model(leg: Leg) -> tuple[DownloadModel, HeldExecutor]:
     executor = HeldExecutor(leg.backend)
     model = DownloadModel(executor, Activity(executor), DialogOutlet(), FIRST_BATCH_ID, ManualDeferral())
     return model, executor
+
+
+@dataclass
+class FailingOnce:
+    """Runs requests on a runner and records their actions; the first request of each action in `failing` fails."""
+
+    runner: RequestRunner
+    failing: set[str]
+    actions: list[str] = field(default_factory=list)
+
+    def execute(self, request: Request, progress: ProgressSink | None, cancel: CancelToken | None) -> Response:
+        """Record the action; answer an error the first time it is in `failing`, else run the request."""
+        self.actions.append(request.action)
+        if request.action not in self.failing:
+            return self.runner.execute(request, progress, cancel)
+        self.failing.discard(request.action)
+        return ErrorResponse(action=request.action, error=ErrorBody(code="internal", message="It failed."))
+
+
+def failing_model(leg: Leg, *failing: str) -> tuple[DownloadModel, FailingOnce]:
+    """Return the first batch's download view-model on `SyncExecutor`; the first request of each action fails."""
+    runner = FailingOnce(leg.backend, set(failing))
+    executor = SyncExecutor(runner)
+    model = DownloadModel(executor, Activity(executor), DialogOutlet(), FIRST_BATCH_ID, ManualDeferral())
+    return model, runner

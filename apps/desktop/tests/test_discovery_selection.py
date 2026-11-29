@@ -247,13 +247,13 @@ def test_root_with_another_case_matches_on_windows(tmp_path: Path) -> None:
     assert refused.error.code == "path_outside_root"
 
 
-def test_large_tree_previews_within_budget(large_tree: Path) -> None:
+def test_large_tree_previews_within_budget(large_tree: Path, tmp_path: Path) -> None:
     """A filtered preview over 20 000 files stays within a generous budget (regression guard)."""
     folders, per_folder = LARGE_TREE_SHAPE
     operations = [include(str(large_tree), name=name_filter("ends_with", "7")), exclude(str(large_tree / "folder000"))]
     document = {"action": "preview_selection", "scan": {"root": str(large_tree)}, "operations": operations}
     started = time.monotonic()
-    response = Backend(seeded_ports(large_tree)).execute(PreviewSelectionRequest.model_validate(document))
+    response = Backend(seeded_ports(tmp_path)).execute(PreviewSelectionRequest.model_validate(document))
     elapsed = time.monotonic() - started
     assert isinstance(response, PreviewSelectionResponse)
     assert response.counts.files == (folders - 1) * per_folder // 10
