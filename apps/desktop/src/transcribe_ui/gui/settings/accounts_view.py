@@ -196,6 +196,8 @@ class AccountsView(QWidget):
         show_text(controls.checks_label, _checks_text(shown))
         if shown.read_only_question and self.question is None and self.isVisible():
             self._ask_read_only()
+        elif not shown.read_only_question and self.question is not None:
+            self._close_question()
 
     def _ask_read_only(self) -> None:
         """Ask whether the typed read-only key was meant (window-modal; answered once)."""
@@ -212,3 +214,12 @@ class AccountsView(QWidget):
 
     def _question_closed(self) -> None:
         self.question = None
+
+    def _close_question(self) -> None:
+        """Close a question the view-model no longer asks (the key changed or was discarded), answering nothing."""
+        question = self.question
+        self.question = None
+        if question is not None:
+            # Its accept or reject would answer the question; it is deleted on close.
+            question.blockSignals(True)  # noqa: FBT003 -- Qt's API takes the flag positionally.
+            question.close()

@@ -7,8 +7,8 @@ change or delete anything, even with every scope:
 - a read scope lists its collection (the pods with `limit=1`; no body is parsed: pods carry
   secrets in their `env`); only a 2xx means the key has it;
 - a write scope deletes an id no object can have (`SCOPE_PROBE_ID`); a 2xx or any 4xx but 401,
-  403 and 429 means the key has it (lenient: the answer with the scope is not verified yet,
-  `research/runpod.md`); a 3xx is an unexpected answer.
+  403 and 429 means the key has it (observed: 404 with the scope, 403 without it, on all four
+  collections, `research/runpod.md`); a 3xx is an unexpected answer.
 
 A 403 means the scope is missing. When probes disagree, the outcome is the first that applies:
 a 401 (the key is rejected), then any other failure (429, 5xx, a 3xx, a transport error, an

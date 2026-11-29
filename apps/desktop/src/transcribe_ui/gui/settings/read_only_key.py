@@ -121,6 +121,7 @@ class ReadOnlyKeyCheck:
     def drop(self) -> None:
         """Forget the open question and cancel a probe in flight (the key changed, or what was typed was discarded)."""
         self._channel.cancel(KEY_PROBE_KEY)
+        self._rejected = False
         self._asked = None
         self._on_keep = None
         self._shown.read_only_question = False
@@ -138,6 +139,7 @@ class ReadOnlyKeyCheck:
         code = _code(response)
         if code == ERROR_CANCELLED:
             # Cancelled (the window closes): nothing is stored.
+            self._rejected = False
             self._changed()
             return
         if isinstance(response, CheckRunpodKeyResponse) and response.access == "read_only":

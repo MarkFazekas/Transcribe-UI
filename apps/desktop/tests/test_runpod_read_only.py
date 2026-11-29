@@ -267,3 +267,10 @@ def test_a_read_only_deadline_stop_is_recorded(ready: RunsWorld) -> None:
         ERROR_RUNPOD_KEY_READ_ONLY,
         1,
     )
+    probes = _probe_deletes(ready)
+    # The next poll tries the stop again, but does not probe the known read-only key again.
+    assert (refreshed_run(ready, run_id).stop_error, _probe_deletes(ready)) == (ERROR_RUNPOD_KEY_READ_ONLY, probes)
+
+
+def _probe_deletes(world: RunsWorld) -> int:
+    return sum(1 for seen in world.cloud.api.seen() if seen.method == "DELETE" and seen.path.endswith(PROBE_ID))

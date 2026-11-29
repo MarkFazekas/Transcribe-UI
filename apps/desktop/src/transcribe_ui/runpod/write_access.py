@@ -59,10 +59,10 @@ class RefusingReadOnly[RequestT]:
 def refuse_read_only_key(context: RequestContext) -> None:
     """Refuse a key the probes show read-only, before a request records or asks anything (fail open).
 
-    Only a consistent probe set (every read scope granted, every write scope refused) refuses.
+    Only a consistent probe set (every read scope granted, every write scope refused with a 403)
+    refuses; a key with the write scopes answers the probes 404 (observed, `research/runpod.md`).
     Probes that fail, or answer anything else, let the request go on: its own write then meets
-    Runpod's answer, and a 403 there is refined by `RefusingReadOnly`. So a write probe that a
-    key with the scope answers unexpectedly (unverified, `research/runpod.md`) never blocks it.
+    Runpod's answer, and a 403 there is refined by `RefusingReadOnly`.
 
     Raises:
         DomainError: `runpod_key_read_only`.

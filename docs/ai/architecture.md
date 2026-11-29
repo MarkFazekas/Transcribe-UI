@@ -1985,9 +1985,9 @@ database):
   `set_password` copies the bare entry's old value to its compound target before overwriting
   it, which left a stale second Runpod key in the Credential Manager. Every store therefore
   ends with exactly one entry per credential (a stale compound copy is removed or overwritten by
-  the next store of any credential). The value in use is read first (best effort); if the new
-  value cannot be written after the delete, the old one is written back (best effort, logged
-  when that fails too), and the store answers `keyring_failed`. Non-secret settings live in a
+  the next store of any credential). Stores are serialised by a lock. The value in use is read
+  first (best effort); if a delete or the write of the new value fails, the old one is written
+  back (best effort, logged when that fails too), and the store answers `keyring_failed`. Non-secret settings live in a
   JSON config file in the user config dir. (`credentials/store.py`; the backend is injected:
   `keyring.get_keyring`, created on first use; tests use an in-memory one.)
 - Environment fallback, per credential: the keyring entry wins when it is set; otherwise the
@@ -2028,8 +2028,8 @@ database):
     no endpoint tells a key's scopes; each read scope lists its collection, the pods with
     `limit=1`, and only a 2xx grants it; each write scope deletes an id no Runpod id or name
     can be, with a space in it (sent as one quoted path segment), so nothing is ever created,
-    changed or deleted, and a 2xx or any 4xx but 401, 403 and 429 grants it, leniently, since
-    that side is unverified (a 3xx is an unexpected answer); a 403 is
+    changed or deleted, and a 2xx or any 4xx but 401, 403 and 429 grants it (observed: 404
+    with the scope, 403 without it; a 3xx is an unexpected answer); a 403 is
     a missing scope; `research/runpod.md`). A 401 anywhere wins (`runpod_key_rejected`), then
     any other failure (429, 5xx, a transport error, an unexpected answer to a listing:
     `cloud_unreachable`), then the missing scopes: every one named in one
@@ -2071,13 +2071,15 @@ database):
   - `launch_worker` and `delete_backup_volume` probe first (`refuse_read_only_key`, the whole
     probe set with the check's limits), so a read-only key is refused before it is asked to
     confirm or anything is recorded. That pre-check fails open: only a consistent probe set
-    (every read granted, every write refused) refuses, and probes that fail, or answer anything
-    else, let the request go on, so a write probe a key with the scope answers unexpectedly
-    (unverified, `research/runpod.md` item 9) never blocks a start. The pod request's (or the
+    (every read granted, every write refused with a 403) refuses, and probes that fail, or
+    answer anything else, let the request go on (a key with the write scopes answers the probes
+    404, observed, `research/runpod.md` item 9). The pod request's (or the
     delete's) own 403 is then refined by `RefusingReadOnly`; a refused pod request ends the run
     `launch_failed`, and its lease is deleted (`runs/lease_release.py`).
   - The desktop's own deadline stop (`refresh_status`, `runs/deadline_stop.py`) is still tried
-    with a read-only key; its refusal is refined and recorded as the run's `stop_error`
+    with a read-only key (one call per poll, so a key with write permission stored meanwhile
+    stops the pod; once `runpod_key_read_only` is recorded, a repeated refusal is not probed
+    again); its refusal is refined and recorded as the run's `stop_error`
     (`runpod_key_read_only`) without failing the refresh (the pod-side layers, §5.2, stop the
     pod). The GUI never offers a stop to a read-only key.
 - The desktop's Runpod API key needs these scopes (OpenAPI `security` of each operation):

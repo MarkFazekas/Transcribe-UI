@@ -196,8 +196,14 @@ Sources: https://docs.runpod.io/api-reference-v2/templates/create-a-template.md 
 - [V] 2026-11-29, again with the "Read Only" key and the id the check now uses: `DELETE
   /v2/{pods,templates,account/secrets,global-volumes}/no%20such%20id%20%28transcribe-ui%20scope%20check%29`
   answers 403 on all four, so Runpod checks the scope before it validates the id.
-- [I] With the write scope the same DELETE answers 404 (or 400): unverified until a key with
-  write scopes is tried (item 9 below). The desktop's check counts, for a write probe, any 2xx
+- [V] 2026-11-29 14:30, with the architect's go ("Mehet a 4 delete"), the same four DELETEs of
+  `no%20such%20id%20%28transcribe-ui%20scope%20check%29`:
+  - with the app's own key (every scope): 404 on all four, bodies `{"detail":"pod not found"}`,
+    "template not found", "secret not found" and "Global volume not found";
+  - with the "Read Only" key: 403 on all four, "this API key does not grant pods:write" (and
+    `templates:write`, `secrets:write`, `volumes:write`).
+  So a write scope is checked before the id, a key with it gets the 404 of the unknown id, and
+  one without it a 403 (item 9 below). The desktop's check counts, for a write probe, any 2xx
   or 4xx but 401, 403 and 429 as "has the scope" (for a listing only a 2xx). The probe id has
   spaces (`no such id (transcribe-ui scope check)`), so no Runpod id or name can match it.
 
@@ -344,13 +350,12 @@ the archive to Docker's disk first (measured separately per variant).
    acknowledgement, after two empty lookups (architecture §3.7 "Cancel"). M7 also checks how long
    a cancelled queued pod can still read `QUEUED` right after the 204 (the desktop keeps the
    acknowledgement over such a read; a later refresh that still reads `QUEUED` voids it).
-9. (Open; needs a call with a key that has write scopes, so only with the architect present.)
-   The scope check (`runpod/scopes.py`) with a key that has every scope: each write probe
-   (DELETE of `no such id (transcribe-ui scope check)` on pods, templates, secrets, global
-   volumes) answers 404 or 400, never 403 or a 5xx, and the check reports OK. The desktop does
-   not rely on it for writes: `launch_worker` and `delete_backup_volume` refuse only a key whose
-   probes are consistently read-only and go on when the probes fail (architecture §3.6), so a
-   full key that answers a probe unexpectedly is at worst reported wrongly by the Test button.
+9. [V] Done 2026-11-29 (see "A key's scopes" above): with a key that has every scope, each
+   write probe (DELETE of `no such id (transcribe-ui scope check)` on pods, templates, secrets,
+   global volumes) answers 404, never 403, so the check reports OK; the "Read Only" key gets
+   403 on all four. `launch_worker` and `delete_backup_volume` still fail open: they refuse
+   only a key whose probes are consistently read-only, and go on when the probes fail
+   (architecture §3.6).
 8. Whether a queued pod can still deploy after its `expiresAt` (a scheduler attempt that started
    before it and is still running at that moment), or after a cancel answered 204 (an attempt
    under way when the cancel arrived): the settle rule above assumes neither happens.

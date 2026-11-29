@@ -254,6 +254,8 @@ class AccountsViewModel(ViewModel):
             self.changed()
             return
         self.shown.saving = False
+        # A refused store: no warning of its key's probe may reach a later store's message.
+        self.key_check.drop()
         self.changed()
         if isinstance(response, ErrorResponse):
             self._hooks.on_error(error_view(response))

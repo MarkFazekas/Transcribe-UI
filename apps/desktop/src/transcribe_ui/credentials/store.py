@@ -197,6 +197,8 @@ class CredentialStore:
         self._make_keyring = keyring
         self._environ = environ
         self._lock = threading.Lock()
+        # Held for a whole store: two stores never interleave their reads, deletes and writes.
+        self._write_lock = threading.Lock()
         self._backend: SecretBackend | None = None
 
     def lookup(
@@ -276,9 +278,10 @@ class CredentialStore:
 
     def _write(self, credentials: Mapping[CredentialName, str], written: list[CredentialName]) -> None:
         backend = self._keyring()
-        for name, secret in credentials.items():
-            _replace(backend, name, secret)
-            written.append(name)
+        with self._write_lock:
+            for name, secret in credentials.items():
+                _replace(backend, name, secret)
+                written.append(name)
 
     def _read_keyring(self, names: tuple[CredentialName, ...]) -> tuple[KeyringState, StoredEntries]:
         try:
@@ -304,17 +307,17 @@ def _replace(backend: SecretBackend, name: CredentialName, secret: str) -> None:
     """Store the credential as its only keyring entry; a failed write puts the old value back (best effort).
 
     The value in use is read first (best effort: a backend that cannot read may still write),
-    then every entry is deleted and the new value written. If the write fails, the old value is
-    written again so the credential is not lost; if that fails too, it stays unset (logged), and
-    the store's error says what was written.
+    then every entry is deleted and the new value written. If a delete or the write fails, the
+    old value is written again so the credential is not lost; if that fails too, it stays unset
+    (logged), and the store's error says what was written.
 
     Raises:
         Exception: The backend's error of a delete or the write (keyring backends raise their
             own types).
     """
     old = _current(backend, name)
-    _clear(backend, name)
     try:
+        _clear(backend, name)
         backend.set_password(KEYRING_SERVICE, name, secret)
     except Exception:
         if old:

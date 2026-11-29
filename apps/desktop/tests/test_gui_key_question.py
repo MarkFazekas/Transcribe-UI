@@ -97,16 +97,18 @@ def test_test_waits_for_the_probe(read_only_backend: Backend) -> None:
     assert deferred.actions() == [PROBE]
 
 
-def test_a_newer_probe_replaces_the_older(read_only_backend: Backend) -> None:
-    """The start-up probe answers after a store's probe was sent: only the newer answer counts."""
-    deferred = Deferred(read_only_backend)
-    access = RunpodAccess(deferred)
-    access.check()
-    access.recheck()
-    deferred.answer(PROBE)
-    assert access.access is None
-    deferred.answer(PROBE)
-    assert access.access is None  # Nothing is stored here: `credentials_missing` leaves it unknown.
+def test_a_newer_probe_replaces_the_older(tmp_path: Path) -> None:
+    """The start-up probe answers after a store's probe was sent: its answer is dropped, the newer one counts."""
+    for backend in _backend(Cloud(settings=FakeSettings(scopes=READ_ONLY_SCOPES)), tmp_path):
+        deferred = Deferred(backend)
+        access = RunpodAccess(deferred)
+        access.check()
+        access.recheck()
+        deferred.answer(PROBE)
+        # Answered, the older probe would have said read-only.
+        assert access.access is None
+        deferred.answer(PROBE)
+        assert access.access == "read_only"
 
 
 def test_a_failed_probe_after_a_store_enables_all(tmp_path: Path) -> None:
@@ -210,3 +212,34 @@ def test_the_destructive_face(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr("transcribe_ui.gui.accent.high_contrast", _normal_contrast)
     monkeypatch.setattr("transcribe_ui.gui.constants.NATIVE_FACE_STYLES", frozenset((button.style().name(),)))
     assert destructive_palette(button) is None
+
+
+def test_a_dropped_probe_forgets_the_rejection(tmp_path: Path) -> None:
+    """Runpod rejects the key, then the key is retyped before its store answers: no warning on that store."""
+    for backend in _backend(key_cloud(read_only=False), tmp_path):
+        accounts, deferred = _deferred_accounts(backend)
+        accounts.type_value(BUCKET, OTHER_BUCKET)
+        accounts.type_value(RUNPOD_KEY, WRONG_KEY)
+        accounts.save()
+        deferred.answer(PROBE)
+        accounts.type_value(RUNPOD_KEY, "")
+        deferred.answer(STORE)
+        assert accounts.shown.message == "Saved."
+
+
+def _open_question(view: AccountsView) -> ReadOnlyQuestion | None:
+    """Return the view's open question (read again, past any narrowing)."""
+    return view.question
+
+
+def test_a_question_no_longer_asked_is_closed(qtbot: QtBot, read_only_backend: Backend) -> None:
+    """The view-model drops the question: its dialog closes without answering (the typed key stays)."""
+    executor = Recorded(read_only_backend)
+    accounts = AccountsViewModel(executor, Heard().hooks())
+    view = _typed_view(qtbot, accounts)
+    view.controls.save_button.click()
+    assert isinstance(view.question, ReadOnlyQuestion)
+    accounts.key_check.drop()
+    accounts.changed()
+    assert (_open_question(view), accounts.shown.read_only_question) == (None, False)
+    assert (RUNPOD_KEY in accounts.shown.typed, _stores(executor)) == (True, [])
