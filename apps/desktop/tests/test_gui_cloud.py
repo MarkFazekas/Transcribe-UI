@@ -37,6 +37,7 @@ from transcribe_ui.gui.cloud.status import status_items
 from transcribe_ui.gui.executor import SyncExecutor
 from transcribe_ui.gui.signals import StartupHooks
 from transcribe_ui.i18n.catalog import activate
+from transcribe_ui.runs.classes import RefreshStatusRequest
 from transcribe_ui.state.models import BatchRow
 
 SUBPROCESS_TIMEOUT_S = 60
@@ -265,7 +266,11 @@ def test_another_check_error_shows_in_the_page(world: CloudWorld) -> None:
 
 
 def test_stop_and_cancel_ask_the_backend_first(world: CloudWorld, area: CloudArea) -> None:
-    """Cancel while waiting: declined, nothing changes; confirmed, the run is cancelled and the poll stops."""
+    """Cancel while waiting: declined, nothing changes; confirmed, the run is cancelled and the cloud checked.
+
+    The check right after the stop finds the job still `ready` (its results are awaited, as from
+    another computer's run), so the poll goes on.
+    """
     world.cloud.settings.capacity = False
     _launch(area)
     outlet = area.outlet
@@ -275,7 +280,8 @@ def test_stop_and_cancel_ask_the_backend_first(world: CloudWorld, area: CloudAre
     assert (_stage(area), _queued_status(world)) == ("waiting", "QUEUED")
     outlet.accept = True
     area.models.actions.stop()
-    assert (_stage(area), area.timers.poll.active, area.models.actions.stopping) == ("cancelled", False, False)
+    assert (_stage(area), area.timers.poll.active, area.models.actions.stopping) == ("cancelled", True, False)
+    assert _picked(area, REFRESH)[-1] == RefreshStatusRequest(action="refresh_status", recheck=True)
     assert_golden("gui_cloud_cancel.json", documents(_picked(area, PLAN, LAUNCH, CANCEL)))
 
 

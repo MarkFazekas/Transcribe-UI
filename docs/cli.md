@@ -1399,8 +1399,10 @@ read).
   on afterwards (the window counts a run that is not final on each second from `pod_created_at`
   by the same rule; a script can do the same). A final run shows nothing live: `pod_status` is
   `null`, the worker has no `current` job, and a worker that had not reported its end shows the
-  state `stopped`; `downloadable_batch_ids` lists the run's jobs whose subtitles can be
-  downloaded now (see [`plan_download`](#plan_download)), empty while the run is not final;
+  state `stopped`; `downloadable_batches` lists the run's jobs whose subtitles can be
+  downloaded now, each with its `batch_id`, `created_at`, `files` and `languages` (see
+  [`plan_download`](#plan_download)), empty while the run is not final ([`list_runs`](#list_runs)
+  fills it for its newest final run only);
   `batches`, each `ready` batch with its `phase` and the counts of its jobs by result (`ok`,
   `no_speech`, `failed`, `pending`); `busy`, batches skipped because something else works on
   them; `awaiting_results`, `true` while a batch still waits for results; `finished_cleanups`.
@@ -1428,7 +1430,9 @@ read).
       "ended_at": "2026-11-28T12:21:00Z",
       "end_reason": "worker_finished",
       "progress_fraction": 1.0,
-      "downloadable_batch_ids": ["batch_20261128_101500"],
+      "downloadable_batches": [
+        {"batch_id": "batch_20261128_101500", "created_at": "2026-11-28T10:15:00Z", "files": 6, "languages": ["en"]}
+      ],
       "…": "…"
     }
   ],

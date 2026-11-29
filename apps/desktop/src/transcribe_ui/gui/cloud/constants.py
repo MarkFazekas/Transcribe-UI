@@ -67,3 +67,5 @@ HISTORY_ACTION_COLUMN: Final = 7
 PLAN_STRETCH_COLUMN: Final = 0
 # Column of the jobs table of the start dialog with "Delete from cloud".
 PLAN_ACTION_COLUMN: Final = 5
+# Separates the languages of a job in the download menu.
+LANGUAGE_LIST_SEPARATOR: Final = ", "

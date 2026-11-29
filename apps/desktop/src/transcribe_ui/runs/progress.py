@@ -11,15 +11,18 @@ clock with the same rule. Both are estimates for the display; Runpod's own bill 
 
 A final run shows nothing live: no pod status, no current job, and a worker that had not reported
 its end shows `stopped`; instead it lists its covered batches whose subtitles can be downloaded
-now (`batches/listing.py` `downloadable_batches`), the next step after a run.
+now (`batches/listing.py` `downloadable_batches`; `list_runs` only for its newest final run), the next
+step after a run.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Mapping, Sequence
 
 from pydantic import ValidationError
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from transcribe_ui.batches.listing import downloadable_batches
+from transcribe_ui.batches.responses import BatchSummary
 from transcribe_ui.runs.constants import (
     FINAL_RUN_STATUSES,
     UNREADABLE_STATE,
@@ -32,21 +35,23 @@ from transcribe_ui.runs.elapsed import cost_usd, elapsed_s
 from transcribe_ui.runs.ending import desktop_deadline
 from transcribe_ui.runs.payloads import RunPayload, StoredWorkerReport
 from transcribe_ui.runs.records import load_run, payload_of, run_info
-from transcribe_ui.runs.responses import RunInfo, RunProgress, RunStage, WorkerProgress
+from transcribe_ui.runs.responses import RunDownload, RunInfo, RunProgress, RunStage, WorkerProgress
 from transcribe_ui.runs.worker_logs import worker_log_path
 from transcribe_ui.state.models import RunRow
 from transcribe_ui.state.store import LocalState
 
 # A run as stored: what the frontends see of it, and its payload.
 type StoredRun = tuple[RunInfo, RunPayload]
+# Per final run (its id): its jobs whose subtitles can be downloaded now.
+type Offered = dict[str, tuple[RunDownload, ...]]
 
 
 def runs_progress(state: LocalState, run_ids: Sequence[str]) -> tuple[RunProgress, ...]:
     """Return each run as stored now, in the given order."""
     with state.session() as session:
         stored = [_stored(load_run(session, run_id)) for run_id in run_ids]
-        downloadable = downloadable_batches(session, _final_covered(stored))
-    return tuple(_progress(state, stored_run, downloadable) for stored_run in stored)
+        offered = _offered(session, _final_runs(stored))
+    return _shown_runs(state, stored, offered)
 
 
 def latest_runs(state: LocalState, limit: int) -> tuple[RunProgress, ...]:
@@ -55,33 +60,64 @@ def latest_runs(state: LocalState, limit: int) -> tuple[RunProgress, ...]:
     query = select(RunRow).order_by(*newest_first).limit(limit)
     with state.session() as session:
         stored = [_stored(row) for row in session.scalars(query)]
-        downloadable = downloadable_batches(session, _final_covered(stored))
-    return tuple(_progress(state, stored_run, downloadable) for stored_run in stored)
+        # Only the newest final run: the Cloud page shows no other's downloads, the history none.
+        offered = _offered(session, _final_runs(stored)[:1])
+    return _shown_runs(state, stored, offered)
 
 
-def _final_covered(stored: Iterable[StoredRun]) -> frozenset[str]:
-    """Return the batches the final runs covered."""
-    final_runs = [run for run, _payload in stored if _final(run)]
-    return frozenset(batch for run in final_runs for batch in run.covered_batch_ids)
+def _final_runs(stored: Sequence[StoredRun]) -> list[RunInfo]:
+    return [run for run, _payload in stored if _final(run)]
+
+
+def _shown_runs(
+    state: LocalState,
+    stored: Sequence[StoredRun],
+    offered: Offered,
+) -> tuple[RunProgress, ...]:
+    """Return the runs as the frontends show them, each with the downloads `offered` for it."""
+    shown = []
+    for stored_run in stored:
+        downloads = offered.get(stored_run[0].run_id, ())
+        shown.append(_progress(state, stored_run, downloads))
+    return tuple(shown)
+
+
+def _offered(session: Session, final_runs: Sequence[RunInfo]) -> Offered:
+    """Return, per final run, its covered batches whose subtitles can be downloaded now, in the run's order."""
+    covered: set[str] = set()
+    for final_run in final_runs:
+        covered.update(final_run.covered_batch_ids)
+    summaries = downloadable_batches(session, covered)
+    return {run.run_id: _downloads(run, summaries) for run in final_runs}
 
 
 def _final(run: RunInfo) -> bool:
     return run.status in FINAL_RUN_STATUSES
 
 
-def _downloads(run: RunInfo, downloadable: frozenset[str]) -> tuple[str, ...]:
-    """Return the run's covered batches whose subtitles can be downloaded now, in the run's order."""
-    return tuple(batch for batch in run.covered_batch_ids if batch in downloadable)
+def _downloads(run: RunInfo, summaries: Mapping[str, BatchSummary]) -> tuple[RunDownload, ...]:
+    """Return the run's covered batches among `summaries`, in the run's order."""
+    shown = [summaries[batch] for batch in run.covered_batch_ids if batch in summaries]
+    return tuple(_download(summary) for summary in shown)
+
+
+def _download(summary: BatchSummary) -> RunDownload:
+    return RunDownload(
+        batch_id=summary.batch_id,
+        created_at=summary.created_at,
+        files=summary.items,
+        languages=summary.languages,
+    )
 
 
 def _stored(row: RunRow) -> StoredRun:
     return run_info(row), payload_of(row)
 
 
-def _progress(state: LocalState, stored: StoredRun, downloadable: frozenset[str]) -> RunProgress:
+def _progress(state: LocalState, stored: StoredRun, downloads: tuple[RunDownload, ...]) -> RunProgress:
     """Return the run as the frontends show it (the log is looked for on disk, outside any transaction).
 
-    `downloadable`: the batches whose subtitles can be downloaded now, of every final run listed.
+    `downloads`: the run's jobs whose subtitles can be downloaded now (only a final run has any).
     """
     run, payload = stored
     final = _final(run)
@@ -110,7 +146,7 @@ def _progress(state: LocalState, stored: StoredRun, downloadable: frozenset[str]
         progress_fraction=payload.progress_fraction,
         remaining_estimate_s=payload.remaining_estimate_s,
         estimated_finish_at=payload.estimated_finish_at,
-        downloadable_batch_ids=_downloads(run, downloadable) if final else (),
+        downloadable_batches=downloads,
     )
 
 

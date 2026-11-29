@@ -1,7 +1,9 @@
 """The Cloud page's next step after a run: Download subtitles... for the jobs the run finished.
 
-Shows the backend's `downloadable_batch_ids` of the current run and decides nothing: one job
-opens its download dialog at a click, several are offered in a menu under the button. The dialog
+Shows the current run's offered jobs (`download_display.py`, from the backend's
+`downloadable_batches`) and decides nothing: one job opens its download dialog at a click,
+several are offered in a menu under the button, each named by when it was made, its files and
+its languages. The dialog
 is the job page's own (`open_download`), so the download sends the same requests as from there.
 """
 
@@ -11,6 +13,7 @@ from functools import partial
 from PySide6.QtWidgets import QMenu, QWidget
 
 from transcribe_ui.gui.accent import PrimaryButton
+from transcribe_ui.gui.cloud.download_display import DownloadOffer
 from transcribe_ui.i18n.catalog import tr
 
 # Opens a job's download dialog (its batch id).
@@ -24,29 +27,28 @@ class DownloadStep(PrimaryButton):
         """A click (or a pick in its menu of jobs) calls `on_download` with the job's batch id."""
         super().__init__(tr("Download subtitles..."), parent)
         self._on_download = on_download
-        self.batches: tuple[str, ...] = ()
+        self.offers: tuple[DownloadOffer, ...] = ()
         # The menu of jobs shown by the last click on several (kept for tests).
         self.jobs_menu: QMenu | None = None
         self.clicked.connect(self._clicked)
         self.setVisible(False)
 
-    def show_batches(self, batches: tuple[str, ...]) -> None:
-        """Offer the jobs `batches` (none: hide the button)."""
-        self.batches = batches
-        self.setVisible(bool(batches))
+    def show_offers(self, offers: tuple[DownloadOffer, ...]) -> None:
+        """Offer the jobs `offers` (none: hide the button)."""
+        self.offers = offers
+        self.setVisible(bool(offers))
 
     def _clicked(self, *_qt_arguments: object) -> None:
-        if len(self.batches) == 1:
-            self._on_download(self.batches[0])
-        elif self.batches:
+        if len(self.offers) == 1:
+            self._on_download(self.offers[0].batch_id)
+        elif self.offers:
             self._pick_job()
 
     def _pick_job(self) -> None:
         if self.jobs_menu is not None:
             self.jobs_menu.deleteLater()
         menu = QMenu(self)
-        for batch_id in self.batches:
-            text = tr("Job {batch_id}").format(batch_id=batch_id)
-            menu.addAction(text, partial(self._on_download, batch_id))
+        for offer in self.offers:
+            menu.addAction(offer.text, partial(self._on_download, offer.batch_id))
         self.jobs_menu = menu
         menu.popup(self.mapToGlobal(self.rect().bottomLeft()))

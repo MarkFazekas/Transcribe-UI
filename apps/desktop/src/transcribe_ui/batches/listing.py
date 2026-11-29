@@ -96,15 +96,15 @@ def _summary(
     return batch_summary(row, item_counts, batch_jobs, copying=batch_id in copying, scope=scope)
 
 
-def downloadable_batches(session: Session, batch_ids: Collection[str]) -> frozenset[str]:
-    """Return the batches among `batch_ids` whose subtitles can be downloaded now.
+def downloadable_batches(session: Session, batch_ids: Collection[str]) -> dict[str, BatchSummary]:
+    """Return the summaries of the batches among `batch_ids` whose subtitles can be downloaded now.
 
     A batch qualifies when its summary allows `plan_download` and shows `subtitles_ready`
     (results in that no download placed yet), by the same rules as the batch list; the run
     scope plays no part in either, so none is read. Unknown ids are left out.
     """
     if not batch_ids:
-        return frozenset()
+        return {}
     listed = [BatchRow.batch_id.in_(batch_ids)]
     query = select(BatchRow).where(*listed)
     rows = list(session.scalars(query))
@@ -112,7 +112,7 @@ def downloadable_batches(session: Session, batch_ids: Collection[str]) -> frozen
     jobs = _job_keys(session, listed)
     shared = (copying_sources(session), RunScope())
     summaries = [_summary(row, counts, jobs, shared) for row in rows]
-    return frozenset(summary.batch_id for summary in summaries if _downloadable(summary))
+    return {summary.batch_id: summary for summary in summaries if _downloadable(summary)}
 
 
 def _downloadable(summary: BatchSummary) -> bool:

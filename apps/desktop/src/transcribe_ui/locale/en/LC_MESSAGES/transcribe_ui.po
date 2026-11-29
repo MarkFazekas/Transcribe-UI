@@ -1100,10 +1100,12 @@ msgstr ""
 msgid "Job"
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/download_step.py
+#: src/transcribe_ui/gui/cloud/download_display.py
 #, python-brace-format
-msgid "Job {batch_id}"
-msgstr ""
+msgid "Job of {created}: {count} file ({languages})"
+msgid_plural "Job of {created}: {count} files ({languages})"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/transcribe_ui/gui/jobs/view.py
 #, python-brace-format

@@ -157,6 +157,16 @@ class WorkerProgress(FrozenModel):
     error: str | None = None
 
 
+class RunDownload(FrozenModel):
+    """A job of a final run whose subtitles can be downloaded now (the Cloud page's next step)."""
+
+    batch_id: str
+    created_at: AwareDatetime
+    # The job's files, and the languages of its transcriptions.
+    files: NonNegativeInt
+    languages: tuple[str, ...]
+
+
 class RunProgress(FrozenModel):
     """A run as the last `refresh_status` left it, with what the app shows while it runs.
 
@@ -199,8 +209,9 @@ class RunProgress(FrozenModel):
     remaining_estimate_s: NonNegativeInt | None = None
     estimated_finish_at: AwareDatetime | None = None
     # Once the run is final: its covered batches of this computer whose subtitles can be downloaded
-    # now (`plan_download` allowed, `subtitles_ready`); empty while it is not final.
-    downloadable_batch_ids: tuple[str, ...] = ()
+    # now (`plan_download` allowed, `subtitles_ready`), in the run's order; empty while it is not
+    # final. `list_runs` fills it for the newest final run only (the one the Cloud page can show).
+    downloadable_batches: tuple[RunDownload, ...] = ()
 
 
 class ListRunsResponse(OkResponse):

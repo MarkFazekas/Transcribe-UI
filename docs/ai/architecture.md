@@ -583,11 +583,15 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     the outcome, the worker's error and a deadline stop's `stop_error`; a kept worker log opens
     with the system's viewer. A final run shows nothing live (the backend leaves out its pod
     status and current job, and a worker that had not reported its end shows "Stopped before its
-    end"). When it lists `downloadable_batch_ids`, **Download subtitles...** (`download_step.py`,
+    end"). When it lists `downloadable_batches`, **Download subtitles...** (`download_step.py`,
     the next step; Start transcription is plain meanwhile) opens the job's download dialog
     (`open_download`, the job page's own dialog: the same `plan_download`/`run_download`), one
-    job at a click, several from a menu (M8.8; the architect: "after this, there should be a
-    download step").
+    job at a click, several from a menu naming each by its creation time, files and languages
+    (`download_display.py`; M8.8; the architect: "after this, there should be a download
+    step"). A stop that succeeded is followed by "Refresh now": only a check records the results
+    written before the stop, which the step needs. A `batches_changed` naming a job the current
+    run offers (a download placed it) reloads the run list, so the step goes once nothing is
+    left to place (a final run's reload emits nothing, so it cannot loop).
   - The poll (`poll.py`): while the list holds a run that is not final, right after a
     launch, or while the last check said that results are awaited (`awaiting_results`),
     `refresh_status` every `REFRESH_INTERVAL_S` (300 s) on the `poll` pool and a
@@ -2373,10 +2377,12 @@ database):
   `pod_created_at` and `price_per_hour_usd`, so a frontend counts a run that is not final on to
   its own clock by the same rule (`runs/elapsed.py` `elapsed_at`; the GUI each second, M8.8),
   `ended_at`, `end_reason`, `stop_error`, the kept `worker_log` path, three progress fields
-  below, and once final `downloadable_batch_ids`: its covered batches of this computer whose
+  below, and once final `downloadable_batches`: its covered batches of this computer whose
   subtitles can be downloaded now, `plan_download` allowed and `subtitles_ready`, by the batch
-  list's own rules (`batches/listing.py` `downloadable_batches`, one grouped query for every final
-  run listed)), the checked `ready` batches with their job counts and phase, the `busy` ones, and
+  list's own rules (`batches/listing.py` `downloadable_batches`, one grouped query), each with
+  its creation time, files and languages (`RunDownload`); `refresh_status` fills it for every
+  final run it lists, `list_runs` only for its newest final run (the one the Cloud page can
+  show)), the checked `ready` batches with their job counts and phase, the `busy` ones, and
   `awaiting_results`.
   `cancel_worker`, and `terminate_pod` and
   `cancel_queued_pod` when they end a local run, record `ended_at` and the end reason

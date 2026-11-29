@@ -3171,6 +3171,41 @@
       "title": "ReviewSuggestion",
       "type": "object"
     },
+    "RunDownload": {
+      "additionalProperties": false,
+      "description": "A job of a final run whose subtitles can be downloaded now (the Cloud page's next step).",
+      "properties": {
+        "batch_id": {
+          "title": "Batch Id",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "files": {
+          "minimum": 0,
+          "title": "Files",
+          "type": "integer"
+        },
+        "languages": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Languages",
+          "type": "array"
+        }
+      },
+      "required": [
+        "batch_id",
+        "created_at",
+        "files",
+        "languages"
+      ],
+      "title": "RunDownload",
+      "type": "object"
+    },
     "RunDownloadResponse": {
       "additionalProperties": false,
       "description": "The batch after the download (`downloaded` once every job has an outcome), and what was placed.",
@@ -3309,12 +3344,12 @@
           "title": "Deadline",
           "type": "string"
         },
-        "downloadable_batch_ids": {
+        "downloadable_batches": {
           "default": [],
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/RunDownload"
           },
-          "title": "Downloadable Batch Ids",
+          "title": "Downloadable Batches",
           "type": "array"
         },
         "elapsed_s": {
@@ -3522,7 +3557,7 @@
         "progress_fraction",
         "remaining_estimate_s",
         "estimated_finish_at",
-        "downloadable_batch_ids"
+        "downloadable_batches"
       ],
       "title": "RunProgress",
       "type": "object"

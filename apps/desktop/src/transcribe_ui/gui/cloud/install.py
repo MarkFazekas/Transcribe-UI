@@ -59,7 +59,7 @@ def install_cloud(window: "MainWindow", timers: TimerFactory | None = None, cloc
     signals.open_cloud_machines.connect(page.show_machines)
     signals.plan_invalidated.connect(models.start.plan_again)
     signals.runs_changed.connect(models.runs.on_runs_changed)
-    signals.batches_changed.connect(models.poll.start)
+    signals.batches_changed.connect(models.on_batches_changed)
     register_startup(context.hooks, models)
     context.run_active = models.runs.run_active
     return page

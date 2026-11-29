@@ -8,6 +8,7 @@ Qt's minimum of a window ignores that a wrapped line needs more height when narr
 from contextlib import closing
 from pathlib import Path
 
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel
 from pytestqt.qtbot import QtBot
 
@@ -15,6 +16,8 @@ from support.fakes import seeded_ports
 from support.flow_window import started, wait
 from support.selection_window import settled_and_closed, settled_window
 from transcribe_ui.api.backend import Backend
+from transcribe_ui.credentials.constants import R2_CREDENTIALS
+from transcribe_ui.gui.settings.accounts_view import AccountsView
 from transcribe_ui.gui.settings.wizard import SetupWizard
 
 # Widths the wizard is tried at, as multiples of its minimum width.
@@ -42,6 +45,17 @@ def _squeezed_at_minimum_heights(wizard: SetupWizard) -> list[list[str]]:
     return found
 
 
+def _refused_endpoint(wizard: SetupWizard) -> None:
+    """Type an endpoint the validator refuses and press Test: the field's hint and the message line show."""
+    accounts = wizard.pages.widget(0)
+    assert isinstance(accounts, AccountsView)
+    QTest.keyClicks(accounts.fields[R2_CREDENTIALS[0]].edit, "not an address")
+    accounts.controls.test_button.click()
+    QApplication.processEvents()
+    texts = [label.text() for label in wizard.findChildren(QLabel) if label.isVisibleTo(wizard)]
+    assert "Fix the marked fields, then test again." in texts
+
+
 def test_no_line_is_squeezed_at_any_size(qtbot: QtBot, tmp_path: Path) -> None:
     """The wizard opens at its size hint at least; at its minimum height no wrapped line overlaps another."""
     ports = seeded_ports(tmp_path / "fresh")
@@ -53,6 +67,8 @@ def test_no_line_is_squeezed_at_any_size(qtbot: QtBot, tmp_path: Path) -> None:
         wait(qtbot, wizard.isVisible)
         QApplication.processEvents()
         assert wizard.height() >= wizard.sizeHint().height()
+        assert _squeezed_at_minimum_heights(wizard) == [[], [], []]
+        _refused_endpoint(wizard)
         assert _squeezed_at_minimum_heights(wizard) == [[], [], []]
         wizard.show_step("cloud_setup")
         assert _squeezed_at_minimum_heights(wizard) == [[], [], []]

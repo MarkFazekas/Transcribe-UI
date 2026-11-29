@@ -17,19 +17,26 @@ from pytestqt.qtbot import QtBot
 from support.batches import FIRST_BATCH_ID
 from support.cloud import CloudArea, CloudWorld, cloud_area, cloud_world
 from support.launch import FOREIGN_BATCH_ID
-from support.worker_sim import SimulatedJob, finished, transcribing
+from support.worker_sim import SimulatedJob, finished, transcribing, write_job_result
 from transcribe_contracts.classes import JobRef
 from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.cloud.clock import clock_moves, clock_texts
 from transcribe_ui.gui.cloud.constants import HISTORY_ACTION_COLUMN, MACHINE_ACTION_COLUMN, PLAN_ACTION_COLUMN
+from transcribe_ui.gui.cloud.download_display import DownloadOffer, offer_text
 from transcribe_ui.gui.cloud.download_step import DownloadStep
 from transcribe_ui.gui.cloud.start_view import StartDialog
 from transcribe_ui.gui.cloud.view import CloudPage, PageCallbacks
 from transcribe_ui.gui.tables import RowTable, fitted_height
+from transcribe_ui.i18n.formats import format_datetime
+from transcribe_ui.placement.classes import RunDownloadRequest, RunDownloadResponse
+from transcribe_ui.runs.classes import ListRunsRequest, RefreshStatusRequest
+from transcribe_ui.runs.responses import ListRunsResponse, RefreshStatusResponse, RunDownload
 
 # Item ids of the seeded batch.
 FILM_ID = "01JDZZZZZZZZZZZZZZZZZZZZ01"
 PODCAST_ID = "01JDZZZZZZZZZZZZZZZZZZZZ02"
+# The language of the seeded jobs.
+ENGLISH = "en"
 # How far the test moves the page's clock between two repaints, in seconds.
 TICK_S = 90
 TICK = timedelta(seconds=TICK_S)
@@ -101,7 +108,7 @@ def _launch(world: CloudWorld, area: CloudArea) -> str:
     current = area.models.runs.current
     assert current is not None
     run_id = current.run.run_id
-    transcribing(world.cloud, world.store, run_id, JobRef(batch_id=FIRST_BATCH_ID, item_id=FILM_ID, language="en"))
+    transcribing(world.cloud, world.store, run_id, JobRef(batch_id=FIRST_BATCH_ID, item_id=FILM_ID, language=ENGLISH))
     area.timers.poll.fire()
     return run_id
 
@@ -188,7 +195,7 @@ def test_a_final_run_keeps_its_elapsed_time(
 ) -> None:
     """Once final, elapsed time and cost are the run's to its end; the timer and the progress row are gone."""
     run_id = _launch(world, area)
-    jobs = (SimulatedJob(FILM_ID, "en", "ok"), SimulatedJob(PODCAST_ID, "en", "no_speech"))
+    jobs = (SimulatedJob(FILM_ID, ENGLISH, "ok"), SimulatedJob(PODCAST_ID, ENGLISH, "no_speech"))
     finished(world.cloud, world.store, run_id, FIRST_BATCH_ID, jobs)
     area.timers.poll.fire()
     ended = area.models.runs.current
@@ -203,7 +210,7 @@ def test_a_final_run_keeps_its_elapsed_time(
 
 
 def _finish(world: CloudWorld, area: CloudArea, run_id: str) -> None:
-    jobs = (SimulatedJob(FILM_ID, "en", "ok"), SimulatedJob(PODCAST_ID, "en", "no_speech"))
+    jobs = (SimulatedJob(FILM_ID, ENGLISH, "ok"), SimulatedJob(PODCAST_ID, ENGLISH, "no_speech"))
     finished(world.cloud, world.store, run_id, FIRST_BATCH_ID, jobs)
     area.timers.poll.fire()
 
@@ -225,7 +232,13 @@ def test_a_final_run_shows_nothing_live(world: CloudWorld, area: CloudArea, page
     labels = page.run_panel.fields.labels
     shown = (labels["pod"].isHidden(), labels["file"].isHidden(), labels["worker"].text())
     assert shown == (True, True, "Stopped before its end")
-    assert ended.downloadable_batch_ids == ()
+    assert ended.downloadable_batches == ()
+
+
+def _step(page: CloudPage) -> tuple[bool, bool]:
+    """Return whether Download subtitles... is hidden, and whether Start is the next step."""
+    buttons = page.run_panel.buttons
+    return buttons.download_button.isHidden(), buttons.start_button.next_step
 
 
 def test_download_is_the_next_step_after_a_run(
@@ -236,15 +249,37 @@ def test_download_is_the_next_step_after_a_run(
 ) -> None:
     """A final run with subtitles offers Download subtitles... as the next step; it opens the job's download."""
     run_id = _launch(world, area)
-    buttons = page.run_panel.buttons
-    assert (buttons.download_button.isHidden(), buttons.start_button.next_step) == (True, True)
+    assert _step(page) == (True, True)
     _finish(world, area, run_id)
     ended = area.models.runs.current
     assert ended is not None
-    assert (ended.downloadable_batch_ids, ended.pod_status) == ((FIRST_BATCH_ID,), None)
-    assert (buttons.download_button.isHidden(), buttons.start_button.next_step) == (False, False)
-    buttons.download_button.click()
+    assert (_offered(area), ended.pod_status, _step(page)) == ([FIRST_BATCH_ID], None, (False, False))
+    page.run_panel.buttons.download_button.click()
     assert downloads == [FIRST_BATCH_ID]
+
+
+def test_the_step_goes_once_the_job_is_downloaded(world: CloudWorld, area: CloudArea, page: CloudPage) -> None:
+    """The download places the subtitles (`batches_changed` names the job): the step goes, Start leads again."""
+    _finish(world, area, _launch(world, area))
+    placed = world.backend.execute(RunDownloadRequest(action="run_download", batch_id=FIRST_BATCH_ID), None, None)
+    assert isinstance(placed, RunDownloadResponse)
+    area.models.on_batches_changed((FIRST_BATCH_ID,))
+    assert (_offered(area), _step(page)) == ([], (True, True))
+
+
+def _offered(area: CloudArea) -> list[str]:
+    current = area.models.runs.current
+    assert current is not None
+    return [download.batch_id for download in current.downloadable_batches]
+
+
+def test_a_stopped_run_offers_what_it_finished(world: CloudWorld, area: CloudArea, page: CloudPage) -> None:
+    """Stopped after one file: the check right after the stop records its result, so the download is offered at once."""
+    run_id = _launch(world, area)
+    write_job_result(world.store, FIRST_BATCH_ID, SimulatedJob(FILM_ID, ENGLISH, "ok"), run_id, world.now())
+    area.outlet.accept = True
+    area.models.actions.stop()
+    assert (_offered(area), page.run_panel.buttons.download_button.isHidden()) == ([FIRST_BATCH_ID], False)
 
 
 def test_several_jobs_are_picked_from_a_menu(qtbot: QtBot, downloads: list[str]) -> None:
@@ -252,12 +287,37 @@ def test_several_jobs_are_picked_from_a_menu(qtbot: QtBot, downloads: list[str])
     holder = QWidget()
     qtbot.addWidget(holder)
     step = DownloadStep(downloads.append, holder)
-    step.show_batches((FIRST_BATCH_ID, FOREIGN_BATCH_ID))
+    created = datetime.fromisoformat("2026-11-27T12:00:00+00:00")
+    jobs = (
+        RunDownload(batch_id=FIRST_BATCH_ID, created_at=created, files=9, languages=(ENGLISH, "hu")),
+        RunDownload(batch_id=FOREIGN_BATCH_ID, created_at=created, files=1, languages=(ENGLISH,)),
+    )
+    step.show_offers(tuple(DownloadOffer(job.batch_id, offer_text(job)) for job in jobs))
     step.click()
     menu = step.jobs_menu
     assert menu is not None
     actions = menu.actions()
-    assert [action.text() for action in actions] == [f"Job {FIRST_BATCH_ID}", f"Job {FOREIGN_BATCH_ID}"]
+    shown = format_datetime(created.astimezone())
+    assert [action.text() for action in actions] == [
+        f"Job of {shown}: 9 files (en, hu)",
+        f"Job of {shown}: 1 file (en)",
+    ]
     actions[1].trigger()
     assert downloads == [FOREIGN_BATCH_ID]
     menu.close()
+
+
+def test_refresh_and_list_offer_the_same_jobs(world: CloudWorld, area: CloudArea) -> None:
+    """Running: nothing offered. Final: `refresh_status` and `list_runs` offer the same jobs."""
+    run_id = _launch(world, area)
+    assert _offered(area) == []
+    jobs = (SimulatedJob(FILM_ID, ENGLISH, "ok"), SimulatedJob(PODCAST_ID, ENGLISH, "no_speech"))
+    finished(world.cloud, world.store, run_id, FIRST_BATCH_ID, jobs)
+    backend = world.backend
+    refreshed = backend.execute(RefreshStatusRequest(action="refresh_status"), None, None)
+    listed = backend.execute(ListRunsRequest(action="list_runs"), None, None)
+    assert isinstance(refreshed, RefreshStatusResponse)
+    assert isinstance(listed, ListRunsResponse)
+    offered = (refreshed.runs[0].downloadable_batches, listed.runs[0].downloadable_batches)
+    assert offered[0] == offered[1]
+    assert [download.batch_id for download in offered[0]] == [FIRST_BATCH_ID]

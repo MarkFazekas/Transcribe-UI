@@ -51,7 +51,7 @@
         "progress_fraction": 0.0,
         "remaining_estimate_s": 1632,
         "estimated_finish_at": "2026-11-27T12:48:12Z",
-        "downloadable_batch_ids": []
+        "downloadable_batches": []
       }
     ],
     "batches": [

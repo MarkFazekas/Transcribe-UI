@@ -132,10 +132,11 @@ class RunButtons(QWidget):
         self.stop_button.setEnabled(not models.actions.stopping and not missing)
         self.stop_button.setToolTip(no_key)
         self.refresh_button.setEnabled(not models.poll.checking)
-        self._show_downloads(() if view is None else view.downloads)
+        self._show_downloads(view)
 
-    def _show_downloads(self, downloads: tuple[str, ...]) -> None:
-        self.download_button.show_batches(downloads)
+    def _show_downloads(self, view: RunView | None) -> None:
+        downloads = () if view is None else view.downloads
+        self.download_button.show_offers(downloads)
         # One next step at a time: while subtitles wait for their download, that is the next step.
         self.start_button.mark_next_step(not downloads)
 
