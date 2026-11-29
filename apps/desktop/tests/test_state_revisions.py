@@ -1,10 +1,11 @@
-"""The revisions after the initial one, over a database of the initial revision (plan m6 M6.1, M6.14, M6.12, M6.13, M8.9).
+"""The revisions after the initial one, over a database of the initial revision (plan m6, M8.9, M8.13).
 
 A database written at the initial revision holds batch, run and job payloads of the old shape;
 opening it upgrades it, adding the new keys, and the app reads it: the batch has no composition,
 the run no stored report and no refresh time (`composition_and_run_report`), a job that failed
 with the desktop's own texts gets their codes (`result_error_code`), and the run has no progress
-and the jobs no result run or times (`run_progress`), nor transcript checks (`careful_by_choice`).
+and the jobs no result run or times (`run_progress`), nor transcript checks (`careful_by_choice`);
+the batch has no name of its own and shows its default one (`batch_name`).
 """
 
 import json
@@ -30,7 +31,9 @@ INITIAL_REVISION = "5d0c3b1e7a42"
 # The revision before `careful_by_choice` (M8.9), whose app stored a batch's selection without its modes.
 SHARED_BUCKET_REVISION = "8e5b2d7c1f40"
 # The newest revision.
-NEW_REVISION = "5e75515c0435"
+NEW_REVISION = "a3f9c2e17b64"
+# The default name of the old batch: the date of its id and its scan folder (`/media`).
+OLD_BATCH_NAME = "20261127_media"
 BATCH_ID = "batch_20261127_120000"
 RUN_ID = "01JDQ0000000000000000000R1"
 # A fingerprint as stored (a SHA-256 in hex).
@@ -196,7 +199,8 @@ def test_upgraded_rows_read_as_before(upgraded: tuple[Backend, Path]) -> None:
     backend, _database_file = upgraded
     detail = _ok(backend, {"action": "get_batch", "batch_id": BATCH_ID})
     runs = _ok(backend, {"action": "list_runs"})["runs"]
-    assert (detail["batch"]["composition"], len(runs)) == (None, 1)
+    # M8.13 (`batch_name`): no name of its own, so the default one.
+    assert (detail["batch"]["composition"], detail["batch"]["summary"]["name"], len(runs)) == (None, OLD_BATCH_NAME, 1)
     run = runs[0]
     assert (run["worker"], run["refreshed_at"], run["elapsed_s"]) == (None, None, RUN_SECONDS)
     assert run["elapsed_until"] == OLD_RUN_PAYLOAD["ended_at"]

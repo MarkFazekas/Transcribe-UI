@@ -113,6 +113,6 @@ def test_withdrawal_ignores_runpod(runs_world: RunsWorld) -> None:
 def test_withdrawal_behind_a_launch_gives_runs_busy(runs_world: RunsWorld) -> None:
     """The guard waits for the runs lock only so long: `runs_busy`, and nothing changes."""
     ids = seed_leftover(runs_world)
-    with runs_lock_held(runs_world):
+    with runs_lock_held(runs_world.ports.state.locks):
         code = error_of(exclude_film(runs_world, ids))[0]
     assert (code, sorted(ids_of(runs_world.leg)), all_present(runs_world, MANIFEST)) == ("runs_busy", BOTH, True)

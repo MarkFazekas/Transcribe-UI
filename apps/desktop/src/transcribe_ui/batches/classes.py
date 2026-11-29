@@ -1,13 +1,19 @@
 """Request models of the batches and the review step (architecture §3.3); responses are in `responses.py`."""
 
+import unicodedata
 from collections.abc import Hashable, Sequence
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, NonNegativeInt, model_validator
+from pydantic import AfterValidator, Field, NonNegativeInt, StringConstraints, model_validator
 
 from transcribe_contracts.classes import BatchId, Ulid
 from transcribe_ui.api.base import FrozenModel, LocalPath, WhisperLanguage
 from transcribe_ui.discovery.classes import ScanSpec, SelectionOperation
+from transcribe_ui.state.constants import (
+    BATCH_NAME_LENGTH,
+    BATCH_NAME_REFUSED_CATEGORIES,
+    BATCH_NAME_REFUSED_CHARACTERS,
+)
 
 
 def _unique(entries: Sequence[Hashable], what: str) -> None:
@@ -16,6 +22,26 @@ def _unique(entries: Sequence[Hashable], what: str) -> None:
         raise ValueError(msg)
 
 
+def _one_line(name: str) -> str:
+    # The same characters `batches/names.py` replaces in a default name.
+    refused = [
+        character
+        for character in name
+        if unicodedata.category(character) in BATCH_NAME_REFUSED_CATEGORIES
+        or character in BATCH_NAME_REFUSED_CHARACTERS
+    ]
+    if refused:
+        msg = "a name is one line of text, without control, bidirectional control or separator characters"
+        raise ValueError(msg)
+    return name
+
+
+# A batch's name: one line, without the spaces around it; empty means its default name.
+type BatchName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=BATCH_NAME_LENGTH),
+    AfterValidator(_one_line),
+]
 # Target languages of a file: Whisper languages, at least one (uniqueness is checked by the model).
 type TargetLanguages = Annotated[tuple[WhisperLanguage, ...], Field(min_length=1)]
 
@@ -74,6 +100,13 @@ class CreateBatchRequest(BatchComposition):
     """Store a new batch in `composing` from a selection."""
 
     action: Literal["create_batch"]
+    name: BatchName = Field(
+        default="",
+        description=(
+            "The batch's name, shown instead of its id; empty: the default, the scan folder's name after "
+            "the creation date (YYYYMMDD_<folder>). `rename_batch` changes it later."
+        ),
+    )
 
 
 class EditBatchRequest(BatchComposition):
@@ -189,6 +222,19 @@ class SetBatchHiddenRequest(FrozenModel):
     action: Literal["set_batch_hidden"]
     batch_id: BatchId
     hidden: bool
+
+
+class RenameBatchRequest(FrozenModel):
+    """Give a batch a name, in any phase; an empty name gives it back its default name."""
+
+    action: Literal["rename_batch"]
+    batch_id: BatchId
+    name: BatchName = Field(
+        description=(
+            "The new name, one line of at most 80 characters (the spaces around it are dropped); empty: the "
+            "default, the scan folder's name after the creation date (YYYYMMDD_<folder>)."
+        ),
+    )
 
 
 class ListCloudBatchesRequest(FrozenModel):

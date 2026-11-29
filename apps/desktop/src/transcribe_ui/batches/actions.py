@@ -21,6 +21,7 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from transcribe_ui.batches import constants as rules
+from transcribe_ui.batches import names
 from transcribe_ui.batches.advice import Advice, careful_advised, job_advice, read_retry_origin, stored_advised
 from transcribe_ui.batches.payloads import CleanupScope, JobPayload
 from transcribe_ui.batches.responses import BatchAction, BatchLabel, BatchStage
@@ -215,6 +216,23 @@ def stored_cleanup_pending(row: BatchRow) -> CleanupScope | None:
     payload = row.payload
     found = payload.get("cleanup_pending") if isinstance(payload, dict) else None
     return cast("CleanupScope", found) if found in rules.CLEANUP_SCOPES else None
+
+
+def stored_name(row: BatchRow) -> str:
+    """Return the name a batch is shown with: the user's, else its default, read without validating the payload.
+
+    A payload without a scan folder of the known shape gives the date alone.
+    """
+    if row.name:
+        return row.name
+    payload = row.payload
+    scan_root = payload.get("scan_root") if isinstance(payload, dict) else None
+    flavor = payload.get("path_flavor") if isinstance(payload, dict) else None
+    folder = ""
+    known_flavor = isinstance(flavor, str) and flavor in rules.PATH_FLAVORS
+    if isinstance(scan_root, str) and known_flavor:
+        folder = names.folder_name(scan_root, str(flavor))
+    return names.default_name(row.batch_id, folder)
 
 
 def stored_adopted(row: BatchRow) -> bool:

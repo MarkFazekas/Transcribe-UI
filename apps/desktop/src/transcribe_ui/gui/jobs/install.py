@@ -42,7 +42,7 @@ def install_jobs(window: "MainWindow") -> JobsPage:
     commands = JobCommands(context.executor, outlet)
     list_model = JobsListModel(context.executor, commands, outlet)
     page_model = JobPageModel(context.executor, commands, outlet)
-    page = JobsPage(list_model, page_model, window)
+    page = JobsPage(list_model, page_model, commands.rename, window)
     window.pages.add_page(PAGE_JOBS, page_title(PAGE_JOBS), page, needs_database=True)
     signals = context.signals
     signals.open_job.connect(page.open_job)

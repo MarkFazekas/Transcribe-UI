@@ -369,21 +369,23 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     user drags, are the columns' natural widths. A dragged width stays across refills
     (`size_columns` does not measure that column again) until the column is hidden at a fill (a
     button column without buttons; shown again, it is measured afresh) or the table is set up
-    again. On every resize the main column keeps at least
-    `STRETCH_MIN_CHARS` (16) and, when the others do not fit in the rest, the widest are
-    narrowed first to one common cap, none below its floor: its title's text with the header's
-    margins and one character, or its whole natural width for a column of buttons, tick boxes
-    or icons (looked for in its first `FIT_SAMPLE_ROWS` rows). The floors are kept as measured:
-    a dragged column, which `size_columns` leaves alone, keeps the floor of its last measure (or,
-    never measured, its title's), so a drag below the floor lowers it only while that drag lasts. The style decides a cell's width
-    (the windows11 style pads every cell; the job page's 32 long paths overflowed a 1000 px
-    window on Windows CI with widths sized to contents), so only a view too narrow for the
+    again. On every resize the main column keeps at least `STRETCH_MIN_CHARS` (16) and, when the
+    others do not fit in the rest, the widest are narrowed first to one common cap, none below
+    its floor: its title's text with the header's margins and one character, or its whole
+    natural width for a column of buttons, tick boxes or icons (looked for in its first
+    `FIT_SAMPLE_ROWS` rows). The floors are kept as measured: a dragged column, which
+    `size_columns` leaves alone, keeps the floor of its last measure, so a drag below the floor
+    lowers it only while that drag lasts; a dragged column never measured (dragged before its
+    first fill) takes its width at the fill as its floor if it shows buttons, tick boxes or
+    icons, else the smaller of that width and its title's width. The style decides a cell's
+    width (the windows11 style pads every cell; the job page's 32 long paths overflowed a
+    1000 px window on Windows CI with widths sized to contents), so only a view too narrow for the
     floors scrolls sideways. A fit never nests: a viewport resized by its own writes (a scroll
-    bar appearing) makes the running fit fit again (at most `FIT_PASSES` times), and the fitter's
-    own writes are never taken for drags; still unsettled after those passes, it fits once more in
-    the next event loop pass (one pending at a time, none scheduled by that one: a layout that
-    never settles keeps its sideways scroll bar). No fit runs while `size_columns` measures (the
-    fit after it does).
+    bar appearing) makes the running fit fit again (at most `FIT_PASSES` times), and the
+    fitter's own writes are never taken for drags; still unsettled after those passes, it fits
+    once more in the next event loop pass (one pending at a time, none scheduled by that one: a
+    layout that never settles keeps its sideways scroll bar). No fit runs while `size_columns`
+    measures (the fit after it does).
   - Text: paths and file names are elided in the middle (`ElidingDelegate`); any cell whose
     text does not fit shows it in full as its tooltip (as plain text, so a name like
     `<b>x</b>.mp4` shows literally; tied to the cell's rectangle, so it hides when the mouse
@@ -502,17 +504,18 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     indented"): a page's entry can have one entry below it, indented by the style's tree
     indentation (`PM_TreeViewIndentation`) and painted by `NavigationDelegate` like any entry
     (the selected one's tint and mark move in with it). While the Jobs page shows a job (its
-    page or its review and upload), the job's id is that entry below Jobs
-    (`navigation/job_entry.py`, following the Jobs page's stack, `open_job` and
-    `open_review`), selected while the Jobs page shows. Choosing Jobs itself (a click, or Enter:
+    page or its review and upload), the job's name (M8.13: `BatchSummary.name` as the page or the
+    review loaded it, the id while it loads) is that entry below Jobs
+    (`navigation/job_entry.py`, following the Jobs page's stack, `open_job`, `open_review` and
+    the two pages' loads, so also a rename), selected while the Jobs page shows. Choosing Jobs itself (a click, or Enter:
     the list's `clicked` and `activated`, `NavigationList.page_entry_chosen`; on macOS the
     activation key is Cmd+O, Return does not activate) shows the list (as
     All jobs does), which removes the entry; moving the current entry (the arrow keys,
     `show_page`) only shows the page, so the job's entry stays reachable by keyboard and
     `show_page(PAGE_JOBS)` selects it while there is one. `PageArea` maps entries to pages by
     key, not by row. Entries are never wider than the list (no sideways scrolling): a longer
-    text is elided in the middle; the job's entry has its id as tooltip and "Job <id>" as its
-    accessible name.
+    text is elided in the middle; the job's entry has its name and id as tooltip and
+    "Job <name>" as its accessible name.
 - **Step header** (`gui/steps/`; Qt-free `viewmodel.py`, `colours.py`): the four steps 1 Files, 2
   Review & upload, 3 Transcription, 4 Download, rendered from the job's `stage` (steps before it
   done with a check mark, its step bold, the step the page shows underlined; `done` is past every
@@ -550,12 +553,17 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   widgets `widgets.py`, `view.py`; `install.py`). The Jobs page is a list and a job page.
   - The list sends `list_batches` (backend order, newest first; "Show hidden jobs" sets
     `include_hidden`) at start-up (slot `batches`) and on every `batches_changed`; each row
-    shows the creation time (local), id, stage, phase, file and transcription counts, languages
-    and labels; Open or a double click emits `open_job`; Hide or Show for the selected job. The
+    shows the creation time (local), name, id, stage, phase, file and transcription counts,
+    languages and labels; Open or a double click emits `open_job`; Hide or Show for the selected job. The
     selection is kept by batch id across reloads (cleared once the job is no longer listed),
     and the table is rebuilt only when its rows changed.
   - The job page (`open_job`) sends `get_batch` and reloads on `batches_changed` naming its job
-    (or any job); it shows the step header, the phase, counts, languages and labels, and one
+    (or any job); it shows the job's name in a field with Rename (`NameLine`, M8.13: Rename or
+    Enter sends `rename_batch` while the typed name differs from the shown one and makes a
+    request, `commands.rename_request`; an empty name gives the default back; a reload keeps a
+    name being typed until the backend stored it, and opening a job starts afresh; the answer
+    emits `batches_changed`), the id and the creation time, the
+    step header, the phase, counts, languages and labels, and one
     row per transcription: file, language, kind, status, the reason of a failure (the catalog
     text of `result_error_code`, else the worker's own `result_error`), the file's phase and
     problem, its path. A careful-advised transcription's reason is what repeats most ("“blah”
@@ -640,8 +648,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     finished job's page advises; about three times the GPU time and cost; normal mode for most
     files). The target column shows ", careful" for such a file; `targets.py` `CarefulChoice`
     keeps the choices (a file's own one is kept while it is unticked), and Edit selection
-    restores them from the stored composition, which keeps `careful_paths` as the scan spells
-    the files.
+    restores them from the stored composition, which keeps `careful_paths` and `item_languages`
+    as the scan spells the files.
   - Create job sends `create_batch` (one at a time; enabled once a folder is scanned, a file is
     selected, the preview has answered without an error and a language is chosen, otherwise a
     hint says what is missing or "Updating the selection…"); the
@@ -1223,6 +1231,29 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
 
 - **Batch id**: `batch_YYYYMMDD_HHmmss` (local time of creation; on collision a `_2`, `_3`
   suffix). It is also the R2 prefix.
+- **Names** (M8.13; requirements "Batches": an editable display name, by default the folder's
+  name after the date): `BatchSummary.name` is shown instead of the id. The default
+  (`batches/names.py`) is the batch's local creation date from its id, `_`, and the name of its
+  scan folder (`20261127_Videos`); a drive or share root gives its letter or share name, `/` the
+  date alone. The default always passes the name checks, so a frontend can send it back as it
+  is: a character a name may not hold becomes a space, and a long folder's name is cut to keep
+  the name within 80 characters. A summary reads the scan folder from the stored payload without
+  validating the whole payload (`actions.stored_name`), so a payload of an odd shape still lists,
+  with the date alone. The name the user gave is the column `batches.name` (null: the default),
+  set by `create_batch` (`name`, default empty) and `rename_batch` (`batches/naming.py`), a
+  request allowed in every phase; a retry batch (`create_retry_batch`) copies its source's (null
+  stays null). A name is one line without control characters or line and paragraph separators
+  (`BATCH_NAME_REFUSED_CATEGORIES`) and without bidirectional controls (directional marks,
+  embedding, override and isolate controls: `BATCH_NAME_REFUSED_CHARACTERS`); other format
+  characters stay allowed (the zero-width joiners of Persian, Indic scripts and emoji sequences,
+  the soft hyphen, variation selectors). It has at most 80 characters (`BATCH_NAME_LENGTH`, in
+  code points; the GUI's field sets no length of its own, since Qt counts UTF-16 units), the
+  spaces around it dropped (`BatchName`, `invalid_request` otherwise); an empty name stores null,
+  so the default follows the batch again (also after `edit_batch` changes its scan folder).
+  Names need not be unique: the id stays the key, also in R2, and only this computer knows the
+  name (a batch adopted from another computer shows its default name). A rename is one
+  conditional `UPDATE` of its own column and takes no batch lock, so a batch is renamed while
+  its upload runs; no other request writes the column.
 - **One batch per selection**: each item carries its target languages; its audio is
   converted and uploaded once and transcribed once per language. The worker orders the work by
   language so each per-language alignment model is loaded once (§5.3).
@@ -1324,7 +1355,11 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     below the scan root (details are not path-normalised). Items are listed in scan order.
     Both keep the selection in the batch payload (`StoredComposition`: the scan options and the
     operations as their JSON, `languages`, `item_languages`, `careful`, `careful_paths`; not
-    `scan_id` or the confirmation).
+    `scan_id` or the confirmation). The paths of `item_languages` (one entry per file, the
+    later of two spellings winning) and `careful_paths` are stored as the scan spells the files,
+    so a reopened job finds them whatever the request's case and separators (the GUI keys a
+    file's own languages and mode by the scanned path); the scan options and the operations stay
+    as sent, since the backend resolves them again by the path rule.
     Stored payloads use their own plain models (strings, JSON values, unknown keys ignored, no
     request validators), so a later change of the request models never makes a stored batch
     unreadable. `BatchDetail.composition` (`BatchSelection`, the request models) maps it at the
@@ -2625,7 +2660,9 @@ directories, the settings store, the locks and the lazily opened database.
   null, the table `known_leases`: the live run leases the last refresh read, `state/leases.py`,
   §3.9 "Run scope", and the table `pending_cleanups`, §3.3 "Unknown batch") and
   `careful_by_choice` (M8.9: adds `result_checks` to job payloads as null, and `careful` (false)
-  and `careful_paths` (empty) to stored selections, §3.3 "Careful advice", "Composition"). The data dir also holds
+  and `careful_paths` (empty) to stored selections, §3.3 "Careful advice", "Composition") and
+  `batch_name` (M8.13: adds the nullable column `batches.name`, null for every stored batch: its
+  default name, §3.3 "Names"). The data dir also holds
   the file `installation_id` (§3.9 "Downloading twice"). Every change
   is a new revision, including any change of a stored payload's shape (a field added, removed,
   renamed or retyped, a literal value dropped; the payload models forbid unknown fields, so an
@@ -3639,6 +3676,8 @@ next step are in `docs/ai/status.md`.
 - **M8.12** (part of M8, `plans/m8.md`; **(built)**): the open job indented below Jobs in the
   navigation and the step header at the window's bottom across its full width, from the
   architect's Windows trial (§3.1 "GUI", "Shell" and "Step header").
+- **M8.13** (part of M8, `plans/m8.md`; **(built)**): an editable job name, by default the
+  scan folder's name after the creation date (§3.3 "Names", §3.1 "Jobs").
 - **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5 and M8.7): README for users (with
   `docs/cli.md`) and screenshots from a script that renders the GUI offscreen
   (`scripts/screenshots.py`, `tooling.md` "User docs and screenshots") **(built)**; the

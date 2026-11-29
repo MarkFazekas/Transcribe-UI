@@ -63,7 +63,8 @@
     "careful": false,
     "careful_paths": [],
     "confirm_existing_languages": false,
-    "action": "create_batch"
+    "action": "create_batch",
+    "name": ""
   },
   {
     "scan": {
@@ -129,6 +130,7 @@
     "careful": false,
     "careful_paths": [],
     "confirm_existing_languages": true,
-    "action": "create_batch"
+    "action": "create_batch",
+    "name": ""
   }
 ]

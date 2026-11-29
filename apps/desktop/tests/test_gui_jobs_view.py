@@ -28,6 +28,8 @@ from transcribe_ui.gui.review.view import ReviewPage
 from transcribe_ui.gui.shell import MainWindow
 from transcribe_ui.gui.steps.view import StepHeader
 
+# The jobs list's column of the job's id (after Created and Name).
+ID_COLUMN = 2
 # The scenarios the default list shows (one of them is hidden).
 SHOWN = len(SCENARIOS) - 1
 
@@ -79,7 +81,7 @@ def test_the_start_up_step_fills_the_list(qtbot: QtBot, window: MainWindow) -> N
     wait_for(qtbot, lambda: table.rowCount() == len(SCENARIOS))
     table.selectRow(0)
     assert jobs.list_view.open_button.isEnabled()
-    batch_id = _cell(table, 0, 1).text()
+    batch_id = _cell(table, 0, ID_COLUMN).text()
     table.cellDoubleClicked.emit(0, 0)
     wait_for(qtbot, lambda: jobs.page_view.model.header is not None)
     assert jobs.currentWidget() is jobs.page_view
@@ -89,7 +91,7 @@ def test_the_start_up_step_fills_the_list(qtbot: QtBot, window: MainWindow) -> N
 
 def _selected_text(jobs: JobsPage) -> str | None:
     table = jobs.list_view.table
-    cells = [cell for cell in table.selectedItems() if cell.column() == 1]
+    cells = [cell for cell in table.selectedItems() if cell.column() == ID_COLUMN]
     return cells[0].text() if cells else None
 
 
@@ -190,7 +192,7 @@ def test_delete_asks_and_returns_to_the_list(qtbot: QtBot, window: MainWindow) -
     dialog.confirm_button.click()
     table = jobs.list_view.table
     wait_for(qtbot, lambda: jobs.currentWidget() is jobs.list_view and table.rowCount() == SHOWN - 1)
-    shown = {_cell(table, row, 1).text() for row in range(table.rowCount())}
+    shown = {_cell(table, row, ID_COLUMN).text() for row in range(table.rowCount())}
     assert scenario_batch_id("composing") not in shown
 
 
