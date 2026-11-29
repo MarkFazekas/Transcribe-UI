@@ -1,7 +1,7 @@
 """Run lint, typecheck and tests for every workspace member in parallel.
 
 Usage (from anywhere in the repo):
-`uv run scripts/check.py [--fix] [--only {lint,test}] [--slowest] [target ...]`
+`uv run scripts/check.py [--fix] [--only {lint,test}] [--slowest] [--split N/M] [target ...]`
 
 Targets (the repo tooling and each workspace member) run at the same time; the steps of one
 target run one after the other, and each target's output is printed as one block when it
@@ -10,7 +10,8 @@ safe ruff fixes first. `--only lint` runs ruff, flake8, mypy and the catalog che
 test` only pytest (default: both); the desktop and worker tests run on pytest-xdist workers.
 pytest reports the slowest tests; a failed run shows them in
 its output, and `--slowest` prints them for a passing run too and, in GitHub Actions, appends
-them to the job summary. Exit code 1 if any step failed.
+them to the job summary. `--split N/M` runs only shard N of M of each selected suite
+(pytest-split, by the durations file in the suite's folder). Exit code 1 if any step failed.
 """
 
 import argparse
@@ -40,6 +41,8 @@ QT_TARGETS = frozenset(("desktop",))
 PARALLEL_TARGETS = frozenset(("desktop", "worker"))
 # pytest-xdist: one worker per CPU, each test sent to the next free worker (`load`).
 PARALLEL_ARGS = ("-n", "auto", "--dist", "load")
+# pytest-split's durations file, in a target's test folder (docs/ai/tooling.md has the refresh).
+DURATIONS_FILE = ".test_durations"
 # Targets with translation catalogs, checked by `scripts/catalogs.py check`.
 CATALOG_TARGETS = frozenset(("desktop",))
 # The catalog check (current files, complete Hungarian texts).
@@ -59,6 +62,30 @@ DURATIONS_REPORT = re.compile(r"^=+ slowest \d+ durations =+\n((?:[\d.]+s +[a-z]
 STEP_SUMMARY_VARIABLE = "GITHUB_STEP_SUMMARY"
 # Indent of the slowest tests under their step's line.
 SLOWEST_INDENT = "      "
+
+
+@dataclass(frozen=True)
+class Split:
+    """One shard of a test suite (pytest-split's `--group` of `--splits`)."""
+
+    group: int
+    splits: int
+
+    @classmethod
+    def parse(cls, text: str) -> "Split":
+        """Parse `N/M` (shard N of M, 1 <= N <= M) for `--split`."""
+        group, slash, splits = text.partition("/")
+        if slash and group.isdigit() and splits.isdigit():
+            shard = cls(int(group), int(splits))
+            if 1 <= shard.group <= shard.splits:
+                return shard
+        message = f"expected N/M with 1 <= N <= M, got {text!r}"
+        raise argparse.ArgumentTypeError(message)
+
+    def pytest_args(self, tests: str) -> tuple[str, ...]:
+        """Return pytest-split's options for this shard of the suite in `tests`."""
+        shard = ("--splits", str(self.splits), "--group", str(self.group))
+        return (*shard, "--durations-path", f"{tests}/{DURATIONS_FILE}")
 
 
 class Part(StrEnum):
@@ -128,8 +155,14 @@ def _tool(title: str, module: str, *args: str) -> Step:
     return Step(title, (sys.executable, "-m", module, *args))
 
 
-def build_steps(target: Target, *, fix: bool, parts: frozenset[Part]) -> list[Step]:
-    """Return the steps of one target's selected parts, in order."""
+def build_steps(
+    target: Target,
+    *,
+    fix: bool,
+    parts: frozenset[Part],
+    split: Split | None = None,
+) -> list[Step]:
+    """Return the steps of one target's selected parts, in order; `split` runs one shard of the tests."""
     steps = lint_steps(target, fix=fix) if Part.LINT in parts else []
     tests = target.test_path
     if Part.TEST in parts and tests is not None:
@@ -138,7 +171,8 @@ def build_steps(target: Target, *, fix: bool, parts: frozenset[Part]) -> list[St
         plugins = () if target.name in QT_TARGETS else ("-p", "no:pytest-qt")
         durations = f"--durations={SLOWEST_TESTS}"
         parallel = PARALLEL_ARGS if target.name in PARALLEL_TARGETS else ()
-        pytest_args = ("-q", durations, *parallel, *plugins, tests)
+        shard = () if split is None else split.pytest_args(tests)
+        pytest_args = ("-q", durations, *parallel, *plugins, *shard, tests)
         steps.append(_tool(PYTEST_TITLE, "pytest", *pytest_args))
     return steps
 
@@ -184,10 +218,10 @@ def mypy_steps(target: Target) -> list[Step]:
     ]
 
 
-def run_target(target: Target, *, fix: bool, parts: frozenset[Part]) -> TargetOutcome:
+def run_target(target: Target, *, fix: bool, parts: frozenset[Part], split: Split | None) -> TargetOutcome:
     """Run every selected step of a target, in order, and collect the outcomes."""
     started = time.monotonic()
-    steps = build_steps(target, fix=fix, parts=parts)
+    steps = build_steps(target, fix=fix, parts=parts, split=split)
     outcomes = tuple(_run_step(step) for step in steps)
     return TargetOutcome(target, outcomes, time.monotonic() - started)
 
@@ -257,10 +291,6 @@ def _write_step_summary(name: str, durations: list[str]) -> None:
         stream.write(f"{heading}\n\n```text\n{listing}\n```\n\n")
 
 
-def _is_selected(target: Target, selected: set[str]) -> bool:
-    return not selected or target.name in selected
-
-
 def parse_arguments() -> argparse.Namespace:
     """Parse the command line; `parts` holds the selected parts."""
     parser = argparse.ArgumentParser(description="Run lint, typecheck and tests in parallel.")
@@ -270,6 +300,12 @@ def parse_arguments() -> argparse.Namespace:
         "--slowest",
         action="store_true",
         help="print the slowest tests of a passing run too (and add them to the GitHub job summary)",
+    )
+    parser.add_argument(
+        "--split",
+        type=Split.parse,
+        metavar="N/M",
+        help="run only shard N of M of each selected test suite (pytest-split, by recorded durations)",
     )
     parser.add_argument("targets", nargs="*", help="limit to these targets (default: all)")
     args = parser.parse_args()
@@ -293,8 +329,13 @@ def main() -> int:
     if unknown:
         sys.stderr.write(f"unknown targets: {', '.join(sorted(unknown))}\n")
         return 2
-    targets = [target for target in discovered if _is_selected(target, selected)]
-    run = partial(run_target, fix=args.fix, parts=args.parts)
+    targets = [target for target in discovered if target.name in selected or not selected]
+    run = partial(
+        run_target,
+        fix=args.fix,
+        parts=args.parts,
+        split=args.split,
+    )
     show = partial(report, slowest=args.slowest)
     with ThreadPoolExecutor(max_workers=len(targets)) as pool:
         futures = [pool.submit(run, target) for target in targets]
