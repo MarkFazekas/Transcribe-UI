@@ -2,6 +2,7 @@
 
 from check import (
     MYPY_PLATFORMS,
+    PARALLEL_ARGS,
     PYTEST_TITLE,
     Part,
     StepOutcome,
@@ -14,6 +15,8 @@ from check import (
 DESKTOP = Target("desktop", ("apps/desktop",), ("apps/desktop/src",), "apps/desktop/tests")
 # A target without platform branches.
 WORKER = Target("worker", ("apps/worker",), ("apps/worker/src",), "apps/worker/tests")
+# A target whose tests run serially.
+CONTRACTS = Target("contracts", ("packages/contracts",), ("packages/contracts/src",), "packages/contracts/tests")
 # The end of a passing pytest run with `--durations=2`.
 PYTEST_OUTPUT = """........ [100%]
 ============================= slowest 2 durations ==============================
@@ -39,6 +42,17 @@ def test_only_lint_and_only_test_split_the_steps() -> None:
     assert "catalogs" in lint
     assert test == [PYTEST_TITLE]
     assert both == [*lint, *test]
+
+
+def test_only_the_long_suites_run_on_xdist_workers() -> None:
+    """The desktop and worker tests run on pytest-xdist workers; the short contracts suite runs serially."""
+    test_only = frozenset((Part.TEST,))
+    commands = [
+        " ".join(build_steps(target, fix=False, parts=test_only)[0].argv) for target in (DESKTOP, WORKER, CONTRACTS)
+    ]
+
+    assert [" ".join(PARALLEL_ARGS) in command for command in commands] == [True, True, False]
+    assert all("--durations=10" in command for command in commands)
 
 
 def test_mypy_platforms_only_where_code_branches() -> None:

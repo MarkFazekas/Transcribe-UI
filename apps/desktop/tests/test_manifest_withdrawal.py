@@ -1,6 +1,5 @@
 """Withdrawing a leftover manifest before exclusion or re-review (plan m5 M5.9, architecture §3.3)."""
 
-import threading
 from datetime import timedelta
 
 import pytest
@@ -8,6 +7,7 @@ import pytest
 from support.batch_backend import error_of, ids_of, item_phase
 from support.batches import FILM, FIRST_BATCH_ID, PODCAST
 from support.runs import JSON_TYPE, MANIFEST, OUTAGE, RUN_ID, RunsWorld, app_pod_name, read_back
+from support.runs_lock import runs_lock_held
 from support.withdrawal import (
     all_present,
     exclude_film,
@@ -24,10 +24,6 @@ from transcribe_contracts.reading import read_manifest
 from transcribe_ui.api.errors import Details, DomainError
 from transcribe_ui.runs.leases import write_lease
 
-# Seconds a test thread waits for an event at most.
-THREAD_TIMEOUT_S = 10
-# How long the simulated launch holds the runs lock: past the test backends' wait (0.5 s).
-LONG_HOLD_S = 2.0
 # Both seeded files.
 BOTH = sorted((FILM, PODCAST))
 
@@ -114,19 +110,9 @@ def test_withdrawal_ignores_runpod(runs_world: RunsWorld) -> None:
     assert (excluded.status, none_present(runs_world, MANIFEST)) == ("ok", True)
 
 
-def _hold_runs(world: RunsWorld, entered: threading.Event) -> None:
-    with world.ports.state.locks.runs():
-        entered.set()
-        threading.Event().wait(LONG_HOLD_S)
-
-
 def test_withdrawal_behind_a_launch_gives_runs_busy(runs_world: RunsWorld) -> None:
     """The guard waits for the runs lock only so long: `runs_busy`, and nothing changes."""
     ids = seed_leftover(runs_world)
-    entered = threading.Event()
-    launch = threading.Thread(target=_hold_runs, args=(runs_world, entered))
-    launch.start()
-    assert entered.wait(THREAD_TIMEOUT_S)
-    code = error_of(exclude_film(runs_world, ids))[0]
-    launch.join(THREAD_TIMEOUT_S)
+    with runs_lock_held(runs_world):
+        code = error_of(exclude_film(runs_world, ids))[0]
     assert (code, sorted(ids_of(runs_world.leg)), all_present(runs_world, MANIFEST)) == ("runs_busy", BOTH, True)

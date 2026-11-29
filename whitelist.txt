@@ -436,6 +436,7 @@ x11
 x86
 xcb
 xdg
+xdist
 yue
 yyyymmdd
 zlib
