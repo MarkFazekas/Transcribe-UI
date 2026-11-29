@@ -1,4 +1,4 @@
-"""Local audio handling: a size-bounded download cache and the ffmpeg decode to 16 kHz mono."""
+"""Local audio handling: a size-bounded download cache, the ffmpeg decode to 16 kHz mono, disk use."""
 
 import errno
 import logging
@@ -7,7 +7,14 @@ import subprocess
 from collections import OrderedDict
 from pathlib import Path
 
-from transcribe_worker.pipeline.constants import DECODE_ERROR_CHARS, DECODE_TIMEOUT_S, DISK_FULL_MESSAGE, SAMPLE_RATE_HZ
+from transcribe_worker.pipeline.constants import (
+    DECODE_ERROR_CHARS,
+    DECODE_TIMEOUT_S,
+    DISK_FULL_MESSAGE,
+    DISK_LOG_BYTES_PER_GB,
+    DISK_USAGE_ROOT,
+    SAMPLE_RATE_HZ,
+)
 from transcribe_worker.pipeline.storage import ObjectStore
 
 logger = logging.getLogger(__name__)
@@ -106,3 +113,29 @@ def _check(completed: "subprocess.CompletedProcess[bytes]") -> None:
         raise DiskFullError(errno.ENOSPC, stderr)
     msg = f"ffmpeg failed (exit {completed.returncode}): {stderr or 'no output'}"
     raise DecodeError(msg)
+
+
+def log_disk_usage(moment: str, work_dir: Path) -> None:
+    """Log total, used and free GB of the container's root and of the work folder's file system.
+
+    A Runpod run then shows whether the image counts toward the pod's container disk and how much
+    the run itself writes (research/runpod.md §11). Never raises: an unreadable path is logged as
+    such, so the log line cannot fail a run.
+    """
+    parts = [_disk_usage(Path(DISK_USAGE_ROOT)), _disk_usage(work_dir)]
+    logger.info("disk use %s: %s", moment, "; ".join(parts))
+
+
+def _disk_usage(path: Path) -> str:
+    try:
+        usage = shutil.disk_usage(path)
+    except OSError as error:
+        return f"{path} unreadable ({error.strerror})"
+    total = _gb(usage.total)
+    used = _gb(usage.used)
+    free = _gb(usage.free)
+    return f"{path} total {total}, used {used}, free {free}"
+
+
+def _gb(size: int) -> str:
+    return f"{size / DISK_LOG_BYTES_PER_GB:.1f} GB"

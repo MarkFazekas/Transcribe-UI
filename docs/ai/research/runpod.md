@@ -271,6 +271,12 @@ the log does not say [?].
 - [?] Docker Hub serving OCI manifests with zstd layers for this repository: not tried yet (Docker
   Hub accepts OCI media types); the first release with skopeo shows it, since its check reads
   the pushed manifests back.
+- [?] Whether the image counts toward the pod's container disk (`containerDiskInGb`, 60 GB):
+  Runpod's storage page says only that the container disk holds "the operating system and
+  session data". The architect's impression from a run is that the image's size was not counted
+  in the container's space usage. The worker logs the disk use of `/` and of its work folder at
+  start, after each batch and at the end (architecture §5.3); the next Runpod run answers it.
+  https://docs.runpod.io/pods/storage/types
 
 ### Measurements
 
