@@ -9,6 +9,7 @@ in the language of the `language` setting (argparse's own texts stay English).
 import logging
 import sys
 from collections.abc import Sequence
+from contextlib import closing
 from pathlib import Path
 from typing import NoReturn
 
@@ -26,18 +27,19 @@ logger = logging.getLogger(__name__)
 
 
 def _dispatch(argv: Sequence[str] | None, make_backend: BackendFactory, console: Console) -> int:
-    # The backend opens nothing yet; it is built first for the language of the help texts.
-    backend = make_backend()
-    try:
-        args = parse_arguments(argv, backend.language_setting())
-    except UsageError as error:
-        return respond(console.stdout, failure(ERROR_INVALID_ARGUMENTS, str(error)))
-    if args.version:
-        return print_version(console)
-    command = COMMANDS.get(args.command)
-    if command is None:
-        return respond(console.stdout, failure(ERROR_INVALID_ARGUMENTS, NO_COMMAND_MESSAGE))
-    return command(args, backend, console)
+    # The backend opens nothing yet; it is built first for the language of the help texts, and
+    # its R2 clients and local state are closed when the command ends.
+    with closing(make_backend()) as backend:
+        try:
+            args = parse_arguments(argv, backend.language_setting())
+        except UsageError as error:
+            return respond(console.stdout, failure(ERROR_INVALID_ARGUMENTS, str(error)))
+        if args.version:
+            return print_version(console)
+        command = COMMANDS.get(args.command)
+        if command is None:
+            return respond(console.stdout, failure(ERROR_INVALID_ARGUMENTS, NO_COMMAND_MESSAGE))
+        return command(args, backend, console)
 
 
 def main(

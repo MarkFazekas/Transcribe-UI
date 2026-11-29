@@ -43,7 +43,7 @@ class Backend:
         return self._ports.state.settings.appearance()
 
     def close(self) -> None:
-        """Close the R2 clients and the database and give the writer lock up (the GUI, when its window closes)."""
+        """Close the R2 clients and the database and give the writer lock up (a frontend, when it ends)."""
         with ExitStack() as closing:
             # Last in, first out: the clients close first, and the database closes even if they fail.
             closing.callback(self._ports.state.close)

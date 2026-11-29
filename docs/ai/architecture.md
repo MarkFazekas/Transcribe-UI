@@ -3425,17 +3425,24 @@ credentials.
   - Clients are reused (A27): `Ports.r2_clients` is an `R2ClientCache`
     (`storage/client_cache.py`) around the factory, which keeps one client per thread, R2
     credentials (endpoint, bucket, key pair) and limits for the app's lifetime. Changed
-    settings are a new key, so they get a new client. A dict keyed by `threading.get_ident()`
-    (not `threading.local`) holds them under a lock, so the cache is bounded, closable from the
-    closing thread and resettable: at most `R2_CLIENTS_KEPT` (32) clients, the least recently
-    used dropped first, without closing it (a running request may still hold it). The Qt
-    pools end idle threads and start new ones, so the bound is what drops the clients of ended
-    threads; a thread id is unique among live threads, so a new thread that gets an ended
-    thread's id takes over its clients and no two live threads share one. A client is built
-    outside the lock (only its own thread builds for its key); a failed build keeps nothing,
-    and a failed request keeps its client (the same settings would fail the same way).
-    `Backend.close` (the GUI's exit, after its request threads ended) closes the kept clients.
-    Tests get a fresh cache per `seeded_ports`, and `close` resets one.
+    settings are a new key, so they get a new client; the clients of replaced settings (a
+    rotated key) stay until the bound drops them. boto3 clients are thread-safe (s3transfer's
+    worker threads share their owner's client), so the thread in the key is a conservative
+    choice, not a safety requirement: each request thread gets its own connection pool. A dict
+    keyed by `threading.get_ident()` (not `threading.local`) holds them under a lock, so the
+    cache is bounded, closable from the closing thread and resettable: at most
+    `R2_CLIENTS_KEPT` (32) clients, the least recently used dropped first, without closing it
+    (a running request may still hold it; a long call's thread then builds a new one on its
+    next call). The Qt pools end idle threads and start new ones, so the bound is what drops
+    the clients of ended threads; a new thread that gets an ended thread's id takes over its
+    clients. A client is built outside the lock (only its own thread builds for its key); a
+    failed build keeps nothing, a build that overlapped `close` is not kept, and a failed
+    request keeps its client (the same settings would fail the same way). `check_credentials`
+    with R2 credentials in the request (typed, not saved) builds a client of its own and
+    closes it after the check, so unsaved secrets never reach the cache. `Backend.close`
+    closes the kept clients (every one, even if one fails) and the local state when a frontend
+    ends: the GUI after its request threads ended, the CLI after its command. Tests get a
+    fresh cache per `seeded_ports`, and `close` resets one.
   - A HEAD response has no body, so `head` returns None for a missing bucket as for a missing
     object; `check_access` or `read` tells them apart, and `copy` (whose managed transfer
     starts with a HEAD) lists the bucket on that error path to report `r2_bucket_not_found`.

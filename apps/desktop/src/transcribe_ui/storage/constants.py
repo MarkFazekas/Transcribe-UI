@@ -19,8 +19,9 @@ CHECK_TOTAL_ATTEMPTS: Final = 2
 CHECK_CONNECT_TIMEOUT_S: Final = 5
 # Seconds to wait for data during the credential check.
 CHECK_READ_TIMEOUT_S: Final = 10
-# Most R2 clients the app keeps (one per thread and settings, least recently used dropped first): the GUI
-# runs at most 8 request threads, each with at most 2 limits, which leaves room for ended threads.
+# Most R2 clients the app keeps (one per thread and settings, least recently used dropped first): the GUI's
+# request threads (the sum of `gui/constants.py` `POOL_THREADS`, 8 now) with one transfer and one check client
+# each, and room left for ended threads.
 R2_CLIENTS_KEPT: Final = 32
 # Most parts an S3 (and R2) multipart upload may have.
 MAX_PARTS: Final = 10_000
