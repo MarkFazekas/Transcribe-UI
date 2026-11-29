@@ -32,10 +32,13 @@ def pytest_configure() -> None:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
+@pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:  # noqa: WPS110 -- pytest's hook argument name
     """Put the tests of the large tree in one xdist group, so `--dist loadgroup` builds the tree on one worker only.
 
-    The tree is a session fixture, and each xdist worker is a session of its own.
+    The tree is a session fixture, and each xdist worker is a session of its own. `tryfirst`:
+    the xdist worker reads the groups in its own hook of this name, registered after this
+    conftest (and so called before it otherwise).
     """
     for test in items:
         if isinstance(test, pytest.Function) and LARGE_TREE_FIXTURE in test.fixturenames:

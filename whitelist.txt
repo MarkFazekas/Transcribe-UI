@@ -146,6 +146,7 @@ hhmmss
 hiddenimports
 hoc
 homebrew
+hookimpl
 httpx
 hu
 i18n
@@ -382,6 +383,7 @@ toolbutton
 tooltip
 tracebacks
 traversable
+tryfirst
 uf
 ui
 ulid

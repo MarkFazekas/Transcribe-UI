@@ -21,17 +21,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Desktop only (worker, contracts and tooling were green in every mode twice):
+        # load/loadgroup: pytest-xdist on every CPU, to compare with the large-tree group working;
+        # random-1: pytest-randomly with a seed from the run. loop-*: one module of
+        # test_gui_others_view.py again and again (`-p no:randomly`), to tell an order dependency
+        # from a race: in the order that failed with seed 211, alone, and in file order.
+        target: [desktop]
         os: [ubuntu-24.04, windows-2025]
-        target: [desktop, worker, contracts, tooling]
-        # serial: file order, the baseline time and the slowest tests. random-N: pytest-randomly
-        # with a seed from the run. load/loadfile/loadgroup: pytest-xdist on every CPU with that
-        # distribution.
-        mode: [serial, random-1, random-2, random-3, load, loadfile, loadgroup]
-        exclude:
-          # Only the desktop app ships on Windows; the other targets run on Linux alone.
-          - {os: windows-2025, target: worker}
-          - {os: windows-2025, target: contracts}
-          - {os: windows-2025, target: tooling}
+        mode: [load, loadgroup, random-1, loop-order, loop-alone, loop-file]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -99,9 +96,29 @@ jobs:
           esac
           started=$(date +%s)
           set +e
-          uv run --no-sync pytest -v -p no:cacheprovider --durations=25 --junitxml=junit.xml \
-            "${plugins[@]}" "${mode[@]}" "$path" 2>&1 | tee pytest.log
-          status=${PIPESTATUS[0]}
+          if [[ "$MODE" == loop-* ]]; then
+            module=apps/desktop/tests/test_gui_others_view.py
+            case "$MODE" in
+              loop-order)
+                tests=(test_another_computers_job_is_adopted_and_mirrored test_a_new_list_keeps_the_selected_job
+                  test_the_poll_follows_an_awaiting_adopted_job test_without_a_key_the_cloud_page_says_why
+                  test_a_double_click_downloads_the_job test_a_key_stored_meanwhile_counts_on_show)
+                ids=("${tests[@]/#/$module::}"); rounds=15 ;;
+              loop-alone) ids=("$module::test_a_double_click_downloads_the_job"); rounds=40 ;;
+              loop-file) ids=("$module"); rounds=15 ;;
+            esac
+            failed=0
+            for round in $(seq "$rounds"); do
+              uv run --no-sync pytest -v -p no:cacheprovider "${ids[@]}" > round.log 2>&1 || failed=$((failed + 1))
+              { echo "### round $round"; grep -E '(PASSED|FAILED|ERROR)|^E |passed|failed' round.log; } >> pytest.log
+            done
+            echo "= loop $MODE: $failed of $rounds rounds failed =" | tee -a pytest.log
+            status=$(( failed > 0 ))
+          else
+            uv run --no-sync pytest -v -p no:cacheprovider --durations=25 --junitxml=junit.xml \
+              "${plugins[@]}" "${mode[@]}" "$path" 2>&1 | tee pytest.log
+            status=${PIPESTATUS[0]}
+          fi
           set -e
           echo "wall_s=$(( $(date +%s) - started ))" >> "$GITHUB_OUTPUT"
           exit "$status"
@@ -118,7 +135,7 @@ jobs:
             echo "Wall clock of the pytest step: ${WALL_S:-?} s"
             echo
             echo '```'
-            grep -E '^Using --randomly-seed|^(FAILED|ERROR) |^=+ .*(passed|failed|error).* =+$' pytest.log || true
+            grep -E '^Using --randomly-seed|^(FAILED|ERROR) |^=+ .*(passed|failed|error).* =+$|^= loop' pytest.log || true
             echo '```'
             echo
             echo '<details><summary>Slowest 25</summary>'
