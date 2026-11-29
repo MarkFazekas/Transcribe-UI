@@ -1,19 +1,26 @@
 """The checks of the cloud: the poll, Refresh now, the start-up check (§3.1 "GUI"; §3.9 "Results poll").
 
-Qt-free. While the run list holds a run that is not final (or right after a launch), or the last
-check said that results are still awaited (`awaiting_results`, with or without a Runpod key), the
-page sends `refresh_status` every `REFRESH_INTERVAL_S` on a single-flight channel: a tick is
-skipped while the previous one is queued or running, and the timer stops once neither holds (the
-GUI does not derive the condition itself). A change of jobs elsewhere (an upload, an adoption)
-starts the timer again if it stopped, so the next tick asks the backend whether something is
-awaited now. A check's `runs_busy`, `state_busy` or `cloud_unreachable` shows as "retrying" (the
-next tick tries again), never as an error dialog; another error shows in the page. Each check
-reloads the run list (what the page shows), even a failed one, and reloads the jobs it reported.
-Refresh now asked while a check is in flight checks once more after it, so a job added meanwhile
-is covered. The start-up check and Refresh now also look again for the jobs marked removed from
-the cloud (`recheck`, architecture §3.9): one that is back (the right bucket again, or
-published again) is followed again; the timer's checks do not, so they stay cheap. The timer is
-injected, so the poll's timing is tested without sleeping.
+Qt-free. While the run list holds a run that is not final (or right after a launch), the last
+check said that results are still awaited (`awaiting_results`, with or without a Runpod key), or
+a check is owed, the page sends `refresh_status` every `REFRESH_INTERVAL_S` on a single-flight
+channel: a tick is skipped while the previous check is queued or running, and the timer stops
+once none of these holds (the GUI does not derive the condition itself). A change of jobs
+elsewhere (`batches_changed`: an upload, an adoption) owes a check and starts the timer again if
+it stopped; only the answer of a check sent after the change settles it (a success, or an error
+the next tick would only repeat), so a load of the run list or the answer of a check already in
+flight does not stop the poll. A check's `runs_busy`, `state_busy` or `cloud_unreachable` shows
+as "retrying" (the next tick tries again), never as an error dialog; another error shows in the
+page. Each check reloads the run list (what the page shows), even a failed one, and reloads the
+jobs it reported.
+
+Refresh now checks at once with `recheck`: it also looks again for the jobs marked removed from
+the cloud (architecture §3.9), and one that is back (the right bucket again, or published again)
+is followed again; the next timed check then waits a whole interval. The start-up check also
+rechecks; the timer's checks do not, so they stay cheap. A stopped run asks for a plain check
+(`refresh_now(full=False)`: the results the worker wrote before the stop), the interval
+unchanged. A check asked for while one is in flight is sent once that one answers: several merge
+into one follow-up, a recheck if any of them was one. The timer is injected, so the poll's
+timing is tested without sleeping.
 """
 
 from collections.abc import Callable
