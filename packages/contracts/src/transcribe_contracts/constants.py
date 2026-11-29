@@ -6,7 +6,7 @@ from types import MappingProxyType
 from typing import Final
 
 # Version of the data contract written into every JSON object; readers refuse another major.
-SCHEMA_VERSION: Final = "1.1"
+SCHEMA_VERSION: Final = "1.2"
 # Major part of SCHEMA_VERSION; a new major means an incompatible change.
 SCHEMA_MAJOR: Final = 1
 # Shape of a schema version string ("<major>.<minor>").

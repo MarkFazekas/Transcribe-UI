@@ -43,6 +43,7 @@ SUMMARY_KEY = layout.done_key(BATCH_ID)
 STATUS_KEY = layout.run_status_key(RUN_ID)
 LEASE_KEY = layout.run_lease_key(RUN_ID)
 MANIFEST_FIXTURE = "manifest.json"
+RESULT_FIXTURE = "job_result.json"
 DOT_PART_MESSAGE = r"has a '\.' or '\.\.' part"
 FOREIGN_KEY = f"other_batch/audio/{ITEM_ID}.a0.mka"
 # The ULID spec's example time (1469918176385 ms) and its ULID with zero randomness.
@@ -53,12 +54,13 @@ type Reader = Callable[[str, bytes | str], BaseModel]
 
 READERS: tuple[tuple[Reader, str, str], ...] = (
     (read_manifest, MANIFEST_FIXTURE, MANIFEST_KEY),
-    (read_job_result, "job_result.json", RESULT_KEY),
+    (read_job_result, RESULT_FIXTURE, RESULT_KEY),
     (read_batch_summary, "batch_summary.json", SUMMARY_KEY),
     (read_run_status, "run_status.json", STATUS_KEY),
     (read_run_lease, "run_lease.json", LEASE_KEY),
 )
 READER_PARAMETERS = ("reader", "fixture", "key")
+CHANGES_AND_MESSAGE = ("changes", "message")
 
 
 def _load(name: str) -> dict[str, Any]:
@@ -137,8 +139,8 @@ def test_malformed_object_is_refused(body: str, message: str) -> None:
     READER_PARAMETERS,
     [
         (read_manifest, MANIFEST_FIXTURE, layout.manifest_key("batch_20261126_143006")),
-        (read_job_result, "job_result.json", layout.result_json_key(BATCH_ID, ITEM_ID, "en")),
-        (read_job_result, "job_result.json", layout.result_srt_key(BATCH_ID, ITEM_ID, HUNGARIAN)),
+        (read_job_result, RESULT_FIXTURE, layout.result_json_key(BATCH_ID, ITEM_ID, "en")),
+        (read_job_result, RESULT_FIXTURE, layout.result_srt_key(BATCH_ID, ITEM_ID, HUNGARIAN)),
         (read_batch_summary, "batch_summary.json", layout.done_key("batch_20261126_143006")),
         (read_run_status, "run_status.json", layout.run_status_key(ITEM_ID)),
         (read_run_lease, "run_lease.json", layout.run_lease_key(ITEM_ID)),
@@ -154,7 +156,7 @@ DUPLICATE_AUDIO = _load(MANIFEST_FIXTURE)["items"][0]["audio"][0]
 
 
 @pytest.mark.parametrize(
-    ("changes", "message"),
+    CHANGES_AND_MESSAGE,
     [
         ({"items.0.audio.0.object_key": FOREIGN_KEY, "items.0.jobs.0.audio_object_key": FOREIGN_KEY}, "must be"),
         ({"items.0.audio.1": DUPLICATE_AUDIO}, "same audio object twice"),
@@ -184,7 +186,7 @@ def test_invalid_manifest_is_refused(changes: dict[str, object], message: str) -
 
 
 @pytest.mark.parametrize(
-    ("changes", "message"),
+    CHANGES_AND_MESSAGE,
     [
         ({"status": "failed"}, "error must be set"),
         ({"error": "boom"}, "error must be set"),
@@ -196,18 +198,40 @@ def test_invalid_manifest_is_refused(changes: dict[str, object], message: str) -
 def test_inconsistent_job_result_is_refused(changes: dict[str, object], message: str) -> None:
     """A job result's status, error and cue count must agree."""
     with pytest.raises(ContractError, match=message):
-        read_job_result(RESULT_KEY, _changed("job_result.json", changes))
+        read_job_result(RESULT_KEY, _changed(RESULT_FIXTURE, changes))
+
+
+@pytest.mark.parametrize(
+    CHANGES_AND_MESSAGE,
+    [
+        ({"checks.repeats.0.count": 1}, "greater than or equal to 2"),
+        ({"checks.repeats.0.text": ""}, "at least 1 character"),
+        ({"checks.repeats.0.kind": "letters"}, "'words' or 'segments'"),
+        ({"checks.compression_ratio": -1}, "greater than or equal to 0"),
+    ],
+)
+def test_invalid_checks_are_refused(changes: dict[str, object], message: str) -> None:
+    """A repeat is at least two in a row, with its text; the compression ratio is not negative."""
+    with pytest.raises(ContractError, match=message):
+        read_job_result(RESULT_KEY, _changed(RESULT_FIXTURE, changes))
+
+
+def test_job_result_without_checks_reads() -> None:
+    """A 1.1 result has no `checks` (an older worker); it reads as None."""
+    document = {key: field for key, field in _load(RESULT_FIXTURE).items() if key != "checks"}
+    document["schema_version"] = "1.1"
+    assert read_job_result(RESULT_KEY, json.dumps(document)).checks is None
 
 
 def test_language_outside_whisper_set_is_accepted() -> None:
     """A future worker may support more languages; old readers keep working."""
     key = layout.result_json_key(BATCH_ID, ITEM_ID, "xyz")
-    body = _changed("job_result.json", {"language": "xyz"})
+    body = _changed(RESULT_FIXTURE, {"language": "xyz"})
     assert read_job_result(key, body).language == "xyz"
 
 
 @pytest.mark.parametrize(
-    ("changes", "message"),
+    CHANGES_AND_MESSAGE,
     [
         ({"done_jobs": 4}, "exceeds total_jobs"),
         ({"updated_at": "2026-11-26T14:00:00Z"}, "updated_at is before started_at"),
@@ -258,7 +282,7 @@ def test_manifest_without_installation_id_reads() -> None:
 
 
 @pytest.mark.parametrize(
-    ("changes", "message"),
+    CHANGES_AND_MESSAGE,
     [
         ({"batch_ids": []}, "at least 1 item"),
         ({"batch_ids.1": BATCH_ID}, "batch ids are not unique"),
