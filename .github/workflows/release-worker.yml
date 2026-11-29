@@ -93,7 +93,11 @@ jobs:
               -v "$RUNNER_TEMP/auth.json:/auth.json:ro" -e REGISTRY_AUTH_FILE=/auth.json \
               "$SKOPEO_IMAGE" "$@"
           }
-          skopeo inspect --format '{{.Digest}}' "docker://docker.io/$REPOSITORY:latest"
+          # Not fatal: a missing tag, a Docker Hub outage or an anonymous rate limit must not block
+          # the build (and with it the publish).
+          if ! skopeo inspect --format '{{.Digest}}' "docker://docker.io/$REPOSITORY:latest"; then
+            echo "::warning::anonymous inspect of $REPOSITORY:latest failed (Docker Hub unreachable, rate-limited or no such tag)"
+          fi
           skopeo copy --format oci --dest-compress-format zstd --dest-compress-level 3 \
             "docker-daemon:$LOCAL_IMAGE" oci:/oci/image:ci
           raw=$(skopeo inspect --raw oci:/oci/image:ci)
@@ -102,6 +106,11 @@ jobs:
           # after pushing. The image id is the config digest only in Docker's classic image
           # store; on a containerd store it is the manifest digest, and the check would compare
           # the `Config` of `docker save`'s manifest.json (or the DiffIDs) instead.
+          driver=$(docker info --format '{{.Driver}}')
+          if [ "$driver" != overlay2 ]; then
+            echo "Docker uses the $driver storage driver, not the classic overlay2 store: the image id is not the config digest; adapt this check and the push job's"
+            exit 1
+          fi
           want=$(docker image inspect --format '{{.Id}}' "$LOCAL_IMAGE")
           got=$(jq -r .config.digest <<< "$raw")
           [[ "$want" =~ ^sha256:[0-9a-f]{64}$ ]]
