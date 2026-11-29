@@ -493,6 +493,10 @@
           "title": "Languages",
           "type": "array"
         },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
         "phase": {
           "$ref": "#/$defs/BatchPhase"
         },
@@ -507,6 +511,7 @@
       },
       "required": [
         "batch_id",
+        "name",
         "phase",
         "created_at",
         "updated_at",
@@ -3112,6 +3117,34 @@
       "title": "RefreshStatusResponse",
       "type": "object"
     },
+    "RenameBatchResponse": {
+      "additionalProperties": false,
+      "description": "The batch with its new name.",
+      "properties": {
+        "action": {
+          "const": "rename_batch",
+          "default": "rename_batch",
+          "title": "Action",
+          "type": "string"
+        },
+        "batch": {
+          "$ref": "#/$defs/BatchSummary"
+        },
+        "status": {
+          "const": "ok",
+          "default": "ok",
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "action",
+        "batch"
+      ],
+      "title": "RenameBatchResponse",
+      "type": "object"
+    },
     "RenameReason": {
       "enum": [
         "folders",
@@ -4748,6 +4781,7 @@
           "preview_selection": "#/$defs/PreviewSelectionResponse",
           "reconcile_cloud": "#/$defs/ReconcileCloudResponse",
           "refresh_status": "#/$defs/RefreshStatusResponse",
+          "rename_batch": "#/$defs/RenameBatchResponse",
           "reset_settings": "#/$defs/ResetSettingsResponse",
           "resolve_review": "#/$defs/ResolveReviewResponse",
           "review_batch": "#/$defs/ReviewBatchResponse",
@@ -4841,6 +4875,9 @@
         },
         {
           "$ref": "#/$defs/SetBatchHiddenResponse"
+        },
+        {
+          "$ref": "#/$defs/RenameBatchResponse"
         },
         {
           "$ref": "#/$defs/RunUploadResponse"

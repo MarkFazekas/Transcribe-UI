@@ -48,6 +48,8 @@ class JobRow:
     """A job (batch) as the jobs list and the job page's header show it."""
 
     batch_id: str
+    # The job's name: the user's, or its default (`YYYYMMDD_<folder>`, made by the backend).
+    name: str
     created: str
     stage: BatchStage
     stage_text: str
@@ -95,6 +97,7 @@ def job_row(summary: BatchSummary) -> JobRow:
     """Return a batch summary as the list and the header show it."""
     return JobRow(
         batch_id=summary.batch_id,
+        name=summary.name,
         created=created_text(summary.created_at),
         stage=summary.stage,
         stage_text=code_text("batch_stage", summary.stage),

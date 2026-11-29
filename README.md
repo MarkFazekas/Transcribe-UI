@@ -201,7 +201,7 @@ prefer it to the built-in one.
 ## Using the app
 
 The app has four pages on the left (**New job**, **Jobs**, **Cloud**, **Settings**); while a
-job is open, its id shows indented below **Jobs**. An activity panel at the bottom follows long
+job is open, its name shows indented below **Jobs**. An activity panel at the bottom follows long
 work such as uploads, with Cancel and Resume, and below it the steps of the job (1 Files,
 2 Review & upload, 3 Transcription, 4 Download) span the window's full width, the steps done and
 the current one marked in the accent colour. The button of the next step (for
@@ -253,6 +253,8 @@ you press **Refresh now**.
 
 ### 4. Download, retry, clean up
 
+A job is named after its date and the folder you chose its files in (`20261127_Videos`); type
+another name at the top of its page and press **Rename** (an empty name gives the default back).
 The job's page on **Jobs** shows every transcription with its result. **Download** places the
 subtitles with the option you choose, and before anything is written it lists what will be
 placed and what is skipped (an existing file, a missing folder, no speech). You can download

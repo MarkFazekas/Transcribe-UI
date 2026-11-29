@@ -1174,11 +1174,6 @@ msgid_plural "Job of {created}: {count} files ({languages})"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/transcribe_ui/gui/navigation/job_entry.py
-#, python-brace-format
-msgid "Job {batch_id}"
-msgstr ""
-
 #: src/transcribe_ui/gui/jobs/view.py
 #, python-brace-format
 msgid "Job {batch_id}, created {created}"
@@ -1194,6 +1189,11 @@ msgstr[1] ""
 #: src/transcribe_ui/gui/cloud/status.py
 #, python-brace-format
 msgid "Job {batch_id}: {status}"
+msgstr ""
+
+#: src/transcribe_ui/gui/navigation/job_entry.py
+#, python-brace-format
+msgid "Job {name}"
 msgstr ""
 
 #: src/transcribe_ui/gui/texts.py
@@ -1396,11 +1396,15 @@ msgstr ""
 msgid "Myanmar"
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/sections.py
+#: src/transcribe_ui/gui/cloud/sections.py src/transcribe_ui/gui/jobs/view.py
 #: src/transcribe_ui/gui/selection/models.py
 #: src/transcribe_ui/gui/selection/widgets.py
 #: src/transcribe_ui/gui/settings/cloud_view.py
 msgid "Name"
+msgstr ""
+
+#: src/transcribe_ui/gui/jobs/view.py
+msgid "Name of the job"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/key.py
@@ -1779,6 +1783,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/review/display.py
 msgid "Removed from the job"
+msgstr ""
+
+#: src/transcribe_ui/gui/jobs/view.py
+msgid "Rename"
 msgstr ""
 
 #: src/transcribe_ui/gui/jobs/display.py
@@ -2813,6 +2821,10 @@ msgstr ""
 msgid ""
 "The job's audio will be deleted from the cloud; its subtitles stay, but "
 "it can no longer be retried."
+msgstr ""
+
+#: src/transcribe_ui/gui/jobs/view.py
+msgid "The job's name (empty: the date and the folder's name)"
 msgstr ""
 
 #: src/transcribe_ui/i18n/code_texts.py

@@ -5,8 +5,8 @@ from typing import Literal
 from pydantic import NonNegativeFloat, NonNegativeInt
 
 from transcribe_contracts.classes import BatchId
-from transcribe_ui.api.base import FrozenModel
-from transcribe_ui.batches.responses import BatchSummary, OkResponse
+from transcribe_ui.api.base import FrozenModel, OkResponse
+from transcribe_ui.batches.responses import BatchSummary
 
 
 class CloudBatch(FrozenModel):

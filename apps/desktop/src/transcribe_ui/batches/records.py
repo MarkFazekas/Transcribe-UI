@@ -24,6 +24,7 @@ from transcribe_ui.batches.actions import (
     placed_job_ids,
     retried_of,
     stored_cleanup_pending,
+    stored_name,
 )
 from transcribe_ui.batches.choices import choice_problem
 from transcribe_ui.batches.constants import ITEM_REVIEW_PHASES
@@ -204,6 +205,7 @@ def batch_summary(
     facts = batch_facts(row, item_counts, jobs, copying=copying, scope=scope)
     return BatchSummary(
         batch_id=row.batch_id,
+        name=stored_name(row),
         phase=cast("BatchPhase", row.phase),
         created_at=row.created_at,
         updated_at=row.updated_at,
