@@ -3369,5 +3369,9 @@ next step are in `docs/ai/status.md`.
 - **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5 and M8.7): README for users (with `docs/cli.md`) and screenshots
   from a script that renders the GUI offscreen; after M8.5; the architect's Windows
   acceptance (A24) of the latest release's files follows it and marks M8 built.
+- **M8.9** (part of M8, `plans/m8.md`): careful mode only by the user's choice: the worker
+  reports repeats instead of re-running (contracts 1.2), the job page advises a careful retry
+  from them, New job starts chosen files carefully; a clearer worker log (§3.3, §5.3). Merged
+  only after an architect-run Runpod test of its worker image.
 - **Out of scope**: MCP (only on the architect's explicit request); the requests would be
   reused.

@@ -289,6 +289,26 @@ Naming and conflicts:
 - A failed transcription or an interrupted batch must not harm the successful transcriptions.
 - Batch handling should be smarter than "download all audio files, then upload everything".
 
+### Careful mode and the worker log
+
+From the first long run (run `01M8JAJHZPJ0EQJKZT9C1CCH30`, 32 English files, 2026-11-29),
+where 15 of the first 20 files were re-run in careful mode automatically, each time for a
+one-word repeat, and in at least one file the repeat was real speech ("No, no, no, no, no,
+no,"):
+
+- *(architect)* "No automatic careful re-run inside the worker. The UI should show, if it may
+  be advisable, at the end of the first round as a summary, that e.g. 'blah blah' repeats 8x,
+  with analysis at larger thresholds. And in the UI's job selector there should be an option to
+  start files in careful mode from the start. (Starting in careful mode from the start makes
+  sense, right?)" Answer given: yes, for files known to be hard (music, noise, long silences,
+  or flagged by an earlier run's summary); careful mode takes about three times the GPU time;
+  normal mode stays the default.
+- On the pod log line "No language specified" *(architect)*: "What does 'no language
+  specified' mean? I gave English." Answer given: WhisperX logs it when the shared model is
+  loaded without a default language; every transcription passes the job's language, so no
+  detection runs. Follow-up agreed: the worker log says so unambiguously, logs every finished
+  file, and the "Tini is not running as PID 1" warning goes away.
+
 ## Architecture and code quality
 
 - Project language: English (code, docs, commits, PR texts, product questions).
