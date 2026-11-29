@@ -1,10 +1,10 @@
-"""Container entry (PID 1 under tini): start the watchdog, run the worker, always end the pod.
+"""Container entry (started by tini, a child subreaper): start the watchdog, run the worker, always end the pod.
 
 Standard library only (see the package docstring). Flow, architecture §5.2:
 1. start the watchdog process (independent; terminates the pod after MAX_RUNTIME_S);
 2. run the worker as a child process, killed at the same deadline;
 3. when the child ends for any reason, terminate the pod and never exit while it exists
-   (an exiting PID 1 would presumably make Runpod restart the container). With
+   (an exiting main process would presumably make Runpod restart the container). With
    KEEP_POD_ALIVE=true wait instead, until the deadline or until the watchdog dies, then
    terminate. From step 3 on, termination signals are ignored so they cannot interrupt it.
 """

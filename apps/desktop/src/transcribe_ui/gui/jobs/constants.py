@@ -87,3 +87,9 @@ FILE_COLUMN: Final = 1
 PATH_COLUMN: Final = 8
 # Column of the jobs list with the job's notes: it takes the width the others leave.
 NOTES_COLUMN: Final = 7
+# Seconds in a minute (a media moment as `m:ss`).
+SECONDS_PER_MINUTE: Final = 60
+# Minutes in an hour (a media moment as `h:mm:ss`).
+MINUTES_PER_HOUR: Final = 60
+# Decimals of a compression ratio shown in the careful advice.
+RATIO_DECIMALS: Final = 1

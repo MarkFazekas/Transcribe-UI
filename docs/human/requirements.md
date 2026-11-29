@@ -298,6 +298,24 @@ Naming and conflicts:
 - A failed transcription or an interrupted batch must not harm the successful transcriptions.
 - Batch handling should be smarter than "download all audio files, then upload everything".
 
+### Careful mode and the worker log
+
+After the first long run (run `01M8JAJHZPJ0EQJKZT9C1CCH30`, 2026-11-29) *(architect)*:
+
+- "No automatic careful re-run inside the worker. The UI should show, if it may be advisable,
+  at the end of the first round as a summary, that e.g. 'blah blah' repeats 8x, with analysis
+  at larger thresholds. And in the UI's job selector there should be an option to start files
+  in careful mode from the start. (Starting in careful mode from the start makes sense,
+  right?)"
+- On the pod log line "No language specified": "What does 'no language specified' mean? I gave
+  English."
+- Answers to the open points of the implementation (2026-11-29): a careful job counts three
+  times in the plan's estimate ("3x (Recommended)" chosen); after a careful retry of a file
+  whose subtitle was already placed, an explaining note asks to download with overwriting, with
+  no automatic overwrite (accepted).
+- On testing worker changes before the merge: "We didn't test it separately before either, did
+  we? So far we just put it on main and tried it once, didn't we?"
+
 ## Architecture and code quality
 
 - Project language: English (code, docs, commits, PR texts, product questions).

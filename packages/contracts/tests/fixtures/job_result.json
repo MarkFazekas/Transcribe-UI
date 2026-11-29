@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.2",
   "batch_id": "batch_20261126_143005",
   "item_id": "01JDA3Q5Z8V9K2M4N6P8R0T2W4",
   "language": "hu",
@@ -18,5 +18,27 @@
     "model": "large-v3",
     "compute_type": "float16",
     "batch_size": 16
+  },
+  "checks": {
+    "repeats": [
+      {
+        "kind": "words",
+        "text": "blah",
+        "words": 1,
+        "count": 8,
+        "segment_index": 90,
+        "start_s": 754.32
+      },
+      {
+        "kind": "segments",
+        "text": "thank you",
+        "words": 2,
+        "count": 3,
+        "segment_index": 410,
+        "start_s": 5911.0
+      }
+    ],
+    "total": 2,
+    "compression_ratio": 1.87
   }
 }

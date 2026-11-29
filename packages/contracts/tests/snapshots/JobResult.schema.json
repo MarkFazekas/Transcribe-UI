@@ -51,8 +51,103 @@
       "minLength": 1,
       "type": "string"
     },
+    "RepeatFinding": {
+      "description": "A stretch of the raw transcript that repeats itself (1.2), as the worker's checks report it.",
+      "properties": {
+        "count": {
+          "description": "Times the text repeats in a row.",
+          "minimum": 2,
+          "title": "Count",
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/RepeatKind",
+          "description": "An open set: `words` (a word or phrase repeated in a row inside one segment), `segments` (consecutive segments with the same text); a reader skips kinds it does not know."
+        },
+        "segment_index": {
+          "description": "Index of the (first) segment in the raw transcript, from 0.",
+          "minimum": 0,
+          "title": "Segment Index",
+          "type": "integer"
+        },
+        "start_s": {
+          "description": "Start of that segment, in seconds from the audio start.",
+          "minimum": 0,
+          "title": "Start S",
+          "type": "number"
+        },
+        "text": {
+          "$ref": "#/$defs/NonEmptyText",
+          "description": "The repeated word, phrase or segment text, case-folded, without punctuation, maybe shortened."
+        },
+        "words": {
+          "description": "Words in the repeated text (before any shortening).",
+          "exclusiveMinimum": 0,
+          "title": "Words",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "text",
+        "words",
+        "count",
+        "segment_index",
+        "start_s"
+      ],
+      "title": "RepeatFinding",
+      "type": "object"
+    },
+    "RepeatKind": {
+      "pattern": "^[a-z][a-z_]{0,31}$",
+      "type": "string"
+    },
     "SchemaVersion": {
       "type": "string"
+    },
+    "TranscriptChecks": {
+      "description": "What the worker's quality checks found in a job's raw transcript (1.2); the desktop judges it.",
+      "properties": {
+        "compression_ratio": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Highest zlib compression ratio of a 500-character window (one byte per distinct character, so every script compares alike); None when the text is too short.",
+          "title": "Compression Ratio"
+        },
+        "repeats": {
+          "default": [],
+          "description": "Repeats found, possibly only some of them (see `total`), in no guaranteed order.",
+          "items": {
+            "$ref": "#/$defs/RepeatFinding"
+          },
+          "title": "Repeats",
+          "type": "array"
+        },
+        "total": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Repeats found in all, `repeats` holding at most a capped number of them; None: not counted.",
+          "title": "Total"
+        }
+      },
+      "title": "TranscriptChecks",
+      "type": "object"
     },
     "TranscriptionMode": {
       "enum": [
@@ -79,6 +174,18 @@
     },
     "batch_id": {
       "$ref": "#/$defs/BatchId"
+    },
+    "checks": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TranscriptChecks"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The transcript's quality checks (1.2); None from an older worker or when the job failed."
     },
     "cue_count": {
       "minimum": 0,
@@ -118,7 +225,7 @@
     },
     "schema_version": {
       "$ref": "#/$defs/SchemaVersion",
-      "default": "1.1"
+      "default": "1.2"
     },
     "started_at": {
       "format": "date-time",

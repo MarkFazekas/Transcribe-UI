@@ -1,6 +1,7 @@
 """What a retry batch holds, read from its source batch (plan m5 §1 "Retry").
 
-A retry batch gets the source's flagged jobs that the request names, as `careful` transcribe
+A retry batch gets the source's flagged jobs that the request names (failed, no speech, or a
+normal transcription careful mode may help: `batches/advice.py`), as `careful` transcribe
 jobs in the same language on the same audio track. Each of its items is a new item (its own id,
 so its own audio key) whose audio is copied server side from the source's verified object of
 that track (`CopySource`); the file itself is never read again.
@@ -12,12 +13,13 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from transcribe_ui.batches.actions import flagged_job, stored_adopted
+from transcribe_ui.batches.actions import JobPlace, job_flags, retried_of, stored_adopted
 from transcribe_ui.batches.payloads import BatchPayload, RetryJob, RetryOrigin
 from transcribe_ui.batches.phases import load_batch, require_not_adopted, require_phase
 from transcribe_ui.batches.records import StoredItem, StoredJob, stored_items
 from transcribe_ui.cleanup.classes import CreateRetryBatchRequest
 from transcribe_ui.cleanup.constants import (
+    REASON_ALREADY_RETRIED,
     REASON_NO_SUCH_JOB,
     REASON_NOT_FLAGGED,
     RETRY_SOURCE_PHASES,
@@ -67,7 +69,7 @@ def plan_retry(session: Session, origin: RetryOrigin, request: CreateRetryBatchR
         AdoptedBatchError: The source is another computer's job (its uploader retries it).
         AudioDeletedError: The source's audio was cleaned up.
         WrongPhaseError: The source has no results yet (not `transcribed` or `downloaded`).
-        RetryJobInvalidError: A job is not a failed or no-speech transcribe job of the source.
+        RetryJobInvalidError: A job is not a failed, no-speech or careful-advised transcribe job of the source.
         CopySourceMissingError: The source has no verified audio object for a job's track.
     """
     row = load_batch(session, origin.source_batch_id)
@@ -76,7 +78,7 @@ def plan_retry(session: Session, origin: RetryOrigin, request: CreateRetryBatchR
         raise AudioDeletedError(row.batch_id)
     require_phase(row, RETRY_SOURCE_PHASES)
     members = stored_items(session, row.batch_id)
-    chosen = _chosen_jobs(members, request.jobs)
+    chosen = _chosen_jobs(members, request.jobs, retried_of(session, row.batch_id))
     audio = _source_audio(session, row.batch_id)
     taken = [member for member in members if member.item_id in chosen]
     retried = [_retry_item(member, chosen, audio) for member in taken]
@@ -92,21 +94,45 @@ def plan_retry(session: Session, origin: RetryOrigin, request: CreateRetryBatchR
 type ChosenJobs = dict[str, list[StoredJob]]
 
 
-def _chosen_jobs(members: list[StoredItem], wanted: tuple[RetryJob, ...]) -> ChosenJobs:
-    """Return the source's jobs the request names, by item id (jobs in the item's language order)."""
+def _chosen_jobs(
+    members: list[StoredItem],
+    wanted: tuple[RetryJob, ...],
+    retried: frozenset[JobPlace],
+) -> ChosenJobs:
+    """Return the source's jobs the request names, by item id (jobs in the item's language order).
+
+    A job another retry batch (not cleaned up) retries is taken only when it failed or found no speech.
+    """
     every_job = [(member.item_id, job) for member in members for job in member.jobs]
     by_key = {(item_id, job.row.language): job for item_id, job in every_job}
     chosen: defaultdict[str, list[StoredJob]] = defaultdict(list)
     for index, job_ref in enumerate(wanted):
-        found = by_key.get((job_ref.item_id, job_ref.language))
+        place = (job_ref.item_id, job_ref.language)
+        found = by_key.get(place)
         if found is None or found.kind != "transcribe":
             raise RetryJobInvalidError(index, REASON_NO_SUCH_JOB)
-        if not flagged_job(found.kind, found.row.status):
-            raise RetryJobInvalidError(index, REASON_NOT_FLAGGED)
+        _check_retry(index, found, again=place in retried)
         chosen[job_ref.item_id].append(found)
     for jobs in chosen.values():
         jobs.sort(key=_language)
     return dict(chosen)
+
+
+def _check_retry(index: int, job: StoredJob, *, again: bool) -> None:
+    """Refuse a job a retry batch does not take (`again`: another retry batch not cleaned up retries it).
+
+    Raises:
+        RetryJobInvalidError: `already_retried` for an advised job another retry batch retries, else `not_flagged`.
+    """
+    if _takes_retry(job, again=again):
+        return
+    reason = REASON_ALREADY_RETRIED if _takes_retry(job, again=False) else REASON_NOT_FLAGGED
+    raise RetryJobInvalidError(index, reason)
+
+
+def _takes_retry(job: StoredJob, *, again: bool) -> bool:
+    """Return whether a retry batch takes the job (`again`: another retry batch not cleaned up retries it)."""
+    return job_flags(job.kind, job.row.status, job.payload, retried=again).takes_retry
 
 
 def _language(job: StoredJob) -> str:

@@ -85,6 +85,7 @@ ERROR_VARIANTS: Final[Mapping[str, str]] = MappingProxyType(
         "media_tool_failed": "operation",
         "media_output_unwritable": "operation",
         "choice_invalid": "reason",
+        "retry_job_invalid": "reason",
         "cloud_unreachable": "part",
         "cloud_setup_interrupted": "reason",
         "credentials_missing": "keyring",

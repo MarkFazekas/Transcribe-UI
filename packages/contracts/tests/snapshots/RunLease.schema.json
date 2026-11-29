@@ -33,7 +33,7 @@
     },
     "schema_version": {
       "$ref": "#/$defs/SchemaVersion",
-      "default": "1.1"
+      "default": "1.2"
     }
   },
   "required": [

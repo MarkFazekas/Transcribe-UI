@@ -203,6 +203,18 @@ def test_item_languages_paths_follow_the_path_rule(tmp_path: Path) -> None:
     assert languages[PODCAST] == ["en"]
 
 
+def test_careful_paths_follow_the_path_rule(tmp_path: Path) -> None:
+    """On Windows a `careful_paths` entry matches whatever its case and separators; it is stored as the scan spells it."""
+    leg = Leg.create(tmp_path / "leg", None, build_batch_tree, _windows_ports)
+    spelled = f"{MEDIA_ROOT}\\AUDIO\\{PODCAST.upper()}"
+    with closing(leg):
+        detail = run_ok(leg, create_request(HU, careful_paths=[spelled]))["batch"]
+    modes = {entry["name"]: entry["jobs"][0]["mode"] for entry in detail["items"]}
+    podcast = next(entry["path"] for entry in detail["items"] if entry["name"] == PODCAST)
+    assert (modes.pop(PODCAST), set(modes.values())) == ("careful", {"normal"})
+    assert detail["composition"]["careful_paths"] == [podcast]
+
+
 def _write_then_touch(leg: Leg) -> None:
     now = leg.ports.clock.now()
     with leg.ports.state.session() as session:

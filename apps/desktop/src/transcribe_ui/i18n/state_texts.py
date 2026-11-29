@@ -44,6 +44,7 @@ def batch_label_texts() -> CodeTable:
         "removed_from_cloud": tr("Removed from the cloud by another computer"),
         "subtitles_ready": tr("Subtitles ready to download"),
         "flagged_jobs": tr("Some transcriptions failed or found no speech"),
+        "careful_advised": tr("Careful mode may help some transcriptions"),
         "audio_deleted": tr("Audio deleted from the cloud"),
         "adopted": tr("Uploaded from another computer"),
         "hidden": tr("Hidden"),

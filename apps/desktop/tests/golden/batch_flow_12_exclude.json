@@ -108,7 +108,9 @@
               "en"
             ]
           }
-        ]
+        ],
+        "careful": false,
+        "careful_paths": []
       },
       "items": [
         {
@@ -133,7 +135,10 @@
               "resolved": true,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             },
             {
               "language": "hu",
@@ -145,7 +150,10 @@
               "resolved": true,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             }
           ]
         },
@@ -169,7 +177,10 @@
               "resolved": true,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             },
             {
               "language": "hu",
@@ -181,11 +192,15 @@
               "resolved": true,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             }
           ]
         }
-      ]
+      ],
+      "careful_advised_jobs": 0
     },
     "deleted_objects": 0,
     "withdrawal_pending": false

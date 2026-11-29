@@ -65,7 +65,7 @@ class RunPayload(FrozenModel):
     # Pending audio of the confirmed scope (seconds) and the confirmed cost estimate.
     pending_duration_s: NonNegativeFloat
     estimate: CostEstimate
-    # Pending audio of the covered batches this database knows, `careful` jobs counted twice
+    # Pending audio of the covered batches this database knows, `careful` jobs weighted
     # (seconds): the jobs whose progress the app follows. None for a run launched before it was kept.
     weighted_known_duration_s: NonNegativeFloat | None = None
     # Runtime of the pending jobs of the covered batches this database does not know (another

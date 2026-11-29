@@ -1,0 +1,16 @@
+{
+  "exit_code": 1,
+  "response": {
+    "status": "error",
+    "action": "create_batch",
+    "error": {
+      "code": "path_not_selected",
+      "message": "careful_paths names a file that is not in the selection.",
+      "details": {
+        "field": "careful_paths",
+        "index": 0
+      }
+    }
+  },
+  "events": []
+}

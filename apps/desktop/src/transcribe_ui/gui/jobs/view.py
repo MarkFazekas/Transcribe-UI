@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.jobs.constants import CELL_SEPARATOR, FILE_COLUMN, NOTES_COLUMN, PATH_COLUMN, RETRY_COLUMN
-from transcribe_ui.gui.jobs.display import JobButton, JobRow, TranscriptionRow
+from transcribe_ui.gui.jobs.display import JobButton, JobRow, TranscriptionRow, advice_summary
 from transcribe_ui.gui.jobs.viewmodel import JobPageModel, JobsListModel
 from transcribe_ui.gui.jobs.widgets import ButtonRow, ErrorBanner
 from transcribe_ui.gui.steps.view import StepHeader
@@ -145,7 +145,7 @@ class JobsListView(QWidget):
 
 
 class JobHeaderView(QWidget):
-    """The job's title, its status and counts, and its labels."""
+    """The job's title, its status and counts, its labels, and the careful advice."""
 
     def __init__(self, parent: QWidget) -> None:
         """Start empty."""
@@ -158,6 +158,15 @@ class JobHeaderView(QWidget):
         layout.addWidget(self.summary)
         self.labels = wrapped_label("", self)
         layout.addWidget(self.labels)
+        # The note on the transcriptions careful mode may help (hidden without one).
+        self.advice = wrapped_label("", self)
+        self.advice.hide()
+        layout.addWidget(self.advice)
+
+    def show_advice(self, advice: str) -> None:
+        """Show the note on the transcriptions careful mode may help; "" hides it."""
+        self.advice.setText(advice)
+        self.advice.setVisible(bool(advice))
 
     def show_job(self, header: JobRow | None, batch_id: str | None) -> None:
         """Show a loaded job, or only the id of one still loading."""
@@ -248,6 +257,7 @@ class JobPageView(QWidget):
         header = model.header
         self.steps.show_stage(None if header is None else header.stage)
         self.header.show_job(header, model.batch_id)
+        self.header.show_advice(advice_summary(model.detail))
         self.banner.show_error(model.error)
         if model.rows != self._shown:
             self._shown = model.rows

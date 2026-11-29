@@ -8,14 +8,23 @@ view-model. The folder dialog is injected, so tests choose a folder without one.
 from collections.abc import Callable
 from functools import partial
 
-from PySide6.QtCore import QDir, QModelIndex, QPersistentModelIndex
-from PySide6.QtWidgets import QFileDialog, QHeaderView, QLabel, QPushButton, QTreeView, QVBoxLayout, QWidget
+from PySide6.QtCore import QDir, QModelIndex, QPersistentModelIndex, QSignalBlocker
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QFileDialog,
+    QHeaderView,
+    QLabel,
+    QPushButton,
+    QTreeView,
+    QVBoxLayout,
+    QWidget,
+)
 
 from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.jobs.widgets import ErrorBanner
 from transcribe_ui.gui.selection.constants import NAME_COLUMN, NAME_COLUMN_WIDTH
-from transcribe_ui.gui.selection.display import save_hint, scan_text, shown_warnings, totals_text
+from transcribe_ui.gui.selection.display import careful_tooltip, save_hint, scan_text, shown_warnings, totals_text
 from transcribe_ui.gui.selection.models import SelectionTreeModel
 from transcribe_ui.gui.selection.viewmodel import NewJobModel
 from transcribe_ui.gui.selection.widgets import (
@@ -136,7 +145,7 @@ class TreeArea(QWidget):
         self._model = model
         self.tree_model = SelectionTreeModel(model, self)
         self.tree = self._tree()
-        self.file_languages = FileLanguages(self._own_languages, self)
+        self.file_languages = FileLanguages(self._own_languages, self._careful_file, self)
         self.warnings = WarningsBox(self)
         self.error = ErrorBanner(self._retry, self)
         rows = plain_box(self, QVBoxLayout)
@@ -182,16 +191,31 @@ class TreeArea(QWidget):
         if scanned is None or scanned.path not in model.ticks.marks.files:
             self.file_languages.show_file(None, "", (), None)
             return
-        own = model.targets.own(scanned.path)
-        shown = model.targets.languages + (own or ())
+        targets = model.targets
+        own = targets.own(scanned.path)
+        shown = targets.languages + (own or ())
         offered = model.settings.languages(shown)
         self.file_languages.show_file(scanned.path, scanned.name, offered, own)
+        careful = targets.careful
+        own_careful = careful.chosen(scanned.path)
+        self.file_languages.show_careful(own=own_careful, every=careful.every, tooltip=careful_tooltip())
 
     def _own_languages(self, languages: tuple[str, ...] | None) -> None:
+        path = self._current_path()
+        if path is not None:
+            self._model.targets.use_own(path, languages)
+
+    def _careful_file(self, careful: bool) -> None:  # noqa: FBT001 -- a Qt slot gets the state positionally
+        path = self._current_path()
+        if path is not None:
+            self._model.targets.careful.use_file(path, careful=careful)
+
+    def _current_path(self) -> str | None:
         scan_index = self.tree_model.scan_index
         current = self.tree.currentIndex()
-        if scan_index is not None and current.isValid():
-            self._model.targets.use_own(scan_index.path(current.internalId()), languages)
+        if scan_index is None or not current.isValid():
+            return None
+        return scan_index.path(current.internalId())
 
 
 class Footer(QWidget):
@@ -201,6 +225,9 @@ class Footer(QWidget):
         """Bind to `model`."""
         super().__init__(parent)
         self.languages = LanguageChecks(model.targets.use_languages, self)
+        self.careful = QCheckBox(tr("Careful transcription for every file"), self)
+        self.careful.setToolTip(careful_tooltip())
+        self.careful.toggled.connect(self._careful_toggled)
         self.totals = QLabel(self)
         self.hint = QLabel(self)
         self.clear_button = _button(tr("Clear selection"), model.ticks.clear, self)
@@ -208,13 +235,17 @@ class Footer(QWidget):
         rows = plain_box(self, QVBoxLayout)
         label = QLabel(tr("Transcribe into:"), self)
         rows.addLayout(line_of((label, self.languages), stretch=True))
+        rows.addWidget(self.careful)
         rows.addWidget(self.totals)
+        self._targets = model.targets
         rows.addLayout(line_of((self.hint, self.clear_button, self.save_button)))
 
     def refresh(self, model: NewJobModel) -> None:
         """Show the languages, the totals and whether the job can be created."""
         targets = model.targets
         self.languages.show_languages(model.settings.languages(targets.languages), targets.languages)
+        with QSignalBlocker(self.careful):
+            self.careful.setChecked(targets.careful.every)
         self.totals.setText(totals_text(model.ticks.counts))
         hint = save_hint(model)
         self.hint.setText(hint or "")
@@ -222,6 +253,9 @@ class Footer(QWidget):
         new = model.saver.editing is None
         self.save_button.setText(tr("Create job") if new else tr("Save selection"))
         self.save_button.setEnabled(hint is None)
+
+    def _careful_toggled(self, careful: bool) -> None:  # noqa: FBT001 -- a Qt slot gets the state positionally
+        self._targets.careful.use_every(careful=careful)
 
 
 class NewJobPage(QWidget):
