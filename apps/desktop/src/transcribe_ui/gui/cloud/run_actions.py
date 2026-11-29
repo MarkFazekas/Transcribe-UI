@@ -63,4 +63,4 @@ class RunActions(ViewModel):
             emit_ended(self._runs, self._outlet, covered)
             # Only a check records the results the worker wrote before the stop: the download the
             # page then offers needs them (the next timed check would come up to 5 minutes later).
-            self._poll.refresh_now()
+            self._poll.refresh_now(full=False)

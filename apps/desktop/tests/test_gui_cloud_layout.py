@@ -22,12 +22,12 @@ from transcribe_contracts.classes import JobRef
 from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.cloud.clock import clock_moves, clock_texts
 from transcribe_ui.gui.cloud.constants import HISTORY_ACTION_COLUMN, MACHINE_ACTION_COLUMN, PLAN_ACTION_COLUMN
+from transcribe_ui.gui.cloud.display import local_time
 from transcribe_ui.gui.cloud.download_display import DownloadOffer, offer_text
 from transcribe_ui.gui.cloud.download_step import DownloadStep
 from transcribe_ui.gui.cloud.start_view import StartDialog
 from transcribe_ui.gui.cloud.view import CloudPage, PageCallbacks
 from transcribe_ui.gui.tables import RowTable, fitted_height
-from transcribe_ui.i18n.formats import format_datetime
 from transcribe_ui.placement.classes import RunDownloadRequest, RunDownloadResponse
 from transcribe_ui.runs.classes import ListRunsRequest, RefreshStatusRequest
 from transcribe_ui.runs.responses import ListRunsResponse, RefreshStatusResponse, RunDownload
@@ -209,6 +209,11 @@ def test_a_final_run_keeps_its_elapsed_time(
     assert isinstance(panel.buttons.start_button, PrimaryButton)
 
 
+def _ran(world: CloudWorld, area: CloudArea) -> None:
+    """Launch a run and let it finish both jobs."""
+    _finish(world, area, _launch(world, area))
+
+
 def _finish(world: CloudWorld, area: CloudArea, run_id: str) -> None:
     jobs = (SimulatedJob(FILM_ID, ENGLISH, "ok"), SimulatedJob(PODCAST_ID, ENGLISH, "no_speech"))
     finished(world.cloud, world.store, run_id, FIRST_BATCH_ID, jobs)
@@ -260,7 +265,7 @@ def test_download_is_the_next_step_after_a_run(
 
 def test_the_step_goes_once_the_job_is_downloaded(world: CloudWorld, area: CloudArea, page: CloudPage) -> None:
     """The download places the subtitles (`batches_changed` names the job): the step goes, Start leads again."""
-    _finish(world, area, _launch(world, area))
+    _ran(world, area)
     placed = world.backend.execute(RunDownloadRequest(action="run_download", batch_id=FIRST_BATCH_ID), None, None)
     assert isinstance(placed, RunDownloadResponse)
     area.models.on_batches_changed((FIRST_BATCH_ID,))
@@ -275,11 +280,17 @@ def _offered(area: CloudArea) -> list[str]:
 
 def test_a_stopped_run_offers_what_it_finished(world: CloudWorld, area: CloudArea, page: CloudPage) -> None:
     """Stopped after one file: the check right after the stop records its result, so the download is offered at once."""
+    _stopped_after_one_file(world, area)
+    assert (_offered(area), page.run_panel.buttons.download_button.isHidden()) == ([FIRST_BATCH_ID], False)
+
+
+def _stopped_after_one_file(world: CloudWorld, area: CloudArea) -> str:
+    """Launch, let the worker write the film's result, stop the run (confirmed); return the run id."""
     run_id = _launch(world, area)
     write_job_result(world.store, FIRST_BATCH_ID, SimulatedJob(FILM_ID, ENGLISH, "ok"), run_id, world.now())
     area.outlet.accept = True
     area.models.actions.stop()
-    assert (_offered(area), page.run_panel.buttons.download_button.isHidden()) == ([FIRST_BATCH_ID], False)
+    return run_id
 
 
 def test_several_jobs_are_picked_from_a_menu(qtbot: QtBot, downloads: list[str]) -> None:
@@ -297,10 +308,10 @@ def test_several_jobs_are_picked_from_a_menu(qtbot: QtBot, downloads: list[str])
     menu = step.jobs_menu
     assert menu is not None
     actions = menu.actions()
-    shown = format_datetime(created.astimezone())
+    shown = local_time(created)
     assert [action.text() for action in actions] == [
-        f"Job of {shown}: 9 files (en, hu)",
-        f"Job of {shown}: 1 file (en)",
+        f"Job of {shown}: 9 files (English, Hungarian)",
+        f"Job of {shown}: 1 file (English)",
     ]
     actions[1].trigger()
     assert downloads == [FOREIGN_BATCH_ID]
@@ -321,3 +332,28 @@ def test_refresh_and_list_offer_the_same_jobs(world: CloudWorld, area: CloudArea
     offered = (refreshed.runs[0].downloadable_batches, listed.runs[0].downloadable_batches)
     assert offered[0] == offered[1]
     assert [download.batch_id for download in offered[0]] == [FIRST_BATCH_ID]
+
+
+def _list_runs(area: CloudArea) -> int:
+    return area.runner.actions().count("list_runs")
+
+
+def test_only_offered_jobs_reload_the_runs(world: CloudWorld, area: CloudArea) -> None:
+    """A change of a job the final run offers reloads the runs; a change of another job does not."""
+    _ran(world, area)
+    before = _list_runs(area)
+    area.models.on_batches_changed((FOREIGN_BATCH_ID,))
+    unrelated = _list_runs(area) - before
+    area.models.on_batches_changed((FIRST_BATCH_ID,))
+    assert (unrelated, _list_runs(area) - before) == (0, 1)
+
+
+def test_older_final_runs_offer_nothing_in_the_list(world: CloudWorld, area: CloudArea) -> None:
+    """Two final runs over the same job: `list_runs` offers its downloads with the newest only."""
+    first = _stopped_after_one_file(world, area)
+    _ran(world, area)
+    listed = world.backend.execute(ListRunsRequest(action="list_runs"), None, None)
+    assert isinstance(listed, ListRunsResponse)
+    offered = {run.run.run_id: [job.batch_id for job in run.downloadable_batches] for run in listed.runs}
+    assert offered[first] == []
+    assert offered[listed.runs[0].run.run_id] == [FIRST_BATCH_ID]

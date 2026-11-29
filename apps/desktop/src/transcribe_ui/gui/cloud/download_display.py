@@ -1,14 +1,16 @@
 """Display data of the Cloud page's download step: the jobs a final run offers to download (M8.8).
 
 Qt-free. Each offered job is the backend's `RunDownload`; only its text is decided here: when
-the job was made, its files and its languages, so jobs are told apart in the menu.
+the job was made (local time), its files and its languages (named in the language of the texts),
+so jobs are told apart in the menu.
 """
 
 from dataclasses import dataclass
 
 from transcribe_ui.gui.cloud.constants import LANGUAGE_LIST_SEPARATOR
+from transcribe_ui.gui.cloud.display import local_time
 from transcribe_ui.i18n.catalog import ntr
-from transcribe_ui.i18n.formats import format_datetime
+from transcribe_ui.i18n.language_names import language_name
 from transcribe_ui.runs.responses import RunDownload, RunProgress
 
 
@@ -27,8 +29,8 @@ def offer_text(download: RunDownload) -> str:
         "Job of {created}: {count} files ({languages})",
         download.files,
     )
-    created = format_datetime(download.created_at.astimezone())
-    languages = LANGUAGE_LIST_SEPARATOR.join(download.languages)
+    created = local_time(download.created_at)
+    languages = LANGUAGE_LIST_SEPARATOR.join(language_name(code, code) for code in download.languages)
     return text.format(created=created, count=download.files, languages=languages)
 
 

@@ -12,7 +12,6 @@ from datetime import datetime
 from pathlib import Path
 
 from transcribe_ui.gui.cloud.constants import COST_DECIMALS, PROGRESS_SCALE
-from transcribe_ui.gui.cloud.download_display import DownloadOffer, download_offers
 from transcribe_ui.i18n.catalog import tr
 from transcribe_ui.i18n.formats import format_datetime, format_duration, format_number
 from transcribe_ui.i18n.texts import code_text
@@ -56,8 +55,6 @@ class RunView:
     # "Stop waiting" while waiting for a machine, "Stop" while starting or transcribing; None once final.
     stop_label: str | None
     worker_log: Path | None
-    # Once final: the jobs whose subtitles can be downloaded now (the next step after the run).
-    downloads: tuple[DownloadOffer, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -191,7 +188,6 @@ def run_view(progress: RunProgress) -> RunView:
         stop_error=_stop_error(progress.stop_error),
         stop_label=None if final else stop_label(progress.stage),
         worker_log=_log(progress),
-        downloads=download_offers(progress),
     )
 
 

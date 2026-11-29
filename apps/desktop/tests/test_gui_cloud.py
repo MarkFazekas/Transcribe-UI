@@ -281,7 +281,8 @@ def test_stop_and_cancel_ask_the_backend_first(world: CloudWorld, area: CloudAre
     outlet.accept = True
     area.models.actions.stop()
     assert (_stage(area), area.timers.poll.active, area.models.actions.stopping) == ("cancelled", True, False)
-    assert _picked(area, REFRESH)[-1] == RefreshStatusRequest(action="refresh_status", recheck=True)
+    # A plain check, as a timed one sends (not the fuller start-up or Refresh now check).
+    assert _picked(area, REFRESH)[-1] == RefreshStatusRequest(action="refresh_status", recheck=False)
     assert_golden("gui_cloud_cancel.json", documents(_picked(area, PLAN, LAUNCH, CANCEL)))
 
 

@@ -586,10 +586,12 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     end"). When it lists `downloadable_batches`, **Download subtitles...** (`download_step.py`,
     the next step; Start transcription is plain meanwhile) opens the job's download dialog
     (`open_download`, the job page's own dialog: the same `plan_download`/`run_download`), one
-    job at a click, several from a menu naming each by its creation time, files and languages
+    job at a click, several from a menu naming each by its creation time (local), files and languages
+    (their names in the language of the texts)
     (`download_display.py`; M8.8; the architect: "after this, there should be a download
-    step"). A stop that succeeded is followed by "Refresh now": only a check records the results
-    written before the stop, which the step needs. A `batches_changed` naming a job the current
+    step"). A stop that succeeded is followed by a plain check (`refresh_now(full=False)`: as a
+    timed check, no `recheck`, the interval unchanged): only a check records the results written
+    before the stop, which the step needs. A `batches_changed` naming a job the current
     run offers (a download placed it) reloads the run list, so the step goes once nothing is
     left to place (a final run's reload emits nothing, so it cannot loop).
   - The poll (`poll.py`): while the list holds a run that is not final, right after a

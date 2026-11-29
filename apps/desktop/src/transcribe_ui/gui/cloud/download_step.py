@@ -13,8 +13,9 @@ from functools import partial
 from PySide6.QtWidgets import QMenu, QWidget
 
 from transcribe_ui.gui.accent import PrimaryButton
-from transcribe_ui.gui.cloud.download_display import DownloadOffer
+from transcribe_ui.gui.cloud.download_display import DownloadOffer, download_offers
 from transcribe_ui.i18n.catalog import tr
+from transcribe_ui.runs.responses import RunProgress
 
 # Opens a job's download dialog (its batch id).
 type OpenDownload = Callable[[str], object]
@@ -32,6 +33,10 @@ class DownloadStep(PrimaryButton):
         self.jobs_menu: QMenu | None = None
         self.clicked.connect(self._clicked)
         self.setVisible(False)
+
+    def show_run(self, progress: RunProgress | None) -> None:
+        """Offer the jobs the shown run offers to download (none: hide the button)."""
+        self.show_offers(() if progress is None else download_offers(progress))
 
     def show_offers(self, offers: tuple[DownloadOffer, ...]) -> None:
         """Offer the jobs `offers` (none: hide the button)."""

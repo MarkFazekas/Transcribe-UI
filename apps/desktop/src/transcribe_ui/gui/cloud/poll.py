@@ -61,8 +61,9 @@ class CloudPoll(ViewModel):
         self._sent_changes = 0
         # `proceed` of the start-up step waiting for the check in flight.
         self._waiting: list[Proceed] = []
-        # Refresh now was asked while a check was in flight: check again once that one answers.
-        self._again = False
+        # A check asked for while one was in flight, sent once that one answers: None none, False a
+        # plain one, True a recheck ("Refresh now"; `refresh_now`).
+        self._again: bool | None = None
         runs.subscribe(self.follow)
 
     @property
@@ -106,11 +107,15 @@ class CloudPoll(ViewModel):
         self.changed()
         return True
 
-    def refresh_now(self) -> None:
-        """Check the cloud now ("Refresh now"; after the check in flight, if any); the next automatic one waits an interval."""
+    def refresh_now(self, *, full: bool = True) -> None:
+        """Check the cloud now (after the check in flight, if any).
+
+        `full` ("Refresh now"): the fuller check (`recheck`), and the next automatic one waits an
+        interval; else a plain check as a timed one sends, the interval unchanged (after a stop).
+        """
         if self.checking:
-            self._again = True
-        elif self.tick(recheck=True) and self._timer.active:
+            self._again = self._again or full
+        elif self.tick(recheck=full) and full and self._timer.active:
             self._timer.start()
 
     def note(self) -> str:
@@ -161,9 +166,10 @@ class CloudPoll(ViewModel):
         self._waiting = []
         for proceed in waiting:
             proceed()
-        if self._again:
-            self._again = False
-            self.refresh_now()
+        again = self._again
+        self._again = None
+        if again is not None:
+            self.refresh_now(full=again)
 
 
 def _final(response: Response) -> bool:
