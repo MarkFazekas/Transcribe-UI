@@ -15,7 +15,8 @@ or icons, which cannot be elided. The floors are kept as measured: a dragged col
 `size_columns` leaves alone, keeps the floor of its last measure, and a drag below the floor
 lowers it only while that drag lasts. A dragged column never measured (dragged before its first
 fill) takes its width at the fill as its floor if it shows buttons, tick boxes or icons, else
-the smaller of that width and its title's width. Text that no longer fits is elided. Only a view too narrow even for the floors scrolls sideways.
+the smaller of that width and its title's width. Text that no longer fits is elided. Only a
+view too narrow even for the floors scrolls sideways.
 
 A fit never nests: a fit asked for while one runs (its writes resized the viewport, as a scroll
 bar that appears) makes the running fit fit again (at most `FIT_PASSES` times, then once more
