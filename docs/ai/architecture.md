@@ -3414,9 +3414,13 @@ Few unit tests; mostly regression and flow tests:
   and test jobs per member run only when needed (the desktop member on Ubuntu and on
   `windows-2025`); one aggregate `ci-ok` job is the single
   required status check. gitlint checks PR commits.
-- `release-desktop.yml` on pull requests and pushes to `main` that touch the desktop app (not
-  its test-only changes, except the tests that run the real ffmpeg), the contracts, the lock
-  file, the root configuration or the build, smoke and release scripts; and on manual dispatch.
+- `release-desktop.yml` on pushes to `main` that touch the desktop app (not its test-only
+  changes, except the tests that run the real ffmpeg), the contracts, the lock file, the root
+  configuration or the build, smoke and release scripts; on manual dispatch; and on a pull
+  request only when it changes packaging-relevant files (the build inputs besides the app's
+  ordinary code: dependencies, the build, smoke and release scripts, `apps/desktop/packaging/`,
+  the bundled package data and the code only a release build runs) or has the `release-build`
+  label (`tooling.md` "CI/CD").
   PyInstaller builds, two per platform: the GUI (with Qt; a windowed one-file executable on
   Windows, a one-file binary on Linux, and on macOS, per A23, a onedir `Transcribe-UI.app`
   in a compressed disk image, below) and the one-file CLI

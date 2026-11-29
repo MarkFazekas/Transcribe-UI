@@ -8,8 +8,15 @@ name: release-desktop
 # run, read-only) checks the eight files and renders the release notes; on `main` only, `publish`
 # makes them a GitHub Release with the FFmpeg source tarball (A25). A pull request publishes nothing.
 on:
+  # A pull request builds only when `scope` finds a packaging-relevant change or the
+  # `release-build` label (below). No paths filter here: GitHub applies it to `labeled` events
+  # too, so the label alone could never start a run.
   pull_request:
-    paths: &paths
+    types: [opened, synchronize, reopened, labeled]
+  # Every change to what a release contains builds on main.
+  push:
+    branches: [main]
+    paths:
       - apps/desktop/**
       # A test-only change builds nothing new; the tests that run against the built tools follow.
       - "!apps/desktop/tests/**"
@@ -28,18 +35,17 @@ on:
       - scripts/smoke_desktop_*.py
       - scripts/release_desktop*.py
       - .github/workflows/release-desktop.yml
-  push:
-    branches: [main]
-    paths: *paths
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-desktop-${{ github.ref }}
   # Superseded PR runs are cancelled; a run on main is not (a newer push may still replace one
-  # that is only queued, so builds finish in commit order).
+  # that is only queued, so builds finish in commit order). A `labeled` event for any label but
+  # `release-build` builds nothing (`scope` is skipped), so it gets a group of its own and never
+  # cancels the pull request's running build. The label's name is written in three places here.
+  group: release-desktop-${{ github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'release-build' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -57,15 +63,102 @@ env:
   FFMPEG_DIR: build/ffmpeg/dist
 
 jobs:
+  scope:
+    name: build scope
+    # Whether this run builds (architect, 2026-11-29): a push to main or a dispatch always; a
+    # pull request when it has the `release-build` label (a manual force: it then builds on every
+    # push to the pull request until the label is removed) or when it changes a file that can
+    # break the packaging while every test of `ci` passes. Otherwise the other jobs are skipped,
+    # which is no failure (`ci-ok` of `ci.yml` is the required check). Skipped itself for a
+    # `labeled` event of another label, so no runner starts. Packaging-relevant, besides the
+    # scripts and this workflow:
+    # - The pyproject.toml of the root and of the bundled members, uv.lock, .python-version: what
+    #   the build environment installs.
+    # - apps/desktop/packaging/**: the entry scripts, the PyInstaller runner and project hook,
+    #   the icons, the licence and notice data, the Linux package list, the release notes.
+    # - The package data the hook bundles: the Alembic environment and revisions (loaded as
+    #   files in the bundle) and the window icons. Not the translation catalogs: the hook takes
+    #   every `.mo` by pattern, so a text change cannot break the bundle, `ci` checks the
+    #   catalogs, and they change with most GUI work.
+    # - The code only a release build runs or the smoke test checks: the entry modules
+    #   (`cli/main.py`, `gui/main.py`), the bundled tools' lookup (`media/tools.py`), the stamp
+    #   and notices (`constants.py`, `api/info.py`), the GUI's smoke mode (`gui/smoke.py`), the
+    #   restart of a frozen executable (`gui/settings/restart.py`), the window icon lookup
+    #   (`gui/icon.py`) and the migration runner reading its folder (`state/upgrade.py`).
+    # - The tests that run against the built ffmpeg (the push list's test exceptions).
+    if: github.event.action != 'labeled' || github.event.label.name == 'release-build'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          # The pull request's test merge and its first parent, the base it merges into.
+          fetch-depth: 2
+      - id: decide
+        name: Build, or skip a pull request without a packaging-relevant change
+        env:
+          EVENT: ${{ github.event_name }}
+          FORCED: ${{ contains(github.event.pull_request.labels.*.name, 'release-build') }}
+        run: |
+          relevant() {
+            case "$1" in
+              pyproject.toml | apps/desktop/pyproject.toml | packages/*/pyproject.toml | uv.lock \
+                | .python-version) return 0 ;;
+              scripts/build_desktop*.py | scripts/build_platform.py | scripts/build_ffmpeg*.py \
+                | scripts/smoke_desktop_*.py | scripts/release_desktop*.py \
+                | .github/workflows/release-desktop.yml) return 0 ;;
+              apps/desktop/packaging/*) return 0 ;;
+              apps/desktop/src/transcribe_ui/state/migrations/* \
+                | apps/desktop/src/transcribe_ui/gui/icons/*) return 0 ;;
+              apps/desktop/src/transcribe_ui/cli/main.py | apps/desktop/src/transcribe_ui/gui/main.py \
+                | apps/desktop/src/transcribe_ui/media/tools.py \
+                | apps/desktop/src/transcribe_ui/constants.py | apps/desktop/src/transcribe_ui/api/info.py \
+                | apps/desktop/src/transcribe_ui/gui/smoke.py \
+                | apps/desktop/src/transcribe_ui/gui/settings/restart.py \
+                | apps/desktop/src/transcribe_ui/gui/icon.py \
+                | apps/desktop/src/transcribe_ui/state/upgrade.py) return 0 ;;
+              apps/desktop/tests/test_media_ffmpeg.py | apps/desktop/tests/test_batches_ffprobe.py \
+                | apps/desktop/tests/support/media.py | apps/desktop/tests/conftest.py \
+                | apps/desktop/tests/fixtures/zlib_subtitles.mkv) return 0 ;;
+            esac
+            return 1
+          }
+          build=false
+          if [ "$EVENT" != pull_request ]; then
+            build=true reason="a $EVENT run always builds"
+          elif [ "$FORCED" = true ]; then
+            build=true reason="the pull request has the release-build label"
+          else
+            reason="no packaging-relevant change (the release-build label forces a build)"
+            # HEAD is the test merge, HEAD^1 the base. No rename detection, so a file moved out
+            # of a listed place counts too.
+            changed=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            while IFS= read -r file; do
+              if [ -n "$file" ] && relevant "$file"; then
+                build=true reason="packaging-relevant change: $file"
+                break
+              fi
+            done <<< "$changed"
+          fi
+          echo "build=$build: $reason" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   ffmpeg:
     # Builds ffmpeg and ffprobe per platform from the pinned source (scripts/build_ffmpeg.py) only
     # when the cache has no entry for its key (FFmpeg's version, the platform, a hash of the build
     # scripts, which pin the image and packages this job installs); a hit costs seconds. A change
     # to this job's commands needs a CACHE_SALT bump in scripts/build_ffmpeg_pins.py. It runs on
-    # every workflow run, so an entry evicted after a week unused is rebuilt before a build leg
+    # every run that builds, so an entry evicted after a week unused is rebuilt before a build leg
     # needs it. Windows is cross-compiled on Linux, so nothing here runs the programs; the build
     # legs do. The entries saved on main also give ci.yml's Windows desktop tests their ffmpeg.
+    # The later jobs need it, so they skip with it.
     name: ffmpeg (${{ matrix.platform }})
+    needs: scope
+    if: needs.scope.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
