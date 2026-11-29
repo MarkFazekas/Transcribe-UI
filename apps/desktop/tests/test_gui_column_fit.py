@@ -7,6 +7,7 @@ their floors, keeps widths the user dragged (also across refills), never narrows
 buttons, tick boxes or icons, does not nest, and the start dialog's least width is what it needs.
 """
 
+import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import QApplication, QPushButton, QTableWidgetItem
@@ -95,13 +96,19 @@ def test_a_wider_table_gives_the_widths_back(qtbot: QtBot) -> None:
     assert table.horizontalScrollBar().maximum() > 0
 
 
-def test_a_dragged_width_is_kept(qtbot: QtBot) -> None:
-    """A width the user drags stays when the table is resized and when its rows are filled again."""
-    table = job_table(qtbot, padding=NO_PADDING)
+@pytest.mark.parametrize("padding", [NO_PADDING, WINDOWS_PADDING], ids=["fusion", "windows-padding"])
+def test_a_dragged_width_is_kept(qtbot: QtBot, padding: int) -> None:
+    """A width the user drags stays its natural width across resizes and refills, shown whole where it fits.
+
+    With Windows' padding the columns do not fit at 1000 px, so the dragged one may be narrowed
+    there like the others; in a table wide enough it shows at the dragged width again.
+    """
+    table = job_table(qtbot, padding=padding)
     table.horizontalHeader().resizeSection(DRAGGED_COLUMN, DRAGGED_WIDTH)
     _resized(table, TABLE_WIDTH + 1)
     _resized(table, TABLE_WIDTH)
     _refilled(table)
+    _resized(table, 2 * TABLE_WIDTH)
     shown = table.horizontalHeader().sectionSize(DRAGGED_COLUMN)
     assert (shown, _natural(table, DRAGGED_COLUMN)) == (DRAGGED_WIDTH, DRAGGED_WIDTH)
 
