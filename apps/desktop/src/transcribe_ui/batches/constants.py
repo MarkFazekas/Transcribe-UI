@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Final, get_args
 
+from transcribe_contracts.constants import REPEAT_KIND_SEGMENTS, REPEAT_KIND_WORDS
 from transcribe_ui.batches.responses import BatchLabel, BatchStage
 from transcribe_ui.cleanup.constants import AUDIO_PHASES, CLEANED, EVERYTHING_PHASES, RETRY_SOURCE_PHASES
 from transcribe_ui.media.constants import ERROR_MEDIA_TOOL_FAILED, ERROR_MEDIA_TOOL_TIMEOUT
@@ -56,8 +57,9 @@ CONDITION_SEVERAL_ITEMS: Final = "several_items"
 CONDITION_REVIEW_COMPLETE: Final = "review_complete"
 # Guard condition of an allowed action: no transcribe job waits for its result (`cleanup_cloud` scope `audio`).
 CONDITION_RESULTS_IN: Final = "results_in"
-# Guard condition of an allowed action: a transcribe job failed or found no speech (`create_retry_batch`).
-CONDITION_FLAGGED_JOBS: Final = "flagged_jobs"
+# Guard condition of an allowed action: a transcribe job failed, found no speech or may be better in
+# careful mode (`create_retry_batch`).
+CONDITION_RETRY_JOBS: Final = "retry_jobs"
 # Guard condition of an allowed action: the batch's audio was not cleaned up (`create_retry_batch`).
 CONDITION_AUDIO_KEPT: Final = "audio_kept"
 # Guard condition of an allowed action: no retry batch of this batch still copies its audio (`cleanup_cloud`).
@@ -104,7 +106,7 @@ ACTION_RULES: Final[Mapping[str, ActionRule]] = MappingProxyType(
         "import_custom_plan": (DOWNLOAD_PHASES, (CONDITION_SUBTITLES_LEFT,)),
         "create_retry_batch": (
             RETRY_SOURCE_PHASES,
-            (CONDITION_NOT_ADOPTED, CONDITION_AUDIO_KEPT, CONDITION_FLAGGED_JOBS),
+            (CONDITION_NOT_ADOPTED, CONDITION_AUDIO_KEPT, CONDITION_RETRY_JOBS),
         ),
         "cleanup_audio": (
             AUDIO_PHASES,
@@ -164,12 +166,30 @@ LABEL_ADOPTED: Final[BatchLabel] = "adopted"
 LABEL_SUBTITLES_READY: Final[BatchLabel] = "subtitles_ready"
 # Label: a transcription failed or found no speech (a retry can take it).
 LABEL_FLAGGED_JOBS: Final[BatchLabel] = "flagged_jobs"
+# Label: a finished transcription repeats itself enough that careful mode may help (a retry can take it).
+LABEL_CAREFUL_ADVISED: Final[BatchLabel] = "careful_advised"
 # Label: the batch's audio was deleted from the cloud (shown until the batch is `cleaned`).
 LABEL_AUDIO_DELETED: Final[BatchLabel] = "audio_deleted"
 # Label: the batch is hidden from the default list.
 LABEL_HIDDEN: Final[BatchLabel] = "hidden"
-# Mode of a new job; `careful` is only used by retry batches.
+# Mode of a new job unless the request asks for careful mode (`careful`, `careful_paths`).
 DEFAULT_MODE: Final = "normal"
+# Mode of a job the request asks to transcribe carefully, and of every retry job.
+CAREFUL_MODE: Final = "careful"
+
+# When careful mode may help a finished transcription (`batches/advice.py`). The worker reports every
+# repeat of 3 or more in a row; these thresholds judge them.
+# One word repeated this many times in a row: well above emphatic speech, which reached 6
+# ("No, no, no, no, no, no").
+ADVICE_MIN_WORD_REPEATS: Final = 8
+# A phrase of 2 to 6 words repeated this many times in a row (a phrase said 4 times can be speech).
+ADVICE_MIN_PHRASE_REPEATS: Final = 5
+# Segments with the same text this many times in a row (3 are already collapsed in the subtitle).
+ADVICE_MIN_SEGMENT_REPEATS: Final = 4
+# A 500-character window of the text compressing better than this (Whisper's own loop limit).
+ADVICE_MAX_COMPRESSION_RATIO: Final = 2.4
+# Every repeat kind this app judges (an open set in the contract; other kinds are never notable).
+REPEAT_KINDS: Final = frozenset((REPEAT_KIND_WORDS, REPEAT_KIND_SEGMENTS))
 
 # Progress stage of `review_batch` while it probes the files.
 PROBE_STAGE: Final = "probe"
@@ -190,7 +210,11 @@ RELATIVE_SEPARATOR: Final = "/"
 ERROR_WRONG_PHASE: Final = "wrong_phase"
 # Error code: the selection of `create_batch` or `edit_batch` selects no media file.
 ERROR_NOTHING_SELECTED: Final = "nothing_selected"
-# Error code: an `item_languages` entry names a file the selection does not select.
+# Request field of single files' own languages (`create_batch`, `edit_batch`; named by `path_not_selected`).
+ITEM_LANGUAGES_FIELD: Final = "item_languages"
+# Request field of single files transcribed carefully (`create_batch`, `edit_batch`; named by `path_not_selected`).
+CAREFUL_PATHS_FIELD: Final = "careful_paths"
+# Error code: an `item_languages` or `careful_paths` entry names a file the selection does not select.
 ERROR_PATH_NOT_SELECTED: Final = "path_not_selected"
 # Error code: an item id of the request is not an item of the batch.
 ERROR_ITEM_NOT_FOUND: Final = "item_not_found"

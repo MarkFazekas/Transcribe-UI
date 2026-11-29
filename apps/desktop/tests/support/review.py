@@ -156,6 +156,9 @@ def _large_file(number: int, tracks: tuple[AudioTrack, ...], stream: SubtitleStr
         result_error=None,
         result_error_code=None,
         flagged=False,
+        repeats=(),
+        compression_ratio=None,
+        careful_advised=False,
     )
     return ReviewFile.model_construct(
         item_id=item_id,

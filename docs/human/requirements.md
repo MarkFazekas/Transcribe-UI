@@ -256,6 +256,15 @@ Naming and conflicts:
   language, including Chinese and Japanese (Hungarian and English are the main languages);
   revisit if Chinese or Japanese subtitles are actually used.
 - Model weights are baked into the Docker image so the pod starts faster.
+- Pod start-up time (architect, 2026-11-29, translated): "I looked at these back then, I saw
+  that a lot of time went into the decompression." "Measure it, and if there is a clear fix
+  with a cost reduction, implement it. If there is no clear cost-reducing version, wait for me
+  with it." "I don't think putting the model on a local network volume is a good idea... at a
+  cold start we are in the same place or slower." "Can the model layer be just a tar, i.e.
+  uncompressed?"
+- Worker image layers are zstd-compressed *(A26, option 1 accepted; architect, 2026-11-29,
+  translated: "let the compression be zstd; we'll look at a full test")*: the architect's next
+  full Runpod test decides; if a pod cannot pull the zstd image, the release goes back to gzip.
 - No SSH server in the image: SSH goes through Runpod's own system.
 - R2 credentials reach the pod as Runpod secrets.
 - Several cloud backup volumes with the app's name *(Q29, accepted default; architect: "This
@@ -288,6 +297,24 @@ Naming and conflicts:
   nothing can be done with a pod id without the key, and the key is masked.
 - A failed transcription or an interrupted batch must not harm the successful transcriptions.
 - Batch handling should be smarter than "download all audio files, then upload everything".
+
+### Careful mode and the worker log
+
+After the first long run (run `01M8JAJHZPJ0EQJKZT9C1CCH30`, 2026-11-29) *(architect)*:
+
+- "No automatic careful re-run inside the worker. The UI should show, if it may be advisable,
+  at the end of the first round as a summary, that e.g. 'blah blah' repeats 8x, with analysis
+  at larger thresholds. And in the UI's job selector there should be an option to start files
+  in careful mode from the start. (Starting in careful mode from the start makes sense,
+  right?)"
+- On the pod log line "No language specified": "What does 'no language specified' mean? I gave
+  English."
+- Answers to the open points of the implementation (2026-11-29): a careful job counts three
+  times in the plan's estimate ("3x (Recommended)" chosen); after a careful retry of a file
+  whose subtitle was already placed, an explaining note asks to download with overwriting, with
+  no automatic overwrite (accepted).
+- On testing worker changes before the merge: "We didn't test it separately before either, did
+  we? So far we just put it on main and tried it once, didn't we?"
 
 ## Architecture and code quality
 
@@ -376,6 +403,31 @@ After trying the build of `main` on Windows *(architect, 2026-11-28)*:
 - "In option B, how much hassle is it to turn off the background tint?" To the proposal "B as
   the default, with a 'Tinted background' checkbox in Settings → Appearance, also as an
   `update_settings` field in the CLI": "Let it be so."
+
+## Layout, tables and the cloud run's clock
+
+From the first app-flow test on Windows, build 0.1.0+20261128.f58c463 *(architect,
+2026-11-29)*:
+
+- Check and upload page: "On the upload view the screen jumped because of the progress
+  indicator. The green bar appeared, so the text moved up, then it disappeared, so the text
+  moved down."
+- Cloud page (Transcription in the cloud, Other computers' batches, Cloud computers): "Here
+  there are two huge empty tables because of which you have to scroll. If they are empty, you
+  should not have to scroll. And the header does not even reach the full width. And here too
+  you cannot see which one is the next-step button."
+- The "Start transcription" dialog (its table: Batch, From, Files, Transcriptions, Audio): "The
+  top of the table is bold because I clicked into it. However, there is an empty column and the
+  table does not fill the width if the frame is bigger."
+- The batch page (the file table with the long "Path" column): "On this screen the horizontal
+  scrollbar stutters."
+- Cloud page, "Transcription in the cloud", during a run (Elapsed 35 min 3 s, last check
+  01:51:59): "Here the elapsed time counter does not move."
+- Cloud page after the user stopped a run (state "Stopped", result "Stopped by the user", 25 of
+  32 done): "Here, after this, there should be a download step. Not going back to the job
+  screen."
+- On these and the other findings of the test run: "When the run has finished, solve what we
+  discussed."
 
 ## Credentials and the set-up wizard
 

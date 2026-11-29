@@ -11,7 +11,16 @@ from support.credentials import TEST_BUCKET
 from support.launch import ok_as, send
 from support.runs import JSON_TYPE, RunsWorld
 from support.storage import store_client
-from transcribe_contracts.classes import BatchSummary, EngineInfo, JobCounts, JobRef, JobResult, RunState, RunStatus
+from transcribe_contracts.classes import (
+    BatchSummary,
+    EngineInfo,
+    JobCounts,
+    JobRef,
+    JobResult,
+    RunState,
+    RunStatus,
+    TranscriptChecks,
+)
 from transcribe_contracts.classes import JobStatus as ResultStatus
 from transcribe_contracts.layout import done_key, result_json_key, result_srt_key, run_log_key, run_status_key
 from transcribe_ui.runs.responses import RefreshStatusResponse, RunProgress
@@ -78,8 +87,9 @@ def write_result(  # noqa: PLR0913, WPS211 -- the job's key parts, its run, its 
     now: datetime,
     *,
     status: ResultStatus = "ok",
+    checks: TranscriptChecks | None = None,
 ) -> None:
-    """Write a job's subtitle, then its result JSON (the worker's order)."""
+    """Write a job's subtitle, then its result JSON (the worker's order); `checks` are its transcript checks."""
     store.write(result_srt_key(batch_id, item_id, "en"), SUBTITLE if status == "ok" else b"", "application/x-subrip")
     job_result = JobResult(
         batch_id=batch_id,
@@ -95,6 +105,7 @@ def write_result(  # noqa: PLR0913, WPS211 -- the job's key parts, its run, its 
         started_at=now - timedelta(minutes=1),
         finished_at=now,
         engine=ENGINE,
+        checks=checks,
     )
     store.write(result_json_key(batch_id, item_id, "en"), job_result.model_dump_json().encode(), JSON_TYPE)
 

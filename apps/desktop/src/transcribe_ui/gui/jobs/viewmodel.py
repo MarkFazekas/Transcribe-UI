@@ -125,6 +125,13 @@ class JobsListModel(ViewModel):
             proceed()
 
 
+def _ticked(row: TranscriptionRow, choices: dict[RetryJob, bool]) -> bool:
+    """Return whether a row is ticked for Retry: the user's choice, else its first state (no tick box: never)."""
+    if row.retry is None:
+        return False
+    return choices.get(row.retry, row.ticked_first)
+
+
 class JobPageModel(ViewModel):
     """One job: its stage, labels, files and transcriptions, failed ones with their reason, and its buttons."""
 
@@ -140,8 +147,8 @@ class JobPageModel(ViewModel):
         self.rows: tuple[TranscriptionRow, ...] = ()
         self.buttons: tuple[JobButton, ...] = ()
         self.error: ErrorView | None = None
-        # Jobs the user took the tick off; every other failed or no-speech job is ticked for Retry.
-        self._cleared: set[RetryJob] = set()
+        # The user's own Retry ticks; a row without one keeps its first state (`ticked_first`).
+        self._choices: dict[RetryJob, bool] = {}
 
     def build_get_request(self) -> GetBatchRequest | None:
         """Return the request of the page's job, or None without a job."""
@@ -158,7 +165,7 @@ class JobPageModel(ViewModel):
             self.rows = ()
             self.buttons = ()
             self.error = None
-            self._cleared = set()
+            self._choices = {}
             self.changed()
         self.reload()
 
@@ -182,15 +189,12 @@ class JobPageModel(ViewModel):
 
     def ticked(self) -> tuple[RetryJob, ...]:
         """Return the jobs ticked for Retry, in the page's order."""
-        offered = [row.retry for row in self.rows if row.retry is not None]
-        return tuple(job for job in offered if job not in self._cleared)
+        ticked = [row.retry for row in self.rows if _ticked(row, self._choices)]
+        return tuple(job for job in ticked if job is not None)
 
     def set_ticked(self, job: RetryJob, *, ticked: bool) -> None:
-        """Tick or untick a failed or no-speech job for Retry."""
-        if ticked:
-            self._cleared.discard(job)
-        else:
-            self._cleared.add(job)
+        """Tick or untick a failed, no-speech or advised job for Retry."""
+        self._choices[job] = ticked
         self.buttons = with_retry_state(self.buttons, ticked=bool(self.ticked()))
         self.changed()
 

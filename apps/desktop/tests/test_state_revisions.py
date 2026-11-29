@@ -1,10 +1,10 @@
-"""The revisions after the initial one, over a database of the initial revision (plan m6 M6.1, M6.14, M6.12, M6.13).
+"""The revisions after the initial one, over a database of the initial revision (plan m6 M6.1, M6.14, M6.12, M6.13, M8.9).
 
 A database written at the initial revision holds batch, run and job payloads of the old shape;
 opening it upgrades it, adding the new keys, and the app reads it: the batch has no composition,
 the run no stored report and no refresh time (`composition_and_run_report`), a job that failed
 with the desktop's own texts gets their codes (`result_error_code`), and the run has no progress
-and the jobs no result run or times (`run_progress`).
+and the jobs no result run or times (`run_progress`), nor transcript checks (`careful_by_choice`).
 """
 
 import json
@@ -27,8 +27,10 @@ from transcribe_ui.state.database import sqlite_engine
 
 # The initial revision, which the old database carries.
 INITIAL_REVISION = "5d0c3b1e7a42"
+# The revision before `careful_by_choice` (M8.9), whose app stored a batch's selection without its modes.
+SHARED_BUCKET_REVISION = "8e5b2d7c1f40"
 # The newest revision.
-NEW_REVISION = "8e5b2d7c1f40"
+NEW_REVISION = "5e75515c0435"
 BATCH_ID = "batch_20261127_120000"
 RUN_ID = "01JDQ0000000000000000000R1"
 # A fingerprint as stored (a SHA-256 in hex).
@@ -97,12 +99,23 @@ PROGRESS_KEYS = MappingProxyType(
 )
 # The job payload keys of the revision `run_progress`, added as null.
 RESULT_KEYS = MappingProxyType({"result_run_id": None, "result_started_at": None, "result_finished_at": None})
+# The job payload key of the revision `careful_by_choice` (M8.9), added as null.
+CHECKS_KEYS = MappingProxyType({"result_checks": None})
+# A selection as the `shared_bucket` revision's app stored it in the batch payload (without the modes).
+OLD_COMPOSITION = MappingProxyType(
+    {
+        "scan": {"root": "/media"},
+        "operations": [{"op": "include", "path": "/media"}],
+        "languages": ["en"],
+        "item_languages": [],
+    },
+)
 # Elapsed seconds of the stored run: from the pod's creation to its end.
 RUN_SECONDS = 1800.0
 
 
-def _initial_schema(database_file: Path) -> None:
-    """Create the database at the initial revision, as the first app version left it."""
+def _initial_schema(database_file: Path, revision: str = INITIAL_REVISION) -> None:
+    """Create the database at a revision (the initial one: as the first app version left it)."""
     database_file.parent.mkdir(parents=True, exist_ok=True)
     engine = sqlite_engine(database_file, foreign_keys=False)
     with ExitStack() as stack:
@@ -112,7 +125,7 @@ def _initial_schema(database_file: Path) -> None:
         config = Config()
         config.set_main_option("script_location", str(location).replace("%", "%%"))
         config.attributes[MIGRATION_CONNECTION_KEY] = connection
-        command.upgrade(config, INITIAL_REVISION)
+        command.upgrade(config, revision)
 
 
 def _old_rows(database_file: Path) -> None:
@@ -202,7 +215,26 @@ def test_old_jobs_get_their_result_error_code(upgraded: tuple[Backend, Path]) ->
         rows = connection.execute("SELECT job_id, payload FROM jobs ORDER BY job_id").fetchall()
     stored = {job_id: json.loads(payload) for job_id, payload in rows}
     expected = {
-        job_id: {**OLD_JOB_PAYLOADS[job_id], "result_error_code": code, **RESULT_KEYS}
+        job_id: {**OLD_JOB_PAYLOADS[job_id], "result_error_code": code, **RESULT_KEYS, **CHECKS_KEYS}
         for job_id, code in JOB_CODES.items()
     }
     assert stored == expected
+
+
+def test_stored_selection_gets_the_modes(tmp_path: Path) -> None:
+    """M8.9: a selection stored before `careful_by_choice` reads as all normal (no careful file)."""
+    ports = seeded_ports(tmp_path)
+    database_file = ports.state.paths.database_file
+    _initial_schema(database_file, SHARED_BUCKET_REVISION)
+    moment = FIXED_NOW.replace(tzinfo=None).isoformat(sep=" ")
+    payload = {**OLD_BATCH_PAYLOAD, "composition": dict(OLD_COMPOSITION), "adopted": None}
+    with closing(sqlite3.connect(database_file)) as connection, connection:
+        connection.execute(
+            "INSERT INTO batches (batch_id, phase, audio_deleted, hidden, created_at, updated_at, payload) "
+            "VALUES (?, 'composing', 0, 0, ?, ?, ?)",
+            (BATCH_ID, moment, moment, json.dumps(payload)),
+        )
+    with closing(ports.state):
+        _ok(Backend(ports), {"action": "list_batches"})
+    stored = json.loads(_stored(database_file, "SELECT payload FROM batches"))
+    assert stored["composition"] == {**OLD_COMPOSITION, "careful": False, "careful_paths": []}

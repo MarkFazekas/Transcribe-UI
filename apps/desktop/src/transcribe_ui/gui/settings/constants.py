@@ -49,8 +49,8 @@ LANGUAGE_COLUMNS: Final = 3
 LANGUAGE_TABLE_HEIGHT: Final = 300
 # Default size of the third-party licences dialog, in pixels (width, height).
 NOTICES_DIALOG_SIZE: Final = (760, 560)
-# Number of columns of the cloud setup's object list (object, name, state).
-CLOUD_COLUMNS: Final = 3
+# Column of the cloud setup's object list that takes the width the others leave (the object's name).
+CLOUD_NAME_COLUMN: Final = 1
 # Space QLineEdit keeps between its frame and its text on each side, in pixels (Qt's `horizontalMargin`).
 LINE_EDIT_TEXT_MARGIN: Final = 2
 # Space a field keeps for the text cursor and the clear button's gap after its widest text, in pixels.

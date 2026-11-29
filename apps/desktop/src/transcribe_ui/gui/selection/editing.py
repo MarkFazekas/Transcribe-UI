@@ -32,6 +32,8 @@ class Reopened:
     operations: tuple[SelectionOperation, ...]
     languages: Languages
     own: tuple[ItemLanguages, ...]
+    # Whether every file is transcribed carefully, and the single files that are.
+    careful: tuple[bool, tuple[str, ...]] = (False, ())
 
 
 def reopened(detail: BatchDetail, spec_for: SpecFor) -> Reopened:
@@ -41,7 +43,8 @@ def reopened(detail: BatchDetail, spec_for: SpecFor) -> Reopened:
     stored = detail.composition
     if stored is None:
         return Reopened(target, spec_for(detail.scan_root), (), summary.languages, ())
-    return Reopened(target, stored.scan, stored.operations, stored.languages, stored.item_languages)
+    careful = (stored.careful, stored.careful_paths)
+    return Reopened(target, stored.scan, stored.operations, stored.languages, stored.item_languages, careful)
 
 
 class JobLoader:

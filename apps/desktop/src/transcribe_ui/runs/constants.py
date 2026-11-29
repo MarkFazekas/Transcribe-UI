@@ -87,8 +87,9 @@ RUNTIME_REAL_TIME_FACTOR: Final = 0.2
 RUNTIME_MARGIN: Final = 2
 # Fixed overhead per pending job in `MAX_RUNTIME_S` (download, alignment, upload).
 RUNTIME_JOB_OVERHEAD_S: Final = 60
-# Weight of a `careful` job (two passes) in the runtime and the cost.
-CAREFUL_WEIGHT: Final = 2
+# Weight of a `careful` job in the runtime and the cost: careful decoding took about three times the GPU
+# time of normal mode in the first long run (12 against 34 times real time on the A5000 GPU).
+CAREFUL_WEIGHT: Final = 3
 # Upper bound of `MAX_RUNTIME_S` (the worker caps it the same way).
 MAX_RUNTIME_CAP_S: Final = 86400
 # `MAX_RUNTIME_S` of a test-mode run (requirements "Deployed app").
@@ -155,6 +156,11 @@ WORKER_STARTING: Final = "starting"
 WORKER_FINISHED: Final = "finished"
 # Worker state of a worker that failed.
 WORKER_FAILED: Final = "failed"
+# Worker state a final run shows when its worker last reported `starting` or `transcribing`: the run
+# ended (stopped, deadline, machine gone) before the worker reported its own end.
+WORKER_STOPPED: Final = "stopped"
+# Worker states of a worker still at work (a final run shows them as `WORKER_STOPPED`).
+WORKING_STATES: Final = frozenset((WORKER_STARTING, WORKER_TRANSCRIBING))
 # Batch phase whose `_done.json` and job results `refresh_status` looks for.
 READY_PHASE: Final = "ready"
 # Batch phase a `ready` batch moves to once its `_done.json` is there.

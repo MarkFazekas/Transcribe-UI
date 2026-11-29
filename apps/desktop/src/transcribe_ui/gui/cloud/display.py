@@ -1,9 +1,10 @@
 """Display data of the runs on the Cloud page and in the status bar (architecture §3.1 "GUI").
 
 Qt-free. Everything shown comes from the backend's responses: a run's stage, its pod and worker
-state, the current job, the counts, the progress, the remaining time, elapsed time and cost (as
-of the last refresh, never extrapolated), the deadline and the end. Only presentation is decided here: texts, number, money, date and duration formats,
-and the remaining-time countdown to the backend's `estimated_finish_at` (display only, M6.12).
+state, the current job, the counts, the progress, the remaining time, elapsed time and cost, the
+deadline and the end. Only presentation is decided here: texts, number, money, date and duration
+formats, and the remaining-time countdown to the backend's `estimated_finish_at` (display only,
+M6.12); the clock of the current run, counted on each second, is `clock.py` (M8.8).
 """
 
 from dataclasses import dataclass
@@ -44,9 +45,6 @@ class RunView:
     progress_text: str
     # When the backend expects the work to be done (UTC), or None.
     finish_at: datetime | None
-    # Elapsed time and cost so far, as of `updated` ("" while unknown).
-    elapsed: str
-    cost: str
     deadline: str
     # When the last check was (with seconds), or that there was none yet.
     updated: str
@@ -144,12 +142,12 @@ def _stop_error(code: str | None) -> str:
     )
 
 
-def _elapsed(progress: RunProgress) -> str:
-    return "" if progress.elapsed_s is None else format_duration(progress.elapsed_s)
+def _duration(seconds: float | None) -> str:
+    return "" if seconds is None else format_duration(seconds)
 
 
-def _cost(progress: RunProgress) -> str:
-    return "" if progress.cost_so_far_usd is None else money(progress.cost_so_far_usd)
+def _money(usd: float | None) -> str:
+    return "" if usd is None else money(usd)
 
 
 def _end_reason(progress: RunProgress) -> str:
@@ -183,8 +181,6 @@ def run_view(progress: RunProgress) -> RunView:
         progress=shown_progress,
         progress_text=progress_text,
         finish_at=None if final else progress.estimated_finish_at,
-        elapsed=_elapsed(progress),
-        cost=_cost(progress),
         deadline=local_time(progress.deadline),
         updated=_updated(progress),
         end_reason=_end_reason(progress),
@@ -203,8 +199,8 @@ def history_row(progress: RunProgress) -> HistoryRow:
         created=local_time(run.created_at),
         stage_text=code_text("run_stage", progress.stage),
         end_reason=_end_reason(progress),
-        elapsed=_elapsed(progress),
-        cost=_cost(progress),
+        elapsed=_duration(progress.elapsed_s),
+        cost=_money(progress.cost_so_far_usd),
         test_mode=tr("yes") if run.test_mode else "",
         worker_log=_log(progress),
     )

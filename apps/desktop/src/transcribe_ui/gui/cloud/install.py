@@ -46,6 +46,7 @@ def install_cloud(window: "MainWindow", timers: TimerFactory | None = None, cloc
     models = build_models(context.executor, outlet, make_timer, context.runpod_access)
     callbacks = PageCallbacks(
         open_job=context.signals.open_job.emit,
+        open_download=context.signals.open_download.emit,
         delete_unknown=partial(outlet.emit, DELETE_UNKNOWN_SIGNAL),
         fix=outlet.fix,
         retry_checks=partial(_retry_checks, models),
@@ -58,7 +59,7 @@ def install_cloud(window: "MainWindow", timers: TimerFactory | None = None, cloc
     signals.open_cloud_machines.connect(page.show_machines)
     signals.plan_invalidated.connect(models.start.plan_again)
     signals.runs_changed.connect(models.runs.on_runs_changed)
-    signals.batches_changed.connect(models.poll.start)
+    signals.batches_changed.connect(models.on_batches_changed)
     register_startup(context.hooks, models)
     context.run_active = models.runs.run_active
     return page

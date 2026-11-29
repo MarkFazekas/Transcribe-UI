@@ -4,10 +4,11 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 
+from transcribe_contracts.classes import TranscriptChecks
 from transcribe_contracts.errors import ContractError
 from transcribe_contracts.layout import parse_result_key, results_prefix
 from transcribe_contracts.reading import read_job_result
-from transcribe_ui.batches.payloads import ResultErrorCode
+from transcribe_ui.batches.payloads import ResultErrorCode, StoredChecks
 from transcribe_ui.runs.constants import (
     JOB_FAILED,
     MISSING_RESULT_CODE,
@@ -38,6 +39,8 @@ class ResultRead:
     run_id: str | None = None
     started_at: datetime | None = None
     finished_at: datetime | None = None
+    # What the worker's checks found in the transcript (contracts 1.2); None when not reported.
+    checks: StoredChecks | None = None
 
 
 # The outcome recorded for a job whose result cannot be read once the batch has `_done.json`.
@@ -83,4 +86,12 @@ def _result_of(key: str, body: bytes) -> ResultRead | None:
         run_id=job_result.run_id,
         started_at=job_result.started_at,
         finished_at=job_result.finished_at,
+        checks=_stored_checks(job_result.checks),
     )
+
+
+def _stored_checks(checks: TranscriptChecks | None) -> StoredChecks | None:
+    """Return the result's checks as the job payload stores them."""
+    if checks is None:
+        return None
+    return StoredChecks.model_validate(checks.model_dump(mode="json"))

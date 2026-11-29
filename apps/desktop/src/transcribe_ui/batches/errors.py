@@ -41,14 +41,14 @@ class NothingSelectedError(DomainError):
 
 
 class PathNotSelectedError(DomainError):
-    """An `item_languages` entry names a file the selection does not select."""
+    """An `item_languages` or `careful_paths` entry names a file the selection does not select."""
 
-    def __init__(self, index: int) -> None:
-        """Name the entry by its index (details are not path-normalised; the request holds the path)."""
+    def __init__(self, field: str, index: int) -> None:
+        """Name the entry by its field and index (details are not path-normalised; the request holds the path)."""
         super().__init__(
             ERROR_PATH_NOT_SELECTED,
-            "item_languages names a file that is not in the selection.",
-            {"index": index},
+            f"{field} names a file that is not in the selection.",
+            {"field": field, "index": index},
         )
 
 

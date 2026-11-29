@@ -2,7 +2,7 @@
 
 Qt-free and lazy: the item model asks only for the rows on screen, so a large scan costs
 nothing until it is scrolled to. A file row shows its name, the subtitles it already has, its
-kind, its size and, while selected, the languages it is transcribed into; a folder row its
+kind, its size and, while selected, the languages it is transcribed into (and careful mode); a folder row its
 name (the scan root its whole path). The tick box comes from the selection, the dimming from
 what the active filters match.
 """
@@ -29,7 +29,8 @@ def _file_text(model: NewJobModel, scanned: ScanFile, column: int) -> str:
         return ""
     path = scanned.path
     own = targets.own(path) is not None
-    return targets_text(targets.of(path), own=own)
+    careful = targets.careful.of(path)
+    return targets_text(targets.of(path), own=own, careful=careful)
 
 
 def cell_text(model: NewJobModel, index: ScanIndex, node: int, column: int) -> str:

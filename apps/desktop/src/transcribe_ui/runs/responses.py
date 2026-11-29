@@ -147,7 +147,8 @@ class CurrentJob(FrozenModel):
 class WorkerProgress(FrozenModel):
     """The worker's own report (`runs/<run_id>/status.json`)."""
 
-    # `starting`, `transcribing`, `finished`, `failed`, or `unreadable` (invalid, another schema major).
+    # `starting`, `transcribing`, `finished`, `failed`, `unreadable` (invalid, another schema major), or
+    # `stopped` (a final run whose worker had not reported its end).
     state: str
     updated_at: AwareDatetime | None = None
     current: CurrentJob | None = None
@@ -156,23 +157,38 @@ class WorkerProgress(FrozenModel):
     error: str | None = None
 
 
+class RunDownload(FrozenModel):
+    """A job of a final run whose subtitles can be downloaded now (the Cloud page's next step)."""
+
+    batch_id: str
+    created_at: AwareDatetime
+    # The job's files, and the languages of its transcriptions.
+    files: NonNegativeInt
+    languages: tuple[str, ...]
+
+
 class RunProgress(FrozenModel):
     """A run as the last `refresh_status` left it, with what the app shows while it runs.
 
     Built from the stored run only: elapsed time and cost are measured to `elapsed_until` (the
-    run's end, else its last refresh), never to the moment of the request; the progress fields
-    are as the last refresh computed them.
+    run's end, else its last refresh), never to the moment of the request (a frontend may count a
+    run that is not final on from `pod_created_at` at `price_per_hour_usd`, `runs/elapsed.py`);
+    the progress fields are as the last refresh computed them.
     """
 
     run: RunInfo
     stage: RunStage
-    # The pod's status as last read (None before a pod is known).
+    # The pod's status as last read while the run is not final (None before a pod is known, and once
+    # the run is final: its machine is no longer followed).
     pod_status: str | None
-    # The worker's report as last read; None while none was read.
+    # The worker's report as last read; None while none was read. Once the run is final it has no
+    # current job, and a worker that was still at work shows `stopped`.
     worker: WorkerProgress | None
     first_running_at: AwareDatetime | None
     # Desktop deadline: first `RUNNING` sighting + `MAX_RUNTIME_S` + margin, capped by the name deadline.
     deadline: AwareDatetime
+    # When the pod was created (`createdAt` from Runpod, else its first sighting); elapsed time counts from it.
+    pod_created_at: AwareDatetime | None = None
     # Since the pod's creation, until `elapsed_until` (None before a pod is known or the run refreshed).
     elapsed_s: NonNegativeFloat | None
     price_per_hour_usd: NonNegativeFloat | None
@@ -192,6 +208,10 @@ class RunProgress(FrozenModel):
     # Processing time left as of `refreshed_at`, and that time plus it (UTC); None when unknown or final.
     remaining_estimate_s: NonNegativeInt | None = None
     estimated_finish_at: AwareDatetime | None = None
+    # Once the run is final: its covered batches of this computer whose subtitles can be downloaded
+    # now (`plan_download` allowed, `subtitles_ready`), in the run's order; empty while it is not
+    # final. `list_runs` fills it for the newest final run only (the one the Cloud page can show).
+    downloadable_batches: tuple[RunDownload, ...] = ()
 
 
 class ListRunsResponse(OkResponse):

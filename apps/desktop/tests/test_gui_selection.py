@@ -338,6 +338,39 @@ def test_a_file_gets_its_own_languages(page: ScannedPage) -> None:
     )
 
 
+def _careful_files(page: ScannedPage) -> None:
+    """Tick Audio in English, choose careful mode for the interview and the podcast, then untick the podcast."""
+    careful = page.model.targets.careful
+    page.tick(AUDIO)
+    page.model.targets.use_languages(ENGLISH_ONLY)
+    careful.use_file(page.path(AUDIO, INTERVIEW), careful=True)
+    careful.use_file(page.path(AUDIO, PODCAST), careful=True)
+    page.tick(AUDIO, PODCAST, folder=False)
+
+
+def test_careful_files_reach_the_request(page: ScannedPage) -> None:
+    """M8.9: a file's careful box goes into `careful_paths` (selected files only), the job's into `careful`."""
+    _careful_files(page)
+    assert page.cell(TARGETS_COLUMN, AUDIO, INTERVIEW) == "en, careful"
+    request = page.model.save_request()
+    assert request is not None
+    assert (request.careful, request.careful_paths) == (False, (page.path(AUDIO, INTERVIEW),))
+    page.model.targets.careful.use_every(careful=True)
+    assert (page.model.save_request() or request).careful
+
+
+def test_careful_choices_reopen(page: ScannedPage) -> None:
+    """M8.9: Edit selection brings back every file's and single files' careful mode."""
+    model = page.model
+    _careful_files(page)
+    model.targets.careful.use_every(careful=True)
+    model.save()
+    model.choose_folder(page.path(MOVIES))
+    model.edit_batch(BATCH_ID)
+    reopened = model.targets.careful
+    assert (reopened.every, reopened.chosen(page.path(AUDIO, INTERVIEW))) == (True, True)
+
+
 def _created_for_edit(page: ScannedPage) -> CreateBatchRequest:
     """Create a job of the videos in Movies, in Hungarian, the film in English; then show another folder."""
     model = page.model

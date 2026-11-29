@@ -21,6 +21,7 @@ from pydantic import (
     NonNegativeInt,
     PositiveInt,
     StringConstraints,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -31,6 +32,7 @@ from transcribe_contracts.constants import (
     DOT_PARTS,
     LANGUAGE_CODE_PATTERN,
     PATH_SEPARATORS,
+    REPEAT_KIND_PATTERN,
     SCHEMA_MAJOR,
     SCHEMA_VERSION,
     SCHEMA_VERSION_PATTERN,
@@ -72,6 +74,8 @@ type PathFlavor = Literal["windows", "posix"]
 type TranscriptionMode = Literal["normal", "careful"]
 type JobStatus = Literal["ok", "no_speech", "failed"]
 type RunState = Literal["starting", "transcribing", "finished", "failed"]
+# An open set (`REPEAT_KIND_PATTERN`): `words` and `segments` today; readers skip kinds they do not know.
+type RepeatKind = Annotated[str, StringConstraints(pattern=REPEAT_KIND_PATTERN)]
 
 
 class ContractModel(BaseModel):
@@ -205,6 +209,52 @@ class EngineInfo(ContractModel):
     batch_size: PositiveInt
 
 
+class RepeatFinding(ContractModel):
+    """A stretch of the raw transcript that repeats itself (1.2), as the worker's checks report it."""
+
+    kind: RepeatKind = Field(
+        description=(
+            "An open set: `words` (a word or phrase repeated in a row inside one segment), "
+            "`segments` (consecutive segments with the same text); a reader skips kinds it does not know."
+        ),
+    )
+    text: NonEmptyText = Field(
+        description="The repeated word, phrase or segment text, case-folded, without punctuation, maybe shortened.",
+    )
+    words: PositiveInt = Field(description="Words in the repeated text (before any shortening).")
+    count: int = Field(ge=2, description="Times the text repeats in a row.")
+    segment_index: NonNegativeInt = Field(description="Index of the (first) segment in the raw transcript, from 0.")
+    start_s: NonNegativeFloat = Field(description="Start of that segment, in seconds from the audio start.")
+
+
+class TranscriptChecks(ContractModel):
+    """What the worker's quality checks found in a job's raw transcript (1.2); the desktop judges it."""
+
+    repeats: tuple[RepeatFinding, ...] = Field(
+        default=(),
+        description="Repeats found, possibly only some of them (see `total`), in no guaranteed order.",
+    )
+    total: NonNegativeInt | None = Field(
+        default=None,
+        description="Repeats found in all, `repeats` holding at most a capped number of them; None: not counted.",
+    )
+    compression_ratio: NonNegativeFloat | None = Field(
+        default=None,
+        description=(
+            "Highest zlib compression ratio of a 500-character window (one byte per distinct character, so every "
+            "script compares alike); None when the text is too short."
+        ),
+    )
+
+    @field_validator("total")
+    @classmethod
+    def _check_total(cls, total: int | None, validation: ValidationInfo) -> int | None:
+        listed = validation.data.get("repeats", ())
+        if total is not None and total < len(listed):
+            _fail("total is smaller than the repeats listed")
+        return total
+
+
 class JobResult(ContractModel):
     """Job result `<batch_id>/results/<ulid>.<lang>.json`; its presence marks the job done."""
 
@@ -222,6 +272,10 @@ class JobResult(ContractModel):
     started_at: AwareDatetime
     finished_at: AwareDatetime
     engine: EngineInfo
+    checks: TranscriptChecks | None = Field(
+        default=None,
+        description="The transcript's quality checks (1.2); None from an older worker or when the job failed.",
+    )
 
     @model_validator(mode="after")
     def _check_status(self) -> Self:

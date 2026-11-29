@@ -82,11 +82,23 @@ class PrimaryButton(QPushButton):
         self.setFont(font)
         # Repainted when the mouse enters or leaves it (its hover colour).
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+        # Painted as the next step; False paints it as a plain button while another step comes first.
+        self.next_step = True
+
+    def mark_next_step(self, next_step: bool) -> None:  # noqa: FBT001 -- one flag, named by the method
+        """Paint it as the next step (soft accent, bold) or, while another action is the next step, as a plain button."""
+        if next_step == self.next_step:
+            return
+        self.next_step = next_step
+        font = self.font()
+        font.setBold(next_step)
+        self.setFont(font)
+        self.update()
 
     @override
     def paintEvent(self, event: QPaintEvent) -> None:
         """Paint as a plain push button paints itself, with the soft accent and the default button's border."""
-        palette = primary_palette(self)
+        palette = primary_palette(self) if self.next_step else None
         if palette is None:
             super().paintEvent(event)
             return

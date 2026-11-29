@@ -158,6 +158,10 @@ def test_flow_outcomes(flow: dict[str, Exchange]) -> None:
             "path_not_selected",
             create_request(EN, item_languages=[{"path": f"{MEDIA_ROOT}/Nowhere.mkv", "languages": [HU]}]),
         ),
+        (
+            "careful_path_not_selected",
+            create_request(EN, careful_paths=[f"{MEDIA_ROOT}/Nowhere.mkv"]),
+        ),
         ("unknown_language", create_request("xx")),
         ("duplicate_language", create_request(EN, EN)),
         ("not_found", batch_request("get_batch")),
