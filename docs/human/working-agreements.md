@@ -33,6 +33,9 @@ translated to English.
 
 - The repo tracks the state of the work, so the architect does not have to copy handoff notes
   between sessions: telling a new session to continue is enough for it to pick up the work.
+- Feature PRs do not update `docs/ai/status.md`; it is updated in a separate docs-only PR
+  after merges. (Reason: every parallel PR edited it, so after each merge the others
+  conflicted, and conflicting PRs get no CI.)
 
 ## Quality first
 

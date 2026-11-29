@@ -3530,7 +3530,7 @@ Few unit tests; mostly regression and flow tests:
 ## 10. Delivery plan (milestones)
 
 Each milestone ends in a mergeable, verified state. The PR that completes a milestone (or a
-part of one) marks it **(built)** and updates `docs/ai/status.md`. A milestone that needs more
+part of one) marks it **(built)**. A milestone that needs more
 than a few PRs is planned part by part in `docs/ai/plans/mN.md` before its first PR. The current position and the
 next step are in `docs/ai/status.md`.
 
