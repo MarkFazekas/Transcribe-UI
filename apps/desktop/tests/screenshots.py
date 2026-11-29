@@ -41,6 +41,7 @@ from support.demo_tour import (
 from support.fakes import seeded_ports
 from support.flow_window import open_job, planned_start, settle, started, wait
 from support.launch_legs import LaunchLegs
+from support.painting import painted
 from support.selection_window import settled_and_closed, settled_window
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.gui import areas
@@ -110,6 +111,7 @@ def settled_image(widget: QWidget) -> QImage:
     QApplication.processEvents()
     widget.resize(size)
     QApplication.processEvents()
+    assert widget.size() == size, f"{widget!r} did not go back to {size}"
     image = widget.grab().toImage()
     for _ in range(SETTLE_ATTEMPTS):
         QTest.qWait(SETTLE_WAIT_MS)
@@ -121,8 +123,8 @@ def settled_image(widget: QWidget) -> QImage:
 
 
 def shows(shown: str, text: str) -> bool:
-    """Return whether `shown` holds `text` as whole words: "6/18" is not found in "16/18"."""
-    return re.search(rf"(?<!\w){re.escape(text)}(?!\w)", shown) is not None
+    """Return whether `shown` holds `text` as whole words: "6/18" is not found in "16/18", "0.18" not in "10.18"."""
+    return re.search(rf"(?<![\w.]){re.escape(text)}(?!\w)", shown) is not None
 
 
 def _check_quotes(widget: QWidget, name: str) -> None:
@@ -158,6 +160,13 @@ def _window(qtbot: QtBot, backend: Backend, log_dir: Path) -> MainWindow:
     return window
 
 
+@pytest.fixture(autouse=True)
+def _painted(qapp: QApplication) -> Iterator[None]:
+    """Paint every window of the tour as `run_gui` does (`painted`)."""
+    with painted(qapp):
+        yield
+
+
 @pytest.fixture
 def demo(
     qtbot: QtBot, tmp_path: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
@@ -190,6 +199,8 @@ def test_setup_wizard(qtbot: QtBot, tmp_path: Path) -> None:
         wizard = window.findChild(SetupWizard)
         assert isinstance(wizard, SetupWizard)
         wait(qtbot, wizard.isVisible)
+        # Offscreen it opens at its minimum height, which squeezes the R2 permission line.
+        wizard.resize(wizard.sizeHint())
         picture(wizard, "setup-wizard")
         wizard.reject()
         settled_and_closed(qtbot, window)

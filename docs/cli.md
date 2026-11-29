@@ -83,7 +83,8 @@ On Windows, read "Saving the output on Windows" under
 - `transcribe-ui credentials` asks for the credentials one by one at the terminal and stores them
   in the keyring, so no key sits in a file or in your shell history. It asks for the R2 endpoint
   URL, the R2 bucket name, the R2 access key ID, the R2 secret access key and the Runpod API key.
-  The endpoint URL and the bucket name are shown as you type; the keys are not. Press Enter
+  The endpoint URL, the bucket name and the access key ID are shown as you type; the secret
+  access key and the Runpod API key are not. Press Enter
   alone to skip a credential and keep what is stored; Enter alone at every prompt sends an empty
   `store_credentials`, which is refused with `invalid_request` (exit code 2) and changes nothing.
   A value the app refuses is explained and
@@ -94,10 +95,10 @@ On Windows, read "Saving the output on Windows" under
   code 2) and you store credentials with a request file instead.
 
 For example (the endpoint and the bucket typed, the access key ID, the secret and the Runpod key
-skipped with Enter; a typed key would not be shown either):
+skipped with Enter; a typed secret or Runpod key would not be shown):
 
 ```text
-Type each credential and press Enter; the keys and the secret are not shown as you type.
+Type each credential and press Enter; the secret access key and the Runpod API key are not shown as you type.
 Press Enter alone to keep what is stored.
 R2 endpoint URL: https://0123456789abcdef.r2.cloudflarestorage.com
 R2 bucket name: my-transcripts
@@ -489,7 +490,9 @@ file the defaults are returned.
       "folder_count": 1,
       "overwrite": false
     },
-    "language": "system"
+    "language": "system",
+    "appearance": "system",
+    "tinted_backgrounds": true
   },
   "languages": [
     {"code": "af", "name": "Afrikaans", "enabled": false, "alignment": false},
@@ -529,6 +532,10 @@ want and send it back.
   - `language`: the language of the app's own texts, `system` (the language of the operating
     system), `en` or `hu` (default `system`). The command line reads it for its help texts and
     the `--progress text` lines; the JSON is never translated.
+  - `appearance`: the colour scheme of the window, `system` (the operating system's), `light` or
+    `dark` (default `system`); the command line has none.
+  - `tinted_backgrounds`: whether the window tints its backgrounds with the accent colour
+    (default `true`).
 - Response: the same as [`get_settings`](#get_settings): `settings` as stored now and `languages`.
 - Notable errors: `invalid_request` for a field that breaks a rule, `settings_unwritable` when the
   file cannot be written.
@@ -544,7 +551,9 @@ want and send it back.
     "ffmpeg_path": null,
     "ffprobe_path": null,
     "placement": {"strategy": "mirror", "output_folder": "/home/anna/subtitles", "folder_count": 1, "overwrite": false},
-    "language": "system"
+    "language": "system",
+    "appearance": "system",
+    "tinted_backgrounds": true
   }
 }
 ```
@@ -622,17 +631,33 @@ Which credentials are set and where from, never their values (no database).
 
 ### `check_credentials`
 
-Tries the credentials against the services: it lists the bucket on R2 and reads the pod list on
-Runpod. It changes nothing (no database).
+Tries the credentials against the services: it lists the bucket on R2 and, on Runpod, probes
+every permission the app needs with a harmless call. It changes nothing (no database).
 
-- Request fields: none besides `action`.
+- Request fields: optionally any of the credentials of [`store_credentials`](#store_credentials)
+  (`r2_endpoint_url`, `r2_bucket`, `r2_access_key_id`, `r2_secret_access_key`,
+  `runpod_api_key`), with the same rules. A credential given here is tried instead of the stored
+  one, for this check only, and nothing is saved, so values can be tested before they are
+  stored; one left out is taken from the keyring or the environment. A credential that is
+  neither given nor stored makes its service's check `missing`, with `credentials_missing`
+  naming it in `details.missing` (the window shows its field label).
 - Response: `checks`, one per service (`r2`, `runpod`), each with `outcome` (`ok`, `missing` or
   `failed`), a `code` (`r2_check_passed`, `runpod_check_passed`, or the error's code), a
   `message` and the error's `details`. A failed check is reported here, not as an error response,
-  so the exit code is 0.
+  so the exit code is 0. A Runpod key that lacks permissions fails with
+  `runpod_key_missing_scope`, listing every missing one in `details.missing_scopes` (and the first
+  in `details.scope`); a key refused for every permission fails with `runpod_key_refused` (it
+  may be blocked, the account restricted, or it has no permission at all).
 
 ```json
 {"action": "check_credentials"}
+```
+
+With typed values (here the endpoint and the bucket; the keys come from the keyring or the
+environment, and in this example none are stored):
+
+```json
+{"action": "check_credentials", "r2_endpoint_url": "https://0123456789abcdef.r2.cloudflarestorage.com", "r2_bucket": "my-transcripts"}
 ```
 
 ```jsonc
@@ -644,8 +669,12 @@ Runpod. It changes nothing (no database).
       "service": "r2",
       "outcome": "missing",
       "code": "credentials_missing",
-      "message": "Credentials not set: r2_endpoint_url, r2_bucket, r2_access_key_id, r2_secret_access_key. …",
-      "details": {"missing": ["r2_endpoint_url", "…"], "keyring": "unavailable"}
+      "message": "Credentials not set: r2_access_key_id, r2_secret_access_key. …",
+      "details": {
+        "missing": ["r2_access_key_id", "r2_secret_access_key"],
+        "variables": ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"],
+        "keyring": "unavailable"
+      }
     },
     {"service": "runpod", "outcome": "missing", "code": "credentials_missing", "message": "…", "details": {"…": "…"}}
   ]
@@ -1805,8 +1834,10 @@ Credentials, R2 and Runpod:
 - `r2_auth_failed`, `r2_access_denied`, `r2_bucket_not_found`, `r2_unreachable`, `r2_failed`: R2
   refused the credentials or the token's permissions, the bucket or the endpoint is wrong, the
   network is down, or another R2 failure (the log has the details).
-- `runpod_key_rejected`, `runpod_key_missing_scope`, `cloud_unreachable`: Runpod refused the key,
-  the key lacks a permission (`details.scope`), or Runpod cannot be reached.
+- `runpod_key_rejected`, `runpod_key_missing_scope`, `runpod_key_refused`, `cloud_unreachable`:
+  Runpod rejected the key, the key lacks permissions (`details.scope`; from `check_credentials`
+  also `details.missing_scopes`, every missing one), Runpod refused every request of the key, or
+  Runpod cannot be reached.
 - `cloud_not_set_up`, `cloud_setup_outdated`, `cloud_volume_duplicated`, `cloud_object_in_use`,
   `cloud_setup_interrupted`: run [`setup_cloud`](#setup_cloud), or follow the message.
 - `run_active`, `nothing_to_launch`, `launch_refused`, `run_not_found`, `run_not_active`,

@@ -174,7 +174,12 @@ On the first start, the set-up wizard opens.
 ![The set-up wizard's first step: the R2 values and the optional Runpod API key](docs/images/setup-wizard.png)
 
 1. **Accounts**: enter the four R2 values and, if this computer starts transcriptions, the
-   Runpod API key. **Test** checks them with R2 and Runpod; **Save** stores them in your
+   Runpod API key. Each empty field shows an example of its value. The endpoint URL, the bucket
+   name and the access key ID are shown as you type; the secret access key and the Runpod API
+   key are hidden, and the eye button in the field shows or hides them. The R2 group names the
+   permission the R2 token needs, and **Required permissions** under the Runpod key lists the
+   key's permissions. **Test** tries the values as typed, before they are saved, against R2 and
+   Runpod, and names every permission the Runpod key lacks. **Save** stores them in your
    system's keyring (see [Privacy and security](#privacy-and-security)).
 2. **Cloud setup** (with a Runpod key): **Set up** creates the Runpod template, the four secrets
    and the volume, or brings them up to date. Run it again whenever you change the R2 token.
@@ -182,14 +187,17 @@ On the first start, the set-up wizard opens.
 You can close the wizard with **Set up later** and do the same any time in **Settings**
 (**Accounts** and **Cloud setup**). **Settings > Preferences** holds the languages you work
 with, the file types the scan lists, whether hidden files count, where subtitles go by
-default, the language of the app, and an FFmpeg of your own if you prefer it to the built-in
-one.
+default, the language of the app, its appearance (the colour scheme, system, light or dark, and
+whether the backgrounds are tinted with the accent colour) and an FFmpeg of your own if you
+prefer it to the built-in one.
 
 ## Using the app
 
 The app has four pages on the left (**New job**, **Jobs**, **Cloud**, **Settings**), a step
 header (1 Files, 2 Review & upload, 3 Transcription, 4 Download) and an activity panel at the
-bottom for long work such as uploads, with Cancel and Resume.
+bottom for long work such as uploads, with Cancel and Resume. The button of the next step (for
+example **Create job**, **Upload**, **Start transcription**, **Download**) stands out with a
+face and border in the accent colour (on Windows the system's) and bold text.
 
 ### 1. Choose files
 

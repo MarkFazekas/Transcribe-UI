@@ -3376,8 +3376,8 @@ next step are in `docs/ai/status.md`.
   - Today only R2 is built and tested. Both sides sign with the region `auto`, which AWS S3
     does not accept: the desktop (`storage/constants.py` `R2_REGION`, used by
     `storage/client.py`) and the worker (`pipeline/constants.py` `R2_REGION`). The
-    conditional write (`If-None-Match: *`, `storage/r2.py`) is not supported by every
-    S3-compatible provider. The set-up wizard, the help texts and the README speak of R2,
+    conditional write (`If-None-Match: *`), used by the desktop (`storage/r2.py`) and the worker
+    (`pipeline/storage.py`), is not supported by every S3-compatible provider. The set-up wizard, the help texts and the README speak of R2,
     with an R2 example endpoint.
   - Scope: a configurable region on both sides. It has to reach the worker, which today gets
     four Runpod secrets plus its environment: a new credential field, a `store_credentials`

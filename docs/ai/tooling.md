@@ -199,7 +199,10 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
 - Screenshots: `uv run scripts/screenshots.py [--out FOLDER]` writes the README's PNGs
   (default `docs/images/`). It runs `apps/desktop/tests/screenshots.py` through pytest (the
   name keeps it out of the normal test run): the real window offscreen, in English, at a fixed
-  size (window 1200x760; the start and download dialogs at fixed widths), over the seeded
+  size (window 1200x760; the start and download dialogs at fixed widths, the set-up wizard at its
+  size hint), painted as `run_gui` paints it (`tests/support/painting.py`: the light scheme, the
+  default tint, and the app's own accent `FALLBACK_ACCENT`, since the offscreen platform has
+  none), over the seeded
   backend and the fake clients of the end-to-end flow (fake media tools, moto, the fake Runpod
   API; no network) with a demo library (`tests/support/demo.py`, `demo_library.json`: sparse
   files of realistic sizes, about 7 GB in all, so the temporary folder's file system must
