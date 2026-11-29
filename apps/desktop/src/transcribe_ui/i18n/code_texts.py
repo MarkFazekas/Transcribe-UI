@@ -111,6 +111,17 @@ def _cancel_worker(details: Details) -> str:
     )
 
 
+def _delete_backup_volume(details: Details) -> str:
+    question = tr(
+        "Delete the backup volume {name} on Runpod? The result backups on it are lost for good. Subtitles "
+        "already in R2 or downloaded stay. The next start of transcription needs the cloud setup again, "
+        "which creates a new, empty volume.",
+    )
+    if details.get("changed") is True:
+        return f"{tr('The backup volumes on Runpod changed since the question.')} {question}"
+    return question
+
+
 def confirmation_texts() -> CodeTable:
     """Return the entries of every confirmation code."""
     return {
@@ -148,11 +159,7 @@ def confirmation_texts() -> CodeTable:
             "Stop waiting for the queued cloud machine {name} ({status})? A machine it has started meanwhile is "
             "stopped too; finished results stay in the cloud.",
         ),
-        "delete_backup_volume": tr(
-            "Delete the backup volume {name} on Runpod? The result backups on it are lost for good. Subtitles "
-            "already in R2 or downloaded stay. The next start of transcription needs the cloud setup again, "
-            "which creates a new, empty volume.",
-        ),
+        "delete_backup_volume": _delete_backup_volume,
     }
 
 

@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from pytestqt.qtbot import QtBot
 
 from support.cloud import RecordingRunner
@@ -191,15 +193,20 @@ def test_without_a_volume_nothing_is_asked(make_area: Areas) -> None:
     assert (asked.questions, area.cloud.message) == ([], "There is no backup volume to delete.")
 
 
+def _open_question(view: CloudSetupView) -> DestructiveConfirmation:
+    view.controls.delete_button.click()
+    dialog = view.delete_dialog
+    assert isinstance(dialog, DestructiveConfirmation)
+    return dialog
+
+
 def test_the_delete_dialog_defaults_to_cancel(qtbot: QtBot, make_area: Areas) -> None:
-    """The settings page's question has a red Delete that is never the default; Cancel is."""
+    """The red Delete is never the default: Esc keeps the volume; a click on the red button deletes it."""
     area = make_area(_set_up_cloud(seed_volume=True))
     view = CloudSetupView(area.cloud, lambda _error: None, volume_delete=True)
     qtbot.addWidget(view)
     view.show()
-    view.controls.delete_button.click()
-    dialog = view.delete_dialog
-    assert isinstance(dialog, DestructiveConfirmation)
+    dialog = _open_question(view)
     cancel = dialog.cancel_button
     assert cancel is not None
     assert (cancel.isDefault(), dialog.action_button.isDefault(), dialog.action_button.autoDefault()) == (
@@ -207,9 +214,11 @@ def test_the_delete_dialog_defaults_to_cancel(qtbot: QtBot, make_area: Areas) ->
         False,
         False,
     )
-    cancel.click()
+    QTest.keyClick(dialog, Qt.Key.Key_Escape)
     volumes = area.api.api.volumes
-    assert volumes.records != {}
+    assert (volumes.records != {}, view.delete_dialog) == (True, None)
+    _open_question(view).action_button.click()
+    assert (volumes.records, view.delete_dialog) == ({}, None)
 
 
 @pytest.fixture

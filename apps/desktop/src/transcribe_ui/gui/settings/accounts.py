@@ -27,13 +27,13 @@ from transcribe_ui.credentials.classes import (
 )
 from transcribe_ui.gui.executor import Executor
 from transcribe_ui.gui.feedback import error_message, error_view
-from transcribe_ui.gui.settings import account_texts
+from transcribe_ui.gui.runpod_access import RunpodAccess
+from transcribe_ui.gui.settings import account_texts, save_texts
 from transcribe_ui.gui.settings.constants import CHECK_LOCATION, CREDENTIALS_LOCATION, OPTIONAL_CREDENTIAL
 from transcribe_ui.gui.settings.hooks import AreaHooks
 from transcribe_ui.gui.settings.problems import field_errors, validated
-from transcribe_ui.gui.settings.read_only_key import KeyAccessModel, ReadOnlyKeyCheck
+from transcribe_ui.gui.settings.read_only_key import ReadOnlyKeyCheck
 from transcribe_ui.gui.viewmodel import ViewModel
-from transcribe_ui.i18n.catalog import tr
 
 # Values typed into credential fields, by credential name.
 type Typed = Mapping[str, SecretStr]
@@ -132,7 +132,7 @@ class AccountsState:
 class AccountsViewModel(ViewModel):
     """The credentials: their status, new values typed in, Save and Test."""
 
-    def __init__(self, executor: Executor, hooks: AreaHooks, access: KeyAccessModel | None = None) -> None:
+    def __init__(self, executor: Executor, hooks: AreaHooks, access: RunpodAccess | None = None) -> None:
         """Send through `executor`; show errors through `hooks`; `access`: the stored key's (shared with the Cloud page)."""
         super().__init__(executor)
         self._hooks = hooks
@@ -184,7 +184,7 @@ class AccountsViewModel(ViewModel):
         if isinstance(request, ErrorResponse):
             errors = field_errors(request, CREDENTIALS_LOCATION, account_texts.credential_hint)
             self.shown.errors = errors or {}
-            self.shown.message = tr("Fix the marked fields, then save again.")
+            self.shown.message = save_texts.save_problem_message()
             self.changed()
             return
         key = self._typed.get(OPTIONAL_CREDENTIAL)
@@ -192,7 +192,7 @@ class AccountsViewModel(ViewModel):
         if self.key_check.before_store(key, save_again):
             return
         self.shown.saving = True
-        self.shown.message = tr("Saving...")
+        self.shown.message = save_texts.saving_message()
         self.changed()
         sent = dict(self._typed)
         self.executor.submit(request, partial(self._stored, sent, on_stored))
@@ -203,13 +203,13 @@ class AccountsViewModel(ViewModel):
         What is typed and not saved is tried instead of the stored values (nothing is stored);
         a value the request's validator refuses is marked as a refused save would be.
         """
-        if self.shown.checking:
+        if self.shown.checking or self.shown.probing_key:
             return
         request = check_request(self._typed)
         if isinstance(request, ErrorResponse):
             errors = field_errors(request, CHECK_LOCATION, account_texts.credential_hint)
             self.shown.errors = errors or {}
-            self.shown.message = tr("Fix the marked fields, then test again.")
+            self.shown.message = save_texts.test_problem_message()
             self.changed()
             return
         self.shown.checking = True
@@ -245,10 +245,10 @@ class AccountsViewModel(ViewModel):
             self._typed = _not_sent(self._typed, sent)
             self.shown.typed = frozenset(self._typed)
             self.shown.errors = {}
-            self.shown.message = tr("Saved.")
+            self.shown.message = self.key_check.saved_message()
             if OPTIONAL_CREDENTIAL in sent:
-                # The Cloud page and the cloud setup follow what the new key may do.
-                self.access.check()
+                # The Cloud page and the cloud setup follow the new key: not known until probed.
+                self.access.recheck()
             # Still saving until the new status is read: the wizard moves on only then, once.
             self.load(partial(self._reloaded, on_stored))
             self.changed()

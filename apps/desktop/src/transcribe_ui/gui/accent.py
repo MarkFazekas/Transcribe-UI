@@ -102,9 +102,12 @@ class PrimaryButton(QPushButton):
 def destructive_palette(button: QPushButton) -> QPalette | None:
     """Return the palette a destructive button is painted with: a red face, white text; None: native.
 
-    A disabled button, and every one in high contrast mode, is painted natively.
+    A disabled button, every one in high contrast mode, and every one under a style that ignores
+    the palette's face colour (`NATIVE_FACE_STYLES`: white text would be left on its grey face)
+    is painted natively; its bold text still marks it.
     """
-    if not button.isEnabled() or high_contrast():
+    native_face = button.style().name() in constants.NATIVE_FACE_STYLES
+    if not button.isEnabled() or native_face or high_contrast():
         return None
     palette = QPalette(button.palette())
     for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):

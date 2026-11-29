@@ -388,7 +388,7 @@ msgstr ""
 msgid "Checking stopped; continue any time with Check again."
 msgstr ""
 
-#: src/transcribe_ui/gui/settings/read_only_key.py
+#: src/transcribe_ui/gui/settings/save_texts.py
 msgid "Checking the Runpod API key..."
 msgstr ""
 
@@ -833,7 +833,7 @@ msgstr ""
 msgid "Enter a whole number of at least 1."
 msgstr ""
 
-#: src/transcribe_ui/gui/settings/accounts_view.py
+#: src/transcribe_ui/gui/settings/key_question.py
 msgid "Enter another key"
 msgstr ""
 
@@ -956,12 +956,12 @@ msgstr ""
 msgid "Finnish"
 msgstr ""
 
-#: src/transcribe_ui/gui/settings/accounts.py
+#: src/transcribe_ui/gui/settings/save_texts.py
 #: src/transcribe_ui/gui/settings/viewmodel.py
 msgid "Fix the marked fields, then save again."
 msgstr ""
 
-#: src/transcribe_ui/gui/settings/accounts.py
+#: src/transcribe_ui/gui/settings/save_texts.py
 msgid "Fix the marked fields, then test again."
 msgstr ""
 
@@ -1171,7 +1171,7 @@ msgstr ""
 msgid "Kazakh"
 msgstr ""
 
-#: src/transcribe_ui/gui/settings/accounts_view.py
+#: src/transcribe_ui/gui/settings/key_question.py
 msgid "Keep read-only key"
 msgstr ""
 
@@ -1680,7 +1680,7 @@ msgstr ""
 msgid "R2 storage (required)"
 msgstr ""
 
-#: src/transcribe_ui/gui/settings/accounts_view.py
+#: src/transcribe_ui/gui/settings/key_question.py
 msgid "Read-only Runpod key"
 msgstr ""
 
@@ -1919,12 +1919,18 @@ msgstr ""
 msgid "Save the custom plan"
 msgstr ""
 
-#: src/transcribe_ui/gui/settings/accounts.py
+#: src/transcribe_ui/gui/settings/save_texts.py
 #: src/transcribe_ui/gui/settings/viewmodel.py
 msgid "Saved."
 msgstr ""
 
-#: src/transcribe_ui/gui/settings/accounts.py
+#: src/transcribe_ui/gui/settings/save_texts.py
+msgid ""
+"Saved. Runpod rejected the Runpod API key (expired, revoked or mistyped);"
+" enter a valid key to start transcription from this computer."
+msgstr ""
+
+#: src/transcribe_ui/gui/settings/save_texts.py
 #: src/transcribe_ui/gui/settings/viewmodel.py
 msgid "Saving..."
 msgstr ""
@@ -2404,6 +2410,10 @@ msgid ""
 "The backup volume {name} is in use by a transcription or a cloud machine "
 "of the app, so it was not deleted. Wait until the transcription has ended"
 " (or stop it), then try again."
+msgstr ""
+
+#: src/transcribe_ui/i18n/code_texts.py
+msgid "The backup volumes on Runpod changed since the question."
 msgstr ""
 
 #: src/transcribe_ui/i18n/credential_texts.py

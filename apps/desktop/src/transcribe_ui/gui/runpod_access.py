@@ -4,7 +4,9 @@ Qt-free. `check_runpod_key` probes the stored key at start-up and after a Runpod
 A "Read Only" key puts the GUI in watch-only mode: the cloud's state stays visible, while
 start, stop and the cloud setup's writes are disabled with one explanation. Until an answer
 came (or after a failed probe) the access is not known and nothing is disabled: the backend
-refuses a write itself (`runpod_key_read_only`).
+refuses a write itself (`runpod_key_read_only`). A newly stored key is not known until its probe
+answers (`recheck`), so a failed probe never keeps an earlier key's lock-out; the Cloud page
+probes again when it is shown while the access is not known.
 """
 
 from transcribe_ui.api.classes import ErrorResponse, Response
@@ -31,6 +33,12 @@ class RunpodAccess(ViewModel):
     def read_only(self) -> bool:
         """Return whether the stored key is known to be read-only (watch-only mode)."""
         return self.access == "read_only"
+
+    def recheck(self) -> None:
+        """Forget the access (a new key was stored: not known, so nothing is disabled), then probe it."""
+        self.access = None
+        self.changed()
+        self.check()
 
     def check(self) -> None:
         """Probe the stored key (a probe in flight is replaced: the key may have changed)."""

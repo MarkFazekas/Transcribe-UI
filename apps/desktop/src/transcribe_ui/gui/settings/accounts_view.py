@@ -11,10 +11,10 @@ Keep read-only key, or Enter another key (the default), which empties the field 
 
 from dataclasses import dataclass
 from functools import partial
+from typing import override
 
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
-    QDialog,
-    QDialogButtonBox,
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
@@ -39,9 +39,9 @@ from transcribe_ui.gui.settings.account_texts import (
 from transcribe_ui.gui.settings.accounts import AccountRow, AccountsState, AccountsViewModel
 from transcribe_ui.gui.settings.constants import FORM_FIELD, OPTIONAL_CREDENTIAL
 from transcribe_ui.gui.settings.credential_widgets import PermissionsSection, RevealAction
+from transcribe_ui.gui.settings.key_question import ReadOnlyQuestion
 from transcribe_ui.gui.settings.widgets import error_line, fit_texts, show_text
 from transcribe_ui.i18n.catalog import tr
-from transcribe_ui.i18n.credential_texts import read_only_text
 
 
 @dataclass(frozen=True)
@@ -138,25 +138,6 @@ def _paint_field(field: CredentialField, row: AccountRow, *, saving: bool) -> No
     show_text(field.error, row.error)
 
 
-class ReadOnlyQuestion(QDialog):
-    """Was a read-only Runpod key meant? What it allows and what not; Keep read-only key, or Enter another key."""
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        """Keep read-only key accepts; Enter another key (the default, also Esc) rejects."""
-        super().__init__(parent)
-        self.setWindowTitle(tr("Read-only Runpod key"))
-        layout = QVBoxLayout(self)
-        layout.addWidget(wrapped_label(read_only_text(), self))
-        buttons = QDialogButtonBox(self)
-        self.keep_button = buttons.addButton(tr("Keep read-only key"), QDialogButtonBox.ButtonRole.AcceptRole)
-        self.other_button = buttons.addButton(tr("Enter another key"), QDialogButtonBox.ButtonRole.RejectRole)
-        self.keep_button.setAutoDefault(False)
-        self.other_button.setDefault(True)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
-
-
 class AccountsView(QWidget):
     """The credentials, bound to an `AccountsViewModel`; also the wizard's first step."""
 
@@ -175,6 +156,13 @@ class AccountsView(QWidget):
         self.controls.test_button.clicked.connect(model.test)
         model.subscribe(self._repaint)
         self._repaint()
+
+    @override
+    def showEvent(self, event: QShowEvent) -> None:
+        """Ask a question that arrived while the section was hidden."""
+        super().showEvent(event)
+        if self._model.shown.read_only_question and self.question is None:
+            self._ask_read_only()
 
     def _lay_out(self) -> None:
         controls = self.controls
@@ -204,7 +192,7 @@ class AccountsView(QWidget):
             _paint_field(self.fields[row.name], row, saving=shown.busy)
         controls.message_label.setText(_message_text(shown))
         controls.save_button.setEnabled(shown.can_save)
-        controls.test_button.setEnabled(not shown.checking)
+        controls.test_button.setEnabled(not (shown.checking or shown.probing_key))
         show_text(controls.checks_label, _checks_text(shown))
         if shown.read_only_question and self.question is None and self.isVisible():
             self._ask_read_only()

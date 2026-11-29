@@ -102,6 +102,10 @@ SETUP_CLOUD_KEY: Final = "setup_cloud"
 SETUP_NEEDED_STATES: Final[frozenset[CloudObjectState]] = frozenset(("missing", "outdated"))
 # The credential an installation may leave unset (R2-only role, architecture §3.9).
 OPTIONAL_CREDENTIAL: Final[CredentialName] = "runpod_api_key"
+# Channel key of the probe of a typed Runpod key before it is stored (a new probe replaces one in flight).
+KEY_PROBE_KEY: Final = "typed_runpod_key"
+# Bytes of the random salt the hashes of typed Runpod keys are made with (one salt per window).
+KEY_HASH_SALT_BYTES: Final = 32
 
 # Environment variable that makes a restarted one-file build unpack itself again (PyInstaller >= 6.10).
 PYINSTALLER_RESET_VARIABLE: Final = "PYINSTALLER_RESET_ENVIRONMENT"

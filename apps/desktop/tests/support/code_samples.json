@@ -253,7 +253,8 @@
       "name": "transcribe-ui-backups",
       "volume_ids": [
         "gsb_1"
-      ]
+      ],
+      "changed": true
     }
   },
   "plan_error": {

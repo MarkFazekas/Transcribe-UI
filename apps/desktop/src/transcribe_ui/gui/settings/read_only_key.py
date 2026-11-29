@@ -4,7 +4,12 @@ Qt-free. Save probes a typed Runpod key first (`check_runpod_key`); Test finds i
 Runpod check. A read-only key raises the question (`AccountsState.read_only_question`, a dialog
 of the view): Keep read-only key keeps it (and Save goes on to store it), Enter another key drops
 it from the field, so nothing is stored and the stored key stays. A key kept, or one the probe
-found writing (or could not probe: Save never needed the service), is not probed or asked again.
+found writing (or could not probe: Save never needed the service), is not probed or asked again;
+those keys are remembered only as salted hashes (a random salt per window), never as text.
+
+A probe whose key is no longer the typed one is cancelled and its answer dropped (`drop`: the key
+changed, or what was typed was discarded), and a cancelled probe (the window closing) stores
+nothing. A key Runpod rejects is stored as typed, as Save always did, but the message says so.
 """
 
 from collections.abc import Callable
@@ -13,25 +18,31 @@ from typing import TYPE_CHECKING
 
 from pydantic import SecretStr
 
-from transcribe_ui.api.classes import Response
+from transcribe_ui.api.classes import ErrorResponse, Response
+from transcribe_ui.api.constants import ERROR_CANCELLED
 from transcribe_ui.credentials.classes import CheckCredentialsResponse
-from transcribe_ui.gui.executor import Executor
+from transcribe_ui.gui.executor import Executor, LatestChannel
 from transcribe_ui.gui.runpod_access import RunpodAccess
-from transcribe_ui.i18n.catalog import tr
+from transcribe_ui.gui.settings import save_texts
+from transcribe_ui.gui.settings.constants import KEY_PROBE_KEY
+from transcribe_ui.gui.settings.key_hashes import KeyHashes
 from transcribe_ui.runpod.classes import CheckRunpodKeyRequest, CheckRunpodKeyResponse
+from transcribe_ui.runpod.constants import ERROR_RUNPOD_KEY_REJECTED
 
 if TYPE_CHECKING:
     from transcribe_ui.gui.settings.accounts import AccountsState
 
 # Called once a step is done (the save again, the change notice, dropping the typed key).
 type Proceed = Callable[[], None]
-# What the stored Runpod key may do (the shared view-model).
-type KeyAccessModel = RunpodAccess
 
 
 def _found_read_only(response: CheckCredentialsResponse) -> bool:
     outcomes = [check.outcome for check in response.checks if check.service == "runpod"]
     return "read_only" in outcomes
+
+
+def _code(response: Response) -> str | None:
+    return response.error.code if isinstance(response, ErrorResponse) else None
 
 
 class ReadOnlyKeyCheck:
@@ -43,42 +54,50 @@ class ReadOnlyKeyCheck:
         shown: "AccountsState",
         changed: Proceed,
         drop_key: Proceed,
-        access: KeyAccessModel | None = None,
+        access: RunpodAccess | None = None,
     ) -> None:
         """Probe through `executor`, show the state in `shown`, tell `changed`; `drop_key` empties the key's field.
 
         `access`: what the stored key may do (shared with the Cloud page; None: its own).
         """
-        self._executor = executor
+        self._channel = LatestChannel(executor)
         self._shown = shown
         self._changed = changed
         self._drop_key = drop_key
         self.access = RunpodAccess(executor) if access is None else access
-        # Keys not to probe or ask about again: kept although read-only, or found writing.
-        self._cleared: set[str] = set()
-        self._asked: SecretStr | None = None
+        # The keys not to probe or ask about again (kept although read-only, or probed), as hashes.
+        self._cleared = KeyHashes()
+        # Hash of the key asked about.
+        self._asked: str | None = None
         self._on_keep: Proceed | None = None
+        # Whether Runpod rejected the key the last probe before a store was about.
+        self._rejected = False
 
     def before_store(self, key: SecretStr | None, save: Proceed) -> bool:
         """Probe a typed key not cleared yet and return True: `save` runs again once it is (or asks first).
 
         False: nothing to probe, store now.
         """
-        if key is None or key.get_secret_value() in self._cleared:
+        if key is None:
             return False
+        digest = self._cleared.digest(key)
+        if self._cleared.holds(digest):
+            return False
+        self._rejected = False
         self._shown.probing_key = True
-        self._shown.message = tr("Checking the Runpod API key...")
+        self._shown.message = save_texts.probing_key_message()
         self._changed()
         probe = CheckRunpodKeyRequest(action="check_runpod_key", runpod_api_key=key)
-        self._executor.submit(probe, partial(self._probed, key, save))
+        self._channel.send(KEY_PROBE_KEY, probe, partial(self._probed, digest, save))
         return True
 
     def after_test(self, key: SecretStr | None, response: CheckCredentialsResponse) -> None:
         """Ask about the typed key when the test found it read-only (and it was not kept already)."""
-        if key is None or key.get_secret_value() in self._cleared:
+        if key is None:
             return
-        if _found_read_only(response):
-            self._ask(key, None)
+        digest = self._cleared.digest(key)
+        if not self._cleared.holds(digest) and _found_read_only(response):
+            self._ask(digest, None)
 
     def keep(self) -> None:
         """Answer: keep the read-only key (not asked again); a Save goes on to store it."""
@@ -86,7 +105,7 @@ class ReadOnlyKeyCheck:
         on_keep = self._on_keep
         if not self._shown.read_only_question or asked is None:
             return
-        self._cleared.add(asked.get_secret_value())
+        self._cleared.add(asked)
         self.drop()
         self._changed()
         if on_keep is not None:
@@ -100,23 +119,37 @@ class ReadOnlyKeyCheck:
         self._drop_key()
 
     def drop(self) -> None:
-        """Forget the open question (the key changed, or what was typed was discarded)."""
+        """Forget the open question and cancel a probe in flight (the key changed, or what was typed was discarded)."""
+        self._channel.cancel(KEY_PROBE_KEY)
         self._asked = None
         self._on_keep = None
         self._shown.read_only_question = False
+        self._shown.probing_key = False
 
-    def _probed(self, key: SecretStr, save: Proceed, response: Response) -> None:
+    def saved_message(self) -> str:
+        """Return the message of a store that succeeded (it says when Runpod rejected the key stored)."""
+        rejected = self._rejected
+        self._rejected = False
+        return save_texts.saved_message(key_rejected=rejected)
+
+    def _probed(self, digest: str, save: Proceed, response: Response) -> None:
         self._shown.probing_key = False
         self._shown.message = ""
-        if isinstance(response, CheckRunpodKeyResponse) and response.access == "read_only":
-            self._ask(key, save)
+        code = _code(response)
+        if code == ERROR_CANCELLED:
+            # Cancelled (the window closes): nothing is stored.
+            self._changed()
             return
-        # A writing key, or a probe that failed: stored as typed. A key typed meanwhile is probed in turn.
-        self._cleared.add(key.get_secret_value())
+        if isinstance(response, CheckRunpodKeyResponse) and response.access == "read_only":
+            self._ask(digest, save)
+            return
+        # A writing key, or a probe that failed: stored as typed (Save never needed the service).
+        self._rejected = code == ERROR_RUNPOD_KEY_REJECTED
+        self._cleared.add(digest)
         save()
 
-    def _ask(self, key: SecretStr, on_keep: Proceed | None) -> None:
-        self._asked = key
+    def _ask(self, digest: str, on_keep: Proceed | None) -> None:
+        self._asked = digest
         self._on_keep = on_keep
         self._shown.read_only_question = True
         self._changed()

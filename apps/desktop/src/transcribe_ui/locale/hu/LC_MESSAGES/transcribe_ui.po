@@ -441,7 +441,7 @@ msgstr "Fájlok ellenőrzése"
 msgid "Checking stopped; continue any time with Check again."
 msgstr "Az ellenőrzés leállt; az „Ellenőrzés újra” gombbal bármikor folytatható."
 
-#: src/transcribe_ui/gui/settings/read_only_key.py
+#: src/transcribe_ui/gui/settings/save_texts.py
 msgid "Checking the Runpod API key..."
 msgstr "A Runpod API-kulcs ellenőrzése..."
 
@@ -901,7 +901,7 @@ msgstr "Angol"
 msgid "Enter a whole number of at least 1."
 msgstr "Adjon meg egy legalább 1 értékű egész számot."
 
-#: src/transcribe_ui/gui/settings/accounts_view.py
+#: src/transcribe_ui/gui/settings/key_question.py
 msgid "Enter another key"
 msgstr "Másik kulcs megadása"
 
@@ -1032,12 +1032,12 @@ msgstr "Az aktuális lépés befejezése..."
 msgid "Finnish"
 msgstr "Finn"
 
-#: src/transcribe_ui/gui/settings/accounts.py
+#: src/transcribe_ui/gui/settings/save_texts.py
 #: src/transcribe_ui/gui/settings/viewmodel.py
 msgid "Fix the marked fields, then save again."
 msgstr "Javítsa a megjelölt mezőket, majd mentsen újra."
 
-#: src/transcribe_ui/gui/settings/accounts.py
+#: src/transcribe_ui/gui/settings/save_texts.py
 msgid "Fix the marked fields, then test again."
 msgstr "Javítsa a megjelölt mezőket, majd próbálja újra."
 
@@ -1252,7 +1252,7 @@ msgstr "Kannada"
 msgid "Kazakh"
 msgstr "Kazah"
 
-#: src/transcribe_ui/gui/settings/accounts_view.py
+#: src/transcribe_ui/gui/settings/key_question.py
 msgid "Keep read-only key"
 msgstr "Csak olvasható kulcs megtartása"
 
@@ -1779,7 +1779,7 @@ msgstr "R2-tárhely"
 msgid "R2 storage (required)"
 msgstr "R2-tárhely (kötelező)"
 
-#: src/transcribe_ui/gui/settings/accounts_view.py
+#: src/transcribe_ui/gui/settings/key_question.py
 msgid "Read-only Runpod key"
 msgstr "Csak olvasható Runpod-kulcs"
 
@@ -2035,12 +2035,21 @@ msgstr "Kijelölés mentése"
 msgid "Save the custom plan"
 msgstr "Az egyéni terv mentése"
 
-#: src/transcribe_ui/gui/settings/accounts.py
+#: src/transcribe_ui/gui/settings/save_texts.py
 #: src/transcribe_ui/gui/settings/viewmodel.py
 msgid "Saved."
 msgstr "Mentve."
 
-#: src/transcribe_ui/gui/settings/accounts.py
+#: src/transcribe_ui/gui/settings/save_texts.py
+msgid ""
+"Saved. Runpod rejected the Runpod API key (expired, revoked or mistyped);"
+" enter a valid key to start transcription from this computer."
+msgstr ""
+"Mentve. A Runpod elutasította a Runpod API-kulcsot (lejárt, visszavonták "
+"vagy elgépelték); adjon meg egy érvényes kulcsot, hogy erről a "
+"számítógépről átírást indíthasson."
+
+#: src/transcribe_ui/gui/settings/save_texts.py
 #: src/transcribe_ui/gui/settings/viewmodel.py
 msgid "Saving..."
 msgstr "Mentés folyamatban..."
@@ -2565,6 +2574,10 @@ msgstr ""
 "A mentési kötetet ({name}) egy átírás vagy az alkalmazás egyik felhőgépe "
 "használja, ezért nem lett törölve. Várja meg, amíg az átírás véget ér "
 "(vagy állítsa le), majd próbálja újra."
+
+#: src/transcribe_ui/i18n/code_texts.py
+msgid "The backup volumes on Runpod changed since the question."
+msgstr "A Runpodon lévő mentési kötetek a kérdés óta megváltoztak."
 
 #: src/transcribe_ui/i18n/credential_texts.py
 msgid ""

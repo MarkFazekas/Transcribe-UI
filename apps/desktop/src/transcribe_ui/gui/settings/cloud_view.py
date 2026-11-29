@@ -8,6 +8,7 @@ up and the delete are disabled and one line says why (watch-only mode, architect
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 
 from transcribe_ui.gui.accent import PrimaryButton
@@ -177,9 +178,14 @@ class CloudSetupView(QWidget):
     def _ask_delete(self, question: ConfirmationView, on_confirm: Callable[[], None]) -> None:
         """Show the question of the delete: Cancel is the default, the red Delete confirms."""
         dialog = DestructiveConfirmation(question, tr("Delete"), self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.accepted.connect(on_confirm)
+        dialog.finished.connect(self._delete_closed)
         self.delete_dialog = dialog
         dialog.open()
+
+    def _delete_closed(self) -> None:
+        self.delete_dialog = None
 
     def _repaint(self) -> None:
         model = self._model

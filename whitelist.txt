@@ -477,3 +477,6 @@ gh
 prerelease
 a25
 checksums
+deleteonclose
+hmac
+natively

@@ -94,6 +94,8 @@ ACTION_POOLS: Final[Mapping[str, PoolName]] = MappingProxyType(
         "create_retry_batch": LONG_POOL,
         "cleanup_cloud": LONG_POOL,
         "setup_cloud": LONG_POOL,
+        # Up to half a minute against a hanging API: never in the way of Stop and the lists.
+        "check_runpod_key": LONG_POOL,
         "refresh_status": POLL_POOL,
         "reconcile_cloud": POLL_POOL,
     },
@@ -231,8 +233,11 @@ PRIMARY_HOVER_EXTRA: Final = 0.08
 PRIMARY_PRESSED_EXTRA: Final = 0.16
 # Face of a destructive button (deleting what cannot be restored): the critical red of Windows.
 DESTRUCTIVE_FACE: Final = "#C42B1C"
-# Text of a destructive button: white (5.9:1 on that red).
+# Text of a destructive button: white (5.7:1 on that red, WCAG AA).
 DESTRUCTIVE_TEXT: Final = "#FFFFFF"
+# Qt styles that paint a push button's face natively, ignoring the palette's Button colour (the
+# native macOS style): a destructive button keeps its native look there, white text would not read.
+NATIVE_FACE_STYLES: Final = frozenset(("macos",))
 # Step by which a tint is weakened until its text reads.
 TINT_STEP: Final = 0.01
 # Width of the accent mark of the selected navigation item, in pixels.

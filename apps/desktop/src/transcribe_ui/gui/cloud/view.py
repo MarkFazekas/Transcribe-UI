@@ -103,8 +103,15 @@ class CloudPage(QScrollArea):
 
     @override
     def showEvent(self, event: QShowEvent) -> None:
-        """Ask again whether the Runpod key is set (it may have been stored in Settings meanwhile)."""
-        self._models.key.check()
+        """Ask again whether the Runpod key is set (it may have been stored in Settings meanwhile).
+
+        While what the key may do is not known (a key stored meanwhile, or a probe that failed),
+        it is probed again.
+        """
+        key = self._models.key
+        key.check()
+        if key.access.access is None:
+            key.check_access()
         super().showEvent(event)
 
     def open_start(self) -> None:

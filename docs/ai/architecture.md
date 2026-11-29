@@ -578,7 +578,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     "Needs a Runpod API key with write permission; this computer's key is read-only." (the
     machines check stays; a machine needing attention says that a computer with such a key can
     stop it, never to stop it). Until the probe answers, or when it fails, nothing is disabled
-    (the backend refuses a write itself); a machines check's error is not shown while
+    (the backend refuses a write itself), and each showing of the page probes again while the
+    access is not known; a machines check's error is not shown while
     the key is known to be missing (`CloudModels.machines_error`). The poll also runs while the last check's
     `awaiting_results` is true, without a run of this computer; `batches_changed` (an upload,
     an adoption) starts a stopped poll and owes it a check, so until a check answers a load of
@@ -940,8 +941,15 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     allows and what not, "Keep read-only key" (Save then stores it) and "Enter another key"
     (the default: the typed key is dropped, nothing is stored, the stored key stays, and the
     focus returns to the field). A key kept, or found writing (or not probed: a failed probe
-    stores as typed), is not asked about again. A save whose values changed while its probe ran
-    stores nothing. After a Runpod key is stored, the shared `RunpodAccess` probes it again.
+    stores as typed), is not asked about again; such keys are remembered only as salted hashes
+    (`gui/settings/key_hashes.py`, HMAC-SHA-256 with a random salt per window). The probe runs on
+    a latest channel (the long pool): a key changed or discarded ("Set up later") while it runs
+    cancels it and drops its answer, a cancelled probe (the window closing) stores nothing, and
+    Test waits for it. A key Runpod rejects (401) is stored as typed, and the message says so. A
+    question that arrives while the section is hidden is asked once it is shown; the dialogs are
+    deleted when closed. After a Runpod key is stored, the shared `RunpodAccess` forgets the
+    access (unknown: nothing disabled) and probes the new key (`recheck`), so a failed probe
+    never keeps an earlier key's lock-out.
   - Cloud setup: Check (`cloud_setup_status`: a row per object with its state, outdated
     fields named), Set up / Update (`setup_cloud` in the activity panel under the key
     `setup_cloud`, then a new check; the summary of what was created, updated or left, until
@@ -950,10 +958,12 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     own (the earlier one's answer is dropped, never shown), and the callers wait for that one. Without a Runpod key the page is
     unavailable and says that another computer with the key starts the transcription.
     "Delete backup volume..." (settings page only, not the wizard;
-    `gui/settings/volume_delete.py`): `delete_backup_volume` without `confirm` first; its
-    question in `DestructiveConfirmation` (`gui/dialogs.py`: the message, Cancel as the default
-    button, and a red bold Delete, `gui/accent.py` `DestructiveButton`, never the default, native
-    in high contrast); confirmed, the delete, then a new check (the volume shows Missing; "Run
+    `gui/settings/volume_delete.py`): `delete_backup_volume` without `confirm_volume_ids` first;
+    its question in `DestructiveConfirmation` (`gui/dialogs.py`: the message, Cancel as the
+    default button with the focus, and a red bold Delete, `gui/accent.py` `DestructiveButton`,
+    never the default, painted natively when disabled, in high contrast and under a style that
+    ignores the palette's face, `NATIVE_FACE_STYLES`: macOS); confirmed, the delete with the ids
+    the question listed, then a new check (the volume shows Missing; "Run
     Set up before the next transcription"); no volume: "There is no backup volume to delete.";
     an error in the page with Details. With a read-only key Set up and the delete are disabled
     with one line ("Needs a Runpod API key with write permission; this computer's key is

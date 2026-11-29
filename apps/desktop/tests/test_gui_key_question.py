@@ -1,0 +1,212 @@
+"""The probe of a typed Runpod key, its question, and the shared key access (plan m8 M8.10; architecture §3.6).
+
+The view-models send through a `Deferred` executor, so a test acts while a probe is in flight: a
+probe whose key changed, or whose typed values were discarded ("Set up later"), is dropped and
+stores nothing; a newer probe of the stored key replaces an older one, and a key stored after a
+read-only one is not known until its own probe answers (a failed probe enables everything again,
+the backend refusing a write itself). The question dialog: Enter another key is the default (Esc
+too) and empties and focuses the field; Keep read-only key then Save stores the key; a question
+that arrives while the section is hidden is asked when it is shown. A key Runpod rejects is stored
+as typed, and the message says so. The destructive button is red only where its face is painted.
+"""
+
+from collections.abc import Iterator
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QPalette
+from PySide6.QtTest import QTest
+from pytestqt.qtbot import QtBot
+
+from support.gui_settings import Deferred, Heard, Recorded
+from support.runpod import READ_ONLY_SCOPES, Cloud, key_cloud
+from support.runpod_api import FAKE_API_KEY, Failure, FakeSettings
+from transcribe_ui.api.backend import Backend
+from transcribe_ui.credentials.classes import StoreCredentialsRequest
+from transcribe_ui.gui.accent import DestructiveButton, destructive_palette
+from transcribe_ui.gui.constants import DESTRUCTIVE_FACE, DESTRUCTIVE_TEXT
+from transcribe_ui.gui.runpod_access import RunpodAccess
+from transcribe_ui.gui.settings.accounts import AccountsViewModel
+from transcribe_ui.gui.settings.accounts_view import AccountsView
+from transcribe_ui.gui.settings.key_question import ReadOnlyQuestion
+
+pytestmark = pytest.mark.usefixtures("no_credential_logs")
+
+RUNPOD_KEY = "runpod_api_key"
+BUCKET = "r2_bucket"
+OTHER_BUCKET = "another-bucket"
+PROBE = "check_runpod_key"
+STORE = "store_credentials"
+STATUS = "credentials_status"
+# A key the fake API does not accept (401).
+WRONG_KEY = "rpa_WRONGKEY0123456789"
+SERVICE_UNAVAILABLE = 503
+
+
+def _backend(cloud: Cloud, root: Path) -> Iterator[Backend]:
+    with closing(Backend(cloud.ports(root))) as created:
+        yield created
+
+
+@pytest.fixture
+def read_only_backend(tmp_path: Path) -> Iterator[Backend]:
+    """Return a backend whose fake account has a read-only key and nothing stored on this computer."""
+    yield from _backend(key_cloud(read_only=True), tmp_path)
+
+
+def _deferred_accounts(backend: Backend) -> tuple[AccountsViewModel, Deferred]:
+    deferred = Deferred(backend)
+    return AccountsViewModel(deferred, Heard().hooks()), deferred
+
+
+def _stores(executor: Recorded) -> list[StoreCredentialsRequest]:
+    return [request for request in executor.sent if isinstance(request, StoreCredentialsRequest)]
+
+
+def test_a_probe_of_a_changed_key_is_dropped(read_only_backend: Backend) -> None:
+    """The key is retyped while its probe runs: the answer is dropped, nothing is asked or stored."""
+    accounts, deferred = _deferred_accounts(read_only_backend)
+    accounts.type_value(RUNPOD_KEY, FAKE_API_KEY)
+    accounts.save()
+    assert (deferred.actions(), accounts.shown.probing_key) == ([PROBE], True)
+    accounts.type_value(RUNPOD_KEY, WRONG_KEY)
+    deferred.answer(PROBE)
+    shown = accounts.shown
+    assert (shown.read_only_question, shown.probing_key, deferred.actions()) == (False, False, [])
+
+
+def test_a_probe_after_discarding_stores_nothing(read_only_backend: Backend) -> None:
+    """What was typed is discarded ("Set up later") while the probe runs: its answer is dropped."""
+    accounts, deferred = _deferred_accounts(read_only_backend)
+    accounts.type_value(BUCKET, OTHER_BUCKET)
+    accounts.type_value(RUNPOD_KEY, FAKE_API_KEY)
+    accounts.save()
+    accounts.discard_typed()
+    deferred.answer(PROBE)
+    assert (accounts.shown.read_only_question, deferred.actions(), accounts.shown.typed) == (False, [], frozenset())
+
+
+def test_test_waits_for_the_probe(read_only_backend: Backend) -> None:
+    """Test is not sent while a typed key is probed before its store."""
+    accounts, deferred = _deferred_accounts(read_only_backend)
+    accounts.type_value(RUNPOD_KEY, FAKE_API_KEY)
+    accounts.save()
+    accounts.test()
+    assert deferred.actions() == [PROBE]
+
+
+def test_a_newer_probe_replaces_the_older(read_only_backend: Backend) -> None:
+    """The start-up probe answers after a store's probe was sent: only the newer answer counts."""
+    deferred = Deferred(read_only_backend)
+    access = RunpodAccess(deferred)
+    access.check()
+    access.recheck()
+    deferred.answer(PROBE)
+    assert access.access is None
+    deferred.answer(PROBE)
+    assert access.access is None  # Nothing is stored here: `credentials_missing` leaves it unknown.
+
+
+def test_a_failed_probe_after_a_store_enables_all(tmp_path: Path) -> None:
+    """A read-only key was known; a new key is stored and its probe fails: unknown, so nothing stays disabled."""
+    cloud = Cloud(settings=FakeSettings(scopes=READ_ONLY_SCOPES))
+    for backend in _backend(cloud, tmp_path):
+        access = RunpodAccess(Recorded(backend))
+        access.check()
+        assert access.read_only
+        unavailable = Failure(status=SERVICE_UNAVAILABLE)
+        cloud.api.fail("GET", "/v2/pods", unavailable, unavailable)
+        access.recheck()
+        assert (access.access, access.read_only) == (None, False)
+
+
+def test_a_rejected_key_is_stored_with_a_warning(tmp_path: Path) -> None:
+    """Runpod rejects the typed key: it is stored as typed, and the message says Runpod rejected it."""
+    for backend in _backend(key_cloud(read_only=False), tmp_path):
+        executor = Recorded(backend)
+        accounts = AccountsViewModel(executor, Heard().hooks())
+        accounts.type_value(RUNPOD_KEY, WRONG_KEY)
+        accounts.save()
+        assert [request.given() for request in _stores(executor)] == [{RUNPOD_KEY: WRONG_KEY}]
+        assert accounts.shown.message.startswith("Saved. Runpod rejected the Runpod API key")
+
+
+def _typed_view(qtbot: QtBot, accounts: AccountsViewModel) -> AccountsView:
+    accounts.load()
+    view = AccountsView(accounts)
+    qtbot.addWidget(view)
+    view.show()
+    qtbot.waitExposed(view)
+    QTest.keyClicks(view.fields[RUNPOD_KEY].edit, FAKE_API_KEY)
+    return view
+
+
+def test_the_question_defaults_to_another_key(qtbot: QtBot, read_only_backend: Backend) -> None:
+    """Enter another key is the default with the focus; Esc answers it: the field is emptied and focused."""
+    executor = Recorded(read_only_backend)
+    accounts = AccountsViewModel(executor, Heard().hooks())
+    view = _typed_view(qtbot, accounts)
+    view.controls.save_button.click()
+    question = view.question
+    assert isinstance(question, ReadOnlyQuestion)
+    assert (question.other_button.isDefault(), question.keep_button.isDefault()) == (True, False)
+    assert question.focusWidget() is question.other_button
+    QTest.keyClick(question, Qt.Key.Key_Escape)
+    field = view.fields[RUNPOD_KEY].edit
+    assert view.focusWidget() is field
+    assert (field.text(), accounts.shown.typed, _stores(executor), view.question) == ("", frozenset(), [], None)
+
+
+def test_keep_then_save_stores_the_key(qtbot: QtBot, read_only_backend: Backend) -> None:
+    """Keep read-only key goes on with the Save: the key is stored and the field emptied."""
+    executor = Recorded(read_only_backend)
+    accounts = AccountsViewModel(executor, Heard().hooks())
+    view = _typed_view(qtbot, accounts)
+    view.controls.save_button.click()
+    question = view.question
+    assert isinstance(question, ReadOnlyQuestion)
+    question.keep_button.click()
+    assert [request.given() for request in _stores(executor)] == [{RUNPOD_KEY: FAKE_API_KEY}]
+    assert (view.fields[RUNPOD_KEY].edit.text(), accounts.shown.message) == ("", "Saved.")
+
+
+def test_a_question_waits_for_the_hidden_section(qtbot: QtBot, read_only_backend: Backend) -> None:
+    """The probe answers while the section is hidden: the question is asked once it is shown."""
+    accounts, deferred = _deferred_accounts(read_only_backend)
+    view = AccountsView(accounts)
+    qtbot.addWidget(view)
+    accounts.type_value(RUNPOD_KEY, FAKE_API_KEY)
+    accounts.save()
+    deferred.answer(PROBE)
+    assert (accounts.shown.read_only_question, view.question) == (True, None)
+    view.show()
+    assert isinstance(view.question, ReadOnlyQuestion)
+
+
+def _high_contrast() -> bool:
+    return True
+
+
+def _normal_contrast() -> bool:
+    return False
+
+
+def test_the_destructive_face(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Red with white text when enabled; native when disabled, in high contrast, or where the style ignores the face."""
+    button = DestructiveButton("Delete")
+    qtbot.addWidget(button)
+    palette = destructive_palette(button)
+    assert palette is not None
+    face = palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.Button)
+    text = palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.ButtonText)
+    assert (face, text) == (QColor(DESTRUCTIVE_FACE), QColor(DESTRUCTIVE_TEXT))
+    button.setEnabled(False)
+    assert destructive_palette(button) is None
+    button.setEnabled(True)
+    monkeypatch.setattr("transcribe_ui.gui.accent.high_contrast", _high_contrast)
+    assert destructive_palette(button) is None
+    monkeypatch.setattr("transcribe_ui.gui.accent.high_contrast", _normal_contrast)
+    monkeypatch.setattr("transcribe_ui.gui.constants.NATIVE_FACE_STYLES", frozenset((button.style().name(),)))
+    assert destructive_palette(button) is None
