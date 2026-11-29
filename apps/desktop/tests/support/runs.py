@@ -74,11 +74,18 @@ class RunsWorld:
     leg: Leg
     cloud: Cloud
     store: R2ObjectStore
+    # Root of the media tree the items point at, when it is not the leg's root (a copied world's template).
+    tree: Path | None = None
 
     @property
     def ports(self) -> Ports:
         """Return the backend's ports."""
         return self.leg.ports
+
+    @property
+    def tree_root(self) -> Path:
+        """Return the root of the media tree the batch's items point at."""
+        return self.leg.root if self.tree is None else self.tree
 
     def now(self) -> datetime:
         """Return the current test time."""

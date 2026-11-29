@@ -60,6 +60,10 @@ LANGUAGE_CODE_LENGTH: Final = 3
 STATUS_LENGTH: Final = 32
 # Seconds a database transaction waits for another thread's write transaction (SQLite busy timeout).
 DATABASE_BUSY_TIMEOUT_S: Final = 30.0
+# SQLite `synchronous` of the app: a committed transaction survives a power loss too, not only a crash.
+POWER_SAFE_SYNCHRONOUS: Final = "FULL"
+# SQLite `synchronous` without power-loss safety (no flush per commit in write-ahead log mode; an app crash loses nothing).
+CRASH_SAFE_SYNCHRONOUS: Final = "NORMAL"
 # Mask turning an extended SQLite result code into its primary code.
 SQLITE_PRIMARY_CODE_MASK: Final = 0xFF
 # Package holding the Alembic environment (`env.py`, `script.py.mako`, `versions/`).

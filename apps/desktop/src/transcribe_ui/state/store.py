@@ -43,12 +43,18 @@ class LocalState:
         *,
         runs_lock_wait_s: float = RUNS_LOCK_WAIT_S,
         busy_timeout_s: float = DATABASE_BUSY_TIMEOUT_S,
+        power_safe: bool = True,
     ) -> None:
-        """Keep the state under these paths; tests shorten the runs lock wait and busy timeout."""
+        """Keep the state under these paths.
+
+        Tests shorten the runs lock wait and busy timeout, and may skip the flush to disk per
+        commit (`power_safe`, see `sqlite_engine`).
+        """
         self.paths = paths
         self.settings = SettingsStore(paths.settings_file)
         self.locks = LockRegistry(runs_lock_wait_s, self.in_session)
         self._busy_timeout_s = busy_timeout_s
+        self._power_safe = power_safe
         self._sessions_open = threading.local()
         self._writer = WriterLock(paths.writer_lock_file)
         self._guard = threading.Lock()
@@ -135,4 +141,4 @@ class LocalState:
         except DBAPIError as error:
             logger.exception("Cannot open the database %s", database_file)
             raise StateUnavailableError from error
-        return Database.connect(database_file, self._busy_timeout_s)
+        return Database.connect(database_file, self._busy_timeout_s, power_safe=self._power_safe)
