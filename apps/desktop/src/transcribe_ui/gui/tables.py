@@ -86,6 +86,14 @@ class ElidingDelegate(QStyledItemDelegate):
         return shown.fontMetrics.horizontalAdvance(shown.text) > room
 
 
+def _set_delegate(view: RowView, delegate: "ElidingDelegate") -> None:
+    """Give the view its delegate; one of an earlier set-up is deleted."""
+    old = view.itemDelegate()
+    view.setItemDelegate(delegate)
+    if isinstance(old, ElidingDelegate) and old is not delegate:
+        old.deleteLater()
+
+
 def _fit_columns(view: RowView, stretch: int) -> None:
     """Keep the other columns within the width on every resize (`gui/column_fit.py`); one fitter per view."""
     fitter = fitter_of(view)
@@ -121,7 +129,7 @@ def set_up_columns(view: RowView, stretch: int, middle: frozenset[int] = NO_COLU
     header.setSectionResizeMode(stretch, QHeaderView.ResizeMode.Stretch)
     _navigation(view)
     view.setWordWrap(False)
-    view.setItemDelegate(ElidingDelegate(middle, view))
+    _set_delegate(view, ElidingDelegate(middle, view))
     _fit_columns(view, stretch)
 
 

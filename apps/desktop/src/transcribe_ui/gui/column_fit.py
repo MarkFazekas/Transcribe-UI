@@ -3,15 +3,20 @@
 `size_columns` (`gui/tables.py`) sizes each column but the stretched one to its contents once
 per fill; those are the columns' natural widths. A width the user drags becomes that column's
 natural width and stays across refills (`size_columns` no longer measures it) until the column
-is hidden at a fill (shown again, it is measured afresh) or the table is set up again. The style decides how wide a cell is:
-the windows11 style pads every cell, so the same columns that fit on Linux overflowed on Windows
-and a horizontal scroll bar appeared. Whenever the view is resized (and after each sizing), the
-fitter gives the stretched column at least `STRETCH_MIN_CHARS` and, when the natural widths do
-not fit in the rest, narrows the widest columns first (one common cap) but none below its floor:
-its title's text with the header's margins and one character more, or its whole natural width
-for a column of buttons, tick boxes or icons, which cannot be elided. Text that no longer fits is
-elided. Only a view too narrow even for the floors scrolls sideways. A fit that resizes the
-viewport while it writes (a scroll bar that appears) is not nested: the running fit fits again.
+is hidden at a fill (shown again, it is measured afresh) or the table is set up again.
+
+The style decides how wide a cell is: the windows11 style pads every cell, so the same columns
+that fit on Linux overflowed on Windows and a horizontal scroll bar appeared. Whenever the view
+is resized (and after each sizing), the fitter gives the stretched column at least
+`STRETCH_MIN_CHARS` and, when the natural widths do not fit in the rest, narrows the widest
+columns first (one common cap) but none below its floor: its title's text with the header's
+margins and one character more, or its whole natural width for a column of buttons, tick boxes
+or icons, which cannot be elided. A drag below the floor lowers it while the drag lasts. Text
+that no longer fits is elided. Only a view too narrow even for the floors scrolls sideways.
+
+A fit never nests: a fit asked for while one runs (its writes resized the viewport, as a scroll
+bar that appears) makes the running fit fit again, and one asked for while `size_columns`
+measures waits for the fit that follows the measuring.
 """
 
 from collections.abc import Iterator
@@ -19,14 +24,15 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from typing import override
 
-from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtWidgets import QHeaderView, QStyle, QTableView, QTreeView
 
 from transcribe_ui.gui.constants import FIT_PASSES, FIT_SAMPLE_ROWS, STRETCH_MIN_CHARS
 
 # A view the set-up applies to: a table, or a tree shown as a list of rows.
 type RowView = QTableView | QTreeView
-# What a cell draws that is never elided: a tick box, an icon.
+# What a cell draws that is never elided: a tick box, an icon (here, not in `gui/constants.py`, which stays
+# free of Qt for the modules that must not load it).
 DRAWN_ROLES = (Qt.ItemDataRole.CheckStateRole, Qt.ItemDataRole.DecorationRole)
 
 
@@ -122,6 +128,11 @@ def _with_drag(column: Column, drags: dict[int, int]) -> Column:
     return column if width is None else _with_width(column, width)
 
 
+def _dragged(measured: list[Column], drags: dict[int, int]) -> list[Column]:
+    """Return the fitted columns: the measured ones (their own floors) with the drags applied."""
+    return [_with_drag(column, drags) for column in measured]
+
+
 class Depth:
     """How many times a section of code is entered and not left yet (a guard that nests)."""
 
@@ -156,6 +167,8 @@ class ColumnFitter(QObject):
         super().__init__(view)
         self._view = view
         self._stretch = stretch
+        # The columns as measured (their own floors), and as fitted: those with the drags applied.
+        self._measured: list[Column] = []
         self._columns: list[Column] = []
         # Widths the user dragged, by column: kept across refills.
         self._drags: dict[int, int] = {}
@@ -163,6 +176,8 @@ class ColumnFitter(QObject):
         self._writing = Depth()
         # A fit is running; a fit asked for meanwhile makes it fit again (`_refit`).
         self._fitting = Depth()
+        # `size_columns` measures: no fit until it is done (`remember` fits).
+        self._measuring = Depth()
         self._refit = False
         view.viewport().installEventFilter(self)
         column_header(view).sectionResized.connect(self._resized)
@@ -170,6 +185,7 @@ class ColumnFitter(QObject):
     def reset(self, stretch: int) -> None:
         """Start afresh (the table is set up again): `stretch` stretches, no dragged width is kept."""
         self._stretch = stretch
+        self._measured = []
         self._columns = []
         self._drags = {}
 
@@ -181,15 +197,15 @@ class ColumnFitter(QObject):
         hidden = [index for index in self._drags if header.isSectionHidden(index)]
         for index in hidden:
             self._drags.pop(index)
-        with self._writing.inside():
+        with self._writing.inside(), self._measuring.inside():
             yield frozenset(self._drags)
 
     def remember(self) -> None:
         """Take the columns' current widths as their natural ones (after sizing to contents), then fit."""
         view = self._view
         kept = _shown_columns(column_header(view), self._stretch)
-        columns = [_remembered(view, index) for index in kept]
-        self._columns = [_with_drag(column, self._drags) for column in columns]
+        self._measured = [_remembered(view, index) for index in kept]
+        self._columns = _dragged(self._measured, self._drags)
         self.fit()
 
     def natural_width(self, index: int) -> int | None:
@@ -208,6 +224,8 @@ class ColumnFitter(QObject):
 
         Asked for while a fit runs (the viewport resized by its writes), it makes that fit run again.
         """
+        if self._measuring.count:
+            return
         if self._fitting.count:
             self._refit = True
             return
@@ -218,6 +236,9 @@ class ColumnFitter(QObject):
                 self._refit = False
                 passes += 1
                 self._fit_once()
+        if self._refit:
+            # Still unsettled after its passes (a scroll bar that comes and goes): fit once more later.
+            QTimer.singleShot(0, self, self.fit)
 
     @override
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
@@ -242,7 +263,7 @@ class ColumnFitter(QObject):
         if index == self._stretch:
             return
         self._drags[index] = new
-        self._columns = [_with_drag(column, self._drags) for column in self._columns]
+        self._columns = _dragged(self._measured, self._drags)
 
 
 def fitter_of(view: RowView) -> ColumnFitter | None:

@@ -13,14 +13,14 @@ from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import QApplication, QPushButton, QTableWidgetItem
 from pytestqt.qtbot import QtBot
 
-from support.tables import TABLE_HEIGHT, TABLE_WIDTH, WINDOWS_PADDING, job_rows, job_table, padded
+from support.tables import NO_PADDING, TABLE_HEIGHT, TABLE_WIDTH, WINDOWS_PADDING, job_rows, job_table, padded
 from transcribe_ui.gui.column_fit import ColumnFitter, fitter_of, stretch_room
 from transcribe_ui.gui.constants import TABLE_MAX_ROWS
 from transcribe_ui.gui.jobs.constants import FILE_COLUMN, PATH_COLUMN
 from transcribe_ui.gui.tables import RowTable, fill_table, keep_columns_shown, row_table, set_up_columns, size_columns
 
-# Plain Fusion: sizes that do not depend on the platform.
-NO_PADDING = 0
+# Room left beyond the natural widths when a table is widened to show them whole, in pixels.
+SLACK = 40
 # Width of a table too narrow for anything but the columns' floors, in pixels.
 NARROW_WIDTH = 300
 # A column dragged by the user, and the width it is dragged to (it fits a normal window).
@@ -66,6 +66,12 @@ def _resized(table: RowTable, width: int) -> None:
     QApplication.processEvents()
 
 
+def _wide_enough(table: RowTable) -> int:
+    """Return a table width that shows every column at its natural width (derived from the table, not the screen)."""
+    outside = table.width() - table.viewport().width()
+    return outside + sum(_naturals(table).values()) + stretch_room(table) + SLACK
+
+
 def _refilled(table: RowTable) -> None:
     fill_table(table, job_rows())
     size_columns(table)
@@ -86,7 +92,7 @@ def test_a_wider_table_gives_the_widths_back(qtbot: QtBot) -> None:
     """Widened, every narrowed column has its natural width again; very narrow, they stop at their floors."""
     table = job_table(qtbot, padding=WINDOWS_PADDING)
     narrowed = _widths(table)
-    _resized(table, 2 * TABLE_WIDTH)
+    _resized(table, _wide_enough(table))
     widened = _widths(table)
     assert (widened, widened == narrowed) == (_naturals(table), False)
     _resized(table, NARROW_WIDTH)
@@ -108,7 +114,7 @@ def test_a_dragged_width_is_kept(qtbot: QtBot, padding: int) -> None:
     _resized(table, TABLE_WIDTH + 1)
     _resized(table, TABLE_WIDTH)
     _refilled(table)
-    _resized(table, 2 * TABLE_WIDTH)
+    _resized(table, _wide_enough(table))
     shown = table.horizontalHeader().sectionSize(DRAGGED_COLUMN)
     assert (shown, _natural(table, DRAGGED_COLUMN)) == (DRAGGED_WIDTH, DRAGGED_WIDTH)
 
@@ -211,26 +217,37 @@ def test_a_fit_caused_by_a_fit_does_not_nest(qtbot: QtBot) -> None:
     table.horizontalHeader().sectionResized.connect(nudge)
     _resized(table, NARROW_WIDTH)
     table.horizontalHeader().sectionResized.disconnect(nudge)
-    _resized(table, 2 * TABLE_WIDTH)
+    _resized(table, _wide_enough(table))
     assert (nudge.done, _naturals(table), _widths(table)) == (True, naturals, naturals)
 
 
-def _least(table: RowTable, rows: int) -> tuple[int, int]:
-    """Fill `rows` rows, keep the columns shown; return the least width set and the one expected."""
+def _at_least_width(qtbot: QtBot, rows: int) -> tuple[bool, bool, int]:
+    """Return, for a padded table fitting `rows` rows at its least width: vertical bar, no horizontal bar, the width."""
+    table = job_table(qtbot, padding=WINDOWS_PADDING, fit=True)
     fill_table(table, job_rows()[:rows])
     size_columns(table)
     keep_columns_shown(table)
-    scroll_bar = table.verticalScrollBar().sizeHint().width() if rows > TABLE_MAX_ROWS else 0
-    expected = 2 * table.frameWidth() + scroll_bar + _fitter(table).widths()[0]
-    return table.minimumWidth(), expected
+    assert table.sizeHint().width() > table.minimumWidth()
+    _resized(table, table.minimumWidth())
+    vertical = table.verticalScrollBar().maximum() > 0
+    return vertical, table.horizontalScrollBar().maximum() == 0, table.minimumWidth()
 
 
 def test_the_least_width_shows_every_column(qtbot: QtBot) -> None:
-    """The least width is the fitter's (with the vertical bar past the rows' cap); there no bar shows sideways."""
-    table = job_table(qtbot, padding=WINDOWS_PADDING)
-    few = _least(table, TABLE_MAX_ROWS)
-    many = _least(table, TABLE_MAX_ROWS + 1)
-    assert (few[0], many[0], many[0] > few[0]) == (few[1], many[1], True)
-    assert table.sizeHint().width() > table.minimumWidth()
-    _resized(table, table.minimumWidth())
-    assert table.horizontalScrollBar().maximum() == 0
+    """At its least width a table needs no sideways scrolling, also when its rows pass the cap and a vertical bar shows."""
+    few = _at_least_width(qtbot, TABLE_MAX_ROWS)
+    many = _at_least_width(qtbot, TABLE_MAX_ROWS + 1)
+    assert (few[:2], many[:2], many[2] > few[2]) == ((False, True), (True, True), True)
+
+
+def test_a_drag_back_restores_the_floor(qtbot: QtBot) -> None:
+    """Dragged below its floor and back, a column is again never narrowed below its title."""
+    table = job_table(qtbot)
+    header = table.horizontalHeader()
+    _resized(table, NARROW_WIDTH)
+    floor = header.sectionSize(FILE_STATUS_COLUMN)
+    _resized(table, TABLE_WIDTH)
+    header.resizeSection(FILE_STATUS_COLUMN, header.minimumSectionSize())
+    header.resizeSection(FILE_STATUS_COLUMN, DRAGGED_WIDTH)
+    _resized(table, NARROW_WIDTH)
+    assert header.sectionSize(FILE_STATUS_COLUMN) == floor

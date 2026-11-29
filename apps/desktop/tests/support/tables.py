@@ -21,6 +21,8 @@ TABLE_HEIGHT = 600
 # Extra width per cell and header section that makes the job table as wide as on Windows CI
 # (1307 px of columns in a 984 px viewport), in pixels.
 WINDOWS_PADDING = 80
+# No padding: plain Fusion.
+NO_PADDING = 0
 # What the padded style widens: cells and header sections.
 PADDED_KINDS = frozenset((QStyle.ContentsType.CT_ItemViewItem, QStyle.ContentsType.CT_HeaderSection))
 
@@ -80,12 +82,14 @@ def job_rows() -> list[list[str]]:
     ]
 
 
-def job_table(qtbot: QtBot, *, padding: int | None = None) -> RowTable:
+def job_table(qtbot: QtBot, *, padding: int | None = NO_PADDING, fit: bool = False) -> RowTable:
     """Return the job page's table with 32 long paths, shown at a normal window's size.
 
-    `padding`: drawn with a `PaddedStyle` of that padding (deterministic sizes); None: the native style.
+    `padding`: drawn with a `PaddedStyle` of that padding (Fusion: the same sizes on every
+    platform); None: the native style. `fit`: the table fits its rows (`fit_rows`).
     """
-    table = row_table(list(JOB_COLUMNS), None, stretch=PATH_COLUMN, middle=frozenset((FILE_COLUMN, PATH_COLUMN)))
+    middle = frozenset((FILE_COLUMN, PATH_COLUMN))
+    table = row_table(list(JOB_COLUMNS), None, stretch=PATH_COLUMN, middle=middle, fit=fit)
     if padding is not None:
         padded(table, padding)
     qtbot.addWidget(table)
