@@ -33,8 +33,12 @@ WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 CI = WORKFLOWS / "ci.yml"
 # The desktop release workflow.
 RELEASE_DESKTOP = WORKFLOWS / "release-desktop.yml"
+# The worker image workflow.
+RELEASE_WORKER = WORKFLOWS / "release-worker.yml"
 # Encoding of the workflow files.
 ENCODING = "utf-8"
+# The prefix that turns a paths pattern into an exclusion.
+NEGATION = "!"
 # The filter that every target's filter includes (shared configuration).
 SHARED_FILTER = "shared"
 # The label that makes a pull request build the desktop release.
@@ -345,6 +349,31 @@ def test_a_label_starts_a_pull_request_run() -> None:
     pull_request = load(RELEASE_DESKTOP)["on"]["pull_request"]
     assert "labeled" in pull_request["types"]
     assert "paths" not in pull_request
+
+
+def test_release_worker_ignores_test_only_changes() -> None:
+    """Pull requests and pushes skip the image build for tests, which `.dockerignore` keeps out of the image."""
+    triggers = load(RELEASE_WORKER)["on"]
+    patterns = triggers["pull_request"]["paths"]
+    assert triggers["push"]["paths"] == patterns
+    ignored = (REPO_ROOT / ".dockerignore").read_text(encoding=ENCODING).splitlines()
+    rows = [
+        ("apps/worker/**", "!apps/worker/tests/**", "apps/*/tests"),
+        ("packages/contracts/**", "!packages/contracts/tests/**", "packages/*/tests"),
+    ]
+    assert [negation for _, negation, _ in rows] == [pattern for pattern in patterns if pattern.startswith(NEGATION)]
+    for positive, negation, ignore_line in rows:
+        assert {positive, negation} <= set(patterns)
+        assert patterns.index(positive) < patterns.index(negation), "a negation only narrows the patterns before it"
+        assert ignore_line in ignored
+
+
+def test_ci_filters_have_no_negations() -> None:
+    """The tests of the worker and contracts run in `ci.yml` on their own changes, so its filters negate nothing."""
+    negated = [
+        pattern for patterns in ci_filters().values() for pattern in flattened(patterns) if pattern.startswith(NEGATION)
+    ]
+    assert not negated
 
 
 def test_every_release_job_waits_for_scope() -> None:
