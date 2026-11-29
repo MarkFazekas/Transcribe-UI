@@ -33,6 +33,14 @@ concurrency:
 env:
   LOCAL_IMAGE: transcribe-ui-worker:ci
   IMAGE_ARCHIVE: image.tar.zst
+  # jq filter: true for a manifest whose layers are all zstd. The image is published with zstd
+  # layers, which Docker unpacks faster than gzip (research/runpod.md §11, A26).
+  ZSTD_MANIFEST: >-
+    (.layers | length > 0) and
+    all(.layers[]; .mediaType == "application/vnd.oci.image.layer.v1.tar+zstd")
+  # skopeo, run from its official image: the runner's packaged skopeo (1.13) talks to the Docker
+  # daemon with API 1.22, which Docker 25 and later refuse.
+  SKOPEO_IMAGE: quay.io/skopeo/stable:v1.24.1-immutable@sha256:81a8d4265c339539cba229459fdc4cb3580e1d2c2cb4285271c75adaa0fcb9b5
   PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
 
 jobs:
@@ -63,6 +71,19 @@ jobs:
           df -h /
       - name: Smoke test (entry, worker with the fake engine, self-termination)
         run: uv run scripts/smoke_worker_image.py "$LOCAL_IMAGE"
+      - name: Check the zstd conversion the publish job does (to a local OCI layout, no push)
+        run: |
+          docker buildx prune --all --force
+          mkdir -p "$RUNNER_TEMP/oci"
+          skopeo() {
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$RUNNER_TEMP/oci:/oci" \
+              "$SKOPEO_IMAGE" "$@"
+          }
+          skopeo copy --format oci --dest-compress-format zstd --dest-compress-level 3 \
+            "docker-daemon:$LOCAL_IMAGE" oci:/oci/image:ci
+          skopeo inspect --raw oci:/oci/image:ci | jq -e "$ZSTD_MANIFEST"
+          sudo rm -rf "$RUNNER_TEMP/oci"
+          df -h /
       - id: meta
         name: Tag values
         run: |
@@ -106,9 +127,34 @@ jobs:
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Tag and push
+      # `docker push` would push gzip layers; skopeo compresses the smoke-tested image's layers
+      # with zstd (the daemon holds them uncompressed, so the pushed digests are new; the layer
+      # contents are the same). The other tags are registry-side copies of the same manifest.
+      # Revert path: `docker tag` + `docker push` per tag (gzip), plans/m8.md M8.11.
+      - name: Push with zstd layers, then check the pushed tags (zstd layers, one digest)
         run: |
-          for tag in "sha-$SHORT_SHA" "schema-$SCHEMA_MAJOR" latest; do
-            docker tag "$LOCAL_IMAGE" "$REPOSITORY:$tag"
-            docker push "$REPOSITORY:$tag"
+          # The Docker Hub login of the previous step, read-only; never printed.
+          skopeo() {
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$HOME/.docker/config.json:/auth.json:ro" "$SKOPEO_IMAGE" "$@" --authfile /auth.json
+          }
+          first="docker://docker.io/$REPOSITORY:sha-$SHORT_SHA"
+          skopeo copy --format oci --dest-compress-format zstd --dest-compress-level 3 \
+            "docker-daemon:$LOCAL_IMAGE" "$first"
+          for tag in "schema-$SCHEMA_MAJOR" latest; do
+            skopeo copy --preserve-digests "$first" "docker://docker.io/$REPOSITORY:$tag"
           done
+          digests=()
+          for tag in "sha-$SHORT_SHA" "schema-$SCHEMA_MAJOR" latest; do
+            ref="docker://docker.io/$REPOSITORY:$tag"
+            if ! skopeo inspect --raw "$ref" | jq -e "$ZSTD_MANIFEST" > /dev/null; then
+              echo "$tag: the pushed manifest does not have only zstd layers"
+              exit 1
+            fi
+            digests+=("$(skopeo inspect --format '{{.Digest}}' "$ref")")
+            echo "$tag: ${digests[-1]}"
+          done
+          if [ "$(printf '%s\n' "${digests[@]}" | sort -u | wc -l)" != 1 ]; then
+            echo "the tags point to different manifests"
+            exit 1
+          fi

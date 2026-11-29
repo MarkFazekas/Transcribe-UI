@@ -2798,7 +2798,16 @@ How names are compared (sidecar stems, selection paths) is the path-flavour rule
   and the entry runs as `tini -- transcribe-worker-entry`. Both base images are pinned by digest.
 - The CI image build frees runner disk space first (the image is roughly 10 GB).
 - Published to public Docker Hub as `markfazekasgh/transcribe-ui-worker` by CI with tags
-  `sha-<short>`, `latest` and `schema-<contracts major>`. The desktop app uses the
+  `sha-<short>`, `latest` and `schema-<contracts major>`, as an OCI image with zstd layers
+  (A26): Docker unpacks them about 2.5 times faster than gzip with Go's decompressor
+  (`research/runpod.md` §11), and pulls them from Docker Engine 23.0.0 on. `docker push` is not
+  used: the push job copies the smoke-tested image from the Docker daemon with `skopeo copy
+  --format oci --dest-compress-format zstd` to `sha-<short>` (skopeo from its official image,
+  pinned by digest, since the runner's packaged skopeo cannot talk to Docker 25+), copies that
+  manifest to the other two tags, and fails unless all three read back with only zstd layers and
+  one digest. The build job runs the same conversion into a local OCI layout on every run. The
+  pushed digest is new (skopeo compresses the daemon's uncompressed layers); nothing pins it.
+  The desktop app uses the
   `schema-<major>` tag of the contracts version it was built with, so it always gets a
   compatible worker even when a desktop-only change did not rebuild the image.
 

@@ -242,25 +242,35 @@ the log does not say [?].
   otherwise Go's `compress/gzip`; zstd layers through `github.com/klauspost/compress/zstd`
   in-process. Moby picks the decompressor by the stream's magic bytes, on a pull and on
   `docker load` alike.
-- [V] Docker Engine pulls zstd layers since 23.0 (moby#41759, moby#42862 in the Moby 23.0.1
-  release notes, Mirantis). Older engines with the classic store download them and then fail
-  with "invalid tar header" (Crusoe).
-- [I] `docker push` from the classic store pushes gzip layers (search summaries of moby/docs
-  issues, not read directly), so a zstd image has to be pushed some other way:
+- [V] Docker Engine pulls zstd layers since 23.0.0 ("Add support for pulling zstd compressed
+  layers", moby#41759, moby#42862, in the 23.0.0 section of Docker's release notes; Mirantis
+  lists the same change in MCR 23.0.1, its first 23.0 release). Older engines with the classic
+  store download them and then fail with "invalid tar header" (Crusoe).
+- Ways to publish zstd layers:
   - [V] BuildKit's image exporter takes `compression=zstd`, `compression-level`,
     `force-compression` and `oci-mediatypes` (Docker docs, "Image and registry exporters").
   - [V] `skopeo copy` takes `--dest-compress-format zstd`, `--dest-compress-level` and
     `--format oci`, and reads from the `docker-daemon:` transport (skopeo-copy(1), skopeo(1)).
+    GitHub's `ubuntu-24.04` runner image ships Skopeo 1.13.3 (runner-images readme), which is
+    not usable with `docker-daemon:`: skopeo hard-coded Docker API 1.22 for that transport until
+    later releases, and Docker 25 and later refuse API versions below 1.24 ("client version 1.22
+    is too old"; openSUSE progress #163553, opendev zuul-jobs commit 9519fafd). The release
+    therefore runs skopeo from its official image (`quay.io/skopeo/stable`, pinned by digest)
+    with the Docker socket mounted.
     [I] An image read from `docker-daemon:` has uncompressed layers, so skopeo compresses each
     one: the pushed blobs and manifest digest differ from the smoke-tested archive's, while the
     layer DiffIDs (the unpacked content) stay the same.
+  - [I] Whether `docker push` from the classic store can push zstd at all (search summaries say
+    it pushes gzip only) no longer matters: the release pushes with skopeo and then checks the
+    pushed manifest's layer media types (architecture §5.1).
 - [V] containerd unpacks zstd since 1.5 and, by default, one layer at a time. Vendor benchmark
   (Crusoe, containerd 2.2, 13 GB image): cold pull 184 s with gzip, 95 s with zstd.
 - [?] Runpod's host runtime: not documented. The pod log's "Extracting" / "Pull complete" lines
   are Docker's pull progress, so the hosts run Docker; its version, its image store and whether
   `unpigz` is installed are unknown, and may differ between hosts.
-- [?] Docker Hub serving OCI manifests with zstd layers for this repository: not tried (Docker
-  Hub accepts OCI media types).
+- [?] Docker Hub serving OCI manifests with zstd layers for this repository: not tried yet (Docker
+  Hub accepts OCI media types); the first release with skopeo shows it, since its check reads
+  the pushed manifests back.
 
 ### Measurements
 
@@ -322,4 +332,6 @@ the archive to Docker's disk first (measured separately per variant).
 https://docs.runpod.io/release-notes ; https://api.runpod.io/v2/openapi.json ; https://docs.runpod.io/api-reference-v2/migrate-from-v1.md ; https://docs.runpod.io/api-reference/overview ; https://docs.runpod.io/pods/manage-pods ; https://docs.runpod.io/pods/references/environment-variables ; https://docs.runpod.io/pods/pricing ; https://docs.runpod.io/pods/storage/types ; https://docs.runpod.io/storage/globalvolume/overview.md ; https://docs.runpod.io/storage/globalvolume/globalvolume-pods.md ; https://docs.runpod.io/pods/templates/secrets ; https://docs.runpod.io/pods/configuration/use-ssh ; https://docs.runpod.io/references/gpu-types.md ; https://docs.runpod.io/runpodctl/reference/runpodctl-pod.md ; https://runpod.io/blog/deploy-when-available-is-now-ga ; https://www.runpod.io/pricing ; https://hub.docker.com/v2/repositories/runpod/pytorch/tags ; https://github.com/SYSTRAN/faster-whisper
 https://github.com/huggingface/transformers/blob/v4.57.6/src/transformers/modeling_utils.py ; https://github.com/moby/go-archive/blob/main/compression/compression.go ; https://docs.mirantis.com/mcr/23.0/release-notes/23-0-1.html ; https://docs.docker.com/engine/release-notes/23.0/ ; https://www.crusoe.ai/resources/blog/your-container-image-pull-isnt-slow-because-of-the-network
 https://docs.docker.com/build/exporters/image-registry/ ; https://github.com/containers/skopeo/blob/main/docs/skopeo-copy.1.md ; https://github.com/containers/skopeo/blob/main/docs/skopeo.1.md
+https://raw.githubusercontent.com/actions/runner-images/main/images/ubuntu/Ubuntu2404-Readme.md
+https://progress.opensuse.org/issues/163553 ; https://opendev.org/zuul/zuul-jobs/commit/9519fafd102017e54f4d543f25ca4398f1ec67b8
 Note: fetched pages contained embedded instructions addressed to AI agents (submit feedback to docs tool); ignored.

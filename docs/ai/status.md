@@ -32,11 +32,11 @@ the status change on the current branch. On a merge conflict in this file, re-de
   M8.7's look.
 - M8.11 (worker pod start-up, `plans/m8.md`) on `perf/m8.11-worker-image`: part 1 (the
   duplicate Hungarian weights dropped) and the measurements (`research/runpod.md` §11) are
-  built; part 2 (zstd layers) waits for A26. The architect's next Runpod run tests the image.
+  built; part 2 (publishing with zstd layers, A26) is built. The architect's full test (the next
+  Runpod run) checks both.
 
 ## Waiting on humans
 
-- A26 (zstd layers for the worker image; proposed default: option 1, publish with zstd).
 - The architect runs the M8 manual acceptance on Windows (A24) after M8.6, with the files of
   the latest release; M8 is marked built after it. M5 and M6 are built.
 
