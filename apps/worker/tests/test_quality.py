@@ -28,6 +28,16 @@ THAI = (
 )
 # Words of the filler text (more than three windows).
 FILLER_WORDS = 300
+# A sung word's repetitions in one segment.
+SUNG = 12
+# CJK unified ideographs: the first, a step co-prime to the span, and the span drawn from.
+CJK_FIRST = 0x4E00
+CJK_STEP = 7919
+CJK_SPAN = 20000
+# Characters coded in one byte before the escape (`subtitles.constants.RELABEL_ONE_BYTE_CODES`).
+ONE_BYTE_CODES = 255
+# "Thank you for watching" in Japanese, a common hallucination over silence.
+JAPANESE_THANKS = "ご視聴ありがとうございました。"
 # A text of distinct "words" (no repeat at all), and a loop phrase.
 DISTINCT = " ".join(hashlib.sha256(str(number).encode()).hexdigest()[:6] for number in range(FILLER_WORDS))
 LOOP = "thank you so much for watching "
@@ -74,12 +84,32 @@ def test_apostrophes_and_hyphens_stay_in_words() -> None:
 
 
 def test_a_segment_loop_is_reported_once() -> None:
-    """Segments that repeat a word loop are one segment finding, not a word finding per segment; `total` counts."""
+    """A run of segments is one finding; a word loop inside it once, from its first segment; `total` counts."""
     looping = "no no no no"
     checks = check(_transcript("Hi.", looping, looping, looping, "Bye. Bye. Bye. Bye."))
-    found = [(each.kind, each.text, each.count) for each in checks.repeats]
-    assert found == [("words", "bye", 4), ("segments", "no no no no", 3)]
+    found = [(each.kind, each.text, each.count, each.segment_index) for each in checks.repeats]
+    assert found == [("words", "no", 4, 1), ("words", "bye", 4, 4), ("segments", "no no no no", 3, 1)]
     assert checks.total == len(found)
+
+
+def test_a_long_word_loop_inside_a_short_segment_run() -> None:
+    """Three segments of 'la' twelve times: the word loop is reported too, so the desktop can judge it."""
+    sung = " ".join(repeat("la", SUNG))
+    found = [(each.kind, each.count) for each in check(_transcript(sung, sung, sung)).repeats]
+    assert found == [("words", SUNG), ("segments", 3)]
+
+
+def test_cjk_text_with_many_characters_is_no_loop() -> None:
+    """A window of 500 distinct CJK characters (beyond one byte's codes) reads as ordinary text."""
+    distinct = "".join(chr(CJK_FIRST + number * CJK_STEP % CJK_SPAN) for number in range(COMPRESSION_WINDOW_CHARS))
+    assert len(set(distinct)) > ONE_BYTE_CODES
+    assert _ratio(distinct) < LOOP_LIMIT
+
+
+def test_a_cjk_loop_compresses() -> None:
+    """A hallucinated Japanese phrase over and over reads as a loop."""
+    looping = "".join(repeat(JAPANESE_THANKS, COMPRESSION_WINDOW_CHARS // len(JAPANESE_THANKS) + 1))
+    assert _ratio(looping[:COMPRESSION_WINDOW_CHARS]) > LOOP_LIMIT
 
 
 def test_huge_transcripts_stay_cheap() -> None:

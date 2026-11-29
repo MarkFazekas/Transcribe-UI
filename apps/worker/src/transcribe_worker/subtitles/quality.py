@@ -3,8 +3,7 @@
 The checks look for the usual Whisper failures (repetition loops, phrases hallucinated over
 silence or music) but decide nothing: the worker reports what repeats in a row and the text's
 highest compression ratio (counted per character, so every script compares alike), and the
-desktop judges them with its own thresholds, so careful mode
-is only ever the user's choice.
+desktop judges them with its own thresholds, so careful mode is only ever the user's choice.
 """
 
 import unicodedata
@@ -45,16 +44,16 @@ def check(transcript: Transcript) -> TranscriptChecks:
 
     Repeats are runs of at least MIN_REPORTED_REPEATS: consecutive segments with the same text
     (empty segments in between do not count), and a word or phrase of up to MAX_NGRAM_WORDS
-    words repeated in a row inside one segment (not inside a reported segment run, which would
-    repeat it once per segment). At most MAX_REPORTED_REPEATS are reported, the most repetitions
+    words repeated in a row inside one segment (inside a reported segment run only in its first
+    segment, not once per segment). At most MAX_REPORTED_REPEATS are reported, the most repetitions
     first; `total` counts them all.
     """
     segments = transcript.segments
     keys = [_key(segment.text) for segment in segments]
     runs = list(_segment_runs(keys))
-    in_runs = {index for indexes in runs for index in indexes}
+    repeated = {index for indexes in runs for index in indexes[1:]}
     found = [_segment_finding(indexes, keys, segments) for indexes in runs]
-    found.extend(_word_repeats(segments, keys, in_runs))
+    found.extend(_word_repeats(segments, keys, repeated))
     repeats = sorted(found, key=_rank)[: constants.MAX_REPORTED_REPEATS]
     ratio = _compression_ratio(transcript.text)
     return TranscriptChecks(repeats=tuple(repeats), total=len(found), compression_ratio=ratio)
@@ -151,7 +150,7 @@ def _word_repeats(
     keys: Sequence[str],
     skipped: set[int],
 ) -> Iterator[RepeatFinding]:
-    """Yield the word and phrase repeats of every segment outside `skipped` (the reported segment runs)."""
+    """Yield the word and phrase repeats of every segment outside `skipped` (the later segments of a run)."""
     for index, key in enumerate(keys):
         if index in skipped:
             continue
