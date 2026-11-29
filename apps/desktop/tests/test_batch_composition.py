@@ -98,6 +98,9 @@ def test_create_and_edit_keep_the_composition(tmp_path: Path, ports: PortsFactor
         run_ok(leg, json.dumps({"action": "edit_batch", "batch_id": FIRST_BATCH_ID, **edited_fields}))
         stored = _stored(leg)
         scanned = (ItemLanguages(path=_item_path(leg, PODCAST), languages=(EN,)),)
+        if own_path == PODCAST_RESPELLED:
+            # Not vacuous: the request spells the file otherwise than the scan.
+            assert scanned[0].path != own_path
         assert stored == _selection(leg, edited_fields, scanned)
         # "Edit selection": the stored composition sent back as it is gives the same batch again.
         reopened_fields = stored.model_dump(mode="json")

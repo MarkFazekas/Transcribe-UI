@@ -280,7 +280,7 @@
         },
         "careful_paths": {
           "default": [],
-          "description": "Single files to transcribe in careful mode, each path exactly as the scan reported it.",
+          "description": "Single files to transcribe in careful mode, each path as the scan reported it, or any spelling the path rule treats as the same file; they are stored as the scan spells them.",
           "items": {
             "$ref": "#/$defs/LocalPath"
           },
@@ -489,7 +489,7 @@
         },
         "careful_paths": {
           "default": [],
-          "description": "Single files to transcribe in careful mode, each path exactly as the scan reported it.",
+          "description": "Single files to transcribe in careful mode, each path as the scan reported it, or any spelling the path rule treats as the same file; they are stored as the scan spells them.",
           "items": {
             "$ref": "#/$defs/LocalPath"
           },
@@ -767,7 +767,7 @@
         },
         "path": {
           "$ref": "#/$defs/LocalPath",
-          "description": "The file's path exactly as the scan reported it."
+          "description": "The file's path as the scan reported it, or any spelling the path rule treats as the same file (on Windows: another case or separator); it is stored as the scan spells it."
         }
       },
       "required": [

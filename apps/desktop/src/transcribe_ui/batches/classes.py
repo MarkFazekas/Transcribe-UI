@@ -49,7 +49,12 @@ type TargetLanguages = Annotated[tuple[WhisperLanguage, ...], Field(min_length=1
 class ItemLanguages(FrozenModel):
     """Target languages of one selected file, instead of the batch's languages."""
 
-    path: LocalPath = Field(description="The file's path exactly as the scan reported it.")
+    path: LocalPath = Field(
+        description=(
+            "The file's path as the scan reported it, or any spelling the path rule treats as the same file"
+            " (on Windows: another case or separator); it is stored as the scan spells it."
+        ),
+    )
     languages: TargetLanguages
 
     @model_validator(mode="after")
@@ -81,7 +86,10 @@ class BatchComposition(FrozenModel):
     )
     careful_paths: tuple[LocalPath, ...] = Field(
         default=(),
-        description="Single files to transcribe in careful mode, each path exactly as the scan reported it.",
+        description=(
+            "Single files to transcribe in careful mode, each path as the scan reported it, or any spelling the"
+            " path rule treats as the same file; they are stored as the scan spells them."
+        ),
     )
     confirm_existing_languages: bool = Field(
         default=False,
