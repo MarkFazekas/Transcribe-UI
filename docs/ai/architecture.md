@@ -3765,7 +3765,9 @@ next step are in `docs/ai/status.md`.
   §7 "First approved Runpod run" (whether the pod-scoped key deletes its own pod decides if a
   separate pods-only key is passed, §5.2; PID 1 restart behaviour; these include items 1-4 of
   `research/runpod.md` "Items to test with a real key"). Deferred until everything else works
-  (architect); it still needs the architect present and their go.
+  (architect); it still needs the architect present and their go. The architect's runs from
+  the desktop app (requirements "Careful mode and the worker log" and "Layout, tables and the
+  cloud run's clock") ran the worker on Runpod, but these checks are not recorded as verified.
 - **M5** (built; planned in `plans/m5.md`): Desktop backend: façade,
   discovery and selection, batches, conversion and resumable R2 upload, credentials, worker
   launch and monitoring, download and placement, retry and cloud cleanup (§3.1-3.7).
@@ -3774,14 +3776,15 @@ next step are in `docs/ai/status.md`.
 - **M7**: End-to-end run from the desktop app, with the architect present.
 - **M8** (planned in `plans/m8.md`): Desktop release: `release-desktop.yml` builds the GUI
   and the CLI for each of the four platforms, eight files (§8: one-file executables, the
-  macOS GUI an `.app` in a `.dmg` per A23; built and smoke-tested since M8.1, published as a
-  GitHub pre-release with the FFmpeg source on every relevant push to `main` since M8.5
-  **(built)**), each bundling the static LGPL ffmpeg and ffprobe (M8.2 **(built)**) and its
-  third-party notices, with the app icon (M8.3 **(built)**); both builds are smoke-tested
-  (CLI `--version`, GUI offscreen start and quit, and on Linux the CLI's `--help` with
-  `LANGUAGE=hu` showing an app help text in Hungarian) and bundle the `.mo` catalogs (§3.1
-  "Language of the texts"). M8.5 publishes the first pre-release; M8 is marked **(built)**
-  only after the architect's Windows acceptance (A24) of its files, which follows M8.6.
+  macOS GUI an `.app` in a `.dmg` per A23; built and smoke-tested since M8.1
+  **(built)**, published as a GitHub pre-release with the FFmpeg source on every relevant push
+  to `main` since M8.5 **(built)**), each bundling the static LGPL ffmpeg and ffprobe (M8.2
+  **(built)**) and its third-party notices, with the app icon (M8.3 **(built)**); both builds
+  are smoke-tested (CLI `--version`, GUI offscreen start and quit, and on Linux the CLI's
+  `--help` with `LANGUAGE=hu` showing an app help text in Hungarian) and bundle the `.mo`
+  catalogs (§3.1 "Language of the texts"), the macOS GUI shaped per A23 (M8.4 **(built)**).
+  M8 is marked **(built)** only after the architect's Windows acceptance (A24) of its files,
+  which follows its parts.
 - **M8.7** (part of M8, `plans/m8.md`; **(built)**): appearance from the architect's Windows
   trial: the accent colour on primary buttons and the selected navigation item, accent-tinted
   backgrounds, the `appearance` setting applied live (§3.1 "GUI", "Appearance").
@@ -3800,15 +3803,16 @@ next step are in `docs/ai/status.md`.
   architect's Windows trial (§3.1 "GUI", "Shell" and "Step header").
 - **M8.13** (part of M8, `plans/m8.md`; **(built)**): an editable job name, by default the
   scan folder's name after the creation date (§3.3 "Names", §3.1 "Jobs").
-- **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5 and M8.7): README for users (with
-  `docs/cli.md`) and screenshots from a script that renders the GUI offscreen
-  (`scripts/screenshots.py`, `tooling.md` "User docs and screenshots") **(built)**; the
-  architect's Windows acceptance (A24) of the latest release's files follows it and marks M8
-  built.
+- **M8.6** (part of M8, `plans/m8.md`; **(built)**): README for users (with `docs/cli.md`) and
+  screenshots from a script that renders the GUI offscreen (`scripts/screenshots.py`,
+  `tooling.md` "User docs and screenshots").
 - **M8.9** (part of M8, `plans/m8.md`; **(built)**): careful mode only by the user's choice: the worker
   reports repeats instead of re-running (contracts 1.2), the job page advises a careful retry
   from them, New job starts chosen files carefully; a clearer worker log (§3.3, §5.3). The
   architect's next Runpod run verifies its worker image.
+- **M8.11** (part of M8, `plans/m8.md`; **(built)**): worker pod start-up: the image is
+  published with zstd layers and without the duplicate Hungarian alignment weights (§5.1).
+  The architect's next Runpod run verifies it.
 - **M9** (not planned yet; no plan file; requirements "Architecture and code quality", S3
   compatibility): storage on S3-compatible services beyond Cloudflare R2. Comes before MCP.
   - Today only R2 is built and tested. Both sides sign with the region `auto`, which AWS S3
