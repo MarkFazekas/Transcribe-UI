@@ -1,10 +1,14 @@
-"""The check runner: the steps of `--only lint` / `--only test` and the slowest-tests report."""
+"""The check runner: the steps of `--only lint` / `--only test`, `--split` and the slowest-tests report."""
 
+import argparse
+
+import pytest
 from check import (
     MYPY_PLATFORMS,
     PARALLEL_ARGS,
     PYTEST_TITLE,
     Part,
+    Split,
     StepOutcome,
     Target,
     build_steps,
@@ -53,6 +57,29 @@ def test_only_the_long_suites_run_on_xdist_workers() -> None:
 
     assert [" ".join(PARALLEL_ARGS) in command for command in commands] == [True, True, False]
     assert all("--durations=10" in command for command in commands)
+
+
+def test_split_runs_one_shard_by_the_durations_file() -> None:
+    """`--split 2/3` passes pytest-split's group, splits and the durations file in the test folder."""
+    test_only = frozenset((Part.TEST,))
+    whole = build_steps(DESKTOP, fix=False, parts=test_only)[0].argv
+    shard = build_steps(DESKTOP, fix=False, parts=test_only, split=Split.parse("2/3"))[0].argv
+
+    assert "--splits" not in whole
+    assert shard[-1] == whole[-1] == "apps/desktop/tests"
+    assert " --splits 3 --group 2 --durations-path apps/desktop/tests/.test_durations " in " ".join(shard)
+
+
+@pytest.mark.parametrize("text", ["2", "0/2", "3/2", "a/2", "1/", "-1/2", "²/2", "1/²"])
+def test_split_must_be_a_shard_of_its_splits(text: str) -> None:
+    """Only `N/M` with 1 <= N <= M is a shard."""
+    with pytest.raises(argparse.ArgumentTypeError, match="expected N/M"):
+        Split.parse(text)
+
+
+def test_split_parses_group_and_splits() -> None:
+    """`1/2` is the first of two shards."""
+    assert Split.parse("1/2") == Split(1, 2)
 
 
 def test_mypy_platforms_only_where_code_branches() -> None:
