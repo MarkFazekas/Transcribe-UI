@@ -8,7 +8,9 @@ scheme, and a narrow bar cuts its titles instead of widening the window. The sta
 dialogs put their header last.
 """
 
+from collections.abc import Iterator
 from contextlib import ExitStack
+from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QRect
@@ -19,7 +21,7 @@ from pytestqt.qtbot import QtBot
 from support.actions import scenario_batch_id
 from support.flow_window import navigate
 from support.gated import wait_for
-from support.step_window import READY, open_scenario_job, resize_window
+from support.step_window import READY, open_scenario_job, resize_window, scenario_window
 from transcribe_ui.api.classes import AppearanceChoice, AppearanceSetting
 from transcribe_ui.gui.application import use_appearance
 from transcribe_ui.gui.cloud.view import CloudPage
@@ -50,9 +52,10 @@ ACCENTS: tuple[Rgb, ...] = ((255, 235, 59), (0, 120, 212), (0, 40, 90), (0, 183,
 
 
 @pytest.fixture
-def window(scenario_window: MainWindow) -> MainWindow:
-    """Return the window over the seeded scenarios (`conftest.scenario_window`)."""
-    return scenario_window
+def window(qtbot: QtBot, tmp_path: Path) -> Iterator[MainWindow]:
+    """Return the window over the seeded scenarios (`support.step_window.scenario_window`)."""
+    with scenario_window(qtbot, tmp_path) as shown:
+        yield shown
 
 
 def _inner(widget: QWidget) -> QRect:

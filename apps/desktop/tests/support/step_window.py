@@ -1,6 +1,9 @@
 """The main window over the seeded scenarios, with the pages of a job's steps shown in turn (plan m8 M8.12)."""
 
 import sys
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QSize
@@ -10,6 +13,9 @@ from pytestqt.qtbot import QtBot
 
 from support.actions import scenario_batch_id
 from support.gated import WAIT_MS, wait_for
+from support.gui import window_over
+from support.jobs import scenario_ports
+from transcribe_ui.api.backend import Backend
 from transcribe_ui.gui.constants import PAGE_JOBS, PAGE_NEW_JOB
 from transcribe_ui.gui.jobs.view import JobsPage
 from transcribe_ui.gui.review.view import ReviewPage
@@ -19,6 +25,22 @@ from transcribe_ui.gui.steps.view import StepHeader
 
 # A job at step 3 (Transcription): two steps done, one current, one upcoming; its review shows Next.
 READY = "ready"
+
+
+@contextmanager
+def scenario_window(qtbot: QtBot, tmp_path: Path) -> Iterator[MainWindow]:
+    """Show the main window over a database of every scenario's batch (`support.actions`) for the block.
+
+    Its start-up steps are run; afterwards the calls still running are waited for and the
+    database is closed. A GUI test module's `window` fixture wraps it (the desktop `conftest.py`
+    stays free of Qt: the release's media tests load it on a runner without Qt's libraries).
+    """
+    ports = scenario_ports(tmp_path)
+    with closing(ports.state):
+        window = window_over(qtbot, Backend(ports), tmp_path)
+        window.context.hooks.run()
+        yield window
+        wait_for(qtbot, lambda: not window.busy())
 
 
 def jobs_of(window: MainWindow) -> JobsPage:

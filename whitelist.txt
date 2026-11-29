@@ -40,6 +40,7 @@ codeload
 codesign
 coeng
 combobox
+conftest
 copyfile
 copytree
 crb

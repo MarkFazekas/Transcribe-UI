@@ -11,6 +11,7 @@ Back and Next of the step bar.
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import override
 
 import pytest
@@ -28,7 +29,7 @@ from PySide6.QtWidgets import (
 from pytestqt.qtbot import QtBot
 
 from support.flow_window import navigate
-from support.step_window import least_size, screen_room, show_step_page, step_pages
+from support.step_window import least_size, scenario_window, screen_room, show_step_page, step_pages
 from transcribe_ui.gui.constants import (
     DEFAULT_WINDOW_SIZE,
     MINIMUM_WINDOW_SIZE,
@@ -70,9 +71,10 @@ MOST_TABS = 500
 
 
 @pytest.fixture
-def window(scenario_window: MainWindow) -> MainWindow:
-    """Return the window over the seeded scenarios (`conftest.scenario_window`)."""
-    return scenario_window
+def window(qtbot: QtBot, tmp_path: Path) -> Iterator[MainWindow]:
+    """Return the window over the seeded scenarios (`support.step_window.scenario_window`)."""
+    with scenario_window(qtbot, tmp_path) as shown:
+        yield shown
 
 
 class PaddedStyle(QProxyStyle):

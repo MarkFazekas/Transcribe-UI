@@ -6,7 +6,9 @@ It follows the job shown (another job, the review), the arrow keys reach it, and
 choice of Jobs (a click or Enter), All jobs and a deleted job remove it.
 """
 
+from collections.abc import Iterator
 from contextlib import ExitStack
+from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QRect, Qt
@@ -18,7 +20,7 @@ from pytestqt.qtbot import QtBot
 from support.actions import scenario_batch_id
 from support.flow_window import navigate
 from support.gated import wait_for
-from support.step_window import resize_window
+from support.step_window import resize_window, scenario_window
 from transcribe_ui.api.classes import AppearanceChoice, AppearanceSetting
 from transcribe_ui.gui.application import use_appearance
 from transcribe_ui.gui.constants import FALLBACK_ACCENT, MINIMUM_WINDOW_SIZE, PAGE_CLOUD, PAGE_JOBS
@@ -42,9 +44,10 @@ JOB_ROW = 2
 
 
 @pytest.fixture
-def window(scenario_window: MainWindow) -> MainWindow:
-    """Return the window over the seeded scenarios (`conftest.scenario_window`)."""
-    return scenario_window
+def window(qtbot: QtBot, tmp_path: Path) -> Iterator[MainWindow]:
+    """Return the window over the seeded scenarios (`support.step_window.scenario_window`)."""
+    with scenario_window(qtbot, tmp_path) as shown:
+        yield shown
 
 
 def _open(qtbot: QtBot, window: MainWindow, name: str) -> JobsPage:
