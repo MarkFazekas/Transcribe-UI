@@ -35,8 +35,8 @@ from transcribe_contracts.classes import (
     TranscriptionMode,
 )
 from transcribe_contracts.reading import read_batch_summary, read_job_result, read_run_status
+from transcribe_worker.engine import constants as engine_constants
 from transcribe_worker.engine.classes import Transcript
-from transcribe_worker.engine.constants import FAKE_BROKEN_FLAG_ENV
 from transcribe_worker.engine.host import EngineError, EngineProcess
 from transcribe_worker.pipeline.audio import AudioCache, DiskFullError, decode_to_wav
 from transcribe_worker.pipeline.config import R2Settings, WorkerConfig
@@ -77,6 +77,12 @@ SOURCE_RATE_HZ = 44100
 DECODED_FORMAT = (1, 2, 16000)
 CACHE_LIMIT_BYTES = 250
 CACHED_OBJECT_BYTES = 100
+# Logger of the per-job pipeline (the job's start and done lines).
+PROCESS_LOGGER = "transcribe_worker.pipeline.process"
+NORMAL: TranscriptionMode = "normal"
+CAREFUL: TranscriptionMode = "careful"
+# The fake engine's loop segment as a repeat reports it (case-folded, punctuation dropped).
+LOOP_KEY = "thank you for watching"
 
 
 class OutageError(ConnectionError):
@@ -93,7 +99,7 @@ class Source:
 
     script: bytes
     languages: tuple[str, ...] = (ENGLISH,)
-    mode: TranscriptionMode = "normal"
+    mode: TranscriptionMode = NORMAL
 
 
 SPEECH_SOURCE = Source(SPEECH)
@@ -246,7 +252,7 @@ def job_result(batch_id: str, item_id: str, run_id: str) -> JobResult:
         batch_id=batch_id,
         item_id=item_id,
         language=ENGLISH,
-        mode="normal",
+        mode=NORMAL,
         run_id=run_id,
         status="no_speech",
         aligned=True,
@@ -254,7 +260,7 @@ def job_result(batch_id: str, item_id: str, run_id: str) -> JobResult:
         audio_duration_s=AUDIO_DURATION_S,
         started_at=START,
         finished_at=START,
-        engine=EngineInfo(name="fake", version="1", model="fake", compute_type="normal", batch_size=1),
+        engine=EngineInfo(name="fake", version="1", model="fake", compute_type=NORMAL, batch_size=1),
     )
 
 
@@ -361,15 +367,53 @@ def test_hung_job_times_out_engine_restarts(store: S3ObjectStore, config: Worker
     assert read_result(store, BATCH_A, healthy).status == OK
 
 
-def test_suspicious_output_is_redone_carefully(run_once: Callable[[], int], store: S3ObjectStore) -> None:
-    """A repetition loop triggers a careful re-run, whose settings are recorded."""
+def test_repetition_is_reported_not_redone(store: S3ObjectStore, config: WorkerConfig) -> None:
+    """Regression (M8.9): a repetition loop is reported with the result; nothing is re-run carefully."""
     looping = put_batch(store, BATCH_A, [Source(b"FAKE:loop")])[0]
+
+    assert run(store, config) == EXIT_OK
+
+    kept = read_result(store, BATCH_A, looping)
+    assert (kept.status, kept.mode, kept.engine.compute_type) == (OK, NORMAL, NORMAL)
+    found = () if kept.checks is None else kept.checks.repeats
+    repeats = [(finding.kind, finding.text, finding.count, finding.segment_index) for finding in found]
+    assert repeats == [("segments", LOOP_KEY, engine_constants.FAKE_LOOP_COUNT, 0)]
+    subtitle = read_subtitle(store, BATCH_A, looping)
+    assert (subtitle.count(engine_constants.FAKE_LOOP_TEXT), "Recovered text." in subtitle) == (1, False)
+
+
+def test_job_lines_are_logged(store: S3ObjectStore, config: WorkerConfig, caplog: pytest.LogCaptureFixture) -> None:
+    """Each job logs its forced language and mode when it starts, and one line when it is done; no re-run."""
+    put_batch(store, BATCH_A, [Source(b"FAKE:loop")])
+
+    with caplog.at_level(logging.INFO, logger=PROCESS_LOGGER):
+        run(store, config)
+
+    messages = [record.getMessage() for record in caplog.records if record.name == PROCESS_LOGGER]
+    assert not any("carefully" in message for message in messages)
+    assert any("language 'en' (forced, no detection), normal mode, 5 s of audio" in message for message in messages)
+    done = [message for message in messages if " done: ok, normal mode, 5 s of audio in " in message]
+    most = f"1 repeats reported, most: {LOOP_KEY!r} {engine_constants.FAKE_LOOP_COUNT}x in a row"
+    assert [most in message for message in done] == [True]
+
+
+def test_careful_job_runs_careful(run_once: Callable[[], int], store: S3ObjectStore) -> None:
+    """A job the user marked careful runs careful from the start; a failed job reports no checks."""
+    sources = [Source(b"FAKE:loop", mode=CAREFUL), Source(b"FAKE:loop"), Source(b"FAKE:fail")]
+    careful, normal, failing = put_batch(store, BATCH_A, sources)
 
     assert run_once() == EXIT_OK
 
-    redone = read_result(store, BATCH_A, looping)
-    assert (redone.status, redone.mode, redone.engine.compute_type) == (OK, "normal", "careful")
-    assert "Recovered text." in read_subtitle(store, BATCH_A, looping)
+    redone = read_result(store, BATCH_A, careful)
+    recovered = "Recovered text." in read_subtitle(store, BATCH_A, careful)
+    assert (redone.status, redone.mode, redone.engine.compute_type, recovered) == (OK, CAREFUL, CAREFUL, True)
+    assert redone.checks is not None
+    assert not redone.checks.repeats
+    compute_types = (
+        read_result(store, BATCH_A, normal).engine.compute_type,
+        read_result(store, BATCH_A, failing).checks,
+    )
+    assert compute_types == (NORMAL, None)
 
 
 def test_existing_results_are_kept(run_once: Callable[[], int], store: S3ObjectStore) -> None:
@@ -414,8 +458,8 @@ def test_done_and_unreadable_batches_are_skipped(run_once: Callable[[], int], st
 
     assert run_once() == EXIT_OK
 
-    assert store.list_keys(layout.results_prefix(BATCH_A)) == []
-    assert store.list_keys(layout.batch_prefix(BATCH_B)) == []
+    assert not store.list_keys(layout.results_prefix(BATCH_A))
+    assert not store.list_keys(layout.batch_prefix(BATCH_B))
 
 
 def test_without_a_lease_nothing_is_processed(run_once: Callable[[], int], store: S3ObjectStore) -> None:
@@ -566,7 +610,7 @@ def test_engine_that_cannot_restart_stops_the_run(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """After a crash the engine cannot start again: the run fails, later jobs stay open."""
-    monkeypatch.setenv(FAKE_BROKEN_FLAG_ENV, str(config.work_dir / "broken"))
+    monkeypatch.setenv(engine_constants.FAKE_BROKEN_FLAG_ENV, str(config.work_dir / "broken"))
     breaking, pending = put_batch(store, BATCH_A, [Source(b"FAKE:break"), SPEECH_SOURCE])
 
     assert run_once() == EXIT_FAILED
@@ -590,7 +634,7 @@ def test_backups_are_restored_before_the_engine_starts(
     put_batch(store, BATCH_B, [SPEECH_SOURCE])
     broken_flag = config.work_dir / "broken"
     broken_flag.touch()
-    monkeypatch.setenv(FAKE_BROKEN_FLAG_ENV, str(broken_flag))
+    monkeypatch.setenv(engine_constants.FAKE_BROKEN_FLAG_ENV, str(broken_flag))
 
     assert run_once() == EXIT_FAILED
 

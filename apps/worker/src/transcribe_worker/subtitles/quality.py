@@ -1,29 +1,35 @@
-"""Transcript quality: cleaning, and the checks that decide on a careful re-run (architecture §5.3).
+"""Transcript quality: cleaning, and the checks reported with each result (architecture §5.3).
 
-The checks look for the usual Whisper failures: empty output, repetition loops and
-hallucinated phrases repeated over silence or music. A false alarm only costs a re-run, so
-they lean towards flagging, but normal speech passes.
+The checks look for the usual Whisper failures (repetition loops, phrases hallucinated over
+silence or music) but decide nothing: the worker reports what repeats in a row and the text's
+highest compression ratio, and the desktop judges them with its own thresholds, so careful mode
+is only ever the user's choice.
 """
 
 import unicodedata
 import zlib
-from collections import Counter
 from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 from itertools import groupby
 from operator import itemgetter
 
+from transcribe_contracts.classes import RepeatFinding, RepeatKind, TranscriptChecks
 from transcribe_worker.engine.classes import Segment, Transcript
 from transcribe_worker.subtitles.constants import (
+    COMPRESSION_RATIO_DECIMALS,
     COMPRESSION_WINDOW_CHARS,
-    DOMINANT_MIN_COUNT,
-    DOMINANT_SEGMENT_SHARE,
+    ELLIPSIS,
     KEPT_MARK_CATEGORIES,
-    MAX_COMPRESSION_RATIO,
-    MAX_NGRAM_REPEATS,
     MAX_NGRAM_WORDS,
+    MAX_REPEAT_TEXT_CHARS,
+    MAX_REPORTED_REPEATS,
     MAX_SEGMENT_REPEATS,
     MIN_COMPRESSION_CHARS,
+    MIN_REPORTED_REPEATS,
 )
+
+# A run of one n-gram inside a segment's words: where it starts, its words and how often it repeats.
+type WordRun = tuple[int, int, int]
 
 
 def clean(transcript: Transcript) -> Transcript:
@@ -43,20 +49,19 @@ def clean(transcript: Transcript) -> Transcript:
     return transcript.model_copy(update={"segments": tuple(kept)})
 
 
-def find_problems(transcript: Transcript) -> tuple[str, ...]:
-    """Return why the (uncleaned) transcript looks like a Whisper failure; empty when it looks fine."""
-    text = transcript.text
-    if not text:
-        return ("empty output: no speech was recognised",)
-    all_keys = [_key(segment.text) for segment in transcript.segments]
-    keys = [key for key in all_keys if key]
-    problems = (
-        _compression_problem(text),
-        _run_problem(keys),
-        _dominance_problem(keys),
-        _ngram_problem(all_keys),
-    )
-    return tuple(problem for problem in problems if problem)
+def check(transcript: Transcript) -> TranscriptChecks:
+    """Return what repeats in the (uncleaned) transcript and its highest compression ratio.
+
+    Repeats are runs of at least MIN_REPORTED_REPEATS: consecutive segments with the same text
+    (empty segments in between do not count), and a word or phrase of up to MAX_NGRAM_WORDS
+    words repeated in a row inside one segment. At most MAX_REPORTED_REPEATS are reported, the
+    most repetitions first.
+    """
+    segments = transcript.segments
+    keys = [_key(segment.text) for segment in segments]
+    found = [*_segment_repeats(segments, keys), *_word_repeats(segments, keys)]
+    repeats = sorted(found, key=_rank)[:MAX_REPORTED_REPEATS]
+    return TranscriptChecks(repeats=tuple(repeats), compression_ratio=_compression_ratio(transcript.text))
 
 
 def _key(text: str) -> str:
@@ -75,13 +80,11 @@ def _is_word_char(char: str) -> bool:
     return char.isalnum() or unicodedata.category(char) in KEPT_MARK_CATEGORIES
 
 
-def _compression_problem(text: str) -> str | None:
+def _compression_ratio(text: str) -> float | None:
     if len(text) < MIN_COMPRESSION_CHARS:
         return None
-    ratio = max(_compression_ratio(window) for window in _windows(text))
-    if ratio <= MAX_COMPRESSION_RATIO:
-        return None
-    return f"the text compresses {ratio:.1f}x (limit {MAX_COMPRESSION_RATIO}): it repeats itself"
+    ratio = max(_window_ratio(window) for window in _windows(text))
+    return round(ratio, COMPRESSION_RATIO_DECIMALS)
 
 
 def _windows(text: str) -> Iterator[str]:
@@ -95,45 +98,99 @@ def _windows(text: str) -> Iterator[str]:
     yield text[-COMPRESSION_WINDOW_CHARS:]
 
 
-def _compression_ratio(text: str) -> float:
+def _window_ratio(text: str) -> float:
     encoded = text.encode()
     return len(encoded) / len(zlib.compress(encoded))
 
 
-def _run_problem(keys: Sequence[str]) -> str | None:
-    longest = (0, "")
-    for run_key, run in groupby(keys):
-        longest = max(longest, (len(list(run)), run_key))
-    count, key = longest
-    if count < MAX_SEGMENT_REPEATS:
-        return None
-    return f"the same segment text repeats {count} times in a row: {key!r}"
+def _segment_repeats(segments: Sequence[Segment], keys: Sequence[str]) -> Iterator[RepeatFinding]:
+    spoken = [(index, key) for index, key in enumerate(keys) if key]
+    for key, run in groupby(spoken, key=itemgetter(1)):
+        indexes = [index for index, _ in run]
+        if len(indexes) >= MIN_REPORTED_REPEATS:
+            words = max(1, len(key.split()))
+            found = _Run("segments", key, words, len(indexes), indexes[0])
+            yield found.finding(segments)
 
 
-def _dominance_problem(keys: Sequence[str]) -> str | None:
-    if not keys:
-        return None
-    key, count = Counter(keys).most_common(1)[0]
-    if count < DOMINANT_MIN_COUNT or count <= len(keys) * DOMINANT_SEGMENT_SHARE:
-        return None
-    return f"one segment text makes up {count} of {len(keys)} segments: {key!r}"
+def _word_repeats(segments: Sequence[Segment], keys: Sequence[str]) -> Iterator[RepeatFinding]:
+    for index, key in enumerate(keys):
+        words = key.split()
+        for start, size, count in _word_runs(words):
+            text = " ".join(_ngram(words, start, size))
+            yield _Run("words", text, size, count, index).finding(segments)
 
 
-def _ngram_problem(keys: Sequence[str]) -> str | None:
-    for number, key in enumerate(keys, start=1):
-        ngram = _repeated_ngram(key.split())
-        if ngram is not None:
-            return f"segment {number} repeats {ngram!r} {MAX_NGRAM_REPEATS} or more times in a row"
-    return None
+def _word_runs(words: Sequence[str]) -> Iterator[WordRun]:
+    """Yield the runs of a repeated n-gram, left to right and not overlapping.
+
+    At each position the run covering the most words wins, the shortest n-gram on a tie, so
+    "no no no no no no" is 'no' six times, not 'no no' three times.
+    """
+    position = 0
+    while position < len(words):
+        best = _best_run(words, position)
+        if best is None:
+            position += 1
+            continue
+        size, count = best
+        yield position, size, count
+        position += size * count
 
 
-def _repeated_ngram(words: Sequence[str]) -> str | None:
-    """Return the first n-gram (up to MAX_NGRAM_WORDS words) repeated MAX_NGRAM_REPEATS times in a row."""
+def _best_run(words: Sequence[str], start: int) -> tuple[int, int] | None:
+    best: tuple[int, int] | None = None
+    covered = 0
     for size in range(1, MAX_NGRAM_WORDS + 1):
-        span = size * MAX_NGRAM_REPEATS
-        for end in range(span, len(words) + 1):
-            start = end - span
-            window = list(words[start:end])
-            if window == window[:size] * MAX_NGRAM_REPEATS:
-                return " ".join(window[:size])
-    return None
+        count = _repetitions(words, start, size)
+        if count >= MIN_REPORTED_REPEATS and size * count > covered:
+            best, covered = (size, count), size * count
+    return best
+
+
+def _repetitions(words: Sequence[str], start: int, size: int) -> int:
+    """Return how often the n-gram of `size` words at `start` repeats in a row from there (0: too few words)."""
+    unit = _ngram(words, start, size)
+    if len(unit) < size:
+        return 0
+    count = 1
+    while _ngram(words, start + count * size, size) == unit:
+        count += 1
+    return count
+
+
+def _ngram(words: Sequence[str], start: int, size: int) -> list[str]:
+    end = start + size
+    return list(words[start:end])
+
+
+@dataclass(frozen=True)
+class _Run:
+    """A repeat found: its kind, text, words, repetitions and (first) segment's index."""
+
+    kind: RepeatKind
+    text: str
+    words: int
+    count: int
+    index: int
+
+    def finding(self, segments: Sequence[Segment]) -> RepeatFinding:
+        return RepeatFinding(
+            kind=self.kind,
+            text=_shortened(self.text),
+            words=self.words,
+            count=self.count,
+            segment_index=self.index,
+            start_s=segments[self.index].start,
+        )
+
+
+def _shortened(text: str) -> str:
+    if len(text) <= MAX_REPEAT_TEXT_CHARS:
+        return text
+    return text[: MAX_REPEAT_TEXT_CHARS - len(ELLIPSIS)] + ELLIPSIS
+
+
+def _rank(finding: RepeatFinding) -> tuple[int, int]:
+    """Order findings by repetitions (most first), then by place in the transcript."""
+    return -finding.count, finding.segment_index

@@ -1,11 +1,14 @@
-"""Regression tests of the WhisperX result conversion (shapes as WhisperX 3.8.6 returns them)."""
+"""Regression tests of the WhisperX result conversion (shapes as WhisperX 3.8.6 returns them) and its log."""
 
+import logging
 import math
 
 import pytest
 
 from transcribe_worker.engine.classes import Transcript
+from transcribe_worker.engine.constants import WHISPERX_ASR_LOGGER
 from transcribe_worker.engine.convert import build_transcript, same_text
+from transcribe_worker.engine.host import drop_language_notice
 
 LANGUAGE = "hu"
 SCORE = 0.912
@@ -149,3 +152,17 @@ def test_alignment_text_check(parts: list[str], expected: bool) -> None:  # noqa
     """Aligned parts must keep every letter of the segment; spacing and case may change."""
     as_segments = [{TEXT_FIELD: part} for part in parts]
     assert same_text(as_segments, [{TEXT_FIELD: "Hello there. How are you?"}]) is expected
+
+
+@pytest.mark.parametrize(
+    ("message", "kept"),
+    [
+        ("No language specified, language will be detected for each audio file (increases inference time)", False),
+        ("Performing voice activity detection using Silero...", True),
+    ],
+)
+def test_language_notice_is_dropped(message: str, *, kept: bool) -> None:
+    """Regression (M8.9): WhisperX's start-up notice about no language is dropped; every job forces one."""
+    record = logging.LogRecord(WHISPERX_ASR_LOGGER, logging.INFO, __file__, 1, message, None, None)
+
+    assert drop_language_notice(record) is kept

@@ -76,19 +76,21 @@ SECONDS_PER_HOUR: Final = 3600
 # Seconds in one minute (SRT timestamps).
 SECONDS_PER_MINUTE: Final = 60
 
-# Compression ratio above which Whisper itself treats a decoding as a repetition loop.
-MAX_COMPRESSION_RATIO: Final = 2.4
 # Characters of transcript text compressed at once (normal text compresses better the longer it is).
 COMPRESSION_WINDOW_CHARS: Final = 500
-# Shortest text whose compression ratio is judged.
+# Shortest text whose compression ratio is reported.
 MIN_COMPRESSION_CHARS: Final = 100
-# Consecutive segments with the same text that mark a repetition loop.
+# Decimals of the reported compression ratio.
+COMPRESSION_RATIO_DECIMALS: Final = 2
+# Consecutive segments with the same text that mark a repetition loop (collapsed in the subtitle).
 MAX_SEGMENT_REPEATS: Final = 3
-# Share of all segments above which one segment text dominates the transcript.
-DOMINANT_SEGMENT_SHARE: Final = 0.5
-# Fewest segments with the same text before that text can count as dominating.
-DOMINANT_MIN_COUNT: Final = 3
-# Longest word n-gram checked for repetition inside one segment.
+# Longest word n-gram looked for as a repeat inside one segment.
 MAX_NGRAM_WORDS: Final = 6
-# Consecutive repetitions of one n-gram inside one segment that mark a repetition loop.
-MAX_NGRAM_REPEATS: Final = 4
+# Fewest repetitions in a row a repeat needs to be reported (the desktop judges with its own, larger ones).
+MIN_REPORTED_REPEATS: Final = 3
+# Most repeats reported per job (the longest first), so a looping file keeps its result small.
+MAX_REPORTED_REPEATS: Final = 20
+# Longest repeated text reported, in characters (a repeated segment can be long).
+MAX_REPEAT_TEXT_CHARS: Final = 120
+# Marks the end of a shortened repeated text.
+ELLIPSIS: Final = "…"

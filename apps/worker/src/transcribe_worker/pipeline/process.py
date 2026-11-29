@@ -1,4 +1,8 @@
-"""One job: transcribe, check quality, re-run carefully if needed, build the subtitle."""
+"""One job: transcribe in the job's mode, check the transcript, build the subtitle.
+
+The quality checks only report (with the result): careful mode runs only for a job whose
+mode the user chose to be `careful`, never as an automatic re-run (architecture §5.3).
+"""
 
 import logging
 from collections.abc import Callable
@@ -7,14 +11,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-from transcribe_contracts.classes import EngineInfo, JobResult, JobStatus
+from transcribe_contracts.classes import EngineInfo, JobResult, JobStatus, TranscriptChecks
 from transcribe_worker.engine.classes import Transcript
 from transcribe_worker.engine.host import EngineError, EngineStartError, describe
 from transcribe_worker.pipeline.constants import CAREFUL_TIMEOUT_FACTOR, JOB_TIMEOUT_PER_AUDIO_S
 from transcribe_worker.pipeline.plan import PlannedJob
 from transcribe_worker.subtitles import srt as srt_format
 from transcribe_worker.subtitles.cues import build_cues
-from transcribe_worker.subtitles.quality import clean, find_problems
+from transcribe_worker.subtitles.quality import check, clean
 
 logger = logging.getLogger(__name__)
 
@@ -52,9 +56,10 @@ class JobOutput:
 
 
 @dataclass(frozen=True)
-class _Attempt:
-    transcript: Transcript
-    careful: bool
+class _Success:
+    checks: TranscriptChecks
+    aligned: bool
+    cue_count: int
 
 
 def transcribe_job(context: JobContext, planned: PlannedJob, wav: Path | None, problem: str | None) -> JobOutput:
@@ -70,16 +75,25 @@ def transcribe_job(context: JobContext, planned: PlannedJob, wav: Path | None, p
         problem: Why preparing the audio failed (set exactly when `wav` is None).
     """
     started_at = context.now()
-    careful = planned.job.mode == "careful"
+    job = planned.job
+    logger.info(
+        "job %s: language %r (forced, no detection), %s mode, %.0f s of audio",
+        planned.json_key,
+        job.language,
+        job.mode,
+        planned.audio.duration_s,
+    )
     try:
         success, srt = _transcribe_to_srt(context, planned, wav, problem)
     except EngineStartError:
         raise
     except Exception as error:
         logger.warning("job %s failed", planned.json_key, exc_info=True)
-        failure = _Failure(careful=careful, error=_error_text(error))
-        return _output(context, planned, started_at, failure)
-    return _output(context, planned, started_at, success, srt)
+        output = _output(context, planned, started_at, _error_text(error))
+    else:
+        output = _output(context, planned, started_at, success, srt)
+    _log_done(output.job_result, planned.json_key)
+    return output
 
 
 def _transcribe_to_srt(
@@ -87,44 +101,19 @@ def _transcribe_to_srt(
     planned: PlannedJob,
     wav: Path | None,
     problem: str | None,
-) -> tuple["_Success", bytes]:
-    attempt = _transcribe_checked(context, planned, wav, problem)
-    cues = build_cues(clean(attempt.transcript))
-    srt = srt_format.to_srt(cues)
-    return _Success(attempt, len(cues)), srt.encode()
-
-
-@dataclass(frozen=True)
-class _Failure:
-    careful: bool
-    error: str
-
-
-@dataclass(frozen=True)
-class _Success:
-    attempt: _Attempt
-    cue_count: int
-
-
-def _transcribe_checked(context: JobContext, planned: PlannedJob, wav: Path | None, problem: str | None) -> _Attempt:
+) -> tuple[_Success, bytes]:
     if wav is None:
         raise EngineError(problem or "audio could not be prepared")
+    transcript = _run(context, planned, wav)
+    cues = build_cues(clean(transcript))
+    srt = srt_format.to_srt(cues)
+    checks = check(transcript)
+    cue_count = len(cues)
+    return _Success(checks, transcript.aligned, cue_count), srt.encode()
+
+
+def _run(context: JobContext, planned: PlannedJob, wav: Path) -> Transcript:
     careful = planned.job.mode == "careful"
-    first = _Attempt(_run(context, planned, wav, careful=careful), careful=careful)
-    problems = find_problems(first.transcript)
-    if careful or not problems:
-        return first
-    logger.info("re-running %s carefully: %s", planned.json_key, "; ".join(problems))
-    try:
-        return _Attempt(_run(context, planned, wav, careful=True), careful=True)
-    except EngineStartError:
-        raise
-    except EngineError:
-        logger.warning("careful re-run of %s failed; keeping the first result", planned.json_key, exc_info=True)
-        return first
-
-
-def _run(context: JobContext, planned: PlannedJob, wav: Path, *, careful: bool) -> Transcript:
     timeout_s = max(context.min_timeout_s, planned.audio.duration_s * JOB_TIMEOUT_PER_AUDIO_S)
     if careful:
         timeout_s *= CAREFUL_TIMEOUT_FACTOR
@@ -136,16 +125,17 @@ def _output(
     context: JobContext,
     planned: PlannedJob,
     started_at: datetime,
-    outcome: _Failure | _Success,
+    outcome: str | _Success,
     srt: bytes = b"",
 ) -> JobOutput:
-    if isinstance(outcome, _Failure):
+    """Return the job's output; `outcome` is the success, or the error text of a failure."""
+    if isinstance(outcome, str):
         status: JobStatus = "failed"
-        careful, aligned, cue_count, error = outcome.careful, False, 0, outcome.error
+        aligned, cue_count, error, checks = False, 0, outcome, None
     else:
         status = "ok" if outcome.cue_count else "no_speech"
-        careful, aligned = outcome.attempt.careful, outcome.attempt.transcript.aligned
-        cue_count, error = outcome.cue_count, None
+        aligned, cue_count, error = outcome.aligned, outcome.cue_count, None
+        checks = outcome.checks
     job_result = JobResult(
         batch_id=planned.batch_id,
         item_id=planned.manifest_item.item_id,
@@ -159,9 +149,34 @@ def _output(
         audio_duration_s=planned.audio.duration_s,
         started_at=started_at,
         finished_at=context.now(),
-        engine=context.engine.settings(careful=careful),
+        engine=context.engine.settings(careful=planned.job.mode == "careful"),
+        checks=checks,
     )
     return JobOutput(job_result=job_result, srt=srt)
+
+
+def _log_done(job_result: JobResult, key: str) -> None:
+    """Log one line per finished job: status, mode, audio length, wall time and what repeats most."""
+    audio_s = job_result.audio_duration_s
+    wall_s = (job_result.finished_at - job_result.started_at).total_seconds()
+    speed = f" ({audio_s / wall_s:.1f}x real time)" if wall_s > 0 else ""
+    checks = job_result.checks
+    repeats = () if checks is None else checks.repeats
+    most = ""
+    if repeats:
+        top = repeats[0]
+        most = f", most: {top.text!r} {top.count}x in a row"
+    logger.info(
+        "job %s done: %s, %s mode, %.0f s of audio in %.0f s%s, %d repeats reported%s",
+        key,
+        job_result.status,
+        job_result.mode,
+        audio_s,
+        wall_s,
+        speed,
+        len(repeats),
+        most,
+    )
 
 
 def _error_text(error: Exception) -> str:
