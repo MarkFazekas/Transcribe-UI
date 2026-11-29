@@ -363,8 +363,7 @@ def test_release_worker_ignores_test_only_changes() -> None:
     ]
     assert [negation for _, negation, _ in rows] == [pattern for pattern in patterns if pattern.startswith(NEGATION)]
     for positive, negation, dockerignore in rows:
-        assert positive in patterns
-        assert negation in patterns
+        assert {positive, negation} <= set(patterns)
         assert patterns.index(positive) < patterns.index(negation), "a negation only narrows the patterns before it"
         assert dockerignore in ignored
 
