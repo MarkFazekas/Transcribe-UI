@@ -2,13 +2,15 @@
 
 The window runs offscreen over the seeded scenarios. The open job is an entry below Jobs, painted
 further in than the pages' entries in the light and the dark scheme, never wider than the list.
-It follows the job shown (another job, the review), the arrow keys reach it, and a deliberate
-choice of Jobs (a click or Enter), All jobs and a deleted job remove it.
+It shows the job's name (M8.13), follows the job shown (another job, the review) and a rename,
+the arrow keys reach it, and a deliberate choice of Jobs (a click or Enter), All jobs and a
+deleted job remove it.
 """
 
 from collections.abc import Iterator
 from contextlib import ExitStack
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 from PySide6.QtCore import QRect, Qt
@@ -26,6 +28,7 @@ from transcribe_ui.gui.application import use_appearance
 from transcribe_ui.gui.constants import FALLBACK_ACCENT, MINIMUM_WINDOW_SIZE, PAGE_CLOUD, PAGE_JOBS
 from transcribe_ui.gui.dialogs import ConfirmationDialog
 from transcribe_ui.gui.jobs.view import JobsPage
+from transcribe_ui.gui.review.view import ReviewPage
 from transcribe_ui.gui.shell import MainWindow
 
 # A job at step 3 (Transcription).
@@ -34,10 +37,14 @@ READY = "ready"
 REVIEWING = "reviewing_open"
 # A job that can be deleted.
 COMPOSING = "composing"
-# The navigation's titles with a job open: the job's id below Jobs.
-TITLES_WITH_JOB = ("New job", "Jobs", scenario_batch_id(READY), "Cloud", "Settings")
+# The pages' entries in the navigation.
+PAGE_TITLES = ("New job", "Jobs", "Cloud", "Settings")
 # Entries without a job open.
-PAGE_ENTRIES = len(TITLES_WITH_JOB) - 1
+PAGE_ENTRIES = len(PAGE_TITLES)
+# The scenarios' own names: every job is told apart (their default names are all the same).
+NAMES = MappingProxyType({READY: "Physics lectures", REVIEWING: "Holiday 2025", COMPOSING: "Drafts"})
+# A name too long for the navigation at the window's least size.
+LONG_NAME = "Lectures of the autumn term, recorded in the big hall"
 # Rows of Jobs' own entry and of the open job's entry (below it).
 JOBS_ROW = 1
 JOB_ROW = 2
@@ -46,7 +53,7 @@ JOB_ROW = 2
 @pytest.fixture
 def window(qtbot: QtBot, tmp_path: Path) -> Iterator[MainWindow]:
     """Return the window over the seeded scenarios (`support.step_window.scenario_window`)."""
-    with scenario_window(qtbot, tmp_path) as shown:
+    with scenario_window(qtbot, tmp_path, NAMES) as shown:
         yield shown
 
 
@@ -58,6 +65,13 @@ def _open(qtbot: QtBot, window: MainWindow, name: str) -> JobsPage:
     model = jobs.page_view.model
     wait_for(qtbot, lambda: model.batch_id == batch_id and model.header is not None)
     return jobs
+
+
+def _name(jobs: JobsPage) -> str:
+    """Return the name of the job the job page loaded (the backend's)."""
+    header = jobs.page_view.model.header
+    assert header is not None
+    return header.name
 
 
 def _titles(navigation: QListWidget) -> tuple[str, ...]:
@@ -100,9 +114,10 @@ def test_the_open_job_is_indented_below_jobs(qtbot: QtBot, window: MainWindow, s
     """The open job is an entry below Jobs, painted further in than every page's entry, selected or not."""
     with ExitStack() as stack:
         _themed(scheme, stack)
-        _open(qtbot, window, READY)
+        jobs = _open(qtbot, window, READY)
         navigation = window.pages.navigation
-        assert _titles(navigation) == TITLES_WITH_JOB
+        name = NAMES[READY]
+        assert (_titles(navigation), _name(jobs)) == ((*PAGE_TITLES[:2], name, *PAGE_TITLES[2:]), name)
         assert (navigation.currentRow(), window.pages.current_page()) == (JOB_ROW, PAGE_JOBS)
         least = _indentation(navigation) // 2
         selected = _edges(navigation)
@@ -113,31 +128,66 @@ def test_the_open_job_is_indented_below_jobs(qtbot: QtBot, window: MainWindow, s
     assert min(selected[JOB_ROW], unselected[JOB_ROW]) >= max(pages) + least
 
 
-def test_a_long_id_is_elided_without_scrolling(qtbot: QtBot, window: MainWindow) -> None:
-    """In a narrow navigation the job's entry is as wide as the list: no sideways scroll bar; its tooltip and name."""
-    # At its least size the navigation is too narrow for a job's id.
+def _renamed(qtbot: QtBot, jobs: JobsPage, name: str) -> None:
+    """Rename the open job on its page (as the user does) and wait for its new name."""
+    line = jobs.page_view.header.name
+    line.field.selectAll()
+    QTest.keyClicks(line.field, name)
+    line.rename_button.click()
+    wait_for(qtbot, lambda: _name(jobs) == name)
+
+
+def test_a_long_name_is_elided_without_scrolling(qtbot: QtBot, window: MainWindow) -> None:
+    """The entry follows a rename; in a narrow navigation it is as wide as the list, its tooltip and name whole."""
     resize_window(qtbot, window, MINIMUM_WINDOW_SIZE)
-    _open(qtbot, window, READY)
+    jobs = _open(qtbot, window, READY)
+    _renamed(qtbot, jobs, LONG_NAME)
     navigation = window.pages.navigation
     entry = navigation.item(JOB_ROW)
+    wait_for(qtbot, lambda: entry.text() == LONG_NAME)
     room = navigation.viewport().width()
-    # The id does not fit: it is elided.
+    # At the window's least size the name does not fit: it is elided.
     assert navigation.fontMetrics().horizontalAdvance(entry.text()) + _indentation(navigation) > room
     width = navigation.visualRect(navigation.model().index(JOB_ROW, 0)).width()
     assert (width <= room, navigation.horizontalScrollBar().isVisible()) == (True, False)
     named = (entry.toolTip(), entry.data(Qt.ItemDataRole.AccessibleTextRole))
-    assert named == (scenario_batch_id(READY), f"Job {scenario_batch_id(READY)}")
+    assert named == (f"{LONG_NAME} ({scenario_batch_id(READY)})", f"Job {LONG_NAME}")
 
 
 def test_the_entry_follows_the_job_shown(qtbot: QtBot, window: MainWindow) -> None:
-    """Another job opened over the shown one renames the entry; its review keeps it."""
+    """Another job opened over the shown one names the entry; its review shows the same job's name."""
     jobs = _open(qtbot, window, READY)
     navigation = window.pages.navigation
+    entry = navigation.item(JOB_ROW)
+    shown = [entry.text()]
     _open(qtbot, window, REVIEWING)
-    assert (navigation.item(JOB_ROW).text(), navigation.count()) == (scenario_batch_id(REVIEWING), PAGE_ENTRIES + 1)
+    entry = navigation.item(JOB_ROW)
+    shown.append(entry.text())
     buttons = jobs.page_view.button_row.buttons
     buttons["review"].click()
-    assert (navigation.item(JOB_ROW).text(), navigation.currentRow()) == (scenario_batch_id(REVIEWING), JOB_ROW)
+    review = jobs.currentWidget()
+    assert isinstance(review, ReviewPage)
+    wait_for(qtbot, lambda: review.model.loader.loaded.detail is not None and not window.busy())
+    shown.append(navigation.item(JOB_ROW).text())
+    assert (shown, navigation.count(), navigation.currentRow()) == (
+        [NAMES[READY], NAMES[REVIEWING], NAMES[REVIEWING]],
+        PAGE_ENTRIES + 1,
+        JOB_ROW,
+    )
+
+
+def test_a_late_rename_of_another_job_leaves_the_entry(qtbot: QtBot, window: MainWindow) -> None:
+    """Rename A, open B before A's answer: the entry shows B's name, and the list A's new name."""
+    jobs = _open(qtbot, window, READY)
+    line = jobs.page_view.header.name
+    line.field.selectAll()
+    QTest.keyClicks(line.field, LONG_NAME)
+    line.rename_button.click()
+    _open(qtbot, window, REVIEWING)
+    wait_for(qtbot, lambda: not window.busy())
+    listed = {row.batch_id: row.name for row in jobs.list_view.model.rows}
+    shown = (window.pages.navigation.item(JOB_ROW).text(), listed[scenario_batch_id(READY)])
+    assert shown == (NAMES[REVIEWING], LONG_NAME)
 
 
 def test_arrow_keys_reach_the_entry_enter_chooses(qtbot: QtBot, window: MainWindow) -> None:

@@ -86,7 +86,7 @@ FILE_COLUMN: Final = 1
 # Column of the job page's table with the file's path: elided in the middle, it takes the width the others leave.
 PATH_COLUMN: Final = 8
 # Column of the jobs list with the job's notes: it takes the width the others leave.
-NOTES_COLUMN: Final = 7
+NOTES_COLUMN: Final = 8
 # Seconds in a minute (a media moment as `m:ss`).
 SECONDS_PER_MINUTE: Final = 60
 # Minutes in an hour (a media moment as `h:mm:ss`).

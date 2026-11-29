@@ -70,7 +70,8 @@
     "careful": false,
     "careful_paths": [],
     "confirm_existing_languages": true,
-    "action": "create_batch"
+    "action": "create_batch",
+    "name": ""
   },
   {
     "scan": {

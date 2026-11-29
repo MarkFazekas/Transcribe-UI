@@ -178,6 +178,7 @@ type Request = Annotated[
     | batch_requests.AdoptCloudBatchRequest
     | batch_requests.GetBatchRequest
     | batch_requests.SetBatchHiddenRequest
+    | batch_requests.RenameBatchRequest
     | RunUploadRequest
     | run_requests.PlanLaunchRequest
     | run_requests.LaunchWorkerRequest
@@ -309,6 +310,7 @@ type SuccessResponse = Annotated[
     | cloud_batch_responses.AdoptCloudBatchResponse
     | batch_responses.GetBatchResponse
     | batch_responses.SetBatchHiddenResponse
+    | batch_responses.RenameBatchResponse
     | RunUploadResponse
     | run_responses.PlanLaunchResponse
     | run_responses.LaunchWorkerResponse

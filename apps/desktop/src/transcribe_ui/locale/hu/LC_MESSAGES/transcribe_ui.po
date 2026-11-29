@@ -1220,11 +1220,6 @@ msgid_plural "Job of {created}: {count} files ({languages})"
 msgstr[0] "{created} feladat: {count} fájl ({languages})"
 msgstr[1] "{created} feladat: {count} fájl ({languages})"
 
-#: src/transcribe_ui/gui/navigation/job_entry.py
-#, python-brace-format
-msgid "Job {batch_id}"
-msgstr "{batch_id} feladat"
-
 #: src/transcribe_ui/gui/jobs/view.py
 #, python-brace-format
 msgid "Job {batch_id}, created {created}"
@@ -1241,6 +1236,11 @@ msgstr[1] "{batch_id} feladat: {count} fájl visszakerült az ellenőrzéshez."
 #, python-brace-format
 msgid "Job {batch_id}: {status}"
 msgstr "{batch_id} feladat: {status}"
+
+#: src/transcribe_ui/gui/navigation/job_entry.py
+#, python-brace-format
+msgid "Job {name}"
+msgstr "{name} feladat"
 
 #: src/transcribe_ui/gui/texts.py
 msgid "Jobs"
@@ -1441,12 +1441,16 @@ msgstr "Mongol"
 msgid "Myanmar"
 msgstr "Burmai"
 
-#: src/transcribe_ui/gui/cloud/sections.py
+#: src/transcribe_ui/gui/cloud/sections.py src/transcribe_ui/gui/jobs/view.py
 #: src/transcribe_ui/gui/selection/models.py
 #: src/transcribe_ui/gui/selection/widgets.py
 #: src/transcribe_ui/gui/settings/cloud_view.py
 msgid "Name"
 msgstr "Név"
+
+#: src/transcribe_ui/gui/jobs/view.py
+msgid "Name of the job"
+msgstr "A feladat neve"
 
 #: src/transcribe_ui/gui/cloud/key.py
 msgid "Needs a Runpod API key on this computer."
@@ -1829,6 +1833,10 @@ msgstr "Egy másik számítógép törölte a felhőből"
 #: src/transcribe_ui/gui/review/display.py
 msgid "Removed from the job"
 msgstr "Kivéve a feladatból"
+
+#: src/transcribe_ui/gui/jobs/view.py
+msgid "Rename"
+msgstr "Átnevezés"
 
 #: src/transcribe_ui/gui/jobs/display.py
 msgid "Repeat cleanup"
@@ -2941,6 +2949,10 @@ msgid ""
 msgstr ""
 "A feladat hangja törlődik a felhőből; a feliratai megmaradnak, de a "
 "feladat többé nem próbálható újra."
+
+#: src/transcribe_ui/gui/jobs/view.py
+msgid "The job's name (empty: the date and the folder's name)"
+msgstr "A feladat neve (üresen: a dátum és a mappa neve)"
 
 #: src/transcribe_ui/i18n/code_texts.py
 msgid ""

@@ -935,8 +935,10 @@ about three times the GPU time and cost; [`plan_launch`](#plan_launch) counts a 
 times. Normal mode is the default and right for most files; use careful mode for files known to
 be hard, or the ones a finished batch advises (`careful_advised`, [`get_batch`](#get_batch)).
 
-- Request fields: the batch selection above.
-- Response: `batch`, a batch with its `summary` (`batch_id`, `phase`, counts, `languages`,
+- Request fields: the batch selection above; `name`, the batch's name (default: empty, which gives
+  the default name, the scan folder's name after the creation date: `20261127_Videos`; see
+  [`rename_batch`](#rename_batch)).
+- Response: `batch`, a batch with its `summary` (`batch_id`, `name`, `phase`, counts, `languages`,
   `stage`, `labels`, and `actions`, the batch requests that are possible now), `scan_root`,
   `path_flavor`, `composition` (the selection, which can be sent back as `edit_batch`) and
   `items`, each file with its `item_id`, `path`, `name`, `kind`, `phase` and its `jobs` (one per
@@ -1213,7 +1215,8 @@ back to review. Needs the database, R2 and ffmpeg.
 Lists the batches of this computer, newest first. Needs the database.
 
 - Request fields: `include_hidden`: also list batches you hid (default `false`).
-- Response: `batches`, each a summary: `batch_id`, `phase` (`composing`, `reviewing`,
+- Response: `batches`, each a summary: `batch_id`, `name` (the batch's name: the one given, or
+  the default `YYYYMMDD_<folder>`), `phase` (`composing`, `reviewing`,
   `uploading`, `ready`, `transcribed`, `downloaded`, `cleaned`), `created_at`, `updated_at`, the
   counts `items` and `jobs`, `languages`, `hidden`, `audio_deleted`, `adopted`,
   `cleanup_pending`, `extract_only`, `stage` (`files`, `review_upload`, `transcription`,
@@ -1259,6 +1262,25 @@ Hides a finished batch from the default list, or shows any batch again. Needs th
 
 ```json
 {"action": "set_batch_hidden", "batch_id": "batch_20261128_101500", "hidden": true}
+```
+
+### `rename_batch`
+
+Gives a batch a name, shown instead of its id (the GUI's jobs list and job page). Works in every
+phase, also while the batch is uploading or downloading. Needs the database.
+
+- Request fields: `batch_id` (required); `name` (required): one line of at most 80 characters,
+  the spaces around it dropped; an empty name gives the batch its default name back, the scan
+  folder's name after the creation date (`20261127_Videos`; a drive or share root gives its
+  letter or name).
+- Response: `batch`, the summary with its new `name`.
+- Notable errors: `invalid_request` for a name over 80 characters, or with a control character
+  (a line break, a tab), a line or paragraph separator, or a bidirectional control (directional
+  marks, embedding, override and isolate controls); zero-width joiners are allowed;
+  `batch_not_found`.
+
+```json
+{"action": "rename_batch", "batch_id": "batch_20261128_101500", "name": "Holiday 2025"}
 ```
 
 ### `list_cloud_batches`

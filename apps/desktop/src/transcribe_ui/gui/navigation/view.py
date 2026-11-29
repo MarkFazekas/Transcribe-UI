@@ -4,10 +4,11 @@ The Jobs page's entry gets the open job below it (`gui/navigation/job_entry.py`)
 part of the navigation reads as a level of its own under Jobs. The indentation is the style's
 tree indentation; the selected entry keeps the accent look of `NavigationDelegate` (its tint and
 mark follow the indented entry). The list never scrolls sideways: an entry wider than the list
-is elided in the middle (an entry below a page has its full text as tooltip and an accessible
+is elided in the middle (an entry below a page has a tooltip with its full text and an accessible
 name of its own).
 """
 
+from dataclasses import dataclass
 from typing import override
 
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QSize, Qt, Signal
@@ -69,6 +70,15 @@ class IndentedNavigationDelegate(NavigationDelegate):
         return QSize(width, size.height())
 
 
+@dataclass(frozen=True)
+class SubEntry:
+    """An entry below a page: its text, what screen readers say for it, and its tooltip."""
+
+    title: str
+    accessible_name: str
+    tooltip: str
+
+
 class NavigationList(QListWidget):
     """The pages' entries in order; below a page's entry, at most one indented entry (`show_sub_entry`).
 
@@ -125,35 +135,34 @@ class NavigationList(QListWidget):
         row = self.sub_row(key)
         self.setCurrentRow(self.page_row(key) if row is None else row)
 
-    def show_sub_entry(self, key: str, title: str | None, accessible_name: str = "") -> None:
-        """Show `title` as the entry below the page `key` (None removes it); a selected page keeps its selection.
+    def show_sub_entry(self, key: str, shown: SubEntry | None) -> None:
+        """Show `shown` as the entry below the page `key` (None removes it); a selected page keeps its selection.
 
-        `accessible_name` is what screen readers say for it (default: its title). While the page is
-        selected, the entry is selected once it shows, and the page's own entry before the entry
-        goes.
+        While the page is selected, the entry is selected once it shows, and the page's own entry
+        before the entry goes.
         """
         current = self.currentRow()
         selected = current >= 0 and self.key_at(current) == key
-        if title is None and selected:
+        if shown is None and selected:
             self.setCurrentRow(self.page_row(key))
-        self._put(key, title, accessible_name)
+        self._put(key, shown)
         row = self.sub_row(key)
         if row is not None and selected:
             self.setCurrentRow(row)
 
-    def _put(self, key: str, title: str | None, accessible_name: str) -> None:
+    def _put(self, key: str, shown: SubEntry | None) -> None:
         row = self.sub_row(key)
-        if title is None:
+        if shown is None:
             if row is not None:
                 self.takeItem(row)
             return
         if row is None:
             row = self.page_row(key) + 1
-            self.insertItem(row, _entry(key, title, SUB_LEVEL))
+            self.insertItem(row, _entry(key, shown.title, SUB_LEVEL))
         entry = self.item(row)
-        entry.setText(title)
-        entry.setToolTip(title)
-        entry.setData(Qt.ItemDataRole.AccessibleTextRole, accessible_name or title)
+        entry.setText(shown.title)
+        entry.setToolTip(shown.tooltip)
+        entry.setData(Qt.ItemDataRole.AccessibleTextRole, shown.accessible_name)
 
     def _chosen(self, index: QModelIndex | QPersistentModelIndex) -> None:
         row = index.row()

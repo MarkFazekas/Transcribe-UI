@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Final, get_args
 
+from transcribe_contracts.classes import PathFlavor
 from transcribe_contracts.constants import REPEAT_KIND_SEGMENTS, REPEAT_KIND_WORDS
 from transcribe_ui.batches.responses import BatchLabel, BatchStage
 from transcribe_ui.cleanup.constants import AUDIO_PHASES, CLEANED, EVERYTHING_PHASES, RETRY_SOURCE_PHASES
@@ -14,6 +15,14 @@ from transcribe_ui.upload.constants import JOB_EXTRACTED, UPLOAD_PHASES, UPLOADI
 
 # strftime format of a batch id from the local creation time (`batch_YYYYMMDD_HHmmss`).
 BATCH_ID_FORMAT: Final = "batch_%Y%m%d_%H%M%S"
+# What every batch id starts with (`batch_YYYYMMDD_...`).
+BATCH_ID_PREFIX: Final = "batch_"
+# Length of the date (`YYYYMMDD`, the local creation date) after `BATCH_ID_PREFIX` in a batch id.
+BATCH_ID_DATE_LENGTH: Final = 8
+# The path flavors a stored batch payload names (its `path_flavor`).
+PATH_FLAVORS: Final = frozenset(get_args(PathFlavor.__value__))
+# Between the date and the folder's name of a default batch name (`20261127_Videos`).
+NAME_SEPARATOR: Final = "_"
 # First collision suffix of a batch id (`_2`, then `_3`, ...).
 FIRST_BATCH_ID_SUFFIX: Final = 2
 # Separator between a batch id and its collision suffix.
