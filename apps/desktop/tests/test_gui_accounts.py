@@ -213,6 +213,17 @@ def test_typing_clears_the_last_test(backend: Backend) -> None:
     assert (after_typing, area.accounts.shown.checks) == ((), ())
 
 
+def test_a_test_answering_after_typing_is_not_shown(backend: Backend) -> None:
+    """A test still running when the values change answers for the old values: its results are dropped."""
+    executor = Deferred(backend)
+    area = _area(backend, executor)
+    area.accounts.test()
+    area.accounts.type_value(BUCKET, TEST_BUCKET)
+    executor.answer("check_credentials")
+    shown = area.accounts.shown
+    assert (shown.checks, shown.checking) == ((), False)
+
+
 def test_a_refused_typed_value_is_marked_on_test(backend: Backend) -> None:
     """A typed value the request's validator refuses is marked; nothing is sent."""
     area = _typed_area(backend, {"r2_endpoint_url": "http://not-https.example"})

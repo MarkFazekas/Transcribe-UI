@@ -113,10 +113,8 @@ def _checks_text(shown: AccountsState) -> str:
 
 def _paint_field(field: CredentialField, row: AccountRow, *, saving: bool) -> None:
     if not row.typed and field.edit.text():
-        # Stored or discarded: what was typed is not kept in the field, and a secret is hidden again.
+        # Stored or discarded: what was typed is not kept in the field (a secret's eye hides it again).
         field.edit.clear()
-        if field.reveal is not None:
-            field.reveal.hide_value()
     # Nothing is typed while a store is in flight.
     field.edit.setEnabled(not saving)
     field.edit.setPlaceholderText(row.placeholder)

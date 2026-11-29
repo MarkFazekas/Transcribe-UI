@@ -7,6 +7,7 @@ failure, then the missing scopes; and no probe ever creates, changes or deletes 
 
 import json
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
@@ -24,16 +25,22 @@ from transcribe_ui.runpod.constants import (
     SCOPE_TEMPLATES_WRITE,
 )
 from transcribe_ui.runpod.errors import RunpodApiError
-from transcribe_ui.runpod.scopes import ScopeProbe, judge, scope_probes
+from transcribe_ui.runpod.scopes import ScopeProbe, check_probe_set, judge, scope_probes
 
 # The methods a probe may use: listings and deletes of an id no object has.
 PROBE_METHODS = frozenset(("GET", "DELETE"))
+GET = "GET"
 # Path of the fake API's pod list.
 PODS = "/v2/pods"
 # A secret value a seeded pod carries in its `env` (never read by the check).
 POD_SECRET = "POD-ENV-SECRET-SENTINEL"  # noqa: S105 -- a fake value to look for.
 # Answers of a write probe that show the key may use the scope (the check is lenient there).
 GRANTED_WRITE_ERRORS = (400, 404, 409, 422)
+# A redirect: never a sign of the scope, for writes either.
+REDIRECT = 302
+# Path of the fake API's template list.
+TEMPLATES = "/v2/templates"
+TOO_MANY = 429
 # Answers of a listing that say nothing about the scope (only a success grants a read scope).
 FAILED_READ_ANSWERS = (400, 404, 422)
 # Answers that end the check, whatever the probe.
@@ -70,8 +77,10 @@ def _seeded() -> Cloud:
 
 
 def test_the_probes_are_the_required_scopes() -> None:
-    """One probe per required scope, no other."""
+    """One probe per required scope, no other; a scope added to one list only fails at once."""
     assert set(scope_probes()) == set(REQUIRED_SCOPES)
+    with pytest.raises(ValueError, match="differ"):
+        check_probe_set(set(REQUIRED_SCOPES), {*REQUIRED_SCOPES, "endpoints:write"})
 
 
 def test_a_read_only_pods_key_lists_every_other_scope(tmp_path: Path) -> None:
@@ -110,8 +119,12 @@ def test_a_full_key_passes_and_changes_nothing(tmp_path: Path) -> None:
     assert (checked.outcome, _state(cloud)) == ("ok", before)
     seen = cloud.api.seen()
     assert {request.method for request in seen} == PROBE_METHODS
-    deletes = [request.path for request in seen if request.method == "DELETE"]
-    assert all(path.endswith(f"/{SCOPE_PROBE_ID}") for path in deletes)
+    deletes = [request.raw_path for request in seen if request.method == "DELETE"]
+    # The id goes out as one quoted path segment.
+    wire_id = quote(SCOPE_PROBE_ID, safe="")
+    assert all(
+        path.endswith(f"/{wire_id}") and path.count("/") == path.removesuffix(wire_id).count("/") for path in deletes
+    )
     assert POD_SECRET not in checked.model_dump_json()
 
 
@@ -119,8 +132,8 @@ def test_garbled_bodies_still_pass(tmp_path: Path) -> None:
     """No probe parses a body: listings of an unexpected shape still pass."""
     cloud = Cloud()
     for probe in scope_probes().values():
-        if probe.call.method == "GET":
-            cloud.api.fail("GET", f"/v2{probe.call.path}", Failure(garbled_body=True))
+        if probe.call.method == GET:
+            cloud.api.fail(GET, f"/v2{probe.call.path}", Failure(garbled_body=True))
     assert _checked(tmp_path, cloud).outcome == "ok"
 
 
@@ -133,14 +146,23 @@ def test_a_rejected_key_wins(tmp_path: Path) -> None:
 def test_a_rejection_wins_over_missing_scopes(tmp_path: Path) -> None:
     """One probe answering 401 next to 403s: the key is rejected."""
     cloud = Cloud(settings=FakeSettings(scopes=frozenset((SCOPE_PODS_READ,))))
-    cloud.api.fail("GET", PODS, Failure(status=UNAUTHORIZED))
+    cloud.api.fail(GET, PODS, Failure(status=UNAUTHORIZED))
+    assert _checked(tmp_path, cloud).code == "runpod_key_rejected"
+
+
+@pytest.mark.parametrize("failure", [SERVICE_UNAVAILABLE, TOO_MANY])
+def test_a_rejection_wins_over_failures(tmp_path: Path, failure: int) -> None:
+    """A 401 next to a 503 or 429 of another probe: the key is rejected."""
+    cloud = Cloud()
+    cloud.api.fail(GET, PODS, Failure(status=UNAUTHORIZED))
+    cloud.api.fail(GET, TEMPLATES, *(Failure(status=failure),) * 2)
     assert _checked(tmp_path, cloud).code == "runpod_key_rejected"
 
 
 def test_a_failure_wins_over_missing_scopes(tmp_path: Path) -> None:
     """A 503 next to 403s: nothing can be said, the check fails as unreachable."""
     cloud = Cloud(settings=FakeSettings(scopes=frozenset((SCOPE_PODS_READ,))))
-    cloud.api.fail("GET", PODS, *(Failure(status=SERVICE_UNAVAILABLE),) * 2)
+    cloud.api.fail(GET, PODS, *(Failure(status=SERVICE_UNAVAILABLE),) * 2)
     assert _checked(tmp_path, cloud).code == "cloud_unreachable"
 
 
@@ -162,10 +184,10 @@ def test_read_probe_answers_that_fail(status: int) -> None:
     assert judge(_probe(SCOPE_PODS_READ), error) is error
 
 
-@pytest.mark.parametrize("status", FAILURES)
+@pytest.mark.parametrize("status", [*FAILURES, REDIRECT])
 @pytest.mark.parametrize("scope", [SCOPE_PODS_READ, SCOPE_PODS_WRITE])
 def test_failures_end_the_check(scope: str, status: int) -> None:
-    """429 and 5xx end the check for reads and writes alike; 403 is missing; 401 ends it too."""
+    """429, 5xx and a redirect end the check for reads and writes alike; 403 is missing; 401 ends it too."""
     error = RunpodApiError("probe", status=status)
     assert judge(_probe(scope), error) is error
     assert judge(_probe(scope), RunpodApiError("probe", status=FORBIDDEN)) is False

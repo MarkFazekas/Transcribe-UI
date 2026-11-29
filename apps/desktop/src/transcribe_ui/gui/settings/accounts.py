@@ -144,6 +144,8 @@ class AccountsViewModel(ViewModel):
         self._hooks = hooks
         self.shown = AccountsState()
         self._typed: dict[str, SecretStr] = {}
+        # Bumped whenever what was typed changes: a test answering for older values is not shown.
+        self._typed_version = 0
 
     def load(self, proceed: Proceed | None = None) -> None:
         """Read where each credential is set (`credentials_status`); `proceed` is called when answered."""
@@ -161,6 +163,7 @@ class AccountsViewModel(ViewModel):
         self.shown.message = ""
         # A test's results were of the values before this change.
         self.shown.checks = ()
+        self._typed_version += 1
         self.changed()
 
     def save(self, on_stored: Proceed | None = None) -> None:
@@ -201,11 +204,12 @@ class AccountsViewModel(ViewModel):
         self.shown.checking = True
         self.shown.checks = ()
         self.changed()
-        self.executor.submit(request, self._checked)
+        self.executor.submit(request, partial(self._checked, self._typed_version))
 
     def discard_typed(self) -> None:
         """Forget what was typed and not stored (its fields are emptied: no value outlives its field)."""
         self._typed = {}
+        self._typed_version += 1
         self.shown.typed = frozenset()
         self.shown.errors = {}
         self.shown.message = ""
@@ -245,8 +249,12 @@ class AccountsViewModel(ViewModel):
         if on_stored is not None:
             on_stored()
 
-    def _checked(self, response: Response) -> None:
+    def _checked(self, version: int, response: Response) -> None:
         self.shown.checking = False
+        if version != self._typed_version:
+            # The values changed while it ran: its results are not of what the fields hold now.
+            self.changed()
+            return
         if isinstance(response, CheckCredentialsResponse):
             self.shown.checks = tuple(map(_check_row, response.checks))
         self.changed()

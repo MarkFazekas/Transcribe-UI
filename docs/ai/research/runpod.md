@@ -193,6 +193,9 @@ Sources: https://docs.runpod.io/api-reference-v2/templates/create-a-template.md 
   `GET /v2/catalog/gpus` answer 200; `DELETE /v2/pods/<id>`, `/v2/templates/<id>`,
   `/v2/account/secrets/<id>`, `/v2/global-volumes/<id>` answer 403. So the scope is checked
   before the id is looked up, and a missing write scope shows as 403 on such a DELETE.
+- [V] 2026-11-29, again with the "Read Only" key and the id the check now uses: `DELETE
+  /v2/{pods,templates,account/secrets,global-volumes}/no%20such%20id%20%28transcribe-ui%20scope%20check%29`
+  answers 403 on all four, so Runpod checks the scope before it validates the id.
 - [I] With the write scope the same DELETE answers 404 (or 400): unverified until a key with
   write scopes is tried (item 9 below). The desktop's check counts, for a write probe, any 2xx
   or 4xx but 401, 403 and 429 as "has the scope" (for a listing only a 2xx). The probe id has

@@ -157,6 +157,8 @@ class SeenRequest:
     authorised: bool
     # The client's connect and read timeouts for this request (seconds).
     timeouts: tuple[float | None, float | None] = (None, None)
+    # The path as sent on the wire (percent-encoded, without the query).
+    raw_path: str = ""
 
 
 @dataclass
@@ -467,9 +469,7 @@ class FakeRunpodApi:
         """Answer one request (raising the transport errors a failure asks for)."""
         authorised = request.headers.get("Authorization") == f"Bearer {self._api_key}"
         path = request.url.path
-        timeout = request.extensions.get("timeout", {})
-        timeouts = (timeout.get("connect"), timeout.get("read"))
-        self._seen.append(SeenRequest(request.method, path, request.url.query.decode(), authorised, timeouts))
+        self._seen.append(_seen_request(request, authorised=authorised))
         hook = self.settings.on_request
         if hook is not None:
             hook(request)
@@ -529,6 +529,13 @@ class FakeRunpodApi:
         if method != "GET" or found is None:
             return problem(HTTP_NOT_FOUND, NOT_FOUND)
         return httpx.Response(httpx.codes.OK, json=found)
+
+
+def _seen_request(request: httpx.Request, *, authorised: bool) -> SeenRequest:
+    timeout = request.extensions.get("timeout", {})
+    timeouts = (timeout.get("connect"), timeout.get("read"))
+    raw_path = request.url.raw_path.decode().split("?", 1)[0]
+    return SeenRequest(request.method, request.url.path, request.url.query.decode(), authorised, timeouts, raw_path)
 
 
 # The resource of a scope, by the first part of an API path (below `/v2/`).

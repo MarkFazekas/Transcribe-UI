@@ -6,12 +6,12 @@ change or delete anything, even with every scope:
 
 - a read scope lists its collection (the pods with `limit=1`; no body is parsed: pods carry
   secrets in their `env`); only a 2xx means the key has it;
-- a write scope deletes an id no object can have (`SCOPE_PROBE_ID`); any 2xx or 4xx but 401,
+- a write scope deletes an id no object can have (`SCOPE_PROBE_ID`); a 2xx or any 4xx but 401,
   403 and 429 means the key has it (lenient: the answer with the scope is not verified yet,
-  `research/runpod.md`).
+  `research/runpod.md`); a 3xx is an unexpected answer.
 
 A 403 means the scope is missing. When probes disagree, the outcome is the first that applies:
-a 401 (the key is rejected), then any other failure (429, 5xx, a transport error, an
+a 401 (the key is rejected), then any other failure (429, 5xx, a 3xx, a transport error, an
 unexpected answer to a listing: nothing can be said), then the missing scopes. At most
 `SCOPE_PROBE_WORKERS` probes run at the same time.
 """
@@ -97,26 +97,37 @@ def scope_probes() -> dict[str, ScopeProbe]:
         probes[endpoint.write_scope] = _delete_probe(endpoint)
     catalog = Call("GET", constants.GPU_CATALOG_PATH, "gpu types", constants.SCOPE_CATALOG_READ)
     probes[constants.SCOPE_CATALOG_READ] = ScopeProbe(catalog, write=False)
+    check_probe_set(set(probes), set(constants.REQUIRED_SCOPES))
     return {scope: probes[scope] for scope in constants.REQUIRED_SCOPES}
 
 
-def _failure_status(status: int | None) -> bool:
-    """Return whether a probe's answer is a failure of the check rather than about the scope."""
-    if status is None:
-        return True
-    return status == constants.HTTP_TOO_MANY_REQUESTS or status >= constants.HTTP_SERVER_ERROR
+def check_probe_set(probed: set[str], required: set[str]) -> None:
+    """Fail unless the probes are exactly the required scopes (a scope added to one list but not the other).
+
+    Raises:
+        ValueError: The probes and `REQUIRED_SCOPES` differ.
+    """
+    if probed != required:
+        msg = f"scope probes {sorted(probed)} differ from the required scopes {sorted(required)}"
+        raise ValueError(msg)
+
+
+def _grants_write(status: int | None) -> bool:
+    """Return whether a write probe's error answer still shows the scope: a 4xx but 401, 403 and 429."""
+    if status is None or status in {constants.HTTP_UNAUTHORIZED, constants.HTTP_TOO_MANY_REQUESTS}:
+        return False
+    return constants.HTTP_CLIENT_ERROR <= status < constants.HTTP_SERVER_ERROR
 
 
 def judge(probe: ScopeProbe, error: RunpodApiError | None) -> ProbeAnswer:
     """Return what a probe's outcome says: True (granted), False (missing), or the error that ends the check."""
     if error is None:
         return True
-    status = error.status
-    if status == constants.HTTP_FORBIDDEN:
+    if error.status == constants.HTTP_FORBIDDEN:
         return False
-    if status == constants.HTTP_UNAUTHORIZED or _failure_status(status) or not probe.write:
-        return error
-    return True
+    if probe.write and _grants_write(error.status):
+        return True
+    return error
 
 
 def decide(answers: dict[str, ProbeAnswer]) -> tuple[str, ...]:

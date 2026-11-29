@@ -71,7 +71,7 @@ def test_the_eye_shows_and_hides_a_secret(view: AccountsView) -> None:
         eye = _reveal(edit)
         assert (edit.echoMode(), eye.text()) == (PASSWORD, "Show")
         eye.trigger()
-        assert (edit.echoMode(), eye.text()) == (NORMAL, "Hide")
+        assert (edit.echoMode(), eye.text(), eye.button.accessibleName()) == (NORMAL, "Hide", "Hide")
         eye.trigger()
         assert edit.echoMode() == PASSWORD
 
@@ -95,6 +95,16 @@ def test_a_cleared_secret_is_hidden_again(view: AccountsView, model: AccountsVie
     assert edit.echoMode() == NORMAL
     model.discard_typed()
     assert (edit.text(), edit.echoMode(), eye.isChecked()) == ("", PASSWORD, False)
+
+
+def test_a_secret_deleted_by_hand_is_hidden_again(view: AccountsView) -> None:
+    """Deleting the text of a shown secret by hand hides the field again."""
+    edit = view.fields["runpod_api_key"].edit
+    eye = _reveal(edit)
+    edit.setText(TYPED)
+    eye.trigger()
+    edit.setText("")
+    assert (edit.echoMode(), eye.isChecked()) == (PASSWORD, False)
 
 
 def test_empty_fields_show_examples(view: AccountsView) -> None:

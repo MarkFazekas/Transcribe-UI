@@ -71,6 +71,8 @@ class RevealAction(QAction):
         self._field = field
         self.setCheckable(True)
         self.toggled.connect(self._show)
+        # Emptied (stored, discarded, or deleted by hand): hidden again.
+        field.textChanged.connect(self._text_changed)
         field.addAction(self, QLineEdit.ActionPosition.TrailingPosition)
         self.button = _action_button(field, self)
         # Reachable with Tab and Space, as the field's own buttons are not by default.
@@ -80,6 +82,10 @@ class RevealAction(QAction):
     def hide_value(self) -> None:
         """Hide the value again (its field was emptied)."""
         self.setChecked(False)
+
+    def _text_changed(self, text: str) -> None:
+        if not text:
+            self.hide_value()
 
     def _show(self, shown: bool) -> None:  # noqa: FBT001 -- the signature of `toggled`.
         self._field.setEchoMode(QLineEdit.EchoMode.Normal if shown else QLineEdit.EchoMode.Password)

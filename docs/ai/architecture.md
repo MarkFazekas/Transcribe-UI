@@ -919,7 +919,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     the view-model as `SecretStr` until then (the wizard forgets those not stored when it opens
     and closes, so no value outlives its field); display data name credentials and sources,
     never values. Test sends `check_credentials` with the values typed and not saved yet (so it
-    works before Save; a refused one is marked as on Save) and shows one line per service (the
+    works before Save; a refused one is marked as on Save; typing or discarding clears the
+    results, and a test answering for values changed meanwhile is dropped) and shows one line
+    per service (the
     catalog text of its code; a missing credential is named by its field label, with "fill
     them in above", since the fields are on the same page in the wizard and in Accounts).
   - Cloud setup: Check (`cloud_setup_status`: a row per object with its state, outdated
@@ -1846,8 +1848,9 @@ database):
     `r2_failed`); Runpod probes every scope of `REQUIRED_SCOPES`, three at a time (`runpod/scopes.py`:
     no endpoint tells a key's scopes; each read scope lists its collection, the pods with
     `limit=1`, and only a 2xx grants it; each write scope deletes an id no Runpod id or name
-    can be, with a space in it, so nothing is ever created, changed or deleted, and any 2xx
-    or 4xx but 401, 403 and 429 grants it, leniently, since that side is unverified; a 403 is
+    can be, with a space in it (sent as one quoted path segment), so nothing is ever created,
+    changed or deleted, and a 2xx or any 4xx but 401, 403 and 429 grants it, leniently, since
+    that side is unverified (a 3xx is an unexpected answer); a 403 is
     a missing scope; `research/runpod.md`). A 401 anywhere wins (`runpod_key_rejected`), then
     any other failure (429, 5xx, a transport error, an unexpected answer to a listing:
     `cloud_unreachable`), then the missing scopes: every one named in one
