@@ -120,17 +120,20 @@ def log_disk_usage(moment: str, work_dir: Path) -> None:
 
     A Runpod run then shows whether the image counts toward the pod's container disk and how much
     the run itself writes (research/runpod.md §11). Never raises: an unreadable path is logged as
-    such, so the log line cannot fail a run.
+    such, and any other failure is logged, so the log line cannot fail a run.
     """
-    parts = [_disk_usage(Path(DISK_USAGE_ROOT)), _disk_usage(work_dir)]
-    logger.info("disk use %s: %s", moment, "; ".join(parts))
+    try:
+        parts = [_disk_usage(Path(DISK_USAGE_ROOT)), _disk_usage(work_dir)]
+        logger.info("disk use %s: %s", moment, "; ".join(parts))
+    except Exception:
+        logger.exception("could not log the disk use %s", moment)
 
 
 def _disk_usage(path: Path) -> str:
     try:
         usage = shutil.disk_usage(path)
     except OSError as error:
-        return f"{path} unreadable ({error.strerror})"
+        return f"{path} unreadable ({error.strerror or type(error).__name__})"
     total = _gb(usage.total)
     used = _gb(usage.used)
     free = _gb(usage.free)

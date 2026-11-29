@@ -166,6 +166,9 @@ def check_outputs(client: "S3Client", api: FakeRunpod, exit_code: int) -> None:
 def check_image_contents(image: str) -> None:
     """Check that the CUDA libraries load and the baked models load offline as the engine does.
 
+    The model check runs without network and with `HF_HUB_OFFLINE=1`, so it proves the baked
+    cache is complete; that is stricter than a pod, which is online.
+
     Raises:
         SmokeError: A check failed.
     """

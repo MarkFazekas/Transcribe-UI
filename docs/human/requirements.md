@@ -263,11 +263,8 @@ Naming and conflicts:
   cold start we are in the same place or slower." "Can the model layer be just a tar, i.e.
   uncompressed?"
 - Worker image layers are zstd-compressed *(A26, option 1 accepted; architect, 2026-11-29,
-  translated: "let the compression be zstd; we'll look at a full test")*: the release publishes
-  the smoke-tested image with zstd layers (skopeo from the Docker daemon instead of
-  `docker push`) and checks that the pushed manifests have only zstd layers; the architect's
-  next full Runpod test is the check that Runpod's hosts pull them. If a pod cannot pull them,
-  the release goes back to gzip.
+  translated: "let the compression be zstd; we'll look at a full test")*: the architect's next
+  full Runpod test decides; if a pod cannot pull the zstd image, the release goes back to gzip.
 - No SSH server in the image: SSH goes through Runpod's own system.
 - R2 credentials reach the pod as Runpod secrets.
 - Several cloud backup volumes with the app's name *(Q29, accepted default; architect: "This
