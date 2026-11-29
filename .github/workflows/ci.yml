@@ -25,7 +25,11 @@ jobs:
       targets: ${{ steps.matrix.outputs.targets }}
       legs: ${{ steps.matrix.outputs.legs }}
     steps:
-      - uses: actions/checkout@v7
+      # No persisted credentials: on a push, paths-filter fetches the base from the public
+      # repository anonymously; on a pull request it lists the files through the API (token).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
         with:
@@ -89,7 +93,9 @@ jobs:
         target: ${{ fromJSON(needs.changes.outputs.targets) }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
           enable-cache: true
@@ -110,7 +116,9 @@ jobs:
       # release-desktop.yml's cached ffmpeg build (relative, as there; Windows legs only).
       FFMPEG_DIR: build/ffmpeg/dist
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
           enable-cache: true
@@ -198,8 +206,10 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          # gitlint reads only the local history: no credentials needed.
+          persist-credentials: false
           fetch-depth: 0
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:

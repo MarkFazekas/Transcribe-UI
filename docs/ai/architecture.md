@@ -3534,8 +3534,9 @@ Few unit tests; mostly regression and flow tests:
   in the GUI only, the window icon). Each leg
   uploads only its two files (`actions/upload-artifact` with `archive: false`, 7 days; names
   `transcribe-ui-<os>-<arch>-<variant>[.exe]`, the macOS GUI
-  `transcribe-ui-macos-<arch>-gui.dmg`). Pull requests build and smoke-test the eight
-  files and publish nothing. `release-check` (every run, read-only, after every build leg
+  `transcribe-ui-macos-<arch>-gui.dmg`). Pull requests that change packaging-relevant files (or
+  carry the `release-build` label) build and smoke-test the eight files and publish nothing.
+  `release-check` (every run that builds, read-only, after every build leg
   passed) checks that the legs delivered exactly the eight files, downloads the pinned FFmpeg
   source tarball from the pin's first URL and checks its SHA-256, renders the release notes into
   the job summary and reads what a publication would do. On `main` only (a push or a dispatch),
