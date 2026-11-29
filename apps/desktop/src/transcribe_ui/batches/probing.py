@@ -113,7 +113,8 @@ def _apply_probe(session: Session, member: StoredItem, probed: _Probed) -> None:
         job_row = session.get(JobRow, job.row.job_id)
         assert job_row is not None, "the job is locked by its batch lock"
         if probed.probe is not None and not keep_choices:
-            kind, job_payload = preselected_choice(payload, probed.probe, job_row.language)
+            language_and_mode = (job_row.language, job.payload.mode)
+            kind, job_payload = preselected_choice(payload, probed.probe, language_and_mode)
             job_row.kind = kind
             job_row.payload = job_payload.model_dump(mode="json")
     row.payload = payload.model_dump(mode="json")

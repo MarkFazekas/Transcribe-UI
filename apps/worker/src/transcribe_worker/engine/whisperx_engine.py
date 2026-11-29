@@ -97,6 +97,7 @@ class WhisperXTranscriber:
             vad_options=dict(constants.WHISPERX_VAD_OPTIONS),
             model=self._model,
         )
+        logger.info("Whisper model loaded without a default language: each job forces its own (no detection)")
         self._aligner: Aligner | None = None
         self._aligner_language: str | None = None
 

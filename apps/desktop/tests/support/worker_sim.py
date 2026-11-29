@@ -15,7 +15,7 @@ from support.monitor import ENGINE, SUBTITLE, write_done, write_log, write_statu
 from support.parity import Exchange
 from support.runpod import Cloud
 from support.runs import JSON_TYPE
-from transcribe_contracts.classes import JobCounts, JobRef, JobResult, TranscriptionMode
+from transcribe_contracts.classes import JobCounts, JobRef, JobResult, TranscriptChecks, TranscriptionMode
 from transcribe_contracts.classes import JobStatus as ResultStatus
 from transcribe_contracts.layout import result_json_key, result_srt_key, run_lease_key
 from transcribe_contracts.reading import read_run_lease
@@ -37,6 +37,8 @@ class SimulatedJob:
     language: str
     status: ResultStatus
     mode: TranscriptionMode = "normal"
+    # What the worker's checks report on the transcript (None: nothing, as an older worker).
+    checks: TranscriptChecks | None = None
 
 
 def write_job_result(  # noqa: PLR0913, WPS211 -- the job, where it goes, and its timing
@@ -68,6 +70,7 @@ def write_job_result(  # noqa: PLR0913, WPS211 -- the job, where it goes, and it
         aligned=succeeded,
         cue_count=1 if succeeded else 0,
         audio_duration_s=audio_s,
+        checks=job.checks,
         started_at=now - spent,
         finished_at=now,
         engine=ENGINE,

@@ -75,7 +75,7 @@ def _local_errors() -> CodeTable:
         "media_tool_timeout": tr("{tool} did not finish within {timeout_s:duration} and was stopped."),
         "wrong_phase": tr("This is not possible at the job's current step."),
         "nothing_selected": tr("The selection contains no media file."),
-        "path_not_selected": tr("A file with its own languages is not in the selection."),
+        "path_not_selected": tr("A file with its own languages or careful mode is not in the selection."),
         "item_not_found": tr("The job has no such file."),
         "last_item": tr(
             "A job cannot lose its last file; delete the job or clean it up from the cloud instead.",
@@ -201,7 +201,12 @@ def _cloud_errors() -> CodeTable:
         "audio_deleted": tr(
             "The job's audio was deleted from the cloud, so it cannot be retried; create a new job instead.",
         ),
-        "retry_job_invalid": tr("Only transcriptions that failed or found no speech can be retried."),
+        "retry_job_invalid": tr(
+            "Only transcriptions that failed, found no speech or may be better in careful mode can be retried.",
+        ),
+        "retry_job_invalid.already_retried": tr(
+            "This transcription is already in a retry job; open that job, or clean it up first to retry again.",
+        ),
         "retry_copying": tr(
             "A retry of this job is still copying its audio; finish or clean up the retry job first.",
         ),

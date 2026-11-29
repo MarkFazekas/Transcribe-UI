@@ -48,5 +48,7 @@ ENV DISABLE_SAFETENSORS_CONVERSION=true
 
 RUN python -m transcribe_worker.engine.bake
 
-# tini reaps zombies and forwards signals; the entry never exits while the pod exists.
-ENTRYPOINT ["tini", "--", "transcribe-worker-entry"]
+# tini reaps zombies and forwards signals; the entry never exits while the pod exists. Runpod
+# does not always run the entrypoint as PID 1, so `-s` registers tini as the child subreaper
+# (reaping still works, and its "not running as PID 1" warning goes away).
+ENTRYPOINT ["tini", "-s", "--", "transcribe-worker-entry"]

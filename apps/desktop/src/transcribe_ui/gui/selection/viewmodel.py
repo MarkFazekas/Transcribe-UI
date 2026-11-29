@@ -5,7 +5,7 @@ choosers (`choices.py`), the chosen folder is scanned (`scanning.py`), each tick
 operation and previews the selection (`ticks.py`), the filters go into the folder ticks and
 dim what they do not match (`filters.py`), the target languages (`targets.py`) and the save
 (`saving.py`). "Edit selection" on a job page reopens a job: its stored composition (scan,
-operations, languages) when it has one, else an empty selection on its scan root.
+operations, languages, modes) when it has one, else an empty selection on its scan root.
 """
 
 from transcribe_ui.discovery.classes import SelectionFilter, SelectionOperation
@@ -75,8 +75,13 @@ class NewJobModel(ViewModel):
         scanned = self.scan.scanned
         if scanned is None or save_hint(self) is not None:
             return None
-        entries = self.targets.entries(self.ticks.marks.files)
-        draft = Draft(scanned, self.ticks.operations, self.targets.languages, entries)
+        selected = self.ticks.marks.files
+        targets = self.targets
+        careful = targets.careful
+        entries = targets.entries(selected)
+        draft = Draft(
+            scanned, self.ticks.operations, targets.languages, entries, careful.every, careful.paths(selected)
+        )
         return save_request(draft, self.saver.editing)
 
     def save(self) -> None:
@@ -99,7 +104,7 @@ class NewJobModel(ViewModel):
         self.saver.leave()
         self.saver.editing = selection.target
         self.ticks.start(None, selection.operations)
-        self.targets.reset(selection.languages, selection.own)
+        self.targets.reset(selection.languages, selection.own, selection.careful)
         self.scan.start(selection.spec)
 
     def _scanned(self, scanned: Scanned) -> None:

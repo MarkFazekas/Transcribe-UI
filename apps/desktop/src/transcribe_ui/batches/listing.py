@@ -8,7 +8,7 @@ from sqlalchemy import ColumnElement, Select, case, func, select
 from sqlalchemy.orm import Session
 
 from transcribe_ui.api.ports import RequestContext
-from transcribe_ui.batches.actions import ItemCounts, JobKey, copying_sources, placed_job_ids
+from transcribe_ui.batches.actions import NO_JOBS, ItemCounts, JobKey, copying_sources, placed_job_ids, retried_jobs
 from transcribe_ui.batches.classes import GetBatchRequest, ListBatchesRequest, SetBatchHiddenRequest
 from transcribe_ui.batches.constants import ALL_PHASES, FINISHED_PHASES, ITEM_REVIEW_PHASES, RESULT_PHASES
 from transcribe_ui.batches.phases import load_batch, require_phase, touch_batch
@@ -54,10 +54,12 @@ def _placed(session: Session, listed: Listing) -> frozenset[int]:
 def _job_keys(session: Session, listed: Listing) -> defaultdict[str, list[JobKey]]:
     jobs: defaultdict[str, list[JobKey]] = defaultdict(list)
     placed = _placed(session, listed)
-    keyed = (JobRow.language, JobRow.kind, JobRow.status)
+    retried = retried_jobs(session)
+    keyed = (JobRow.item_id, JobRow.language, JobRow.kind, JobRow.status, JobRow.payload)
     columns = select(JobRow.batch_id, JobRow.job_id, *keyed)
     for job in session.execute(columns.join(BatchRow).where(*listed)):
-        jobs[job.batch_id].append(JobKey.of_row(job, placed))
+        batch_retried = retried.get(job.batch_id, NO_JOBS)
+        jobs[job.batch_id].append(JobKey.of_row(job, placed, batch_retried))
     return jobs
 
 

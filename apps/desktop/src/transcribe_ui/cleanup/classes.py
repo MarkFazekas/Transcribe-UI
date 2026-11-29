@@ -21,7 +21,7 @@ type RetryOutcome = UploadOutcome | Literal["past_upload"]
 
 
 class CreateRetryBatchRequest(FrozenModel):
-    """Retry failed or no-speech jobs of a batch in a new batch (mode `careful`, the audio copied in R2).
+    """Retry failed, no-speech or careful-advised jobs of a batch in a new batch (mode `careful`, audio copied in R2).
 
     Repeating the request with the same batch and jobs returns that retry batch and resumes it.
     """

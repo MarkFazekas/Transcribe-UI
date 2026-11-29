@@ -87,8 +87,10 @@ msgstr ""
 "olvasható."
 
 #: src/transcribe_ui/i18n/error_texts.py
-msgid "A file with its own languages is not in the selection."
-msgstr "Egy saját nyelvekkel megadott fájl nincs a kijelölésben."
+msgid "A file with its own languages or careful mode is not in the selection."
+msgstr ""
+"Egy saját nyelvekkel vagy gondos módban átírandó fájl nincs a "
+"kijelölésben."
 
 #: src/transcribe_ui/i18n/error_texts.py
 msgid ""
@@ -395,6 +397,46 @@ msgstr "Feltöltés megszakítása"
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Cantonese"
 msgstr "Kantoni"
+
+#: src/transcribe_ui/gui/selection/display.py
+msgid ""
+"Careful mode decodes more strictly, so it repeats and makes up less over "
+"music, noise and long silences, but it takes about three times the GPU "
+"time (and cost). Use it for files known to be hard, or for files a "
+"finished job's page suggests. Normal mode is right for most files."
+msgstr ""
+"A gondos mód szigorúbban dekódol, így zene, zaj és hosszú csend alatt "
+"kevesebbet ismétel és talál ki, de nagyjából háromszor annyi GPU-időbe "
+"(és költségbe) kerül. Nehéznek ismert fájlokhoz használja, vagy azokhoz, "
+"amelyeket egy befejezett feladat oldala javasol. A legtöbb fájlhoz a "
+"normál mód a megfelelő."
+
+#: src/transcribe_ui/i18n/state_texts.py
+msgid "Careful mode may help some transcriptions"
+msgstr "Néhány átíráson segíthet a gondos mód"
+
+#: src/transcribe_ui/gui/jobs/display.py
+#, python-brace-format
+msgid ""
+"Careful mode may help {count} transcription: its text repeats itself many"
+" times in a row."
+msgid_plural ""
+"Careful mode may help {count} transcriptions: their text repeats itself "
+"many times in a row."
+msgstr[0] ""
+"{count} átíráson segíthet a gondos mód: a szövege sokszor ismétli önmagát"
+" egymás után."
+msgstr[1] ""
+"{count} átíráson segíthet a gondos mód: a szövege sokszor ismétli önmagát"
+" egymás után."
+
+#: src/transcribe_ui/gui/selection/widgets.py
+msgid "Careful transcription"
+msgstr "Gondos átírás"
+
+#: src/transcribe_ui/gui/selection/view.py
+msgid "Careful transcription for every file"
+msgstr "Gondos átírás minden fájlhoz"
 
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Catalan"
@@ -1557,8 +1599,12 @@ msgstr ""
 "leáll."
 
 #: src/transcribe_ui/i18n/error_texts.py
-msgid "Only transcriptions that failed or found no speech can be retried."
-msgstr "Csak a sikertelen és a beszédet nem találó átírások próbálhatók újra."
+msgid ""
+"Only transcriptions that failed, found no speech or may be better in "
+"careful mode can be retried."
+msgstr ""
+"Csak a sikertelen, beszédet nem találó vagy gondos módban várhatóan jobb "
+"átírások ismételhetők meg."
 
 #: src/transcribe_ui/gui/jobs/view.py
 msgid "Open"
@@ -3020,6 +3066,11 @@ msgstr ""
 "A beállításfájl nem olvasható vagy érvénytelen; a lecseréléséhez mentse a"
 " beállításokat."
 
+#: src/transcribe_ui/gui/jobs/display.py
+#, python-brace-format
+msgid "The text repeats itself (it compresses {ratio}x)"
+msgstr "A szöveg ismétli önmagát (tömörítési arány: {ratio})"
+
 #: src/transcribe_ui/gui/settings/about.py
 msgid "The third-party licences are included only in release builds."
 msgstr ""
@@ -3115,6 +3166,14 @@ msgstr "Ez a feladat jelenlegi lépésénél nem lehetséges."
 msgid "This is not possible for a job uploaded from another computer."
 msgstr "Ez nem lehetséges egy másik számítógépről feltöltött feladatnál."
 
+#: src/transcribe_ui/gui/jobs/display.py
+msgid ""
+"This is often a transcription error over music, noise or silence, but it "
+"can be real speech; the Reason column says what repeats and where."
+msgstr ""
+"Ez gyakran átírási hiba zene, zaj vagy csend alatt, de lehet valódi "
+"beszéd is; az Indok oszlop mutatja, mi ismétlődik és hol."
+
 #: src/transcribe_ui/gui/download/others_view.py
 msgid "This job is being added to this computer's jobs."
 msgstr "A feladat hozzáadása ennek a számítógépnek a feladataihoz folyamatban van."
@@ -3149,6 +3208,14 @@ msgstr ""
 "Helyette állítsa be a környezeti változókat, majd indítsa újra az "
 "alkalmazást."
 
+#: src/transcribe_ui/i18n/error_texts.py
+msgid ""
+"This transcription is already in a retry job; open that job, or clean it "
+"up first to retry again."
+msgstr ""
+"Ez az átírás már egy ismétlő feladatban van; nyissa meg azt a feladatot, "
+"vagy előbb takarítsa ki, hogy újra próbálhassa."
+
 #: src/transcribe_ui/gui/settings/account_texts.py
 #: src/transcribe_ui/gui/settings/texts.py
 msgid "This value is not valid."
@@ -3165,6 +3232,17 @@ msgstr "Jelölje be az eltávolítandó fájlokat a fenti táblázatokban."
 #: src/transcribe_ui/gui/selection/display.py
 msgid "Tick the files to transcribe."
 msgstr "Jelölje be az átírandó fájlokat."
+
+#: src/transcribe_ui/gui/jobs/display.py
+msgid ""
+"Tick them and use Retry ticked files to transcribe them again in careful "
+"mode, which takes about three times the GPU time. Download the retry job "
+"with overwriting to replace the subtitles placed before."
+msgstr ""
+"Jelölje be őket, és a „Bejelölt fájlok újrapróbálása” gondos módban újra "
+"átírja őket, ami nagyjából háromszor annyi GPU-időbe kerül. Az ismétlő "
+"feladatot felülírással töltse le, hogy a korábban elhelyezett feliratok "
+"helyére kerüljön."
 
 #: src/transcribe_ui/gui/settings/form.py
 msgid "Tint the backgrounds with the accent colour"
@@ -3492,6 +3570,13 @@ msgid "Your review choices are not applied yet; open Review to apply them."
 msgstr ""
 "Az ellenőrzésben tett választásai még nincsenek alkalmazva; az Ellenőrzés"
 " gombbal alkalmazhatja őket."
+
+#: src/transcribe_ui/gui/jobs/display.py
+#, python-brace-format
+msgid "and {count} more place"
+msgid_plural "and {count} more places"
+msgstr[0] "és még {count} helyen"
+msgstr[1] "és még {count} helyen"
 
 #: src/transcribe_ui/cli/parser.py
 msgid ""
@@ -3966,10 +4051,20 @@ msgstr[1] ""
 "{items} fájl kikerül a feladatból. A felhőbe már feltöltött hangjuk "
 "törlődik."
 
+#: src/transcribe_ui/gui/jobs/display.py
+#, python-brace-format
+msgid "{kind} (careful)"
+msgstr "{kind} (gondos)"
+
 #: src/transcribe_ui/gui/selection/display.py
 #, python-brace-format
 msgid "{languages} (this file)"
 msgstr "{languages} (ez a fájl)"
+
+#: src/transcribe_ui/gui/selection/display.py
+#, python-brace-format
+msgid "{languages}, careful"
+msgstr "{languages}, gondos"
 
 #: src/transcribe_ui/gui/selection/display.py
 #, python-brace-format
@@ -4070,4 +4165,9 @@ msgstr[0] ""
 msgstr[1] ""
 "A feladatok közül {unknown_batches} egy másik számítógépről lett "
 "feltöltve."
+
+#: src/transcribe_ui/gui/jobs/display.py
+#, python-brace-format
+msgid "“{text}” repeats {count} times in a row at {at}"
+msgstr "„{text}” {count} alkalommal ismétlődik egymás után, itt: {at}"
 

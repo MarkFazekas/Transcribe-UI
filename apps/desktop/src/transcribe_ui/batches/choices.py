@@ -7,8 +7,8 @@ has no track choice (it is uploaded as it is). A file without audio extracts an 
 subtitle of the job's language when it has one, else its job stays unresolved.
 """
 
+from transcribe_contracts.classes import TranscriptionMode
 from transcribe_ui.batches.constants import (
-    DEFAULT_MODE,
     REASON_NO_AUDIO,
     REASON_NOT_PROBED,
     REASON_STREAM_MISSING,
@@ -43,15 +43,20 @@ def tagged_text_stream(streams: tuple[SubtitleStream, ...], language: str) -> in
     return tagged[0] if tagged else None
 
 
-def preselected_choice(member: ItemPayload, probe: ProbeResult, language: str) -> tuple[JobKind, JobPayload]:
-    """Return the pre-selected choice of a job of a probed item."""
+def preselected_choice(
+    member: ItemPayload,
+    probe: ProbeResult,
+    job: tuple[str, TranscriptionMode],
+) -> tuple[JobKind, JobPayload]:
+    """Return the pre-selected choice of a job (its language and mode, which is kept) of a probed item."""
+    language, mode = job
     tracks = probe.audio_tracks
     if not tracks:
         stream = tagged_text_stream(probe.subtitle_streams, language)
         if stream is not None:
-            return "extract", JobPayload(mode=DEFAULT_MODE, stream_index=stream)
+            return "extract", JobPayload(mode=mode, stream_index=stream)
     track = preselected_track(tracks, language) if member.kind == "video" else None
-    return "transcribe", JobPayload(mode=DEFAULT_MODE, track_index=track)
+    return "transcribe", JobPayload(mode=mode, track_index=track)
 
 
 def choice_problem(member: ItemPayload, kind: JobKind, job: JobPayload) -> str | None:

@@ -8,6 +8,7 @@ from transcribe_ui.cleanup.constants import (
     ERROR_RESULTS_PENDING,
     ERROR_RETRY_COPYING,
     ERROR_RETRY_JOB_INVALID,
+    REASON_ALREADY_RETRIED,
 )
 
 
@@ -24,15 +25,16 @@ class AudioDeletedError(DomainError):
 
 
 class RetryJobInvalidError(DomainError):
-    """A job of the retry is not a failed or no-speech transcribe job of the source; nothing was changed."""
+    """A job of the retry cannot be retried (not flagged or advised, or already retried); nothing was changed."""
 
     def __init__(self, index: int, reason: str) -> None:
         """Name the job by its index in the request, and why it cannot be retried."""
-        super().__init__(
-            ERROR_RETRY_JOB_INVALID,
-            "Only transcriptions that failed or found no speech can be retried.",
-            {"job": index, "reason": reason},
+        message = (
+            "This transcription is already in a retry job."
+            if reason == REASON_ALREADY_RETRIED
+            else "Only transcriptions that failed, found no speech or may be better in careful mode can be retried."
         )
+        super().__init__(ERROR_RETRY_JOB_INVALID, message, {"job": index, "reason": reason})
 
 
 class RetryCopyingError(DomainError):

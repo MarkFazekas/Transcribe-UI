@@ -60,6 +60,8 @@
       "en"
     ],
     "item_languages": [],
+    "careful": false,
+    "careful_paths": [],
     "confirm_existing_languages": false,
     "action": "create_batch"
   }

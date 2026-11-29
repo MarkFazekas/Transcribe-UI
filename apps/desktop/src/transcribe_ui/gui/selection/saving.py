@@ -62,12 +62,15 @@ class EditTarget:
 
 @dataclass(frozen=True)
 class Draft:
-    """What a save sends: the scan on screen, the operations and the target languages."""
+    """What a save sends: the scan on screen, the operations, the target languages and the modes."""
 
     scanned: Scanned
     operations: tuple[SelectionOperation, ...]
     languages: tuple[str, ...]
     item_languages: tuple[ItemLanguages, ...]
+    # Every file transcribed carefully, and the selected single files that are.
+    careful: bool = False
+    careful_paths: tuple[str, ...] = ()
 
 
 def save_request(draft: Draft, editing: EditTarget | None) -> SaveRequest:
@@ -82,6 +85,8 @@ def save_request(draft: Draft, editing: EditTarget | None) -> SaveRequest:
         "operations": draft.operations,
         "languages": draft.languages,
         "item_languages": draft.item_languages,
+        "careful": draft.careful,
+        "careful_paths": draft.careful_paths,
     }
     if editing is None:
         return CreateBatchRequest.model_validate({"action": "create_batch", **shared})

@@ -7,6 +7,7 @@
       "code": "path_not_selected",
       "message": "item_languages names a file that is not in the selection.",
       "details": {
+        "field": "item_languages",
         "index": 0
       }
     }

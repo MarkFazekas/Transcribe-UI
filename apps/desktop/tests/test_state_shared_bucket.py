@@ -20,9 +20,9 @@ from support.runs import READY, RunsWorld, batch_state, seed_uploaded
 from transcribe_ui.state.constants import MIGRATION_CONNECTION_KEY, MIGRATIONS_FOLDER, MIGRATIONS_PACKAGE
 from transcribe_ui.state.database import sqlite_engine
 
-# The revision before `shared_bucket`, and `shared_bucket` itself.
+# The revision before `shared_bucket`, and the newest one (`careful_by_choice`, M8.9), which the upgrade reaches.
 PREVIOUS_REVISION = "609bed4e68d4"
-SHARED_BUCKET_REVISION = "8e5b2d7c1f40"
+HEAD_REVISION = "5e75515c0435"
 
 
 def _downgrade(world: RunsWorld) -> None:
@@ -55,7 +55,7 @@ def test_held_batch_is_published_after_the_upgrade(runs_world: RunsWorld) -> Non
     payload = json.loads(str(_query(runs_world, "SELECT payload FROM batches")[0][0]))
     revision = _query(runs_world, "SELECT version_num FROM alembic_version")[0][0]
     assert (revision, "manifest_held" in columns, "removed_from_cloud" in columns) == (
-        SHARED_BUCKET_REVISION,
+        HEAD_REVISION,
         False,
         True,
     )

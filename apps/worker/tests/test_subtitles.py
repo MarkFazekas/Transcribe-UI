@@ -9,13 +9,21 @@ import unicodedata
 import pytest
 from pydantic import ValidationError
 
+from transcribe_contracts.classes import TranscriptChecks
 from transcribe_worker.engine.classes import Segment, Transcript, Word
 from transcribe_worker.subtitles import srt
 from transcribe_worker.subtitles.classes import Cue
-from transcribe_worker.subtitles.constants import COMPRESSION_WINDOW_CHARS, MAX_CUE_DURATION_S, MAX_LINE_CHARS
+from transcribe_worker.subtitles.constants import (
+    COMPRESSION_WINDOW_CHARS,
+    MAX_CUE_DURATION_S,
+    MAX_LINE_CHARS,
+    MAX_REPEAT_TEXT_CHARS,
+    MAX_REPORTED_REPEATS,
+    MIN_REPORTED_REPEATS,
+)
 from transcribe_worker.subtitles.cues import build_cues
 from transcribe_worker.subtitles.layout import split_lines
-from transcribe_worker.subtitles.quality import clean, find_problems
+from transcribe_worker.subtitles.quality import check, clean
 
 HUNGARIAN = "hu"
 ENGLISH = "en"
@@ -54,7 +62,15 @@ LONG_WORD = "megszentségteleníthetetlenségeskedéseitekért"
 THANKS = "Köszönöm, hogy megnézték!"
 THANK_YOU = "Köszönöm szépen."
 GOODBYE = "Viszlát."
-EMPTY = "empty"
+WORDS = "words"
+SEGMENTS = "segments"
+ZERO = float(0)
+# Normal speech compresses less than this (Whisper's own loop limit is 2.4).
+NORMAL_RATIO_BELOW = 2.4
+# Words of a segment text longer than MAX_REPEAT_TEXT_CHARS.
+LONG_SEGMENT_WORDS = 30
+# A hallucinated loop compresses more than this.
+LOOP_RATIO_ABOVE = 3
 WORD_SPACING = 0.1
 SEGMENT_SECONDS = 2.0
 HALLUCINATION_REPEATS = 8
@@ -396,44 +412,112 @@ def test_invalid_cue(times: str, lines: tuple[str, ...]) -> None:
         cue(times, *lines)
 
 
-def test_normal_speech_has_no_problems() -> None:
-    """Ordinary Hungarian and English speech passes, also when long enough for the compression check."""
+def test_normal_speech_has_no_repeats() -> None:
+    """Ordinary Hungarian and English speech reports no repeat and a normal compression ratio."""
     paragraphs = (HUNGARIAN_PARAGRAPH, ENGLISH_PARAGRAPH, ENGLISH_MORE)
     sentences = [sentence for paragraph in paragraphs for sentence in paragraph.split(". ")]
     source = plain(*sentences, THANK_YOU, GOODBYE)
 
     assert len(source.text) > COMPRESSION_WINDOW_CHARS
-    assert find_problems(source) == ()
+    checks = check(source)
+    assert checks.repeats == ()
+    assert checks.compression_ratio is not None
+    assert checks.compression_ratio < NORMAL_RATIO_BELOW
     assert clean(source) == source
 
 
 @pytest.mark.parametrize(
-    ("source", "reasons"),
+    "source",
     [
-        pytest.param(transcript(), (EMPTY,), id="no-segments"),
-        pytest.param(plain(" ", ""), (EMPTY,), id="blank-segments"),
-        pytest.param(
-            plain("Szia!", THANK_YOU, THANK_YOU, "köszönöm  szépen", GOODBYE), ("in a row",), id="segment-loop"
-        ),
-        pytest.param(plain(THANKS, "Sziasztok!", THANKS, GOODBYE, THANKS), ("makes up",), id="dominant-segment"),
-        pytest.param(
-            plain("Jó estét kívánok.", " ".join(itertools.repeat(THANKS, HALLUCINATION_REPEATS))),
-            ("compresses", "repeats 'köszönöm hogy megnézték'"),
-            id="hallucinated-phrase",
-        ),
-        pytest.param(plain("and then and then and then and then we left"), ("repeats 'and then'",), id="ngram-loop"),
-        pytest.param(plain("नमस्ते नमस्ते नमस्ते नमस्ते दोस्तों"), ("repeats 'नमस्ते'",), id="combining-marks"),
-        pytest.param(
-            plain(unicodedata.normalize("NFD", THANK_YOU), THANK_YOU, THANK_YOU), ("in a row",), id="decomposed-loop"
-        ),
+        pytest.param(transcript(), id="no-segments"),
+        pytest.param(plain(" ", ""), id="blank-segments"),
+        pytest.param(plain("No, no!", "No. No. Yes, yes."), id="short-runs"),
     ],
 )
-def test_problems(source: Transcript, reasons: tuple[str, ...]) -> None:
-    """Typical Whisper failures are flagged, each with a readable reason."""
-    problems = find_problems(source)
+def test_nothing_to_report(source: Transcript) -> None:
+    """Empty output and runs shorter than three report nothing; a short text has no compression ratio."""
+    assert check(source) == TranscriptChecks(repeats=(), total=0, compression_ratio=None)
 
-    for reason in reasons:
-        assert any(reason in problem for problem in problems), problems
+
+# A finding as (kind, text, words, count, segment index, segment start).
+type Found = tuple[str, str, int, int, int, float]
+
+
+@pytest.mark.parametrize(
+    ("source", "found"),
+    [
+        pytest.param(
+            plain("Szia!", THANK_YOU, " ", "köszönöm  szépen", "Köszönöm szépen!", GOODBYE),
+            [(SEGMENTS, "köszönöm szépen", 2, 3, 1, 2.0)],
+            id="segment-run-across-blank",
+        ),
+        pytest.param(
+            plain("and then and then and then and then we left"),
+            [(WORDS, "and then", 2, 4, 0, ZERO)],
+            id="phrase",
+        ),
+        pytest.param(
+            plain("Hello.", "No, no, no, no, no, no, I said."),
+            [(WORDS, "no", 1, 6, 1, 2.0)],
+            id="one-word-not-pairs",
+        ),
+        pytest.param(
+            plain("blah blah blah ok then blah blah blah blah"),
+            [(WORDS, "blah", 1, 4, 0, ZERO), (WORDS, "blah", 1, 3, 0, ZERO)],
+            id="two-runs-in-a-segment",
+        ),
+        pytest.param(
+            plain("well a b a b a b"),
+            [(WORDS, "a b", 2, 3, 0, ZERO)],
+            id="phase",
+        ),
+        pytest.param(plain("नमस्ते नमस्ते नमस्ते नमस्ते दोस्तों"), [(WORDS, "नमस्ते", 1, 4, 0, ZERO)], id="combining-marks"),
+        pytest.param(
+            plain(unicodedata.normalize("NFD", THANK_YOU), THANK_YOU, THANK_YOU),
+            [(SEGMENTS, "köszönöm szépen", 2, 3, 0, ZERO)],
+            id="decomposed",
+        ),
+        pytest.param(plain("...", "...", "..."), [(SEGMENTS, "...", 1, 3, 0, ZERO)], id="punctuation-only"),
+    ],
+)
+def test_repeats(source: Transcript, found: list[Found]) -> None:
+    """Runs of three or more are reported with their kind, text, words, count and place, most first."""
+    reported = check(source).repeats
+
+    assert [(rep.kind, rep.text, rep.words, rep.count, rep.segment_index, rep.start_s) for rep in reported] == found
+
+
+def test_hallucinated_phrase_compresses() -> None:
+    """A phrase hallucinated over and over is a repeat, and the text compresses well."""
+    source = plain("Jó estét kívánok.", " ".join(itertools.repeat(THANKS, HALLUCINATION_REPEATS)))
+
+    checks = check(source)
+
+    assert [(rep.text, rep.count) for rep in checks.repeats] == [("köszönöm hogy megnézték", HALLUCINATION_REPEATS)]
+    assert checks.compression_ratio is not None
+    assert checks.compression_ratio > LOOP_RATIO_ABOVE
+
+
+def test_repeats_are_capped_and_shortened() -> None:
+    """A looping file reports at most MAX_REPORTED_REPEATS, the most repetitions first; long texts are shortened."""
+    long_text = " ".join(f"word{number}" for number in range(LONG_SEGMENT_WORDS))
+    loops = [
+        " ".join(itertools.repeat("ha", MIN_REPORTED_REPEATS + index)) for index in range(MAX_REPORTED_REPEATS + 5)
+    ]
+    source = plain(*loops, long_text, long_text, long_text)
+
+    checks = check(source)
+    reported = checks.repeats
+
+    assert (len(reported), checks.total) == (MAX_REPORTED_REPEATS, MAX_REPORTED_REPEATS + 5 + 1)
+    assert [rep.count for rep in reported] == sorted((rep.count for rep in reported), reverse=True)
+    assert reported[0].count == MIN_REPORTED_REPEATS + MAX_REPORTED_REPEATS + 4
+    long_finding = check(plain(long_text, long_text, long_text)).repeats[0]
+    assert (len(long_finding.text), long_finding.text.endswith("…"), long_finding.words) == (
+        MAX_REPEAT_TEXT_CHARS,
+        True,
+        LONG_SEGMENT_WORDS,
+    )
 
 
 def test_clean() -> None:

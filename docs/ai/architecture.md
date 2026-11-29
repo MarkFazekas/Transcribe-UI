@@ -443,8 +443,16 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (or any job); it shows the step header, the phase, counts, languages and labels, and one
     row per transcription: file, language, kind, status, the reason of a failure (the catalog
     text of `result_error_code`, else the worker's own `result_error`), the file's phase and
-    problem, its path. Transcriptions marked `flagged` are bold; while `create_retry_batch`
-    is allowed each has a Retry tick box, ticked by default (a reload keeps the user's ticks).
+    problem, its path. A careful-advised transcription's reason is what repeats most ("“blah”
+    repeats 8 times in a row at 12:34", "and 2 more places"; or "The text repeats itself"), its
+    kind reads "Transcription (careful)" for a careful job, and the header adds a note when
+    `careful_advised_jobs` is above 0 (how many, that it may be a transcription error or real
+    speech; while `create_retry_batch` is allowed also to tick them for Retry ticked files, at
+    about three times the GPU time, and to download the retry job with overwriting).
+    Transcriptions marked `flagged` or `careful_advised` are bold; while `create_retry_batch` is
+    allowed each has a Retry tick box: a failed or no-speech one starts ticked, a careful-advised
+    one unticked, so a careful retry at about three times the cost is always a choice (a reload
+    keeps the user's ticks).
   - Every button comes from `actions` (`ACTION_BUTTONS`, one button per action or group, in
     the actions' order): Edit selection, Continue to review, Delete, Review (`review_batch`,
     `resolve_review`), Upload ("Resume upload" while labelled `upload_unfinished`), Download
@@ -510,6 +518,15 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     sent as `item_languages` only for files the latest preview selected (kept for the others
     in case they are ticked again). Unticking "Same as the job" with no job language leaves the
     box unticked until the file's own language is ticked.
+  - Careful mode: "Careful transcription for every file" under the job's languages
+    (`careful`), and "Careful transcription" in the selected file's panel (`careful_paths`,
+    only files the latest preview selected; ticked and fixed while every file is careful). Both
+    carry a tooltip on when it is worth it (hard audio: music, noise, long silences, or files a
+    finished job's page advises; about three times the GPU time and cost; normal mode for most
+    files). The target column shows ", careful" for such a file; `targets.py` `CarefulChoice`
+    keeps the choices (a file's own one is kept while it is unticked), and Edit selection
+    restores them from the stored composition, which keeps `careful_paths` as the scan spells
+    the files.
   - Create job sends `create_batch` (one at a time; enabled once a folder is scanned, a file is
     selected, the preview has answered without an error and a language is chosen, otherwise a
     hint says what is missing or "Updating the selection…"); the
@@ -1109,7 +1126,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   possible from `uploading` on (below). `audio` cleanup sets an "audio deleted" flag without changing the phase;
   `everything` ends in `cleaned`.
 
-  Items that failed or produced no speech are flagged in `transcribed`/`downloaded` and can be
+  Items that failed or produced no speech are flagged in `transcribed`/`downloaded`, and finished
+  normal transcriptions careful mode may help are advised ("Careful advice" below); both can be
   sent to a new retry batch whose jobs use mode `careful` and the same language. The retry
   batch copies the existing audio objects server-side (S3 `CopyObject`) instead of
   re-uploading; it is created in `uploading`, idempotent by source batch and job set, and
@@ -1154,13 +1172,17 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     `scan_id` (the kept scan is reused as in `preview_selection`), the selection operations
     and the batch's target languages, plus optional `item_languages` (other languages for
     single files, matched with the path-flavour rule; an entry naming a file outside the
-    selection is `path_not_selected`). The backend resolves the selection itself, so the
+    selection is `path_not_selected`, details `field` and `index`), and the modes (M8.9):
+    `careful` (every selected file) and `careful_paths` (single files, matched the same way,
+    also checked when `careful` is set); a careful file's jobs get mode `careful`, every other
+    job `normal`, and the review's pre-selection and choices keep a job's mode. The backend resolves the selection itself, so the
     request alone decides (§3.1); an empty selection is `nothing_selected`. A job for a
     language the file already has a sidecar subtitle in (forced ones do not count) needs
     `confirm_existing_languages`; the confirmation lists the files by their `/`-separated path
     below the scan root (details are not path-normalised). Items are listed in scan order.
     Both keep the selection in the batch payload (`StoredComposition`: the scan options and the
-    operations as their JSON, `languages`, `item_languages`; not `scan_id` or the confirmation).
+    operations as their JSON, `languages`, `item_languages`, `careful`, `careful_paths`; not
+    `scan_id` or the confirmation).
     Stored payloads use their own plain models (strings, JSON values, unknown keys ignored, no
     request validators), so a later change of the request models never makes a stored batch
     unreadable. `BatchDetail.composition` (`BatchSelection`, the request models) maps it at the
@@ -1249,7 +1271,7 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     reading state fields. Per action the table names:
     - the phases its handler accepts and the guard conditions on the batch (more than one item
       for `exclude_items`; every item `reviewed` for `run_upload` from `reviewing`; no pending
-      result for `cleanup_audio`; a failed or no-speech job and audio kept for
+      result for `cleanup_audio`; a failed, no-speech or careful-advised job and audio kept for
       `create_retry_batch`; no retry batch still copying for both cleanups);
     - no-op conditions, leaving out what the handler accepts but that would change nothing:
       `start_review` once in `reviewing`; `review_batch` and `resolve_review` with no item in
@@ -1281,11 +1303,38 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (`uploading`), `waits_for_current_run` (§3.9 "Run scope"), `removed_from_cloud` (§3.9),
     `subtitles_ready` (`ready` or `transcribed`, not removed, with a job `ok` or `extracted`
     that has no recorded placement outcome), `flagged_jobs` (a transcription failed or found no
-    speech), `audio_deleted` (until `cleaned`), `adopted` (another computer's batch, §3.9),
-    `hidden`.
+    speech), `careful_advised` (careful mode may help a finished transcription), `audio_deleted`
+    (until `cleaned`), `adopted` (another computer's batch, §3.9), `hidden`.
     Frontends show both from the catalog; a new label is a code in `BatchLabel` and its entry,
     nothing else. Each `JobView` says whether it is `flagged` (a `transcribe` job `failed` or
-    `no_speech`, which a retry batch can take), so no frontend restates that rule.
+    `no_speech`, which a retry batch can take) and `careful_advised` (below), so no frontend
+    restates those rules. The batch list reads each job's mode and stored checks from the raw
+    payload (`advice.stored_advised`), without validating the rest of it and only for a
+    finished normal transcription; unreadable checks advise nothing.
+  - **Careful advice** (`batches/advice.py`, thresholds in `batches/constants.py`; careful mode
+    is only ever the user's choice, the worker never re-runs a job on its own).
+    `refresh_status` stores each result's `checks` (§4) in the job payload (`result_checks`).
+    The thresholds: one word 8 or more times in a row (emphatic speech reaches about 6, "No,
+    no, no, no, no, no"), a phrase of 2-6 words 5 or more times (a phrase said 4 times can be
+    speech), 4 or more identical segments in a row (3 are already collapsed in the subtitle),
+    or a compression ratio over 2.4 (Whisper's own loop limit). A repeat of a kind this app
+    does not know (the contract's kinds are an open set) is never notable.
+    `JobView.repeats` lists the repeats over them, sorted here (most repetitions first; kind,
+    text, words, count, start; the worker promises no order), and `compression_ratio` the
+    ratio when over the limit. A finished `ok` transcription in normal mode with either is
+    `careful_advised`, unless a retry batch that is not `cleaned` already retries it (read
+    from the retry batches' `retry_of`, once per request; an unreadable one is skipped and
+    logged): `create_retry_batch` takes it like a failed or
+    no-speech job (a careful retry batch, its audio copied in R2; another retry set naming an
+    advised job already retried gets `retry_job_invalid` with the reason `already_retried`, which
+    has its own text), the batch gets the label
+    `careful_advised`, and `BatchDetail.careful_advised_jobs` counts them. The thresholds live
+    only in the desktop, so a later change applies to stored results too; a result of a worker
+    older than 1.2 has no checks and is never advised.
+    - Versions: an older desktop with the new worker image (`schema-1` follows the newest
+      worker) loses the old automatic careful re-run and shows no advice; accepted (the
+      architect's decision for M8.9, no tag bump). A new desktop with an older worker gets no
+      checks (nothing advised) while that worker still re-runs on its own.
 - **Manifest step** (`transcribe_ui/upload/`: `manifest.py`, `publish.py`; no request of its
   own: `run_upload` and `create_retry_batch` call `manifest_step`). The manifest is published
   as soon as the upload is verified, without an activity check: a run processes only the
@@ -1437,8 +1486,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   - **New retry batch.** The source must not have `audio_deleted` (`audio_deleted`), must be
     `transcribed` or `downloaded` (`wrong_phase`), and every job must be a `transcribe` job of
     the source (`retry_job_invalid`, reason `no_such_job`) with status `failed` or `no_speech`
-    (reason `not_flagged`; details: the job's index); each job's track needs a verified audio
-    object of the source (`copy_source_missing`). The batch gets the source's scan root and
+    (or an `ok` normal one that is careful advised, "Careful advice" above; else reason
+    `not_flagged`; details: the job's index); each job's track needs a verified audio object of
+    the source (`copy_source_missing`). The batch gets the source's scan root and
     path flavour, the jobs' languages and `retry_of`; each source item with chosen jobs becomes
     a new item (new ULID, so its own audio key) in phase `reviewed`, its payload copied with
     `copy_sources` set (the source's object key and `AudioObjectPayload` per track), its jobs
@@ -2038,7 +2088,9 @@ database):
 - **Plan and estimate** (`runs/planning.py`, `estimate.py`; request `plan_launch`, DB, no
   lock, reads only; field `test_mode`): the launch scope, `MAX_RUNTIME_S`, the cost range and the
   wait bounds (default 1 h, 5 min to 24 h, A19). `MAX_RUNTIME_S` = 20 min start-up
-  allowance + per pending job (audio × 0.2 × 2 + 60 s), `careful` jobs counted twice, capped at
+  allowance + per pending job (audio × 0.2 × 2 + 60 s), `careful` jobs counted 3 times
+  (`CAREFUL_WEIGHT`: careful decoding takes about three times the GPU time of normal mode,
+  about 12 against 34 times real time on the A5000), capped at
   24 h; test mode a fixed 2 h. Cost = price per hour × (5 to 20 min start-up + weighted audio ×
   0.05 to 0.2), rounded to cents; in test mode the pod stays up for its whole 2 h, so that
   replaces the audio term. The price is the secure price of `NVIDIA RTX A5000` from
@@ -2342,7 +2394,7 @@ database):
   refresh. Each refresh first clears the stored remaining time and finish with its new
   `refreshed_at`, so a refresh that fails before the computation leaves them unknown, not stale.
   - Followed audio: the launch keeps `weighted_known_duration_s`, the weighted pending audio
-    (`careful` jobs counted twice, as in the estimate) of the covered batches this database
+    (`careful` jobs weighted as in the estimate) of the covered batches this database
     knows. At each refresh the pending part is the weighted audio of those batches' transcribe
     jobs still `pending` here (durations of the verified audio objects, as in the manifest),
     capped at the total; every other job (ok, no speech, failed) counts as done.
@@ -2418,10 +2470,12 @@ directories, the settings store, the locks and the lazily opened database.
   `run_progress` (M6.12: adds `weighted_known_duration_s`, `unknown_runtime_s`,
   `transcribing_since`, `progress_fraction`, `remaining_estimate_s`, `estimated_finish_at` to run
   payloads and `result_run_id`, `result_started_at`, `result_finished_at` to job payloads as
-  null) and `shared_bucket` (M6.13: drops `manifest_held`, adds the column `removed_from_cloud`
+  null), `shared_bucket` (M6.13: drops `manifest_held`, adds the column `removed_from_cloud`
   (false), the batch payload key `adopted` as null, the run payload key `known_batch_ids` as
   null, the table `known_leases`: the live run leases the last refresh read, `state/leases.py`,
-  §3.9 "Run scope", and the table `pending_cleanups`, §3.3 "Unknown batch"). The data dir also holds
+  §3.9 "Run scope", and the table `pending_cleanups`, §3.3 "Unknown batch") and
+  `careful_by_choice` (M8.9: adds `result_checks` to job payloads as null, and `careful` (false)
+  and `careful_paths` (empty) to stored selections, §3.3 "Careful advice", "Composition"). The data dir also holds
   the file `installation_id` (§3.9 "Downloading twice"). Every change
   is a new revision, including any change of a stored payload's shape (a field added, removed,
   renamed or retyped, a literal value dropped; the payload models forbid unknown fields, so an
@@ -2695,7 +2749,8 @@ Q28, Q35, A21 and A22.
     distinct uploaders.
   - Every manifest the manifest step builds names it as `uploaded_by` (the worker ignores it,
     and older readers ignore unknown fields). The run lease and `uploaded_by` share one bump to
-    1.1; `SCHEMA_VERSION` is one constant, so the worker's results are written as 1.1 too.
+    1.1; `SCHEMA_VERSION` is one constant, so the worker's results are written as 1.1 too (1.2
+    since M8.9 adds the results' `checks`, §4).
   - The "delete everything" confirmation has two forms (two codes). The plain one
     (`cleanup_everything`, `cleanup_unknown_batch`) when this installation uploaded the job: a
     known batch that was not adopted (the database proves it, also for a repeated cleanup
@@ -2717,7 +2772,7 @@ batch_metadata/<batch_id>.json            manifest, written by desktop only, las
 <batch_id>/audio/<ulid>[.a<track>].<ext>  input audio, written by desktop only
 <batch_id>/results/<ulid>.<lang>.srt      subtitle, written by worker only (empty if no speech/failed)
 <batch_id>/results/<ulid>.<lang>.json     job result (= done marker): status ok|no_speech|failed, error, timings,
-                                          engine settings, aligned
+                                          engine settings, aligned, transcript checks (1.2)
 <batch_id>/_done.json                     batch summary, written by worker after the last job
 <batch_id>/_deleting.json                 marker of a desktop's cleanup of a batch it does not know: written first, deleted last
 runs/<run_id>/status.json                 heartbeat + progress, overwritten by the worker every ~30 s
@@ -2749,6 +2804,17 @@ the manifest's flavour.
 
 Run lease (1.1, `RunLease`): `schema_version`, `run_id`, `batch_ids` (at least one, each once),
 `deadline_at` (the pod name deadline).
+
+Job result checks (1.2, `JobResult.checks`, optional; None from an older worker and for a
+failed job): `repeats[]` (`kind`, an open set of lower-case names: `words` (a word or phrase
+repeated in a row inside one segment) or `segments` (consecutive segments with the same text)
+today, so a later worker can add kinds an older reader skips; `text` (case-folded, punctuation
+dropped, at most 120 characters), `words`, `count` (at least 2), `segment_index`, `start_s`; in
+no guaranteed order), `total` (repeats found in all, `repeats` holding at most a capped number;
+optional) and `compression_ratio` (the highest zlib ratio of a 500-character window, coded one
+byte per character; None under 100 characters). The worker reports; the desktop judges (§3.3 "Careful advice"). An older desktop
+ignores the field (unknown fields are ignored) and reads 1.2 (same major); a 1.1 worker writes no
+checks, so nothing is advised for its results.
 
 Implementation: `packages/contracts` (`classes.py` models, `layout.py` key builders/parsers,
 `reading.py`). Readers always go through `reading.read_*(key, body)` (`read_run_lease` for the
@@ -2795,7 +2861,9 @@ How names are compared (sidecar stems, selection paths) is the path-flavour rule
   dependencies before the workspace code so they are cached), `LD_LIBRARY_PATH` points at the
   cuBLAS/cuDNN libraries of the torch wheels, `python -m transcribe_worker.engine.bake`
   downloads the models into `HF_HOME=/opt/models/huggingface` and `TORCH_HOME=/opt/models/torch`,
-  and the entry runs as `tini -- transcribe-worker-entry`. Both base images are pinned by digest.
+  and the entry runs as `tini -s -- transcribe-worker-entry` (`-s`: tini registers as the child
+  subreaper, since Runpod does not always start the entrypoint as PID 1; without it tini warns
+  "Tini is not running as PID 1"). Both base images are pinned by digest.
 - The CI image build frees runner disk space first (the image is roughly 10 GB).
 - Published to public Docker Hub as `markfazekasgh/transcribe-ui-worker` by CI with tags
   `sha-<short>`, `latest` and `schema-<contracts major>`, as an OCI image with zstd layers
@@ -2919,10 +2987,21 @@ pods-only key is passed as a Runpod secret.
 - Per job: ffmpeg decodes the first audio stream to 16 kHz mono 16-bit WAV (robust for
   AC3/E-AC3/DTS/TrueHD) → WhisperX `large-v3`, fp16, forced language, batch 16, Silero VAD →
   wav2vec2 alignment (skipped with `aligned: false` when the language has no model) → quality
-  checks on the raw transcript (empty output; zlib compression ratio > 2.4 in any 500-character
-  window, since whole long texts of normal speech reach 2.4–3.0; the same segment repeated; a
-  repeated n-gram) → on suspicion, a re-run in careful mode (a `careful` job uses careful mode
-  from the start; if the re-run fails, the first transcript is kept) → empty segments dropped
+  checks on the raw transcript, which only report (careful mode is the user's choice, a
+  `careful` job uses it from the start and nothing is re-run on its own): every run of at
+  least 3 consecutive segments with the same text (case and punctuation ignored, apostrophes
+  and hyphens inside words kept, empty segments skipped), and every run of a word or phrase of
+  1-6 words repeated at least 3 times in a row inside a segment (in such a segment run only in
+  its first segment; at each place the run covering most words, the shortest n-gram on a tie,
+  so "no no no no" is 'no' 4 times; in unspaced scripts such as CJK and Thai words are not
+  split, so these repeats are not found there, and only the compression ratio and the
+  identical-segment runs cover them); at most 20, most repetitions first, with `total`
+  counting them all; and the highest zlib compression ratio of 500-character windows 250
+  characters apart (so a loop across a window edge is whole in one), each window coded one
+  byte per distinct character, so Thai
+  or CJK text (3 UTF-8 bytes per character) reads like Latin text. A checker error loses
+  only the checks (logged), never the transcription. They go into the result's `checks` (§4)
+  → empty segments dropped
   and repetition loops (3 or more identical consecutive segments, case and punctuation
   ignored) collapsed to their first segment; a sentence said twice stays → cue builder (max
   42 chars/line, 2 lines, 1–7 s, split at sentence ends, pauses > 0.6 s and clause marks; a
@@ -2943,8 +3022,16 @@ pods-only key is passed as a Runpod secret.
   share the word's time, or the segment's when untimed, in proportion to length, so the
   line and cue limits hold; lines and cues may break between units. Thai and similar
   scripts therefore break mid-word (no dictionary); CJK lines count characters, not display
-  width (42 characters for every language, requirements "Deployed app (worker)"); the n-gram quality check splits on spaces, so it does not see loops inside unspaced
-  text (the compression and segment checks still do).
+  width (42 characters for every language, requirements "Deployed app (worker)"). The n-gram
+  quality check splits on spaces, so it does not see loops inside unspaced text (the
+  compression and segment checks still do).
+- Log (M8.9): each job logs its forced language and mode when it starts ("language 'en'
+  (forced, no detection), normal mode, ... s of audio") and one INFO line when it is done
+  (status, mode, audio length, wall time, speed, the number of repeats found and the
+  longest). WhisperX's own start-up notice "No language specified, language will be detected
+  ..." (the shared model is loaded without a language) is dropped by a filter on the
+  `whisperx.asr` logger in the engine process, which logs its own line instead: every job
+  passes its language, so no detection runs.
 - The engine runs in its own process (`engine/host.py`, spawned, models loaded once), because
   a CUDA call cannot be interrupted: the per-job timeout (at least 10 min, 1 s per second of
   audio, doubled in careful mode) kills that process, the job is `failed`, and the next job
@@ -3134,7 +3221,8 @@ Few unit tests; mostly regression and flow tests:
 - **Worker flow tests**: fake transcriber behind the engine protocol + `moto` (the WhisperX
   stack is an optional extra, not installed in CI): discovery, language ordering,
   prefetch pipeline, resume after a kill, failure isolation (one failing file, one empty
-  file), `_done.json`, and the supervisor always calling terminate (child crash, hang →
+  file), a repetition loop reported in the result's checks and never re-run (M8.9), a
+  `careful` job run careful from the start, the per-job log lines, `_done.json`, and the supervisor always calling terminate (child crash, hang →
   watchdog, normal exit; `KEEP_POD_ALIVE`).
 - **Runpod client tests**: a stateful fake Runpod API (`tests/support/runpod_api.py`, served
   through `httpx.MockTransport` on the real host name, so nothing leaves the process) with
@@ -3391,6 +3479,10 @@ next step are in `docs/ai/status.md`.
   (`scripts/screenshots.py`, `tooling.md` "User docs and screenshots") **(built)**; the
   architect's Windows acceptance (A24) of the latest release's files follows it and marks M8
   built.
+- **M8.9** (part of M8, `plans/m8.md`; **(built)**): careful mode only by the user's choice: the worker
+  reports repeats instead of re-running (contracts 1.2), the job page advises a careful retry
+  from them, New job starts chosen files carefully; a clearer worker log (§3.3, §5.3). The
+  architect's next Runpod run verifies its worker image.
 - **M9** (not planned yet; no plan file; requirements "Architecture and code quality", S3
   compatibility): storage on S3-compatible services beyond Cloudflare R2. Comes before MCP.
   - Today only R2 is built and tested. Both sides sign with the region `auto`, which AWS S3

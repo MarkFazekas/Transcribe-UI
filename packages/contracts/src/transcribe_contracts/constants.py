@@ -6,7 +6,7 @@ from types import MappingProxyType
 from typing import Final
 
 # Version of the data contract written into every JSON object; readers refuse another major.
-SCHEMA_VERSION: Final = "1.1"
+SCHEMA_VERSION: Final = "1.2"
 # Major part of SCHEMA_VERSION; a new major means an incompatible change.
 SCHEMA_MAJOR: Final = 1
 # Shape of a schema version string ("<major>.<minor>").
@@ -71,6 +71,14 @@ POD_NAME_PATTERN: Final = r"^transcribe-ui-(?P<run_id>[0-9A-HJKMNP-TV-Z]{26})-un
 POD_DEADLINE_RESOLUTION: Final = timedelta(minutes=1)
 # Longest pod name we build: the v2 spec sets no maximum, so we keep to a DNS label (63).
 POD_NAME_MAX_LENGTH: Final = 63
+
+# Shape of a repeat kind in a job result's checks: an open set (`words`, `segments` today), so a later
+# worker may add kinds that older readers skip.
+REPEAT_KIND_PATTERN: Final = r"^[a-z][a-z_]{0,31}$"
+# Repeat kinds the 1.2 worker reports: a word or phrase repeated in a row inside one segment, and
+# consecutive segments with the same text.
+REPEAT_KIND_WORDS: Final = "words"
+REPEAT_KIND_SEGMENTS: Final = "segments"
 
 # Shape of a language code in stored objects (ISO 639-1, or 639-3 such as "haw", "yue").
 LANGUAGE_CODE_PATTERN: Final = r"^[a-z]{2,3}$"

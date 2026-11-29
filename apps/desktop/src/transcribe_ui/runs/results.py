@@ -3,7 +3,8 @@
 For every `ready` batch (not only the run's: another computer's run may list it), each pending
 transcribe job whose result JSON is listed gets its status (`ok`, `no_speech` or `failed`, read
 through `reading.read_job_result`, with the result's `error`, its run and the worker's times on the
-job for the remaining-time estimate), and a batch whose `_done.json`
+job for the remaining-time estimate, and its transcript checks for the careful advice), and a
+batch whose `_done.json`
 exists moves to `transcribed` by compare-and-set. `_done.json` is looked for before the results
 are listed: the worker writes it after the batch's last result, so a listing made after seeing
 it holds every result (one written in between is seen at the next refresh, before the batch can
@@ -183,6 +184,7 @@ def _record_result(session: Session, job_id: int, outcome: ResultRead) -> None:
         "result_run_id": outcome.run_id,
         "result_started_at": outcome.started_at,
         "result_finished_at": outcome.finished_at,
+        "result_checks": outcome.checks,
     }
     payload = stored.model_copy(update=worked)
     row.status = outcome.status
