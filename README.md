@@ -187,6 +187,9 @@ On the first start, the set-up wizard opens.
    system's keyring (see [Privacy and security](#privacy-and-security)).
 2. **Cloud setup** (with a Runpod key): **Set up** creates the Runpod template, the four secrets
    and the volume, or brings them up to date. Run it again whenever you change the R2 token.
+   **Settings > Cloud setup > Delete backup volume** deletes the volume with the backup copies
+   of the results (asked first, with a red **Delete**; not while a transcription runs); the
+   next start then needs **Set up** again.
 
 You can close the wizard with **Set up later** and do the same any time in **Settings**
 (**Accounts** and **Cloud setup**). **Settings > Preferences** holds the languages you work
@@ -340,6 +343,10 @@ Every installation that uses the same R2 bucket works on the same cloud jobs:
 - A computer with only the R2 values (no Runpod key) can choose, upload, download and clean up;
   it shows the start of transcription as unavailable. A computer with the Runpod key starts
   it, and the machine transcribes every uploaded job, whoever uploaded it.
+- A computer with a Runpod **Read Only** key also watches the transcription on the Cloud page
+  (its state, the cloud machines, the progress, the elapsed time and the cost), but cannot
+  start or stop it, run the cloud setup or delete the backup volume. Saving or testing such a
+  key asks once whether you meant it (**Keep read-only key** or **Enter another key**).
 - The computer that uploaded a job sees its results and places its subtitles as if it had
   started the run itself.
 - **Cloud > Jobs of other computers** lists the jobs uploaded elsewhere; **Download** adds one

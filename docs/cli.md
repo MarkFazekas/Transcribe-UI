@@ -92,6 +92,10 @@ On Windows, read "Saving the output on Windows" under
   end of input (Ctrl+D; Ctrl+Z on Windows), stores nothing and answers `cancelled` (exit code
   130). The command needs a terminal on stdin: when stdin is a pipe or a file it answers
   `invalid_arguments` (exit code 2) and you store credentials with a request file instead.
+  When a Runpod key was stored and it is a "Read Only" key (see
+  [`check_runpod_key`](#check_runpod_key)), the terminal also gets a notice of what it allows
+  (watching the transcription) and what not (starting or stopping it, the cloud setup, deleting
+  the backup volume); the key stays stored and the response is unchanged.
 
 For example (the endpoint and the bucket typed, the access key ID, the secret and the Runpod key
 skipped with Enter; a typed secret or Runpod key would not be shown):
@@ -643,8 +647,10 @@ every permission the app needs with a harmless call. It changes nothing (no data
   stored; one left out is taken from the keyring or the environment. A credential that is
   neither given nor stored makes its service's check `missing`, with `credentials_missing`
   naming it in `details.missing` (the window shows its field label).
-- Response: `checks`, one per service (`r2`, `runpod`), each with `outcome` (`ok`, `missing` or
-  `failed`), a `code` (`r2_check_passed`, `runpod_check_passed`, or the error's code), a
+- Response: `checks`, one per service (`r2`, `runpod`), each with `outcome` (`ok`, `read_only`,
+  `missing` or `failed`), a `code` (`r2_check_passed`, `runpod_check_passed`,
+  `runpod_key_read_only` for a "Read Only" Runpod key, see
+  [`check_runpod_key`](#check_runpod_key), or the error's code), a
   `message` and the error's `details`. A failed check is reported here, not as an error response,
   so the exit code is 0. A Runpod key that lacks permissions fails with
   `runpod_key_missing_scope`, listing every missing one in `details.missing_scopes` (and the first
@@ -683,21 +689,53 @@ environment, and in this example none are stored):
 }
 ```
 
+### `check_runpod_key`
+
+Tells what the Runpod API key may do, probing every permission the app needs with a harmless
+call. It changes nothing (no database).
+
+- Request fields: `runpod_api_key` (optional): a key to probe instead of the stored one, with the
+  rules of [`store_credentials`](#store_credentials); it is not stored.
+- Response: `access`: `full` (every permission the app needs), `read_only` (a "Read Only" key:
+  every read permission, no write permission) or `limited` (some permissions are missing);
+  `missing_scopes`: the missing permissions, in the order the app lists them. With a read-only
+  key this computer can watch the transcription (runs, cloud machines, progress, cost), and
+  every Runpod write is refused with `runpod_key_read_only`: [`setup_cloud`](#setup_cloud),
+  [`launch_worker`](#launch_worker), [`cancel_worker`](#cancel_worker),
+  [`terminate_pod`](#terminate_pod), [`cancel_queued_pod`](#cancel_queued_pod) and
+  [`delete_backup_volume`](#delete_backup_volume). R2 is not affected.
+- Notable errors: `credentials_missing`, `runpod_key_rejected`, `runpod_key_refused` (every
+  permission refused), `cloud_unreachable`.
+
+```json
+{"action": "check_runpod_key"}
+```
+
+```json
+{
+  "status": "ok",
+  "action": "check_runpod_key",
+  "access": "read_only",
+  "missing_scopes": ["pods:write", "templates:write", "secrets:write", "volumes:write"]
+}
+```
+
 ### `setup_cloud`
 
 Creates or updates, by their fixed names, the Runpod objects the worker needs: the Global Volume
 `transcribe-ui-backups`, four secrets that hold the R2 credentials, and the worker template
 (no database). It is idempotent: run it again after an interruption or after you change a
-credential. Duplicate secrets and templates are deleted; Global Volumes are never deleted, so
-duplicates stop the request with `cloud_volume_duplicated` and you remove the ones you do not need
-in the Runpod console. Needs all five credentials.
+credential. Duplicate secrets and templates are deleted; it never deletes a Global Volume
+([`delete_backup_volume`](#delete_backup_volume) does, on request), so duplicates stop the
+request with `cloud_volume_duplicated` and you remove the ones you do not need in the Runpod
+console. Needs all five credentials and a Runpod key with write permission.
 
 - Request fields: none besides `action`.
 - Response: `cloud_objects`, in setup order, each with `kind` (`global_volume`, `secret`,
   `template`), `name`, `object_id`, `outcome` (`created`, `updated`, `unchanged`) and
   `duplicates_removed`.
 - Notable errors: `credentials_missing`, `runpod_key_rejected`, `runpod_key_missing_scope`,
-  `cloud_unreachable`, `cloud_volume_duplicated`, `cloud_object_in_use`,
+  `runpod_key_read_only`, `cloud_unreachable`, `cloud_volume_duplicated`, `cloud_object_in_use`,
   `cloud_setup_interrupted` (run it again in a minute).
 
 ```json
@@ -1391,7 +1429,9 @@ the cloud setup ([`setup_cloud`](#setup_cloud)).
   plan you confirmed.
 - Notable errors: `run_active`, `nothing_to_launch`, `cloud_not_set_up`, `cloud_setup_outdated`,
   `cloud_volume_duplicated`, `launch_refused`, `cleanup_pending`, `credentials_missing`,
-  `runpod_key_rejected`, `cloud_unreachable`.
+  `runpod_key_rejected`, `runpod_key_read_only` (a "Read Only" key: refused before it is asked to
+  confirm or anything is recorded, or, when the key's probes could not be made, by the pod
+  request, which then ends the run `launch_failed`), `cloud_unreachable`.
 
 ```json
 {
@@ -1569,6 +1609,42 @@ is verified. Needs the database and the Runpod key.
 
 ```json
 {"action": "cancel_queued_pod", "queued_pod_id": "qpod7919", "confirm": true}
+```
+
+### `delete_backup_volume`
+
+Deletes the Runpod Global Volume `transcribe-ui-backups`, which holds the cloud machine's backups
+of the results (every volume with that name). The backups on it are lost for good; subtitles in
+R2 and those already downloaded stay. The next start of transcription needs
+[`setup_cloud`](#setup_cloud) again, which creates a new, empty volume. Needs the database and the
+Runpod key with write permission.
+
+- Request fields: `confirm_volume_ids` (default none): the ids the question listed, its `set_to`.
+  They must be exactly the volumes found when the request runs; otherwise you are asked again
+  with the new list (`details.changed` is `true`), so nothing is deleted that you were not
+  shown.
+- Response: `name` and `deleted_volume_ids`; an empty list when there was no volume to delete
+  (then nothing is asked).
+- Confirmations: `delete_backup_volume` (field `confirm_volume_ids`, `set_to` the list of ids;
+  `details.volume_ids`).
+- Notable errors: `cloud_volume_in_use` (a run of this computer has not ended, or a cloud machine
+  or a machine request of the app may still use it; `details.run_ids`, `details.pod_ids`,
+  `details.queued_pod_ids`, or `details.volume_ids` when Runpod says the volume is still
+  mounted), `runpod_key_read_only` (asked about nothing), `runpod_key_missing_scope`
+  (`volumes:write`), `runpod_key_rejected`, `credentials_missing`, `cloud_unreachable`. A failure
+  part-way leaves the rest; send the request again and confirm what is left.
+
+```json
+{"action": "delete_backup_volume", "confirm_volume_ids": ["gsb_7919"]}
+```
+
+```json
+{
+  "status": "ok",
+  "action": "delete_backup_volume",
+  "name": "transcribe-ui-backups",
+  "deleted_volume_ids": ["gsb_7919"]
+}
 ```
 
 ### `plan_download`
@@ -1903,6 +1979,11 @@ Credentials, R2 and Runpod:
   Runpod rejected the key, the key lacks permissions (`details.scope`; from `check_credentials`
   also `details.missing_scopes`, every missing one), Runpod refused every request of the key, or
   Runpod cannot be reached.
+- `runpod_key_read_only`: the key is a "Read Only" key, so starting or stopping a
+  transcription, the cloud setup and deleting the backup volume are refused; store a key with
+  write permission for them.
+- `cloud_volume_in_use`: the backup volume is used by a run or a cloud machine of the app, so
+  [`delete_backup_volume`](#delete_backup_volume) did not delete it.
 - `cloud_not_set_up`, `cloud_setup_outdated`, `cloud_volume_duplicated`, `cloud_object_in_use`,
   `cloud_setup_interrupted`: run [`setup_cloud`](#setup_cloud), or follow the message.
 - `run_active`, `nothing_to_launch`, `launch_refused`, `run_not_found`, `run_not_active`,

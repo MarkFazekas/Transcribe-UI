@@ -84,6 +84,11 @@ def _volume_ids(volumes: tuple[GlobalVolume, ...]) -> tuple[str, ...]:
     return tuple(volume.volume_id for volume in named)
 
 
+def backup_volume_ids(client: RunpodClient) -> tuple[str, ...]:
+    """Return the ids of the Global Volumes with the app's name, oldest first."""
+    return _volume_ids(client.volumes.list_all())
+
+
 def _secret_order(secret: Secret, name: str) -> tuple[bool, datetime, str]:
     return secret.name != name, secret.created_at, secret.secret_id
 
@@ -127,7 +132,7 @@ class Inventory:
         """
         listed = client.secrets.list_all()
         secret_ids = {name: _secret_ids(listed, name) for _, name in SECRET_FOR_ENV}
-        volume_ids = _volume_ids(client.volumes.list_all())
+        volume_ids = backup_volume_ids(client)
         return cls(volume_ids, secret_ids, _templates(client.templates.named(TEMPLATE_NAME)))
 
     def statuses(self) -> tuple[CloudObjectStatus, ...]:

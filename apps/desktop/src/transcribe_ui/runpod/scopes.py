@@ -7,13 +7,16 @@ change or delete anything, even with every scope:
 - a read scope lists its collection (the pods with `limit=1`; no body is parsed: pods carry
   secrets in their `env`); only a 2xx means the key has it;
 - a write scope deletes an id no object can have (`SCOPE_PROBE_ID`); a 2xx or any 4xx but 401,
-  403 and 429 means the key has it (lenient: the answer with the scope is not verified yet,
-  `research/runpod.md`); a 3xx is an unexpected answer.
+  403 and 429 means the key has it (observed: 404 with the scope, 403 without it, on all four
+  collections, `research/runpod.md`); a 3xx is an unexpected answer.
 
 A 403 means the scope is missing. When probes disagree, the outcome is the first that applies:
 a 401 (the key is rejected), then any other failure (429, 5xx, a 3xx, a transport error, an
 unexpected answer to a listing: nothing can be said), then the missing scopes. At most
 `SCOPE_PROBE_WORKERS` probes run at the same time.
+
+A key missing exactly the write scopes (`WRITE_SCOPES`) is a "Read Only" key (`key_access`):
+the app then only watches the cloud (architecture §3.6).
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -21,6 +24,7 @@ from dataclasses import dataclass
 
 from transcribe_ui.runpod import constants
 from transcribe_ui.runpod.calls import Call, Endpoint, item_path
+from transcribe_ui.runpod.classes import KeyAccess
 from transcribe_ui.runpod.errors import RunpodApiError
 from transcribe_ui.runpod.session import RunpodHttp
 
@@ -44,6 +48,15 @@ class ScopeProbe:
 
 # What a probe found: whether the key has its scope, or the error that ends the check.
 type ProbeAnswer = bool | RunpodApiError
+
+
+def key_access(missing: tuple[str, ...]) -> KeyAccess:
+    """Return what a key lacking these scopes may do (read-only: exactly the write scopes miss)."""
+    if not missing:
+        return "full"
+    if set(missing) == set(constants.WRITE_SCOPES):
+        return "read_only"
+    return "limited"
 
 
 def _collections() -> tuple[ProbedCollection, ...]:

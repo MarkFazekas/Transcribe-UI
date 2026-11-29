@@ -117,6 +117,15 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cloud/sections.py
 msgid ""
+"A machine is left over or past its time limit and may still cost money; a"
+" computer with a Runpod key with write permission can stop it."
+msgstr ""
+"Egy gép megmaradt vagy túllépte az időkorlátját, és még pénzbe kerülhet; "
+"egy írási jogosultságú Runpod-kulccsal rendelkező számítógép "
+"leállíthatja."
+
+#: src/transcribe_ui/gui/cloud/sections.py
+msgid ""
 "A machine is left over or past its time limit: stop it, so it costs no "
 "more."
 msgstr ""
@@ -474,6 +483,14 @@ msgstr "Fájlok ellenőrzése"
 msgid "Checking stopped; continue any time with Check again."
 msgstr "Az ellenőrzés leállt; az „Ellenőrzés újra” gombbal bármikor folytatható."
 
+#: src/transcribe_ui/gui/settings/save_texts.py
+msgid "Checking the Runpod API key..."
+msgstr "A Runpod API-kulcs ellenőrzése..."
+
+#: src/transcribe_ui/gui/settings/volume_delete.py
+msgid "Checking the backup volume..."
+msgstr "A mentési kötet ellenőrzése..."
+
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
 msgid "Checking the cleanup of job {batch_id}"
@@ -732,6 +749,7 @@ msgid "Dark"
 msgstr "Sötét"
 
 #: src/transcribe_ui/gui/jobs/display.py
+#: src/transcribe_ui/gui/settings/cloud_view.py
 msgid "Delete"
 msgstr "Törlés"
 
@@ -747,6 +765,10 @@ msgstr "Hang törlése"
 #: src/transcribe_ui/gui/jobs/display.py
 msgid "Delete audio from the cloud"
 msgstr "Hang törlése a felhőből"
+
+#: src/transcribe_ui/gui/settings/cloud_view.py
+msgid "Delete backup volume..."
+msgstr "Mentési kötet törlése..."
 
 #: src/transcribe_ui/gui/cleanup/display.py
 msgid "Delete everything"
@@ -774,6 +796,19 @@ msgstr "Törlés a felhőből"
 msgid "Delete the audio of job {batch_id} from the cloud?"
 msgstr "Törli a felhőből a {batch_id} feladat hangját?"
 
+#: src/transcribe_ui/i18n/code_texts.py
+#, python-brace-format
+msgid ""
+"Delete the backup volume {name} on Runpod? The result backups on it are "
+"lost for good. Subtitles already in R2 or downloaded stay. The next start"
+" of transcription needs the cloud setup again, which creates a new, empty"
+" volume."
+msgstr ""
+"Törli a Runpodon a mentési kötetet ({name})? A rajta lévő "
+"eredménymentések végleg elvesznek. Az R2-ben lévő és a már letöltött "
+"feliratok megmaradnak. Az átírás következő indítása előtt újra le kell "
+"futtatni a felhőbeállítást, amely új, üres kötetet hoz létre."
+
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Deleted from the cloud"
 msgstr "Törölve a felhőből"
@@ -796,6 +831,10 @@ msgstr "Törlés a felhőből"
 #, python-brace-format
 msgid "Deleting the audio of job {batch_id} from the cloud"
 msgstr "A {batch_id} feladat hangjának törlése a felhőből"
+
+#: src/transcribe_ui/gui/settings/volume_delete.py
+msgid "Deleting the backup volume..."
+msgstr "A mentési kötet törlése..."
 
 #: src/transcribe_ui/gui/dialogs.py
 msgid "Detail"
@@ -907,6 +946,10 @@ msgstr "Angol"
 #: src/transcribe_ui/gui/settings/texts.py
 msgid "Enter a whole number of at least 1."
 msgstr "Adjon meg egy legalább 1 értékű egész számot."
+
+#: src/transcribe_ui/gui/settings/key_question.py
+msgid "Enter another key"
+msgstr "Másik kulcs megadása"
 
 #: src/transcribe_ui/gui/settings/account_texts.py
 msgid "Enter the R2 storage values under Settings, Accounts to start."
@@ -1035,12 +1078,12 @@ msgstr "Az aktuális lépés befejezése..."
 msgid "Finnish"
 msgstr "Finn"
 
-#: src/transcribe_ui/gui/settings/accounts.py
+#: src/transcribe_ui/gui/settings/save_texts.py
 #: src/transcribe_ui/gui/settings/viewmodel.py
 msgid "Fix the marked fields, then save again."
 msgstr "Javítsa a megjelölt mezőket, majd mentsen újra."
 
-#: src/transcribe_ui/gui/settings/accounts.py
+#: src/transcribe_ui/gui/settings/save_texts.py
 msgid "Fix the marked fields, then test again."
 msgstr "Javítsa a megjelölt mezőket, majd próbálja újra."
 
@@ -1267,6 +1310,10 @@ msgstr "Kannada"
 msgid "Kazakh"
 msgstr "Kazah"
 
+#: src/transcribe_ui/gui/settings/key_question.py
+msgid "Keep read-only key"
+msgstr "Csak olvasható kulcs megtartása"
+
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Khmer"
 msgstr "Khmer"
@@ -1455,6 +1502,14 @@ msgstr "A feladat neve"
 #: src/transcribe_ui/gui/cloud/key.py
 msgid "Needs a Runpod API key on this computer."
 msgstr "Ehhez Runpod API-kulcs kell ezen a számítógépen."
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid ""
+"Needs a Runpod API key with write permission; this computer's key is "
+"read-only."
+msgstr ""
+"Ehhez írási jogosultságú Runpod API-kulcs kell; ennek a számítógépnek a "
+"kulcsa csak olvasható."
 
 #: src/transcribe_ui/gui/review/display.py
 #, python-brace-format
@@ -1794,6 +1849,14 @@ msgstr "R2-tárhely"
 msgid "R2 storage (required)"
 msgstr "R2-tárhely (kötelező)"
 
+#: src/transcribe_ui/gui/settings/key_question.py
+msgid "Read-only Runpod key"
+msgstr "Csak olvasható Runpod-kulcs"
+
+#: src/transcribe_ui/gui/settings/account_texts.py
+msgid "Read-only key"
+msgstr "Csak olvasható kulcs"
+
 #: src/transcribe_ui/gui/settings/account_texts.py
 msgid "Ready"
 msgstr "Kész"
@@ -2046,12 +2109,21 @@ msgstr "Kijelölés mentése"
 msgid "Save the custom plan"
 msgstr "Az egyéni terv mentése"
 
-#: src/transcribe_ui/gui/settings/accounts.py
+#: src/transcribe_ui/gui/settings/save_texts.py
 #: src/transcribe_ui/gui/settings/viewmodel.py
 msgid "Saved."
 msgstr "Mentve."
 
-#: src/transcribe_ui/gui/settings/accounts.py
+#: src/transcribe_ui/gui/settings/save_texts.py
+msgid ""
+"Saved. Runpod rejected the Runpod API key (expired, revoked or mistyped);"
+" enter a valid key to start transcription from this computer."
+msgstr ""
+"Mentve. A Runpod elutasította a Runpod API-kulcsot (lejárt, visszavonták "
+"vagy elgépelték); adjon meg egy érvényes kulcsot, hogy erről a "
+"számítógépről átírást indíthasson."
+
+#: src/transcribe_ui/gui/settings/save_texts.py
 #: src/transcribe_ui/gui/settings/viewmodel.py
 msgid "Saving..."
 msgstr "Mentés folyamatban..."
@@ -2286,6 +2358,15 @@ msgstr "Állapot"
 #: src/transcribe_ui/gui/cloud/sections.py
 msgid "Status (Runpod)"
 msgstr "Állapot (Runpod)"
+
+#: src/transcribe_ui/i18n/check_texts.py
+msgid ""
+"Status only: this computer can watch the transcription's state, but "
+"cannot start or stop it, set up the cloud or delete the backup volume."
+msgstr ""
+"Csak állapot: ez a számítógép követheti az átírás állapotát, de nem "
+"indíthatja el és nem állíthatja le, nem futtathatja a felhőbeállítást, és"
+" nem törölheti a mentési kötetet."
 
 #: src/transcribe_ui/gui/jobs/view.py
 #, python-brace-format
@@ -2522,6 +2603,16 @@ msgstr ""
 "feltölti és letölti a feladatokat, az átírást pedig egy másik, kulccsal "
 "rendelkező számítógép indítja el."
 
+#: src/transcribe_ui/i18n/error_texts.py
+msgid ""
+"The Runpod API key is read-only, so this computer can only watch the "
+"cloud: starting or stopping a transcription, the cloud setup and deleting"
+" the backup volume need a Runpod key with write permission."
+msgstr ""
+"A Runpod API-kulcs csak olvasható, ezért ez a számítógép csak követheti a"
+" felhőt: az átírás indításához vagy leállításához, a felhőbeállításhoz és"
+" a mentési kötet törléséhez írási jogosultságú Runpod-kulcs kell."
+
 #: src/transcribe_ui/i18n/check_texts.py src/transcribe_ui/i18n/error_texts.py
 #, python-brace-format
 msgid ""
@@ -2544,6 +2635,27 @@ msgstr "A Runpod árlistáján nem szerepel a GPU; a becslés a szokásos árral
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "The app stopped the cloud machine at its time limit."
 msgstr "Az alkalmazás az időkorlátnál leállította a felhőgépet."
+
+#: src/transcribe_ui/gui/settings/account_texts.py
+msgid "The backup volume was deleted. Run Set up before the next transcription."
+msgstr ""
+"A mentési kötet törölve. A következő átírás előtt kattintson a Beállítás "
+"gombra."
+
+#: src/transcribe_ui/i18n/error_texts.py
+#, python-brace-format
+msgid ""
+"The backup volume {name} is in use by a transcription or a cloud machine "
+"of the app, so it was not deleted. Wait until the transcription has ended"
+" (or stop it), then try again."
+msgstr ""
+"A mentési kötetet ({name}) egy átírás vagy az alkalmazás egyik felhőgépe "
+"használja, ezért nem lett törölve. Várja meg, amíg az átírás véget ér "
+"(vagy állítsa le), majd próbálja újra."
+
+#: src/transcribe_ui/i18n/code_texts.py
+msgid "The backup volumes on Runpod changed since the question."
+msgstr "A Runpodon lévő mentési kötetek a kérdés óta megváltoztak."
 
 #: src/transcribe_ui/i18n/credential_texts.py
 msgid ""
@@ -3143,6 +3255,10 @@ msgstr ""
 "A beállításokban megadott {tool}-útvonal nem egy ezen a számítógépen lévő"
 " fájl abszolút útvonala: {path}"
 
+#: src/transcribe_ui/gui/settings/account_texts.py
+msgid "There is no backup volume to delete."
+msgstr "Nincs törölhető mentési kötet."
+
 #: src/transcribe_ui/i18n/error_texts.py
 msgid "There is nothing to transcribe, so no cloud machine was started."
 msgstr "Nincs mit átírni, ezért nem indult felhőgép."
@@ -3154,6 +3270,20 @@ msgstr "Ezek a mappaszintek, a beolvasott mappától számolva:"
 #: src/transcribe_ui/gui/settings/about_view.py
 msgid "Third-party licences"
 msgstr "Harmadik féltől származó licencek"
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid ""
+"This Runpod API key is read-only. With it, this computer can watch the "
+"transcription: its state, the cloud machines, the progress, the elapsed "
+"time and the cost. It cannot start or stop transcription, set up the "
+"cloud or delete the backup volume; that needs a Runpod API key with write"
+" permission."
+msgstr ""
+"Ez a Runpod API-kulcs csak olvasható. Vele ez a számítógép követheti az "
+"átírást: az állapotát, a felhőgépeket, a haladást, az eltelt időt és a "
+"költséget. Átírást nem indíthat és nem állíthat le, a felhőbeállítást nem"
+" futtathatja, és a mentési kötetet nem törölheti; ehhez írási "
+"jogosultságú Runpod API-kulcs kell."
 
 #: src/transcribe_ui/gui/cleanup/display.py
 msgid "This cannot be undone."

@@ -132,6 +132,10 @@ def _cloud_errors() -> CodeTable:
         "runpod_key_missing_scope": tr(
             "The Runpod API key lacks the permission {scope}. Create a key with the permissions the app lists.",
         ),
+        "runpod_key_read_only": tr(
+            "The Runpod API key is read-only, so this computer can only watch the cloud: starting or stopping a "
+            "transcription, the cloud setup and deleting the backup volume need a Runpod key with write permission.",
+        ),
         "cloud_unreachable": tr("Runpod cannot be reached or answered unexpectedly ({cause}). Try again later."),
         "cloud_unreachable.runpod": tr(
             "Whether a cloud run is active cannot be checked, so nothing was started or published; try again later.",
@@ -155,6 +159,10 @@ def _cloud_errors() -> CodeTable:
         "cloud_object_in_use": tr(
             "A duplicate of {name} ({object_id}) is in use and cannot be removed. Terminate the cloud machines "
             "using it, then run the cloud setup again.",
+        ),
+        "cloud_volume_in_use": tr(
+            "The backup volume {name} is in use by a transcription or a cloud machine of the app, so it was not "
+            "deleted. Wait until the transcription has ended (or stop it), then try again.",
         ),
         "cloud_not_set_up": tr("The cloud setup is incomplete. Run the cloud setup first."),
         "cloud_setup_outdated": tr("The cloud setup is outdated. Run the cloud setup again."),

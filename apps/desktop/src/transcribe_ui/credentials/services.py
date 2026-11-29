@@ -38,7 +38,7 @@ def credentials_status(_request: CredentialsStatusRequest, context: RequestConte
 
 
 def check_credentials(request: CheckCredentialsRequest, context: RequestContext) -> CheckCredentialsResponse:
-    """Try the credentials: R2 lists one key of the bucket, Runpod one pod (short timeouts, 2 attempts).
+    """Try the credentials: R2 lists one key of the bucket, Runpod probes every scope (short timeouts, 2 attempts).
 
     The credentials the request gives are tried instead of the stored ones; nothing is stored.
     """

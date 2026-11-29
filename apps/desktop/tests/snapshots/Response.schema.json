@@ -680,10 +680,48 @@
     "CheckOutcome": {
       "enum": [
         "ok",
+        "read_only",
         "missing",
         "failed"
       ],
       "type": "string"
+    },
+    "CheckRunpodKeyResponse": {
+      "additionalProperties": false,
+      "description": "What the Runpod API key may do.",
+      "properties": {
+        "access": {
+          "$ref": "#/$defs/KeyAccess"
+        },
+        "action": {
+          "const": "check_runpod_key",
+          "default": "check_runpod_key",
+          "title": "Action",
+          "type": "string"
+        },
+        "missing_scopes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Scopes",
+          "type": "array"
+        },
+        "status": {
+          "const": "ok",
+          "default": "ok",
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "action",
+        "access",
+        "missing_scopes"
+      ],
+      "title": "CheckRunpodKeyResponse",
+      "type": "object"
     },
     "CheckedService": {
       "enum": [
@@ -1388,6 +1426,43 @@
         "output_file_name"
       ],
       "title": "CustomPlanEntry",
+      "type": "object"
+    },
+    "DeleteBackupVolumeResponse": {
+      "additionalProperties": false,
+      "description": "The backup volume was deleted (every Global Volume with the app's name).",
+      "properties": {
+        "action": {
+          "const": "delete_backup_volume",
+          "default": "delete_backup_volume",
+          "title": "Action",
+          "type": "string"
+        },
+        "deleted_volume_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Deleted Volume Ids",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "status": {
+          "const": "ok",
+          "default": "ok",
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "action",
+        "name",
+        "deleted_volume_ids"
+      ],
+      "title": "DeleteBackupVolumeResponse",
       "type": "object"
     },
     "DeleteBatchResponse": {
@@ -2173,6 +2248,14 @@
       "type": "object"
     },
     "JsonValue": {},
+    "KeyAccess": {
+      "enum": [
+        "full",
+        "read_only",
+        "limited"
+      ],
+      "type": "string"
+    },
     "KeyringState": {
       "enum": [
         "available",
@@ -4673,11 +4756,13 @@
           "cancel_queued_pod": "#/$defs/CancelQueuedPodResponse",
           "cancel_worker": "#/$defs/CancelWorkerResponse",
           "check_credentials": "#/$defs/CheckCredentialsResponse",
+          "check_runpod_key": "#/$defs/CheckRunpodKeyResponse",
           "cleanup_cloud": "#/$defs/CleanupCloudResponse",
           "cloud_setup_status": "#/$defs/CloudSetupStatusResponse",
           "create_batch": "#/$defs/CreateBatchResponse",
           "create_retry_batch": "#/$defs/CreateRetryBatchResponse",
           "credentials_status": "#/$defs/CredentialsStatusResponse",
+          "delete_backup_volume": "#/$defs/DeleteBackupVolumeResponse",
           "delete_batch": "#/$defs/DeleteBatchResponse",
           "edit_batch": "#/$defs/EditBatchResponse",
           "exclude_items": "#/$defs/ExcludeItemsResponse",
@@ -4744,10 +4829,16 @@
           "$ref": "#/$defs/CheckCredentialsResponse"
         },
         {
+          "$ref": "#/$defs/CheckRunpodKeyResponse"
+        },
+        {
           "$ref": "#/$defs/SetupCloudResponse"
         },
         {
           "$ref": "#/$defs/CloudSetupStatusResponse"
+        },
+        {
+          "$ref": "#/$defs/DeleteBackupVolumeResponse"
         },
         {
           "$ref": "#/$defs/CreateBatchResponse"

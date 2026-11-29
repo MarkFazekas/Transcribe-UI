@@ -1,8 +1,9 @@
-"""What must hold before `launch_worker` records a run: no run active, no cleanup left pending."""
+"""What must hold before `launch_worker` records a run: no run active, no cleanup left pending, a key that may start."""
 
 from sqlalchemy import func, select
 
 from transcribe_ui.api.ports import RequestContext
+from transcribe_ui.runpod.write_access import refuse_read_only_key
 from transcribe_ui.runs.activity import check_activity
 from transcribe_ui.runs.cloud import CloudAccess
 from transcribe_ui.runs.constants import CLEANUP_PENDING_PATH
@@ -38,3 +39,12 @@ def require_no_pending_cleanup(state: LocalState) -> None:
         pending = list(session.scalars(query))
     if pending:
         raise CleanupPendingError(pending)
+
+
+def require_can_start(context: RequestContext) -> None:
+    """Refuse a read-only key before anything is asked or recorded (probes that fail let the launch go on).
+
+    Raises:
+        DomainError: `runpod_key_read_only`.
+    """
+    refuse_read_only_key(context)

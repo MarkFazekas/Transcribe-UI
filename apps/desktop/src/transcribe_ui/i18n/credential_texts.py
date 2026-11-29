@@ -1,4 +1,7 @@
-"""The texts of the credentials a user types: labels and rules (CLI `credentials`, GUI Accounts page)."""
+"""The texts of the credentials a user types: labels and rules (CLI `credentials`, GUI Accounts page).
+
+Also what a read-only Runpod key allows (the GUI's question and notes, the CLI's notice).
+"""
 
 from pydantic import JsonValue
 
@@ -97,3 +100,17 @@ def scope_line(scope: str) -> str:
     """Return a scope with what the app does with it ("pods:write: start, watch ...")."""
     explanation = scope_explanations().get(scope_resource(scope), "")
     return f"{scope}: {explanation}" if explanation else scope
+
+
+def write_permission_hint() -> str:
+    """Return why a Runpod write is unavailable with a read-only key (a disabled button's tooltip, a note)."""
+    return tr("Needs a Runpod API key with write permission; this computer's key is read-only.")
+
+
+def read_only_text() -> str:
+    """Return what a read-only key allows and what not (the Cloud page's note, the accounts' question, the CLI)."""
+    return tr(
+        "This Runpod API key is read-only. With it, this computer can watch the transcription: its state, the "
+        "cloud machines, the progress, the elapsed time and the cost. It cannot start or stop transcription, "
+        "set up the cloud or delete the backup volume; that needs a Runpod API key with write permission.",
+    )
