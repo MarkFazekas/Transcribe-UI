@@ -3290,7 +3290,7 @@
     },
     "RunProgress": {
       "additionalProperties": false,
-      "description": "A run as the last `refresh_status` left it, with what the app shows while it runs.\n\nBuilt from the stored run only: elapsed time and cost are measured to `elapsed_until` (the\nrun's end, else its last refresh), never to the moment of the request; the progress fields\nare as the last refresh computed them.",
+      "description": "A run as the last `refresh_status` left it, with what the app shows while it runs.\n\nBuilt from the stored run only: elapsed time and cost are measured to `elapsed_until` (the\nrun's end, else its last refresh), never to the moment of the request (a frontend may count a\nrun that is not final on from `pod_created_at` at `price_per_hour_usd`, `runs/elapsed.py`);\nthe progress fields are as the last refresh computed them.",
       "properties": {
         "cost_so_far_usd": {
           "anyOf": [
@@ -3380,6 +3380,19 @@
             }
           ],
           "title": "First Running At"
+        },
+        "pod_created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pod Created At"
         },
         "pod_status": {
           "anyOf": [
@@ -3488,6 +3501,7 @@
         "worker",
         "first_running_at",
         "deadline",
+        "pod_created_at",
         "elapsed_s",
         "price_per_hour_usd",
         "cost_so_far_usd",

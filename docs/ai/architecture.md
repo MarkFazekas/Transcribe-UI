@@ -355,6 +355,33 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     unselected item with a background of `Base` tinted with the accent (22 % light, 35 % dark,
     weakened to keep 7:1 for the text) and a 3 px accent mark at its leading edge; the windows11
     style's own selection fill is a fixed grey.
+- **Tables** (M8.8, `gui/tables.py`, used by every table and list of rows of the GUI; the
+  architect's Windows test of the f58c463 build): `set_up_columns` gives each table one main
+  column in `Stretch` mode (the job page's path, the review's folder, the download plan's
+  folder, a machine's name, a run's outcome, the start dialog's job, a detail's value, ...), so
+  the header reaches the right edge and no empty section trails the last column; the other
+  columns are `Interactive`, sized to their contents once per fill (`size_columns`, at most
+  `COLUMN_MAX_CHARS` = 32 average characters; wider text is elided and the user can widen the
+  column). Paths and file names are elided in the middle (`ElidingDelegate`); any cell whose
+  text does not fit shows it in full as its tooltip. Scrolling is per pixel in both directions
+  (Qt's default on Windows is per item: the job page's scroll bar jumped a whole column, up to
+  577 px, per step: the "stuttering" scroll bar). A column of row buttons (Terminate, Worker
+  log, Delete from cloud) is hidden while no row has a button. Tables that are not the main
+  content of their page or dialog (the Cloud page's machines, run history and other computers'
+  jobs, the start dialog's jobs, the download's failures, the cloud setup's objects, the
+  details of a dialog) fit their rows (`fit_rows`): as high as the header and the rows, at most
+  `TABLE_MAX_ROWS` (8) before they scroll, one line while empty, where `RowTable` paints its
+  empty text in the placeholder colour (machines: "No cloud machine of the app is running."
+  once checked; history: "No run yet."). The start dialog hides its jobs table while nothing
+  waits (the summary says so) and is never narrower than the jobs' columns
+  (`keep_columns_shown`), so the table never scrolls sideways and the dialog's height does not
+  depend on its width: its minimum and size hint stay consistent (the architect's log showed
+  `QWindowsWindow::setGeometry: Unable to set geometry` for it). The main tables (jobs list,
+  job page, review, download plan, languages) keep filling their space.
+- **Progress bars keep their space**: the review page's upload box keeps the current file's
+  line and bar in the layout (hidden, `keep_space`) while the upload runs, so its texts do not
+  move as each file starts and ends; the Cloud page's run keeps its progress row while the run
+  is not final (an empty bar until the progress is known).
 - **Package**: Qt-free modules `executor.py` (the `Executor` port, call handles, channels,
   `SyncExecutor`), `viewmodel.py` (the view-model base: an injected `Executor` and change
   listeners), `activity.py` (the activity panel's view-model), `feedback.py` (error and
@@ -541,7 +568,10 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     Runpod's pod status, the worker's state, the file and job it transcribes (the job a link
     to its page), done/total, a progress bar (`progress_fraction`), the remaining time counted
     down each second to `estimated_finish_at` ("Finishing" at 0, never negative), elapsed time
-    and cost as of the last check (never extrapolated), the deadline, the last check's time,
+    and cost so far counted on each second from the pod's creation while the run is not final
+    (M8.8, `clock_texts`: the backend's rule in `runs/elapsed.py` over the response's
+    `pod_created_at` and `price_per_hour_usd`, never below the stored values; to the end once
+    final), the deadline, the last check's time,
     the outcome, the worker's error and a deadline stop's `stop_error`; a kept worker log opens
     with the system's viewer.
   - The poll (`poll.py`): while the list holds a run that is not final, right after a
@@ -633,8 +663,7 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     unless it is retrying), and each job whose long step is queued or running in the activity
     panel (to its job page), as links. Changes of the activity panel repaint it at most every
     `PROGRESS_REPAINT_MS`; run and machine changes repaint at once.
-  - Decisions: the GUI reuses the jobs area's read-only table helpers (`gui/jobs/widgets.py`)
-    without editing them; the start dialog is reached from the Cloud page (the job page has no
+  - Decisions: the GUI's tables share `gui/tables.py` (§3.1 "Tables"); the start dialog is reached from the Cloud page (the job page has no
     action for it, since a launch covers every uploaded job).
 - **Download** (`gui/download/`; Qt-free `constants.py`, `form.py`, `display.py`,
   `loading.py`, `export.py`, `running.py`, `viewmodel.py`, `state.py`; widgets `panels.py`,
@@ -827,7 +856,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (each progress event comes with a change of the panel's view-model) and keeps the latest
     event per stage tagged with the call it came from, so a Resume shows only its own progress.
     The page's upload box shows the files uploaded (`upload_item`), the current object's bytes
-    with a progress bar (`upload_bytes`, dropped once the next file's event arrives), Cancel upload, Resume upload (a new start of the same
+    with a progress bar (`upload_bytes`, dropped once the next file's event arrives; the line
+    and the bar keep their space while the upload runs), Cancel upload, Resume upload (a new start of the same
     request) and Details of an error; once finished, the outcome: ready, extracted only,
     or the files back in review by name (also named in the status bar). Every end (also a stop
     or a failure) emits `batches_changed`, which reloads the job page and the review (the files
@@ -2320,7 +2350,9 @@ database):
   current job with its file `name` from this database (None for a batch or item it does not
   know), done/total, error), `first_running_at`, the desktop `deadline`, `elapsed_s` and
   `cost_so_far_usd` (from the pod's creation until `elapsed_until`: the run's end, else its
-  `refreshed_at`, never the moment of the request; at its price; a display estimate),
+  `refreshed_at`, never the moment of the request; at its price; a display estimate), with
+  `pod_created_at` and `price_per_hour_usd`, so a frontend counts a run that is not final on to
+  its own clock by the same rule (`runs/elapsed.py` `elapsed_at`; the GUI each second, M8.8),
   `ended_at`, `end_reason`, `stop_error`, the kept `worker_log` path, and three progress fields
   below), the checked `ready` batches with their job counts and phase, the `busy` ones, and
   `awaiting_results`.
@@ -3366,6 +3398,12 @@ next step are in `docs/ai/status.md`.
 - **M8.7** (part of M8, `plans/m8.md`; **(built)**): appearance from the architect's Windows
   trial: the accent colour on primary buttons and the selected navigation item, accent-tinted
   backgrounds, the `appearance` setting applied live (§3.1 "GUI", "Appearance").
+- **M8.8** (part of M8, `plans/m8.md`; **(built)**): GUI polish from the architect's first
+  app-flow test on Windows: one table set-up for every table (main column stretched, no empty
+  trailing section, rows fitted where a table is not the page's content, middle-elided paths
+  with tooltips, per-pixel scrolling), progress bars that keep their space, a start dialog whose
+  size hints agree, and the run's elapsed time and cost counted each second (§3.1 "Tables",
+  "Cloud").
 - **M8.6** (planned in `plans/m8.md`, part of M8, after M8.5 and M8.7): README for users (with `docs/cli.md`) and screenshots
   from a script that renders the GUI offscreen; after M8.5; the architect's Windows
   acceptance (A24) of the latest release's files follows it and marks M8 built.

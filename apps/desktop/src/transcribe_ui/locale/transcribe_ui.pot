@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 01:29+0100\n"
+"POT-Creation-Date: 2026-11-29 03:02+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1367,6 +1367,10 @@ msgstr ""
 
 #: src/transcribe_ui/i18n/code_texts.py
 msgid "No media file is at or below this path."
+msgstr ""
+
+#: src/transcribe_ui/gui/cloud/sections.py
+msgid "No run yet."
 msgstr ""
 
 #: src/transcribe_ui/i18n/state_texts.py

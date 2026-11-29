@@ -103,6 +103,7 @@ finditer
 flac
 fmpeg
 fmt
+focusframehmargin
 formatter
 fromkeys
 fromtimestamp
@@ -272,6 +273,7 @@ pofile
 popen
 popitem
 popleft
+pos
 posix
 prefetch
 prefetcher

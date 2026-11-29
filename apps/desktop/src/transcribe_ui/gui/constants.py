@@ -309,3 +309,9 @@ FALLBACK_PALETTES: Final[Mapping[Scheme, RolePalette]] = MappingProxyType(
 )
 # Text colour of disabled widgets in the fallback palettes, by scheme.
 FALLBACK_DISABLED_TEXT: Final[Mapping[Scheme, str]] = MappingProxyType({LIGHT: "#A0A0A0", DARK: "#787878"})
+# Rows a table that fits its rows shows before it scrolls (`gui/tables.py` `fit_rows`).
+TABLE_MAX_ROWS: Final = 8
+# Widest a table column is sized to its contents, in average characters (wider text is elided; the user can widen it).
+COLUMN_MAX_CHARS: Final = 32
+# No columns: a table whose columns all elide their text at the right.
+NO_COLUMNS: Final = frozenset[int]()

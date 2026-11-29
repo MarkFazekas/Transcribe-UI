@@ -79,3 +79,11 @@ LIST_KEY: Final = "jobs_list"
 PAGE_KEY: Final = "job_page"
 # Separator of the languages and the labels in one cell.
 CELL_SEPARATOR: Final = ", "
+# Column of the job page's table that holds the Retry tick box.
+RETRY_COLUMN: Final = 0
+# Column of the job page's table with the file's name (elided in the middle).
+FILE_COLUMN: Final = 1
+# Column of the job page's table with the file's path: elided in the middle, it takes the width the others leave.
+PATH_COLUMN: Final = 8
+# Column of the jobs list with the job's notes: it takes the width the others leave.
+NOTES_COLUMN: Final = 7

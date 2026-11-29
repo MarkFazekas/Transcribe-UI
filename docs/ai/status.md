@@ -26,8 +26,11 @@ the status change on the current branch. On a merge conflict in this file, re-de
 
 ## In progress
 
-- M8.7 (appearance) on `feat/m8.7-appearance`: built; the architect checks the look on the
-  pull request's Windows build artifact.
+- M8.8 (GUI polish from the architect's first app-flow test on Windows: tables, progress bars
+  that keep their space, the start dialog's size, the run's elapsed time and cost each second)
+  on `feat/m8.8-ui-polish`: built; review, then the architect checks it on the pull request's
+  Windows build artifact. M8.6 (README, screenshots) runs in parallel; whichever merges second
+  regenerates the screenshots of the Cloud page and the job page.
 
 ## Waiting on humans
 
@@ -51,7 +54,7 @@ the status change on the current branch. On a merge conflict in this file, re-de
    f58c463) are merged. M8.5's merge run publishes the first pre-release; the main session
    checks that it has the nine files and the Linux CLI's `--version` on WSL. M8.7 (appearance:
    accent colour, tinted backgrounds, the Appearance setting; from the architect's Windows
-   trial) is in review (above). M8 does not wait for M7. Then M8.6 (README for users,
+   trial) is merged (#61, fa16e1c); M8.8 (GUI polish) is in review (above). M8 does not wait for M7. Then M8.6 (README for users,
    screenshots script, `docs/cli.md`; links to the releases page while releases are
    pre-releases; after M8.7, whose look its screenshots show), the architect's Windows
    acceptance (A24) of the latest release's files, and then M8 is marked built (architecture

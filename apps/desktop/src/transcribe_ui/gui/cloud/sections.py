@@ -9,6 +9,12 @@ from functools import partial
 
 from PySide6.QtWidgets import QGroupBox, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
+from transcribe_ui.gui.cloud.constants import (
+    HISTORY_ACTION_COLUMN,
+    HISTORY_STRETCH_COLUMN,
+    MACHINE_ACTION_COLUMN,
+    MACHINE_STRETCH_COLUMN,
+)
 from transcribe_ui.gui.cloud.display import HistoryRow, history_row
 from transcribe_ui.gui.cloud.key import RunpodKey, missing_key_text, needs_key_hint
 from transcribe_ui.gui.cloud.machines import MachinesModel
@@ -17,7 +23,7 @@ from transcribe_ui.gui.cloud.run_panel import open_file
 from transcribe_ui.gui.cloud.runs import RunList
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.feedback import ErrorView, Fix
-from transcribe_ui.gui.jobs.widgets import fill_table, row_table
+from transcribe_ui.gui.tables import fill_table, row_table, size_columns
 from transcribe_ui.gui.texts import fix_label
 from transcribe_ui.i18n.catalog import tr
 
@@ -87,7 +93,7 @@ class MachinesSection(QGroupBox):
         self.state = wrapped_label("", self)
         top.addWidget(self.state, 1)
         layout.addLayout(top)
-        self.table = row_table(_machine_columns(), self)
+        self.table = row_table(_machine_columns(), self, stretch=MACHINE_STRETCH_COLUMN, fit=True)
         layout.addWidget(self.table)
         self._shown: tuple[MachineRow, ...] | None = None
         self.stop_buttons: dict[str, QPushButton] = {}
@@ -102,6 +108,8 @@ class MachinesSection(QGroupBox):
         self.check_button.setEnabled(not model.checking and not missing)
         self.check_button.setToolTip(needs_key_hint() if missing else "")
         self.state.setText(self._state_text())
+        listed = model.checked and model.error is None and not missing
+        self.table.show_empty_text(tr("No cloud machine of the app is running.") if listed else "")
         if model.rows != self._shown:
             self._shown = model.rows
             self._fill()
@@ -120,7 +128,6 @@ class MachinesSection(QGroupBox):
             return model.error.message
         states = (
             (not model.checked, tr("Not checked yet.")),
-            (not model.rows, tr("No cloud machine of the app is running.")),
             (model.attention, tr("A machine is left over or past its time limit: stop it, so it costs no more.")),
         )
         return next((text for applies, text in states if applies), "")
@@ -129,14 +136,15 @@ class MachinesSection(QGroupBox):
         rows = self.model.rows
         fill_table(self.table, [_machine_cells(row) for row in rows])
         self.stop_buttons = {}
-        last = self.table.columnCount() - 1
         for index, row in enumerate(rows):
             if row.action_label is not None:
                 button = QPushButton(row.action_label, self.table)
                 button.clicked.connect(partial(self.model.stop, row))
-                self.table.setCellWidget(index, last, button)
+                self.table.setCellWidget(index, MACHINE_ACTION_COLUMN, button)
                 self.stop_buttons[row.entry.entry_id] = button
-        self.table.resizeColumnsToContents()
+        # The column of the buttons shows only while a machine has one (no empty column).
+        self.table.setColumnHidden(MACHINE_ACTION_COLUMN, not self.stop_buttons)
+        size_columns(self.table)
 
     def _check(self) -> None:
         self.model.check()
@@ -150,7 +158,10 @@ class HistorySection(QGroupBox):
         super().__init__(tr("Recent runs"), parent)
         self.runs = runs
         layout = QVBoxLayout(self)
-        self.table = row_table(_history_columns(), self)
+        self.table = row_table(_history_columns(), self, stretch=HISTORY_STRETCH_COLUMN, fit=True)
+        self.table.show_empty_text(tr("No run yet."))
+        # No run has a kept log yet: no button column.
+        self.table.hideColumn(HISTORY_ACTION_COLUMN)
         layout.addWidget(self.table)
         self.rows: tuple[HistoryRow, ...] = ()
         runs.subscribe(self.refresh)
@@ -163,13 +174,15 @@ class HistorySection(QGroupBox):
             return
         self.rows = rows
         fill_table(self.table, [_history_cells(row) for row in rows])
-        last = self.table.columnCount() - 1
         for index, row in enumerate(rows):
             if row.worker_log is not None:
                 button = QPushButton(tr("Worker log"), self.table)
                 button.clicked.connect(partial(open_file, row.worker_log))
-                self.table.setCellWidget(index, last, button)
-        self.table.resizeColumnsToContents()
+                self.table.setCellWidget(index, HISTORY_ACTION_COLUMN, button)
+        # The column of the buttons shows only while a run has a kept log (no empty column).
+        logs = [shown.worker_log for shown in rows if shown.worker_log is not None]
+        self.table.setColumnHidden(HISTORY_ACTION_COLUMN, not logs)
+        size_columns(self.table)
 
 
 class CheckBanner(QWidget):

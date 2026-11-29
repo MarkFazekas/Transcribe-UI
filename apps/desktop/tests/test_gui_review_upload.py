@@ -102,8 +102,8 @@ def _stop_between_parts(qtbot: QtBot, page: ReviewPage, runner: PausingRunner) -
     page.action_row.upload_button.click()
     wait_for(qtbot, runner.paused.is_set)
     box = page.upload_box
-    wait_for(qtbot, lambda: "Current file: 5.2 MB of 10.5 MB sent" in box.progress.text())
-    assert box.progress_bar.isVisible()
+    wait_for(qtbot, lambda: "Current file: 5.2 MB of 10.5 MB sent" in box.current.line.text())
+    assert box.current.progress_bar.isVisible()
     box.cancel_button.click()
     runner.resume()
     wait_for(qtbot, box.resume_button.isVisible)

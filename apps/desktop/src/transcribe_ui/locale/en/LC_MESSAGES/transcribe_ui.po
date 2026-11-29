@@ -1371,6 +1371,10 @@ msgstr ""
 msgid "No media file is at or below this path."
 msgstr ""
 
+#: src/transcribe_ui/gui/cloud/sections.py
+msgid "No run yet."
+msgstr ""
+
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "No speech"
 msgstr ""

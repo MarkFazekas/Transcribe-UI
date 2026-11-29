@@ -17,8 +17,10 @@ type StartStep = Literal["plan", "launch"]
 REFRESH_INTERVAL_S: Final = 300
 # The same in milliseconds, for the timer.
 REFRESH_INTERVAL_MS: Final = REFRESH_INTERVAL_S * 1000
-# Milliseconds between two repaints of the remaining-time countdown.
+# Milliseconds between two repaints of the remaining-time countdown and of the elapsed time and cost.
 COUNTDOWN_TICK_MS: Final = 1000
+# Fields of the current run repainted on each tick: the remaining time, the elapsed time, the cost so far.
+CLOCK_FIELDS: Final = ("remaining", "elapsed", "cost")
 # Runs the history shows (`list_runs`' default).
 RUN_HISTORY_LIMIT: Final = 20
 # The waits for a machine the start dialog offers, in seconds; only those within the bounds the backend gives show.
@@ -53,3 +55,15 @@ STATUS_SEPARATOR: Final = " · "
 PROGRESS_SCALE: Final = 1000
 # Decimals of a cost in USD.
 COST_DECIMALS: Final = 2
+# Column of the cloud machines table that takes the width the others leave (the machine's name).
+MACHINE_STRETCH_COLUMN: Final = 1
+# Column of the cloud machines table with a machine's stop button.
+MACHINE_ACTION_COLUMN: Final = 5
+# Column of the run history that takes the width the others leave (the outcome).
+HISTORY_STRETCH_COLUMN: Final = 3
+# Column of the run history with a run's worker log button.
+HISTORY_ACTION_COLUMN: Final = 7
+# Column of the jobs table of the start dialog that takes the width the others leave (the job).
+PLAN_STRETCH_COLUMN: Final = 0
+# Column of the jobs table of the start dialog with "Delete from cloud".
+PLAN_ACTION_COLUMN: Final = 5

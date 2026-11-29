@@ -160,8 +160,9 @@ class RunProgress(FrozenModel):
     """A run as the last `refresh_status` left it, with what the app shows while it runs.
 
     Built from the stored run only: elapsed time and cost are measured to `elapsed_until` (the
-    run's end, else its last refresh), never to the moment of the request; the progress fields
-    are as the last refresh computed them.
+    run's end, else its last refresh), never to the moment of the request (a frontend may count a
+    run that is not final on from `pod_created_at` at `price_per_hour_usd`, `runs/elapsed.py`);
+    the progress fields are as the last refresh computed them.
     """
 
     run: RunInfo
@@ -173,6 +174,8 @@ class RunProgress(FrozenModel):
     first_running_at: AwareDatetime | None
     # Desktop deadline: first `RUNNING` sighting + `MAX_RUNTIME_S` + margin, capped by the name deadline.
     deadline: AwareDatetime
+    # When the pod was created (`createdAt` from Runpod, else its first sighting); elapsed time counts from it.
+    pod_created_at: AwareDatetime | None = None
     # Since the pod's creation, until `elapsed_until` (None before a pod is known or the run refreshed).
     elapsed_s: NonNegativeFloat | None
     price_per_hour_usd: NonNegativeFloat | None

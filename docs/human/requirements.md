@@ -375,6 +375,28 @@ After trying the build of `main` on Windows *(architect, 2026-11-28)*:
   the default, with a 'Tinted background' checkbox in Settings → Appearance, also as an
   `update_settings` field in the CLI": "Let it be so."
 
+## Layout, tables and the cloud run's clock
+
+From the first app-flow test on Windows, build 0.1.0+20261128.f58c463 *(architect,
+2026-11-29)*:
+
+- Check and upload page: "On the upload view the screen jumped because of the progress
+  indicator. The green bar appeared, so the text moved up, then it disappeared, so the text
+  moved down."
+- Cloud page (Transcription in the cloud, Other computers' batches, Cloud computers): "Here
+  there are two huge empty tables because of which you have to scroll. If they are empty, you
+  should not have to scroll. And the header does not even reach the full width. And here too
+  you cannot see which one is the next-step button."
+- The "Start transcription" dialog (its table: Batch, From, Files, Transcriptions, Audio): "The
+  top of the table is bold because I clicked into it. However, there is an empty column and the
+  table does not fill the width if the frame is bigger."
+- The batch page (the file table with the long "Path" column): "On this screen the horizontal
+  scrollbar stutters."
+- Cloud page, "Transcription in the cloud", during a run (Elapsed 35 min 3 s, last check
+  01:51:59): "Here the elapsed time counter does not move."
+- On these and the other findings of the test run: "When the run has finished, solve what we
+  discussed."
+
 ## Credentials and the set-up wizard
 
 After trying the set-up wizard on Windows *(architect, 2026-11-29)*:

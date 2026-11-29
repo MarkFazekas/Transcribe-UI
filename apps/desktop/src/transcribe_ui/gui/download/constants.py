@@ -63,3 +63,13 @@ SKIPPED_OUTCOMES: Final[tuple[PlacementOutcome, ...]] = (
     "skip_empty",
     "skip_failed",
 )
+# Column of the download plan that takes the width the others leave (the subtitle's folder).
+PLAN_FOLDER_COLUMN: Final = 3
+# Columns of the download plan elided in the middle: the file, the subtitle file and the folder.
+PLAN_MIDDLE_COLUMNS: Final = frozenset((0, 2, 3))
+# Column of the failures table that takes the width the others leave (what went wrong).
+FAILURE_PROBLEM_COLUMN: Final = 0
+# Columns of the failures table elided in the middle: the subtitle file.
+FAILURE_MIDDLE_COLUMNS: Final = frozenset((1,))
+# Column of the other computers' jobs table that takes the width the others leave (the job's status).
+OTHERS_STATUS_COLUMN: Final = 3

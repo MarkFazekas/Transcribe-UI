@@ -1447,6 +1447,10 @@ msgstr "A feladat egyik fájlja sem vár ellenőrzésre."
 msgid "No media file is at or below this path."
 msgstr "Ezen az útvonalon és alatta nincs médiafájl."
 
+#: src/transcribe_ui/gui/cloud/sections.py
+msgid "No run yet."
+msgstr "Még nem volt futás."
+
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "No speech"
 msgstr "Nincs beszéd"

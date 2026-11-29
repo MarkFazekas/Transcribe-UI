@@ -26,6 +26,7 @@
         "worker": null,
         "first_running_at": "2026-11-27T12:01:00Z",
         "deadline": "2026-11-27T13:22:24Z",
+        "pod_created_at": "2026-11-27T12:01:00Z",
         "elapsed_s": 0.0,
         "price_per_hour_usd": 0.27,
         "cost_so_far_usd": 0.0,

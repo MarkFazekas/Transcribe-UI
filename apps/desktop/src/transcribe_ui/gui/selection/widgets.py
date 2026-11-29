@@ -25,8 +25,14 @@ from PySide6.QtWidgets import (
 from transcribe_ui.discovery.constants import NAME_FILTER_MAX_LENGTH
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.selection.choices import LanguageChoice
-from transcribe_ui.gui.selection.constants import LANGUAGE_SEPARATOR, NAME_FILTER_DELAY_MS, Languages
+from transcribe_ui.gui.selection.constants import (
+    LANGUAGE_SEPARATOR,
+    NAME_FILTER_DELAY_MS,
+    WARNING_PATH_COLUMN,
+    Languages,
+)
 from transcribe_ui.gui.selection.filters import FilterInput
+from transcribe_ui.gui.tables import set_up_columns, size_columns
 from transcribe_ui.i18n.catalog import tr
 
 # Told the languages ticked, in the order offered.
@@ -337,6 +343,15 @@ class FileLanguages(QWidget):
         self._on_change(languages or None)
 
 
+def _warnings_table(parent: QWidget) -> QTreeWidget:
+    """Return the list of warnings: a warning and its path (elided in the middle, taking the width left) per row."""
+    table = QTreeWidget(parent)
+    table.setHeaderLabels([tr("Warning"), tr("Path")])
+    table.setRootIsDecorated(False)
+    set_up_columns(table, WARNING_PATH_COLUMN, frozenset((WARNING_PATH_COLUMN,)))
+    return table
+
+
 class WarningsBox(QWidget):
     """The scan's and the selection's warnings, collapsed behind a button; hidden while there are none."""
 
@@ -345,9 +360,7 @@ class WarningsBox(QWidget):
         super().__init__(parent)
         self.toggle = QToolButton(self)
         self.toggle.setCheckable(True)
-        self.table = QTreeWidget(self)
-        self.table.setHeaderLabels([tr("Warning"), tr("Path")])
-        self.table.setRootIsDecorated(False)
+        self.table = _warnings_table(self)
         self.toggle.toggled.connect(self.table.setVisible)
         add_all(plain_box(self, QVBoxLayout), (self.toggle, self.table))
         self._rows: tuple[tuple[str, str], ...] = ()
@@ -364,3 +377,4 @@ class WarningsBox(QWidget):
         self.toggle.setText(tr("Warnings ({count})").format(count=count))
         self.table.clear()
         self.table.addTopLevelItems([QTreeWidgetItem(list(row)) for row in rows])
+        size_columns(self.table)

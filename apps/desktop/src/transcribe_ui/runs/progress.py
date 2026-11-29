@@ -4,24 +4,19 @@ Built from the stored run only (`refresh_status` stores the worker report, the d
 error and the refresh time; `runs/refreshing.py`), so `refresh_status` and `list_runs` show a run
 the same way. Elapsed time counts from the pod's creation (`createdAt`, else its first sighting)
 until the run ended, else until its last refresh, never until the moment of the request; the cost
-so far is that time at the pod's price per hour (`cost`). Both are estimates for the display;
-Runpod's own bill is what counts. The progress fields are shown as the last refresh stored them
+so far is that time at the pod's price per hour (`cost`; `runs/elapsed.py`). The response carries
+the pod's creation and the price, so a frontend can count a run that is not final on to its own
+clock with the same rule. Both are estimates for the display; Runpod's own bill is what counts. The progress fields are shown as the last refresh stored them
 (`runs/remaining.py`).
 """
 
 from collections.abc import Sequence
-from datetime import datetime
 
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from transcribe_ui.runs.constants import (
-    COST_SO_FAR_DECIMALS,
-    SECONDS_PER_HOUR,
-    UNREADABLE_STATE,
-    WORKER_STARTING,
-    WORKER_TRANSCRIBING,
-)
+from transcribe_ui.runs.constants import UNREADABLE_STATE, WORKER_STARTING, WORKER_TRANSCRIBING
+from transcribe_ui.runs.elapsed import cost_usd, elapsed_s
 from transcribe_ui.runs.ending import desktop_deadline
 from transcribe_ui.runs.payloads import RunPayload, StoredWorkerReport
 from transcribe_ui.runs.records import load_run, payload_of, run_info
@@ -57,7 +52,7 @@ def _stored(row: RunRow) -> StoredRun:
 def _progress(state: LocalState, run: RunInfo, payload: RunPayload) -> RunProgress:
     """Return the run as the frontends show it (the log is looked for on disk, outside any transaction)."""
     until = payload.ended_at or payload.refreshed_at
-    elapsed = _elapsed_s(payload, until)
+    elapsed = elapsed_s(payload.pod_created_at, until)
     price = payload.price_per_hour_usd
     log = worker_log_path(state.paths.log_dir, run.run_id)
     kept_log = payload.objects_collected and log.is_file()
@@ -68,9 +63,10 @@ def _progress(state: LocalState, run: RunInfo, payload: RunPayload) -> RunProgre
         worker=_shown(payload.worker),
         first_running_at=payload.first_running_at,
         deadline=desktop_deadline(payload),
+        pod_created_at=payload.pod_created_at,
         elapsed_s=elapsed,
         price_per_hour_usd=price,
-        cost_so_far_usd=_cost(elapsed, price),
+        cost_so_far_usd=cost_usd(elapsed, price),
         refreshed_at=payload.refreshed_at,
         elapsed_until=None if elapsed is None else until,
         ended_at=payload.ended_at,
@@ -91,19 +87,6 @@ def _shown(stored: StoredWorkerReport | None) -> WorkerProgress | None:
         return WorkerProgress.model_validate(stored.model_dump())
     except ValidationError:
         return WorkerProgress(state=UNREADABLE_STATE)
-
-
-def _elapsed_s(payload: RunPayload, until: datetime | None) -> float | None:
-    started = payload.pod_created_at
-    if started is None or until is None:
-        return None
-    return max((until - started).total_seconds(), 0)
-
-
-def _cost(elapsed_s: float | None, price_per_hour: float | None) -> float | None:
-    if elapsed_s is None or price_per_hour is None:
-        return None
-    return round(price_per_hour * elapsed_s / SECONDS_PER_HOUR, COST_SO_FAR_DECIMALS)
 
 
 def _stage(run: RunInfo, worker: StoredWorkerReport | None) -> RunStage:
