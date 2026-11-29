@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Final, get_args
 
-from transcribe_contracts.classes import RepeatKind
+from transcribe_contracts.constants import REPEAT_KIND_SEGMENTS, REPEAT_KIND_WORDS
 from transcribe_ui.batches.responses import BatchLabel, BatchStage
 from transcribe_ui.cleanup.constants import AUDIO_PHASES, CLEANED, EVERYTHING_PHASES, RETRY_SOURCE_PHASES
 from transcribe_ui.media.constants import ERROR_MEDIA_TOOL_FAILED, ERROR_MEDIA_TOOL_TIMEOUT
@@ -177,11 +177,10 @@ DEFAULT_MODE: Final = "normal"
 # Mode of a job the request asks to transcribe carefully, and of every retry job.
 CAREFUL_MODE: Final = "careful"
 
-# When careful mode may help a finished transcription (`JobView.advice`, M8.9). The worker reports
-# every repeat of 3 or more; the desktop judges them with larger thresholds than the worker's old
-# automatic re-run (4 for any n-gram), which in the first long run (32 English files) re-ran 15
-# of 20 files for one repeated word, one of them real speech ("No, no, no, no, no, no").
-# One word repeated this many times in a row: well above emphatic speech (the run's real one had 6).
+# When careful mode may help a finished transcription (`batches/advice.py`). The worker reports every
+# repeat of 3 or more in a row; these thresholds judge them.
+# One word repeated this many times in a row: well above emphatic speech, which reached 6
+# ("No, no, no, no, no, no").
 ADVICE_MIN_WORD_REPEATS: Final = 8
 # A phrase of 2 to 6 words repeated this many times in a row (a phrase said 4 times can be speech).
 ADVICE_MIN_PHRASE_REPEATS: Final = 5
@@ -189,10 +188,8 @@ ADVICE_MIN_PHRASE_REPEATS: Final = 5
 ADVICE_MIN_SEGMENT_REPEATS: Final = 4
 # A 500-character window of the text compressing better than this (Whisper's own loop limit).
 ADVICE_MAX_COMPRESSION_RATIO: Final = 2.4
-# Repeat kind of a word or phrase repeated inside one segment (contracts `RepeatKind`).
-REPEAT_WORDS: Final = "words"
-# Every repeat kind this app judges: `words`, and `segments` (consecutive segments with the same text).
-REPEAT_KINDS: Final = frozenset(get_args(RepeatKind.__value__))
+# Every repeat kind this app judges (an open set in the contract; other kinds are never notable).
+REPEAT_KINDS: Final = frozenset((REPEAT_KIND_WORDS, REPEAT_KIND_SEGMENTS))
 
 # Progress stage of `review_batch` while it probes the files.
 PROBE_STAGE: Final = "probe"

@@ -5,6 +5,7 @@ backend advises careful mode only over its thresholds, and a careful retry batch
 advised job like a failed or no-speech one.
 """
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from sqlalchemy import select
 
 from support.batch_backend import error_of
 from support.batches import FIRST_BATCH_ID, SECOND_BATCH_ID, batch_request
+from support.cleanup import FILM_ID as FILM_ID_OF_SOURCE
 from support.cleanup import PODCAST_ID, batch_ids, retry_document, seed_world, send
 from support.credentials import moto_bucket
 from support.launch import launch_run, ok_as, set_up_cloud
@@ -24,10 +26,12 @@ from transcribe_contracts.layout import manifest_key
 from transcribe_contracts.reading import read_manifest
 from transcribe_ui.batches.constants import ADVICE_MIN_WORD_REPEATS
 from transcribe_ui.batches.payloads import JobPayload, StoredChecks, StoredRepeat
-from transcribe_ui.batches.responses import GetBatchResponse
+from transcribe_ui.batches.responses import GetBatchResponse, ListBatchesResponse
 from transcribe_ui.cleanup.classes import CreateRetryBatchResponse
 from transcribe_ui.state.models import JobRow
 
+# The label of a batch with an advised job.
+CAREFUL_ADVISED = "careful_advised"
 # Item ids of the batch `seed_ready` seeds.
 FILM_ID = "01JDZZZZZZZZZZZZZZZZZZZZ01"
 SEEDED_PODCAST_ID = "01JDZZZZZZZZZZZZZZZZZZZZ02"
@@ -87,6 +91,9 @@ def test_result_checks_reach_the_job_view(runs_world: RunsWorld) -> None:
     assert (podcast.repeats, podcast.careful_advised) == ((), False)
     summary = detail.summary
     assert ("careful_advised" in summary.labels, "create_retry_batch" in summary.actions) == (True, True)
+    assert detail.careful_advised_jobs == 1
+    listed = ok_as(send(runs_world, json.dumps({"action": "list_batches"})), ListBatchesResponse).batches
+    assert [CAREFUL_ADVISED in batch.labels for batch in listed] == [True]
 
 
 def _set_checks(world: RunsWorld, item_id: str, count: int) -> None:
@@ -108,6 +115,23 @@ def test_retry_takes_a_careful_advised_job(transcribed: RunsWorld) -> None:
     assert body is not None
     manifest = read_manifest(manifest_key(SECOND_BATCH_ID), body)
     assert [job.mode for entry in manifest.items for job in entry.jobs] == ["careful"]
+
+
+def test_a_retried_job_is_not_advised_again(transcribed: RunsWorld) -> None:
+    """The same retry again returns its batch; meanwhile the job is no longer advised nor taken by another retry."""
+    _set_checks(transcribed, PODCAST_ID, ADVICE_MIN_WORD_REPEATS)
+    send(transcribed, retry_document(PODCAST_ID))
+    again = ok_as(send(transcribed, retry_document(PODCAST_ID)), CreateRetryBatchResponse)
+    assert (again.created, again.batch.batch_id) == (False, SECOND_BATCH_ID)
+    detail = ok_as(send(transcribed, batch_request("get_batch")), GetBatchResponse).batch
+    podcast = next(member.jobs[0] for member in detail.items if member.item_id == PODCAST_ID)
+    assert (podcast.careful_advised, detail.careful_advised_jobs, CAREFUL_ADVISED in detail.summary.labels) == (
+        False,
+        0,
+        False,
+    )
+    both = send(transcribed, retry_document(FILM_ID_OF_SOURCE, PODCAST_ID))
+    assert error_of(both) == ("retry_job_invalid", {"job": 1, "reason": "not_flagged"})
 
 
 def test_retry_refuses_an_ok_job_below_the_thresholds(transcribed: RunsWorld) -> None:

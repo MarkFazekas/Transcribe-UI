@@ -11,8 +11,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from transcribe_ui.batches.actions import (
+    NO_JOBS,
     ItemCounts,
     JobKey,
+    JobPlace,
     allowed_actions,
     batch_facts,
     batch_labels,
@@ -20,6 +22,7 @@ from transcribe_ui.batches.actions import (
     copying_sources,
     job_flags,
     placed_job_ids,
+    retried_of,
     stored_cleanup_pending,
 )
 from transcribe_ui.batches.choices import choice_problem
@@ -142,11 +145,11 @@ def stored_items(session: Session, batch_id: str) -> list[StoredItem]:
     return sorted(found, key=lambda stored: stored.payload.position)
 
 
-def job_view(member: ItemPayload, job: StoredJob) -> JobView:
-    """Return a job as responses show it."""
+def job_view(member: ItemPayload, job: StoredJob, *, retried: bool = False) -> JobView:
+    """Return a job as responses show it (`retried`: a retry batch not cleaned up retries it)."""
     payload = job.payload
     status = job.row.status
-    flags = job_flags(job.kind, status, payload)
+    flags = job_flags(job.kind, status, payload, retried=retried)
     return JobView(
         language=job.row.language,
         kind=job.kind,
@@ -164,9 +167,10 @@ def job_view(member: ItemPayload, job: StoredJob) -> JobView:
     )
 
 
-def batch_item(member: StoredItem) -> BatchItem:
-    """Return an item as responses show it."""
+def batch_item(member: StoredItem, retried: frozenset[JobPlace] = NO_JOBS) -> BatchItem:
+    """Return an item as responses show it (`retried`: the batch's jobs a retry batch not cleaned up retries)."""
     payload = member.payload
+    views = [_job_view_of(member, job, retried) for job in member.jobs]
     return BatchItem(
         item_id=member.item_id,
         path=payload.path,
@@ -176,7 +180,7 @@ def batch_item(member: StoredItem) -> BatchItem:
         phase=member.phase,
         subtitle_languages=payload.subtitle_languages,
         problem=payload.problem,
-        jobs=tuple(job_view(payload, job) for job in member.jobs),
+        jobs=tuple(views),
     )
 
 
@@ -217,6 +221,11 @@ def batch_summary(
     )
 
 
+def _job_view_of(member: StoredItem, job: StoredJob, retried: frozenset[JobPlace]) -> JobView:
+    place = (member.item_id, job.row.language)
+    return job_view(member.payload, job, retried=place in retried)
+
+
 def _extract_only(jobs: Sequence[JobKey]) -> bool:
     kinds = {job.kind for job in jobs}
     return kinds == {"extract"}
@@ -226,7 +235,8 @@ def summary_of(session: Session, row: BatchRow, members: Sequence[StoredItem], *
     """Return the summary of a batch whose items are read (in the session that read them), its run scope as of `now`."""
     stored = [job.row for member in members for job in member.jobs]
     placed = placed_job_ids(session, PlacementRow.batch_id == row.batch_id)
-    jobs = [JobKey.of_row(job_row, placed) for job_row in stored]
+    retried = retried_of(session, row.batch_id)
+    jobs = [JobKey.of_row(job_row, placed, retried) for job_row in stored]
     item_counts = ItemCounts.of_phases([member.phase for member in members])
     copying = row.batch_id in copying_sources(session)
     return batch_summary(row, item_counts, jobs, copying=copying, scope=run_scope(session, now))
@@ -235,12 +245,16 @@ def summary_of(session: Session, row: BatchRow, members: Sequence[StoredItem], *
 def batch_detail(session: Session, row: BatchRow, members: Sequence[StoredItem], *, now: AwareDatetime) -> BatchDetail:
     """Return a batch with its items and jobs (its run scope as of `now`)."""
     payload = BatchPayload.model_validate(row.payload)
+    retried = retried_of(session, row.batch_id)
+    shown = tuple(batch_item(member, retried) for member in members)
+    advised = [job for member in shown for job in member.jobs if job.careful_advised]
     return BatchDetail(
         summary=summary_of(session, row, members, now=now),
         scan_root=payload.scan_root,
         path_flavor=payload.path_flavor,
         composition=_selection(row.batch_id, payload.composition),
-        items=tuple(batch_item(member) for member in members),
+        items=shown,
+        careful_advised_jobs=len(advised),
     )
 
 

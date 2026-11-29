@@ -418,17 +418,17 @@ msgstr "Néhány átíráson segíthet a gondos mód"
 #: src/transcribe_ui/gui/jobs/display.py
 #, python-brace-format
 msgid ""
-"Careful mode may help {count} transcription: a word or phrase repeats "
-"many times in a row."
+"Careful mode may help {count} transcription: its text repeats itself many"
+" times in a row."
 msgid_plural ""
-"Careful mode may help {count} transcriptions: a word or phrase repeats "
+"Careful mode may help {count} transcriptions: their text repeats itself "
 "many times in a row."
 msgstr[0] ""
-"{count} átíráson segíthet a gondos mód: egy szó vagy kifejezés sokszor "
-"ismétlődik egymás után."
+"{count} átíráson segíthet a gondos mód: a szövege sokszor ismétli önmagát"
+" egymás után."
 msgstr[1] ""
-"{count} átíráson segíthet a gondos mód: egy szó vagy kifejezés sokszor "
-"ismétlődik egymás után."
+"{count} átíráson segíthet a gondos mód: a szövege sokszor ismétli önmagát"
+" egymás után."
 
 #: src/transcribe_ui/gui/selection/widgets.py
 msgid "Careful transcription"
@@ -3169,16 +3169,10 @@ msgstr "Ez nem lehetséges egy másik számítógépről feltöltött feladatná
 #: src/transcribe_ui/gui/jobs/display.py
 msgid ""
 "This is often a transcription error over music, noise or silence, but it "
-"can be real speech; the Reason column says what repeats and where. Retry "
-"ticked files transcribes them again in careful mode, which takes about "
-"three times the GPU time. Download the retry job with overwriting to "
-"replace the subtitles placed before."
+"can be real speech; the Reason column says what repeats and where."
 msgstr ""
 "Ez gyakran átírási hiba zene, zaj vagy csend alatt, de lehet valódi "
-"beszéd is; az Indok oszlop mutatja, mi ismétlődik és hol. A „Bejelölt "
-"fájlok újrapróbálása” gondos módban újra átírja őket, ami nagyjából "
-"háromszor annyi GPU-időbe kerül. Az ismétlő feladatot felülírással töltse"
-" le, hogy a korábban elhelyezett feliratok helyére kerüljön."
+"beszéd is; az Indok oszlop mutatja, mi ismétlődik és hol."
 
 #: src/transcribe_ui/gui/download/others_view.py
 msgid "This job is being added to this computer's jobs."
@@ -3230,6 +3224,17 @@ msgstr "Jelölje be az eltávolítandó fájlokat a fenti táblázatokban."
 #: src/transcribe_ui/gui/selection/display.py
 msgid "Tick the files to transcribe."
 msgstr "Jelölje be az átírandó fájlokat."
+
+#: src/transcribe_ui/gui/jobs/display.py
+msgid ""
+"Tick them and use Retry ticked files to transcribe them again in careful "
+"mode, which takes about three times the GPU time. Download the retry job "
+"with overwriting to replace the subtitles placed before."
+msgstr ""
+"Jelölje be őket, és a „Bejelölt fájlok újrapróbálása” gondos módban újra "
+"átírja őket, ami nagyjából háromszor annyi GPU-időbe kerül. Az ismétlő "
+"feladatot felülírással töltse le, hogy a korábban elhelyezett feliratok "
+"helyére kerüljön."
 
 #: src/transcribe_ui/gui/settings/form.py
 msgid "Tint the backgrounds with the accent colour"

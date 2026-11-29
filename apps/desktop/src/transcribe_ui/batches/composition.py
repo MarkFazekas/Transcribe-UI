@@ -1,7 +1,7 @@
 """A batch's items from a selection: scan (or the kept scan), select, assign target languages and modes."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from transcribe_contracts.classes import PathFlavor
@@ -52,6 +52,8 @@ class Composition:
     path_flavor: PathFlavor
     members: tuple[NewItem, ...]
     warnings: tuple[ScanWarning, ...]
+    # The request's single careful files, as the scan spells them (stored with the selection).
+    careful_paths: tuple[str, ...] = ()
 
     def confirmation(self) -> Confirmation | None:
         """Return the confirmation of jobs in languages the files already have subtitles in, or None."""
@@ -111,8 +113,8 @@ def _languages(request: BatchComposition, rules: PathRules, paths: list[str]) ->
     return languages
 
 
-def _careful(request: BatchComposition, rules: PathRules, paths: list[str]) -> frozenset[str]:
-    """Return the selected paths transcribed carefully: all with `careful`, else the `careful_paths` entries.
+def _careful_paths(request: BatchComposition, rules: PathRules, paths: list[str]) -> tuple[str, ...]:
+    """Return the `careful_paths` entries as the scan spells the selected files, in the request's order, once each.
 
     Entries are matched like `item_languages` (the path-flavour rule), and checked also with `careful`.
 
@@ -120,13 +122,13 @@ def _careful(request: BatchComposition, rules: PathRules, paths: list[str]) -> f
         PathNotSelectedError: If an entry names a file that is not selected.
     """
     by_key = {_path_key(rules, path): path for path in paths}
-    chosen: set[str] = set()
+    chosen: dict[str, None] = {}
     for index, path in enumerate(request.careful_paths):
         selected = by_key.get(_path_key(rules, path))
         if selected is None:
             raise PathNotSelectedError(CAREFUL_PATHS_FIELD, index)
-        chosen.add(selected)
-    return frozenset(paths) if request.careful else frozenset(chosen)
+        chosen[selected] = None
+    return tuple(chosen)
 
 
 def _members(
@@ -162,9 +164,11 @@ def compose(request: BatchComposition, context: RequestContext, action: str) -> 
     rules = context.ports.path_rules
     paths = [selected.path for selected in preview.files]
     languages = _languages(request, rules, paths)
-    careful = _careful(request, rules, paths)
+    careful_paths = _careful_paths(request, rules, paths)
+    careful = frozenset(paths) if request.careful else frozenset(careful_paths)
     members = _members(tree, preview.files, rules, (languages, careful))
-    return Composition(tree.root, rules.flavor, members, preview.warnings)
+    composed = Composition(tree.root, rules.flavor, members, preview.warnings)
+    return replace(composed, careful_paths=careful_paths)
 
 
 def _payload(position: int, selected: SelectedFile, mtime_ns: int, relative_path: str) -> ItemPayload:

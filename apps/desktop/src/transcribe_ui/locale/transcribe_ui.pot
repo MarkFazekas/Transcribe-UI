@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 03:07+0100\n"
+"POT-Creation-Date: 2026-11-29 03:58+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -362,10 +362,10 @@ msgstr ""
 #: src/transcribe_ui/gui/jobs/display.py
 #, python-brace-format
 msgid ""
-"Careful mode may help {count} transcription: a word or phrase repeats "
-"many times in a row."
+"Careful mode may help {count} transcription: its text repeats itself many"
+" times in a row."
 msgid_plural ""
-"Careful mode may help {count} transcriptions: a word or phrase repeats "
+"Careful mode may help {count} transcriptions: their text repeats itself "
 "many times in a row."
 msgstr[0] ""
 msgstr[1] ""
@@ -2918,10 +2918,7 @@ msgstr ""
 #: src/transcribe_ui/gui/jobs/display.py
 msgid ""
 "This is often a transcription error over music, noise or silence, but it "
-"can be real speech; the Reason column says what repeats and where. Retry "
-"ticked files transcribes them again in careful mode, which takes about "
-"three times the GPU time. Download the retry job with overwriting to "
-"replace the subtitles placed before."
+"can be real speech; the Reason column says what repeats and where."
 msgstr ""
 
 #: src/transcribe_ui/gui/download/others_view.py
@@ -2966,6 +2963,13 @@ msgstr ""
 
 #: src/transcribe_ui/gui/selection/display.py
 msgid "Tick the files to transcribe."
+msgstr ""
+
+#: src/transcribe_ui/gui/jobs/display.py
+msgid ""
+"Tick them and use Retry ticked files to transcribe them again in careful "
+"mode, which takes about three times the GPU time. Download the retry job "
+"with overwriting to replace the subtitles placed before."
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/form.py

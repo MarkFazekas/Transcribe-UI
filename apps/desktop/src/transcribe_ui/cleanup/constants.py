@@ -19,6 +19,8 @@ RETRY_MODE: Final = "careful"
 CLEANED: Final = "cleaned"
 # JSON path of a retry batch's source batch id in its batch payload (its `retry_of`).
 RETRY_SOURCE_PATH: Final = "$.retry_of.source_batch_id"
+# JSON path of a retry batch's whole origin (its source and jobs) in the batch payload.
+RETRY_ORIGIN_PATH: Final = "$.retry_of"
 # How many batch ids a retry tries when R2 already holds data under them.
 RETRY_ID_ATTEMPTS: Final = 10
 

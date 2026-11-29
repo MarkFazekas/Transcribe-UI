@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, Field, NonNegativeFloat, NonNegativeInt, PositiveInt
 
-from transcribe_contracts.classes import BatchId, MediaKind, RepeatKind, TranscriptionMode, Ulid
+from transcribe_contracts.classes import BatchId, MediaKind, TranscriptionMode, Ulid
 from transcribe_ui.api.base import FrozenModel, LocalPath, PathFlavor
 from transcribe_ui.batches.classes import ItemLanguages, TargetLanguages
 from transcribe_ui.batches.payloads import CleanupScope, ItemPhase, ItemProblem, JobKind, ResultErrorCode
@@ -63,7 +63,7 @@ class JobRepeat(FrozenModel):
     """A repeat in a transcript that reaches the advice thresholds (`batches/advice.py`)."""
 
     # A word or phrase inside one segment (`words`), or segments with the same text (`segments`).
-    kind: RepeatKind
+    kind: Literal["words", "segments"]
     # The repeated word, phrase or segment text, as the worker reported it (case-folded, no punctuation).
     text: str
     words: PositiveInt
@@ -171,6 +171,8 @@ class BatchDetail(FrozenModel):
     # batch and for a batch created before the app kept it.
     composition: BatchSelection | None
     items: tuple[BatchItem, ...]  # noqa: WPS110 -- the batch's items
+    # How many of its finished transcriptions careful mode may help (their `careful_advised`).
+    careful_advised_jobs: NonNegativeInt
 
 
 class ReviewSuggestion(FrozenModel):

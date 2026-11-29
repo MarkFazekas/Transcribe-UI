@@ -19,7 +19,7 @@ from support.monitor import write_status
 from support.runpod import Cloud
 from support.trees import FIXED_MTIME_NS
 from support.worker_sim import SimulatedJob, end_run, job_counts, write_job_result
-from transcribe_contracts.classes import JobRef
+from transcribe_contracts.classes import JobRef, RepeatFinding, TranscriptChecks
 from transcribe_contracts.classes import JobStatus as ResultStatus
 from transcribe_ui.api.ports import Ports
 from transcribe_ui.batches.responses import BatchDetail
@@ -41,6 +41,13 @@ DOCUMENTARY = "Ocean Life.mkv"
 FAILING = "Mountains at Night.mkv"
 # A video without speech in English.
 SPEECHLESS = "Summer holiday 2025.mov"
+# The demo file whose English transcript repeats a sung word (the job page advises careful mode).
+SINGING = "Birthday party 2024.mp4"
+# How often, and where, the sung word repeats, and the transcript's compression ratio.
+SUNG_REPEATS = 12
+SUNG_AT_S = 192.0
+SUNG_SEGMENT = 41
+SUNG_RATIO = 1.6
 # Target languages of the demo job, in the worker's order.
 DEMO_LANGUAGES = ("en", "hu")
 # How many transcriptions the worker has finished when the Cloud page is pictured.
@@ -140,16 +147,30 @@ def _outcome(name: str, language: str) -> ResultStatus:
     return "ok"
 
 
+def _checks(name: str, language: str) -> TranscriptChecks | None:
+    """Return what the worker reports on a demo transcript: the birthday party's singing repeats 'la'."""
+    if name != SINGING or language != "en":
+        return None
+    sung = RepeatFinding(
+        kind="words", text="la", words=1, count=SUNG_REPEATS, segment_index=SUNG_SEGMENT, start_s=SUNG_AT_S
+    )
+    return TranscriptChecks(repeats=(sung,), total=1, compression_ratio=SUNG_RATIO)
+
+
 def worker_jobs(batch: BatchDetail) -> tuple[DemoJob, ...]:
     """Return the batch's transcriptions in the worker's order (by language), each with its demo outcome."""
     seconds = {media.name: media.minutes * MINUTE for media in DEMO_MEDIA}
     jobs = [
-        DemoJob(SimulatedJob(source.item_id, job.language, _outcome(source.name, job.language)), seconds[source.name])
+        DemoJob(_simulated(source.item_id, source.name, job.language), seconds[source.name])
         for source in batch.items
         for job in source.jobs
         if job.kind == "transcribe"
     ]
     return tuple(sorted(jobs, key=lambda demo_job: DEMO_LANGUAGES.index(demo_job.job.language)))
+
+
+def _simulated(item_id: str, name: str, language: str) -> SimulatedJob:
+    return SimulatedJob(item_id, language, _outcome(name, language), checks=_checks(name, language))
 
 
 def _write_results(cloud: Cloud, store: R2ObjectStore, run_id: str, batch_id: str, jobs: tuple[DemoJob, ...]) -> None:

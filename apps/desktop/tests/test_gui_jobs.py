@@ -58,6 +58,10 @@ CHANGED = "batches_changed"
 REPEAT_AT_S = 754.0
 LATER_REPEAT_AT_S = 3725.0
 NORMAL_RATIO = 1.9
+# The scenario whose second job gets advised.
+ADVISED = "transcribed_clean"
+# The start of the job page's note with one advised transcription.
+ONE_ADVISED = "Careful mode may help 1 transcription: its text repeats itself"
 DONE: Final = "done"
 # The job page's buttons per scenario: its allowed actions as buttons, each once.
 BUTTONS = MappingProxyType(
@@ -215,26 +219,46 @@ def _fail(state: LocalState, name: str, payload: JobPayload) -> None:
         job.payload = payload.model_dump(mode="json")
 
 
-def test_careful_advice_shows_and_ticks(area: JobsArea, ports: Ports) -> None:
-    """M8.9: a finished job whose repeat reaches the threshold shows what repeats, a note and a Retry tick box."""
-    name = "transcribed_clean"
+def _advise(ports: Ports, name: str, mode: str = "normal") -> None:
+    """Store checks on the scenario's second job: 'blah' 9 times and 'no' 8 times in a row."""
     found = StoredRepeat(kind="words", text="blah", words=1, count=9, segment_index=4, start_s=REPEAT_AT_S)
     other = found.model_copy(update={"text": "no", "count": 8, "start_s": LATER_REPEAT_AT_S})
-    checks = StoredChecks(repeats=(found, other), compression_ratio=NORMAL_RATIO)
-    _fail(ports.state, name, JobPayload(mode="normal", result_checks=checks))
-    page = _opened(area, name).page
+    checks = StoredChecks(repeats=(other, found), compression_ratio=NORMAL_RATIO)
+    _fail(ports.state, name, JobPayload(mode="careful" if mode == "careful" else "normal", result_checks=checks))
+
+
+def test_careful_advice_shows_and_ticks(area: JobsArea, ports: Ports) -> None:
+    """A job whose repeat reaches the threshold shows what repeats most, a note, and a tick box left unticked."""
+    _advise(ports, ADVISED)
+    page = _opened(area, ADVISED).page
     advised = page.rows[1]
-    retry = RetryJob(item_id=scenario_item_id(name, 1), language=LANGUAGE)
+    retry = RetryJob(item_id=scenario_item_id(ADVISED, 1), language=LANGUAGE)
     reason = "“blah” repeats 9 times in a row at 12:34 (and 1 more place)"
-    assert (advised.flagged, advised.reason, advised.retry) == (True, reason, retry)
-    assert RETRY in _button_keys(area)
-    assert advice_summary(page.detail).startswith("Careful mode may help 1 transcription: ")
-    assert clock_text(other.start_s) == "1:02:05"
-    careful = JobPayload(mode="careful", result_checks=checks)
-    _fail(ports.state, name, careful)
-    page.reload()
-    shown = page.rows[1]
-    assert (shown.kind, shown.retry, advice_summary(page.detail)) == ("Transcription (careful)", None, "")
+    assert (advised.flagged, advised.reason, advised.retry, page.ticked()) == (True, reason, retry, ())
+    assert (RETRY in _button_keys(area), _retry_enabled(area)) == (True, False)
+    note = advice_summary(page.detail)
+    assert (note.startswith(ONE_ADVISED), "Retry ticked files" in note, clock_text(LATER_REPEAT_AT_S)) == (
+        True,
+        True,
+        "1:02:05",
+    )
+    page.set_ticked(retry, ticked=True)
+    assert (page.ticked(), _retry_enabled(area)) == ((retry,), True)
+
+
+def test_careful_jobs_and_closed_retries(area: JobsArea, ports: Ports) -> None:
+    """A careful job is never advised; without a retry (audio deleted) the note leaves out the Retry advice."""
+    _advise(ports, ADVISED, mode="careful")
+    shown = _opened(area, ADVISED).page.rows[1]
+    assert (shown.kind, shown.retry, advice_summary(area.page.detail)) == ("Transcription (careful)", None, "")
+    deleted = "downloaded_audio_deleted"
+    with ports.state.session() as session:
+        first = session.scalars(select(JobRow).where(JobRow.item_id == scenario_item_id(deleted, 0))).one()
+        found = StoredRepeat(kind="segments", text="thank you", words=2, count=4, segment_index=0, start_s=0)
+        checks = StoredChecks(repeats=(found,), compression_ratio=NORMAL_RATIO)
+        first.payload = JobPayload(mode="normal", result_checks=checks).model_dump(mode="json")
+    note = advice_summary(_opened(area, deleted).page.detail)
+    assert (note.startswith(ONE_ADVISED), "Retry" in note) == (True, False)
 
 
 def test_signal_buttons_emit_their_signal(area: JobsArea) -> None:

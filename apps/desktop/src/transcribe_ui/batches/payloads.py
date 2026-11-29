@@ -66,6 +66,8 @@ class StoredChecks(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     repeats: tuple[StoredRepeat, ...] = ()
+    # Repeats found in all (`repeats` holds at most the worker's cap); None when not counted.
+    total: int | None = None
     compression_ratio: float | None = None
 
 

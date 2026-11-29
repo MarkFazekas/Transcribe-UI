@@ -22,13 +22,18 @@ from sqlalchemy.orm import Session
 
 from transcribe_ui.batches import constants as rules
 from transcribe_ui.batches.advice import Advice, careful_advised, job_advice, stored_advised
-from transcribe_ui.batches.payloads import CleanupScope, JobPayload
+from transcribe_ui.batches.payloads import CleanupScope, JobPayload, RetryOrigin
 from transcribe_ui.batches.responses import BatchAction, BatchLabel, BatchStage
 from transcribe_ui.batches.run_scope import RunScope
-from transcribe_ui.cleanup.constants import CLEANED, FLAGGED_STATUSES, RETRY_SOURCE_PATH
+from transcribe_ui.cleanup.constants import CLEANED, FLAGGED_STATUSES, RETRY_ORIGIN_PATH, RETRY_SOURCE_PATH
 from transcribe_ui.placement.constants import RECORDED_OUTCOMES
 from transcribe_ui.state.models import BatchRow, ItemRow, PlacementRow
 from transcribe_ui.upload.constants import ITEM_REVIEWED, ITEM_UPLOADED, REVIEWED_BATCH, UPLOADING_BATCH
+
+# A job of a batch: its item id and language.
+type JobPlace = tuple[str, str]
+# No job: the default set of retried jobs.
+NO_JOBS: frozenset[JobPlace] = frozenset()
 
 
 class JobFields(Protocol):
@@ -54,6 +59,10 @@ class JobFields(Protocol):
     def payload(self) -> object:
         """Return the job's stored payload (JSON)."""
 
+    @property
+    def item_id(self) -> str:
+        """Return the id of the job's item."""
+
 
 class JobKey(NamedTuple):
     """A job of a batch as the summary reads it."""
@@ -67,10 +76,16 @@ class JobKey(NamedTuple):
     advised: bool = False
 
     @classmethod
-    def of_row(cls, job: "JobFields", placed: frozenset[int]) -> "JobKey":
-        """Return a job's key (a row, or its columns); `placed` holds the ids of the jobs with a placement outcome."""
+    def of_row(cls, job: "JobFields", placed: frozenset[int], retried: frozenset[JobPlace] = NO_JOBS) -> "JobKey":
+        """Return a job's key (a row, or its columns).
+
+        `placed` holds the ids of the jobs with a placement outcome, `retried` the jobs (item id,
+        language) a retry batch not cleaned up retries, which are never advised again.
+        """
         recorded = job.job_id in placed
-        advised = stored_advised(job.kind, job.status, job.payload)
+        place = (job.item_id, job.language)
+        again = place in retried
+        advised = not again and stored_advised(job.kind, job.status, job.payload)
         return cls(job.language, job.kind, job.status, placed=recorded, advised=advised)
 
 
@@ -151,10 +166,13 @@ class JobFlags:
         return self.flagged or self.careful_advised
 
 
-def job_flags(kind: str, status: str, payload: JobPayload) -> JobFlags:
-    """Return a job's flags from its kind, status and payload (its mode and the worker's checks)."""
+def job_flags(kind: str, status: str, payload: JobPayload, *, retried: bool = False) -> JobFlags:
+    """Return a job's flags from its kind, status and payload (its mode and the worker's checks).
+
+    A job a retry batch not cleaned up already retries (`retried`) is not advised again.
+    """
     advice = job_advice(payload.result_checks)
-    advised = careful_advised(kind, status, payload.mode, advice)
+    advised = not retried and careful_advised(kind, status, payload.mode, advice)
     return JobFlags(flagged=flagged_job(kind, status), advice=advice, careful_advised=advised)
 
 
@@ -164,6 +182,23 @@ def flagged_job(kind: str, status: str) -> bool:
     A retry batch also takes a job careful mode may help (`advice.careful_advised`).
     """
     return kind == "transcribe" and status in FLAGGED_STATUSES
+
+
+def retried_jobs(session: Session) -> dict[str, frozenset[JobPlace]]:
+    """Return, per source batch, the jobs (item id, language) a retry batch that is not cleaned up retries."""
+    origin_of = func.json_extract(BatchRow.payload, RETRY_ORIGIN_PATH)
+    live = (origin_of.is_not(None), BatchRow.phase != CLEANED)
+    found: dict[str, set[JobPlace]] = {}
+    for raw in session.scalars(select(origin_of).where(*live)):
+        origin = RetryOrigin.model_validate_json(raw)
+        retried = found.setdefault(origin.source_batch_id, set())
+        retried.update((job.item_id, job.language) for job in origin.jobs)
+    return {batch_id: frozenset(jobs) for batch_id, jobs in found.items()}
+
+
+def retried_of(session: Session, batch_id: str) -> frozenset[JobPlace]:
+    """Return the jobs of one batch a retry batch that is not cleaned up retries."""
+    return retried_jobs(session).get(batch_id, frozenset())
 
 
 def placed_job_ids(session: Session, *batches: ColumnElement[bool]) -> frozenset[int]:

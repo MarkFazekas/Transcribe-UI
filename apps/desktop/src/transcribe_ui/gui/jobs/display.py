@@ -76,6 +76,9 @@ class TranscriptionRow:
     flagged: bool
     # What a Retry takes when this row is ticked; None when the row has no tick box.
     retry: RetryJob | None
+    # Its tick box starts ticked: it failed or found no speech. A transcription careful mode may
+    # help starts without the tick, since a careful retry costs about three times the GPU time.
+    ticked_first: bool = False
 
 
 def created_text(moment: datetime) -> str:
@@ -142,25 +145,29 @@ def clock_text(seconds: float) -> str:
 
 
 def advice_summary(detail: BatchDetail | None) -> str:
-    """Return the job page's note on the transcriptions careful mode may help, or "" when there is none."""
-    if detail is None:
-        return ""
-    jobs = [job for member in detail.items for job in member.jobs]
-    advised = sum(1 for job in jobs if job.careful_advised)
-    if not advised:
+    """Return the job page's note on the transcriptions careful mode may help, or "" when there is none.
+
+    The Retry advice is given only while the job allows a retry (its audio is still in the cloud).
+    """
+    advised = 0 if detail is None else detail.careful_advised_jobs
+    if detail is None or not advised:
         return ""
     head = ntr(
-        "Careful mode may help {count} transcription: a word or phrase repeats many times in a row.",
-        "Careful mode may help {count} transcriptions: a word or phrase repeats many times in a row.",
+        "Careful mode may help {count} transcription: its text repeats itself many times in a row.",
+        "Careful mode may help {count} transcriptions: their text repeats itself many times in a row.",
         advised,
     ).format(count=format_number(advised))
-    tail = tr(
+    why = tr(
         "This is often a transcription error over music, noise or silence, but it can be real speech; the "
-        "Reason column says what repeats and where. Retry ticked files transcribes them again in careful mode, "
-        "which takes about three times the GPU time. Download the retry job with overwriting to replace the "
-        "subtitles placed before.",
+        "Reason column says what repeats and where.",
     )
-    return f"{head} {tail}"
+    if "create_retry_batch" not in detail.summary.actions:
+        return f"{head} {why}"
+    retry = tr(
+        "Tick them and use Retry ticked files to transcribe them again in careful mode, which takes about three "
+        "times the GPU time. Download the retry job with overwriting to replace the subtitles placed before.",
+    )
+    return f"{head} {why} {retry}"
 
 
 def kind_text(job: JobView) -> str:
@@ -197,6 +204,7 @@ def _transcription_row(member: BatchItem, job: JobView, *, retry_open: bool) -> 
         reason=reason_text(job),
         flagged=job.flagged or job.careful_advised,
         retry=_retry_job(member, job, retry_open=retry_open),
+        ticked_first=job.flagged,
     )
 
 

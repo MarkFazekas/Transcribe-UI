@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from transcribe_ui.batches.actions import job_flags, stored_adopted
+from transcribe_ui.batches.actions import JobPlace, job_flags, retried_of, stored_adopted
 from transcribe_ui.batches.payloads import BatchPayload, RetryJob, RetryOrigin
 from transcribe_ui.batches.phases import load_batch, require_not_adopted, require_phase
 from transcribe_ui.batches.records import StoredItem, StoredJob, stored_items
@@ -77,7 +77,7 @@ def plan_retry(session: Session, origin: RetryOrigin, request: CreateRetryBatchR
         raise AudioDeletedError(row.batch_id)
     require_phase(row, RETRY_SOURCE_PHASES)
     members = stored_items(session, row.batch_id)
-    chosen = _chosen_jobs(members, request.jobs)
+    chosen = _chosen_jobs(members, request.jobs, retried_of(session, row.batch_id))
     audio = _source_audio(session, row.batch_id)
     taken = [member for member in members if member.item_id in chosen]
     retried = [_retry_item(member, chosen, audio) for member in taken]
@@ -93,21 +93,34 @@ def plan_retry(session: Session, origin: RetryOrigin, request: CreateRetryBatchR
 type ChosenJobs = dict[str, list[StoredJob]]
 
 
-def _chosen_jobs(members: list[StoredItem], wanted: tuple[RetryJob, ...]) -> ChosenJobs:
-    """Return the source's jobs the request names, by item id (jobs in the item's language order)."""
+def _chosen_jobs(
+    members: list[StoredItem],
+    wanted: tuple[RetryJob, ...],
+    retried: frozenset[JobPlace],
+) -> ChosenJobs:
+    """Return the source's jobs the request names, by item id (jobs in the item's language order).
+
+    A job another retry batch (not cleaned up) retries is taken only when it failed or found no speech.
+    """
     every_job = [(member.item_id, job) for member in members for job in member.jobs]
     by_key = {(item_id, job.row.language): job for item_id, job in every_job}
     chosen: defaultdict[str, list[StoredJob]] = defaultdict(list)
     for index, job_ref in enumerate(wanted):
-        found = by_key.get((job_ref.item_id, job_ref.language))
+        place = (job_ref.item_id, job_ref.language)
+        found = by_key.get(place)
         if found is None or found.kind != "transcribe":
             raise RetryJobInvalidError(index, REASON_NO_SUCH_JOB)
-        if not job_flags(found.kind, found.row.status, found.payload).takes_retry:
+        if not _takes_retry(found, again=place in retried):
             raise RetryJobInvalidError(index, REASON_NOT_FLAGGED)
         chosen[job_ref.item_id].append(found)
     for jobs in chosen.values():
         jobs.sort(key=_language)
     return dict(chosen)
+
+
+def _takes_retry(job: StoredJob, *, again: bool) -> bool:
+    """Return whether a retry batch takes the job (`again`: another retry batch not cleaned up retries it)."""
+    return job_flags(job.kind, job.row.status, job.payload, retried=again).takes_retry
 
 
 def _language(job: StoredJob) -> str:

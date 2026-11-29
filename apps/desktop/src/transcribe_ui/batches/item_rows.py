@@ -23,7 +23,7 @@ def batch_payload(composition: Composition, request: BatchComposition) -> dict[s
         scan_root=composition.scan_root,
         path_flavor="windows" if composition.path_flavor == "windows" else "posix",
         languages=request.languages,
-        composition=_stored_composition(request),
+        composition=_stored_composition(request, composition.careful_paths),
     )
     return payload.model_dump(mode="json")
 
@@ -32,8 +32,8 @@ def _stored_languages(entry: ItemLanguages) -> StoredItemLanguages:
     return StoredItemLanguages(path=entry.path, languages=entry.languages)
 
 
-def _stored_composition(request: BatchComposition) -> StoredComposition:
-    """Return the request's selection as the batch payload keeps it."""
+def _stored_composition(request: BatchComposition, careful_paths: tuple[str, ...]) -> StoredComposition:
+    """Return the request's selection as the batch payload keeps it (`careful_paths` as the scan spells them)."""
     operations = tuple(operation.model_dump(mode="json") for operation in request.operations)
     per_file = [_stored_languages(entry) for entry in request.item_languages]
     return StoredComposition(
@@ -42,7 +42,7 @@ def _stored_composition(request: BatchComposition) -> StoredComposition:
         languages=request.languages,
         item_languages=tuple(per_file),
         careful=request.careful,
-        careful_paths=request.careful_paths,
+        careful_paths=careful_paths,
     )
 
 

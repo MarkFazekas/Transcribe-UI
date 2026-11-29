@@ -224,7 +224,8 @@
             }
           ]
         }
-      ]
+      ],
+      "careful_advised_jobs": 0
     },
     "warnings": []
   },

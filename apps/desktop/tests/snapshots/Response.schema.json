@@ -124,6 +124,11 @@
       "additionalProperties": false,
       "description": "A batch with its items and jobs.",
       "properties": {
+        "careful_advised_jobs": {
+          "minimum": 0,
+          "title": "Careful Advised Jobs",
+          "type": "integer"
+        },
         "composition": {
           "anyOf": [
             {
@@ -156,7 +161,8 @@
         "scan_root",
         "path_flavor",
         "composition",
-        "items"
+        "items",
+        "careful_advised_jobs"
       ],
       "title": "BatchDetail",
       "type": "object"
@@ -2016,7 +2022,12 @@
           "type": "integer"
         },
         "kind": {
-          "$ref": "#/$defs/RepeatKind"
+          "enum": [
+            "words",
+            "segments"
+          ],
+          "title": "Kind",
+          "type": "string"
         },
         "start_s": {
           "minimum": 0,
@@ -3022,13 +3033,6 @@
       "enum": [
         "folders",
         "source_extension"
-      ],
-      "type": "string"
-    },
-    "RepeatKind": {
-      "enum": [
-        "words",
-        "segments"
       ],
       "type": "string"
     },

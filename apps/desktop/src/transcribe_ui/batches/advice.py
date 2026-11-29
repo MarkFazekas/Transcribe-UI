@@ -1,15 +1,16 @@
-"""When careful mode may help a finished transcription (architecture §3.3 "Careful advice", M8.9).
+"""When careful mode may help a finished transcription (architecture §3.3 "Careful advice").
 
 The worker reports what repeats in each transcript and its highest compression ratio
-(contracts 1.2 `JobResult.checks`); it never re-runs a job on its own. The desktop judges the
-report here, with the thresholds of `batches/constants.py`: a finished `ok` transcription in
-normal mode with something over them is "careful advised", and a careful retry batch can take
-it. Older workers report nothing, so their transcriptions are never advised.
+(contracts 1.2 `JobResult.checks`) and decides nothing. The desktop judges the report here,
+with the thresholds of `batches/constants.py`: a finished `ok` transcription in normal mode
+with something over them is "careful advised", and a careful retry batch can take it, unless
+a retry batch that is not cleaned up already retries it. A worker older than 1.2 reports
+nothing, so its transcriptions are never advised.
 """
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import Literal, cast
 
 from pydantic import ValidationError
 
@@ -21,13 +22,9 @@ from transcribe_ui.batches.constants import (
     DEFAULT_MODE,
     JOB_OK,
     REPEAT_KINDS,
-    REPEAT_WORDS,
 )
 from transcribe_ui.batches.payloads import StoredChecks, StoredRepeat
 from transcribe_ui.batches.responses import JobRepeat
-
-if TYPE_CHECKING:
-    from transcribe_contracts.classes import RepeatKind
 
 logger = logging.getLogger(__name__)
 
@@ -52,51 +49,62 @@ def job_advice(checks: StoredChecks | None) -> Advice:
     if checks is None:
         return Advice()
     notable = [found for found in checks.repeats if _notable(found)]
+    notable.sort(key=_most_first)
     ratio = checks.compression_ratio
     loops = ratio is not None and ratio > ADVICE_MAX_COMPRESSION_RATIO
     shown = tuple(map(_shown, notable))
     return Advice(repeats=shown, compression_ratio=ratio if loops else None)
 
 
+def careful_candidate(kind: str, status: str, mode: object) -> bool:
+    """Return whether a job could be advised at all: a finished `ok` transcription in normal mode."""
+    return kind == "transcribe" and status == JOB_OK and mode == DEFAULT_MODE
+
+
 def careful_advised(kind: str, status: str, mode: str, advice: Advice) -> bool:
     """Return whether a careful retry may help the job: a finished normal transcription with advice."""
-    finished = kind == "transcribe" and status == JOB_OK
-    return finished and mode == DEFAULT_MODE and advice.found
+    return careful_candidate(kind, status, mode) and advice.found
 
 
 def stored_advised(kind: str, status: str, payload: object) -> bool:
     """Return `careful_advised` read from a job row's raw payload, without validating the rest of it.
 
-    The batch list counts the advised jobs of every batch this way (`JobKey.advised`).
+    The batch list counts the advised jobs of every batch this way (`JobKey.advised`); only a
+    candidate's checks are read.
     """
     if not isinstance(payload, dict):
         return False
+    if not careful_candidate(kind, status, payload.get("mode")):
+        return False
     raw = payload.get("result_checks")
-    mode = payload.get("mode")
-    if raw is None or not isinstance(mode, str):
+    if raw is None:
         return False
     try:
         checks = StoredChecks.model_validate(raw)
     except ValidationError:
         logger.warning("A job's stored checks cannot be read; it is not advised")
         return False
-    return careful_advised(kind, status, mode, job_advice(checks))
+    return job_advice(checks).found
 
 
 def _notable(found: StoredRepeat) -> bool:
     """Return whether a repeat reaches its threshold (a repeat of a kind this app does not know never does)."""
     if found.kind not in REPEAT_KINDS:
         return False
-    if found.kind == REPEAT_WORDS:
+    if found.kind == "words":
         limit = ADVICE_MIN_WORD_REPEATS if found.words == 1 else ADVICE_MIN_PHRASE_REPEATS
     else:
         limit = ADVICE_MIN_SEGMENT_REPEATS
     return found.count >= limit
 
 
+def _most_first(found: StoredRepeat) -> tuple[int, int]:
+    return -found.count, found.segment_index
+
+
 def _shown(found: StoredRepeat) -> JobRepeat:
     return JobRepeat(
-        kind=cast("RepeatKind", found.kind),
+        kind=cast("Literal['words', 'segments']", found.kind),
         text=found.text,
         words=found.words,
         count=found.count,
