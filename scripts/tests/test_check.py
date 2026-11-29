@@ -91,7 +91,7 @@ def test_split_runs_one_shard_by_the_durations_file() -> None:
     assert " --splits 3 --group 2 --durations-path apps/desktop/tests/.test_durations " in " ".join(shard)
 
 
-@pytest.mark.parametrize("text", ["2", "0/2", "3/2", "a/2", "1/", "-1/2"])
+@pytest.mark.parametrize("text", ["2", "0/2", "3/2", "a/2", "1/", "-1/2", "²/2", "1/²"])
 def test_split_must_be_a_shard_of_its_splits(text: str) -> None:
     """Only `N/M` with 1 <= N <= M is a shard."""
     with pytest.raises(argparse.ArgumentTypeError, match="expected N/M"):

@@ -77,10 +77,10 @@ translated to English.
   holding `Transcribe-UI.app`) instead of executables (architect, A23: "default", 2026-11-28).
   Exception: each release also carries the FFmpeg source tarball, with a note on why it is
   there (architect, A25: "Put in a tarball, with a note on why it is there.", 2026-11-28).
-- Desktop release builds on pull requests (architect, 2026-11-29, accepting the proposal): a
-  pull request runs `release-desktop` only when packaging-relevant files change, or when it has
-  the `release-build` label (a manual force). Every push to `main` keeps the full build on the
-  same paths as before.
+- Desktop release builds on pull requests. The proposal: a pull request runs `release-desktop`
+  only when packaging-relevant files change, or when it has the `release-build` label; every
+  push to `main` keeps the full build on the same paths as before. The architect's answer
+  (2026-11-29): "The proposal is good."
 - Local lint, typecheck and tests run in parallel (UI app and deployed app at the same time),
   but no parallelism without real gain (e.g. no pytest-xdist).
 - CI speed-up (architect, 2026-11-29):
