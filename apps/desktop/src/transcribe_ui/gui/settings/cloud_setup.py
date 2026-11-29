@@ -2,7 +2,9 @@
 
 Qt-free. `cloud_setup_status` lists the objects; `setup_cloud` runs in the activity panel (a long
 request: Cancel, and Resume re-sends it; it is idempotent). Both need the Runpod API key: without
-one the page says that another computer starts the transcription (R2-only role, §3.9).
+one the page says that another computer starts the transcription (R2-only role, §3.9). Delete
+backup volume is `volume` (`gui/settings/volume_delete.py`). A read-only key (`access`) disables
+Set up and the delete (watch-only mode, §3.6).
 """
 
 from collections.abc import Callable
@@ -17,6 +19,7 @@ from transcribe_ui.gui.settings import account_texts
 from transcribe_ui.gui.settings.accounts import AccountsViewModel
 from transcribe_ui.gui.settings.constants import SETUP_CLOUD_KEY, SETUP_NEEDED_STATES
 from transcribe_ui.gui.settings.status import runpod_key_set
+from transcribe_ui.gui.settings.volume_delete import BackupVolumeDelete
 from transcribe_ui.gui.viewmodel import ViewModel
 from transcribe_ui.i18n.catalog import tr
 from transcribe_ui.runpod.classes import (
@@ -55,9 +58,13 @@ class CloudSetupViewModel(ViewModel):
         # `proceed` of the callers waiting for the check in flight.
         self._waiting: list[Proceed] = []
         # Whether a check must follow the one in flight (it was sent before a setup ended).
-        self._recheck = False
-        accounts.subscribe(self.changed)
-        activity.subscribe(self.changed)
+        self._check_again = False
+        # What the stored Runpod key may do: a read-only one disables Set up and the delete.
+        self.access = accounts.access
+        # Delete backup volume; a delete checks the setup again.
+        self.volume = BackupVolumeDelete(executor, self.recheck)
+        for source in (accounts, self.access, self.volume, activity):
+            source.subscribe(self.changed)
 
     @property
     def key_set(self) -> bool:
@@ -110,11 +117,22 @@ class CloudSetupViewModel(ViewModel):
         request = SetupCloudRequest(action="setup_cloud")
         self._activity.start(request, tr("Cloud setup"), self._set_up_done, SETUP_CLOUD_KEY)
 
+    def recheck(self, summary: str) -> None:
+        """Check the objects again after a change (a setup, a delete), keeping `summary` shown until the next check."""
+        if self.checking:
+            # The check in flight may predate the change: one more follows it.
+            self._check_again = True
+        else:
+            self.check()
+        # After the check's own reset: the summary stays until the next check.
+        self.message = summary
+        self.changed()
+
     def _checked(self, response: Response) -> None:
         self.checking = False
-        if self._recheck:
-            # Sent before the setup ended: its answer is dropped, never shown; the recheck answers.
-            self._recheck = False
+        if self._check_again:
+            # Sent before the setup or delete ended: its answer is dropped, never shown; the recheck answers.
+            self._check_again = False
             summary = self.message
             self.check()
             self.message = summary
@@ -132,14 +150,7 @@ class CloudSetupViewModel(ViewModel):
 
     def _set_up_done(self, response: Response) -> None:
         if isinstance(response, SetupCloudResponse):
-            if self.checking:
-                # The check in flight may predate the setup: one more follows it.
-                self._recheck = True
-            else:
-                self.check()
-            # After the check's own reset: the summary stays until the next check.
-            self.message = account_texts.setup_summary(response)
-            self.changed()
+            self.recheck(account_texts.setup_summary(response))
             return
         if isinstance(response, ErrorResponse) and response.error.code != ERROR_CANCELLED:
             self.error = error_view(response)

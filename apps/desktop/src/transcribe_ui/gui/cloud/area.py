@@ -11,6 +11,7 @@ from transcribe_ui.gui.cloud.runs import RunList
 from transcribe_ui.gui.cloud.start import StartModel
 from transcribe_ui.gui.executor import Executor
 from transcribe_ui.gui.feedback import ErrorView
+from transcribe_ui.gui.runpod_access import RunpodAccess
 
 
 @dataclass(frozen=True)
@@ -22,7 +23,8 @@ class CloudModels:
     actions: RunActions
     machines: MachinesModel
     start: StartModel
-    # Whether a Runpod key is set: without one, start, stop and the machines list are unavailable.
+    # Whether a Runpod key is set (without one, start, stop and the machines list are unavailable),
+    # and whether it is read-only (then start and stop are).
     key: RunpodKey
 
     def machines_error(self) -> ErrorView | None:
@@ -30,8 +32,16 @@ class CloudModels:
         return None if self.key.missing else self.machines.error
 
 
-def build_models(executor: Executor, outlet: CloudOutlet, timers: TimerFactory) -> CloudModels:
-    """Return the Cloud area's view-models, wired to each other, sending through `executor`."""
+def build_models(
+    executor: Executor,
+    outlet: CloudOutlet,
+    timers: TimerFactory,
+    access: RunpodAccess | None = None,
+) -> CloudModels:
+    """Return the Cloud area's view-models, wired to each other, sending through `executor`.
+
+    `access`: what the stored Runpod key may do (shared with Settings; None: the area's own).
+    """
     runs = RunList(executor, outlet)
     poll = CloudPoll(executor, outlet, runs, timers)
     actions = RunActions(executor, outlet, runs, poll)
@@ -39,4 +49,4 @@ def build_models(executor: Executor, outlet: CloudOutlet, timers: TimerFactory) 
     start = StartModel(executor, outlet, actions.launched, runs.run_active)
     # Start follows whether a run is active.
     runs.subscribe(start.changed)
-    return CloudModels(runs, poll, actions, machines, start, RunpodKey(executor))
+    return CloudModels(runs, poll, actions, machines, start, RunpodKey(executor, access))

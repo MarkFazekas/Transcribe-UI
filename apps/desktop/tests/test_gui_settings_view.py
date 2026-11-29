@@ -338,21 +338,24 @@ def test_next_moves_on_once_per_store(qtbot: QtBot, backend: Backend) -> None:
     wizard.next_button.click()
     blocked = (wizard.next_button.isEnabled(), wizard.back_button.isEnabled())
     wizard.next_button.click()
-    assert (blocked, deferred.actions()) == ((False, False), ["store_credentials"])
-    assert (deferred.answer(), deferred.answer()) == ("store_credentials", "credentials_status")
+    # The typed Runpod key is probed first (the fake rejects the test key: stored as typed).
+    assert (blocked, deferred.actions()) == ((False, False), ["check_runpod_key"])
+    assert deferred.answer() == "check_runpod_key"
+    assert (deferred.answer(), deferred.answer()) == ("store_credentials", "check_runpod_key")
+    assert deferred.answer() == "credentials_status"
     assert (wizard.pages.currentIndex(), wizard.isVisible(), deferred.actions()) == (1, True, ["cloud_setup_status"])
 
 
 @pytest.mark.usefixtures("no_credential_logs")
 def test_a_store_after_set_up_later_changes_nothing(qtbot: QtBot, backend: Backend) -> None:
-    """A store answering after "Set up later" neither moves the closed wizard nor forgets newer typing."""
+    """A save answering after "Set up later" neither moves the closed wizard nor stores or forgets newer typing."""
     deferred = Deferred(backend)
     wizard, accounts = _wizard_over(qtbot, deferred)
     wizard.next_button.click()
     wizard.reject()
     accounts.type_value("r2_bucket", "typed-in-settings")
-    deferred.answer()
-    deferred.answer()
+    # The key's probe answers after the values changed: nothing is stored, nothing typed is forgotten.
+    assert deferred.answer() == "check_runpod_key"
     assert (wizard.isVisible(), deferred.actions(), accounts.shown.typed) == (False, [], frozenset(("r2_bucket",)))
 
 

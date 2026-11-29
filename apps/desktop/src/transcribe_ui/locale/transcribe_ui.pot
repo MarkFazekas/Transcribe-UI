@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 01:29+0100\n"
+"POT-Creation-Date: 2026-11-29 03:49+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -91,6 +91,12 @@ msgstr ""
 msgid ""
 "A key must be ASCII without spaces or control characters, at most "
 "{max_length} characters, and not only '*' characters."
+msgstr ""
+
+#: src/transcribe_ui/gui/cloud/sections.py
+msgid ""
+"A machine is left over or past its time limit and may still cost money; a"
+" computer with a Runpod key with write permission can stop it."
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/sections.py
@@ -380,6 +386,14 @@ msgstr ""
 msgid "Checking stopped; continue any time with Check again."
 msgstr ""
 
+#: src/transcribe_ui/gui/settings/read_only_key.py
+msgid "Checking the Runpod API key..."
+msgstr ""
+
+#: src/transcribe_ui/gui/settings/volume_delete.py
+msgid "Checking the backup volume..."
+msgstr ""
+
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
 msgid "Checking the cleanup of job {batch_id}"
@@ -629,6 +643,7 @@ msgid "Dark"
 msgstr ""
 
 #: src/transcribe_ui/gui/jobs/display.py
+#: src/transcribe_ui/gui/settings/cloud_view.py
 msgid "Delete"
 msgstr ""
 
@@ -643,6 +658,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/jobs/display.py
 msgid "Delete audio from the cloud"
+msgstr ""
+
+#: src/transcribe_ui/gui/settings/cloud_view.py
+msgid "Delete backup volume..."
 msgstr ""
 
 #: src/transcribe_ui/gui/cleanup/display.py
@@ -671,6 +690,15 @@ msgstr ""
 msgid "Delete the audio of job {batch_id} from the cloud?"
 msgstr ""
 
+#: src/transcribe_ui/i18n/code_texts.py
+#, python-brace-format
+msgid ""
+"Delete the backup volume {name} on Runpod? The result backups on it are "
+"lost for good. Subtitles already in R2 or downloaded stay. The next start"
+" of transcription needs the cloud setup again, which creates a new, empty"
+" volume."
+msgstr ""
+
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Deleted from the cloud"
 msgstr ""
@@ -692,6 +720,10 @@ msgstr ""
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
 msgid "Deleting the audio of job {batch_id} from the cloud"
+msgstr ""
+
+#: src/transcribe_ui/gui/settings/volume_delete.py
+msgid "Deleting the backup volume..."
 msgstr ""
 
 #: src/transcribe_ui/gui/dialogs.py
@@ -797,6 +829,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/settings/texts.py
 msgid "Enter a whole number of at least 1."
+msgstr ""
+
+#: src/transcribe_ui/gui/settings/accounts_view.py
+msgid "Enter another key"
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/account_texts.py
@@ -1133,6 +1169,10 @@ msgstr ""
 msgid "Kazakh"
 msgstr ""
 
+#: src/transcribe_ui/gui/settings/accounts_view.py
+msgid "Keep read-only key"
+msgstr ""
+
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Khmer"
 msgstr ""
@@ -1316,6 +1356,12 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cloud/key.py
 msgid "Needs a Runpod API key on this computer."
+msgstr ""
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid ""
+"Needs a Runpod API key with write permission; this computer's key is "
+"read-only."
 msgstr ""
 
 #: src/transcribe_ui/gui/review/display.py
@@ -1630,6 +1676,14 @@ msgstr ""
 
 #: src/transcribe_ui/gui/settings/accounts_view.py
 msgid "R2 storage (required)"
+msgstr ""
+
+#: src/transcribe_ui/gui/settings/accounts_view.py
+msgid "Read-only Runpod key"
+msgstr ""
+
+#: src/transcribe_ui/gui/settings/account_texts.py
+msgid "Read-only key"
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/account_texts.py
@@ -2092,6 +2146,12 @@ msgstr ""
 msgid "Status (Runpod)"
 msgstr ""
 
+#: src/transcribe_ui/i18n/check_texts.py
+msgid ""
+"Status only: this computer can watch the transcription's state, but "
+"cannot start or stop it, set up the cloud or delete the backup volume."
+msgstr ""
+
 #: src/transcribe_ui/gui/jobs/view.py
 #, python-brace-format
 msgid ""
@@ -2304,6 +2364,13 @@ msgid ""
 "the transcription."
 msgstr ""
 
+#: src/transcribe_ui/i18n/error_texts.py
+msgid ""
+"The Runpod API key is read-only, so this computer can only watch the "
+"cloud: starting or stopping a transcription, the cloud setup and deleting"
+" the backup volume need a Runpod key with write permission."
+msgstr ""
+
 #: src/transcribe_ui/i18n/check_texts.py src/transcribe_ui/i18n/error_texts.py
 #, python-brace-format
 msgid ""
@@ -2323,6 +2390,18 @@ msgstr ""
 
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "The app stopped the cloud machine at its time limit."
+msgstr ""
+
+#: src/transcribe_ui/gui/settings/account_texts.py
+msgid "The backup volume was deleted. Run Set up before the next transcription."
+msgstr ""
+
+#: src/transcribe_ui/i18n/error_texts.py
+#, python-brace-format
+msgid ""
+"The backup volume {name} is in use by a transcription or a cloud machine "
+"of the app, so it was not deleted. Wait until the transcription has ended"
+" (or stop it), then try again."
 msgstr ""
 
 #: src/transcribe_ui/i18n/credential_texts.py
@@ -2825,6 +2904,10 @@ msgid ""
 "this computer: {path}"
 msgstr ""
 
+#: src/transcribe_ui/gui/settings/account_texts.py
+msgid "There is no backup volume to delete."
+msgstr ""
+
 #: src/transcribe_ui/i18n/error_texts.py
 msgid "There is nothing to transcribe, so no cloud machine was started."
 msgstr ""
@@ -2835,6 +2918,15 @@ msgstr ""
 
 #: src/transcribe_ui/gui/settings/about_view.py
 msgid "Third-party licences"
+msgstr ""
+
+#: src/transcribe_ui/i18n/credential_texts.py
+msgid ""
+"This Runpod API key is read-only. With it, this computer can watch the "
+"transcription: its state, the cloud machines, the progress, the elapsed "
+"time and the cost. It cannot start or stop transcription, set up the "
+"cloud or delete the backup volume; that needs a Runpod API key with write"
+" permission."
 msgstr ""
 
 #: src/transcribe_ui/gui/cleanup/display.py

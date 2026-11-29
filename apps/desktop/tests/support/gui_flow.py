@@ -37,6 +37,7 @@ READ_ONLY_ACTIONS = frozenset(
         "get_third_party_notices",
         "get_settings",
         "credentials_status",
+        "check_runpod_key",
         "check_credentials",
         "cloud_setup_status",
         "scan_tree",

@@ -12,7 +12,7 @@ from typing import Any
 
 from support.launch import error_of, send
 from support.parity import Exchange, run_one, run_parity
-from support.runpod import CloudLegs
+from support.runpod import READ_ONLY_SCOPES, CloudLegs
 from support.runpod_api import FakeRunpodApi
 from support.runs import RUN_ID, RunsWorld, app_pod_name, seed_run
 from transcribe_ui.cli.constants import EXIT_ERROR, EXIT_OK
@@ -22,8 +22,6 @@ from transcribe_ui.runpod.constants import (
     GLOBAL_VOLUME_NAME,
     POD_TERMINATED,
     QUEUED_POD_CANCELLED,
-    REQUIRED_SCOPES,
-    WRITE_SCOPES,
 )
 
 ASK = '{"action": "delete_backup_volume"}'
@@ -33,8 +31,6 @@ FIRST_VOLUME, SECOND_VOLUME = "gsb_7919", "gsb_5838"
 # The two in the order the app takes them: oldest first, then by id.
 BOTH_VOLUMES = (SECOND_VOLUME, FIRST_VOLUME)
 OTHER_VOLUME = "someone-elses-volume"
-# The scopes of a "Read Only" key.
-READ_SCOPES = frozenset(REQUIRED_SCOPES) - frozenset(WRITE_SCOPES)
 # Name of a pod that is not the app's.
 FOREIGN_POD = "someone-elses-pod"
 
@@ -139,7 +135,7 @@ def test_a_conflict_is_in_use(tmp_path: Path) -> None:
 
 def test_a_read_only_key_is_refused_before_asking(tmp_path: Path) -> None:
     """A read-only key gets the read-only refusal at once, not a question it could never confirm."""
-    legs = CloudLegs(seed=_seed_one_volume, scopes=READ_SCOPES)
+    legs = CloudLegs(seed=_seed_one_volume, scopes=READ_ONLY_SCOPES)
     exchange = run_one(tmp_path, ASK, ports=legs)
     assert _error(exchange)["code"] == ERROR_RUNPOD_KEY_READ_ONLY
     assert _volume_names(legs) == [GLOBAL_VOLUME_NAME]

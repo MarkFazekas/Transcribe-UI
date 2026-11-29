@@ -19,6 +19,7 @@ from transcribe_ui.credentials.store import CredentialStore
 from transcribe_ui.runpod.access import RunpodAccess
 from transcribe_ui.runpod.classes import SetupCloudRequest
 from transcribe_ui.runpod.client import RunpodClient
+from transcribe_ui.runpod.constants import REQUIRED_SCOPES, WRITE_SCOPES
 from transcribe_ui.runpod.timing import Stopped, never_stopped
 
 # Distinctive secret values: no response, log line or error may contain any of them.
@@ -43,6 +44,8 @@ RUNPOD_ONLY: Mapping[str, str] = MappingProxyType({"runpod_api_key": FAKE_API_KE
 FULL_CREDENTIALS: Mapping[str, str] = MappingProxyType({**TEST_R2, **RUNPOD_ONLY})
 # No credential at all.
 NO_CREDENTIALS: Mapping[str, str] = MappingProxyType({})
+# The scopes of a "Read Only" Runpod key: every read scope the app needs, no write scope.
+READ_ONLY_SCOPES = frozenset(REQUIRED_SCOPES) - frozenset(WRITE_SCOPES)
 
 
 def credential_store(stored: Mapping[str, str]) -> CredentialStore:

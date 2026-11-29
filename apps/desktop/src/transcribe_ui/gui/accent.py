@@ -99,6 +99,47 @@ class PrimaryButton(QPushButton):
         painter.end()
 
 
+def destructive_palette(button: QPushButton) -> QPalette | None:
+    """Return the palette a destructive button is painted with: a red face, white text; None: native.
+
+    A disabled button, and every one in high contrast mode, is painted natively.
+    """
+    if not button.isEnabled() or high_contrast():
+        return None
+    palette = QPalette(button.palette())
+    for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
+        palette.setColor(group, QPalette.ColorRole.Button, QColor(constants.DESTRUCTIVE_FACE))
+        palette.setColor(group, QPalette.ColorRole.ButtonText, QColor(constants.DESTRUCTIVE_TEXT))
+    return palette
+
+
+class DestructiveButton(QPushButton):
+    """The button that deletes what cannot be restored (the red Delete of a dialog); never the default button."""
+
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
+        """A destructive button with `text` (bold, so it also stands out without colour)."""
+        super().__init__(text, parent)
+        font = self.font()
+        font.setBold(True)
+        self.setFont(font)
+        # Enter accepts the default button of the dialog (Cancel), never this one.
+        self.setAutoDefault(False)
+
+    @override
+    def paintEvent(self, event: QPaintEvent) -> None:
+        """Paint as a plain push button paints itself, in red."""
+        palette = destructive_palette(self)
+        if palette is None:
+            super().paintEvent(event)
+            return
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        option.palette = palette
+        painter = QStylePainter(self)
+        painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
+        painter.end()
+
+
 def selected_item_colour(palette: QPalette) -> QColor:
     """Return the background of the selected navigation item: the list's background tinted with the accent."""
     base = active(palette, QPalette.ColorRole.Base)

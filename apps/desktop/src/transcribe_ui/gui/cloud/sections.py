@@ -20,6 +20,7 @@ from transcribe_ui.gui.feedback import ErrorView, Fix
 from transcribe_ui.gui.jobs.widgets import fill_table, row_table
 from transcribe_ui.gui.texts import fix_label
 from transcribe_ui.i18n.catalog import tr
+from transcribe_ui.i18n.credential_texts import read_only_text
 
 # What a button does.
 type Action = Callable[[], object]
@@ -105,10 +106,12 @@ class MachinesSection(QGroupBox):
         if model.rows != self._shown:
             self._shown = model.rows
             self._fill()
+        blocked = self.key.blocks_writes
         for row in model.rows:
             button = self.stop_buttons.get(row.entry.entry_id)
             if button is not None:
-                button.setEnabled(not model.stopping(row) and not missing)
+                button.setEnabled(not model.stopping(row) and not blocked)
+                button.setToolTip(self.key.write_hint())
 
     def _state_text(self) -> str:
         model = self.model
@@ -121,9 +124,18 @@ class MachinesSection(QGroupBox):
         states = (
             (not model.checked, tr("Not checked yet.")),
             (not model.rows, tr("No cloud machine of the app is running.")),
-            (model.attention, tr("A machine is left over or past its time limit: stop it, so it costs no more.")),
+            (model.attention, self._attention_text()),
         )
         return next((text for applies, text in states if applies), "")
+
+    def _attention_text(self) -> str:
+        if self.key.read_only:
+            # This computer cannot stop it: say who can, never suggest a stop.
+            return tr(
+                "A machine is left over or past its time limit and may still cost money; a computer with a Runpod "
+                "key with write permission can stop it.",
+            )
+        return tr("A machine is left over or past its time limit: stop it, so it costs no more.")
 
     def _fill(self) -> None:
         rows = self.model.rows
@@ -219,7 +231,7 @@ class CheckBanner(QWidget):
 
 
 class KeyBanner(QWidget):
-    """Shown while this computer has no Runpod key: what it can and cannot do, and the way to the accounts."""
+    """Shown while this computer has no Runpod key, or a read-only one: what it can and cannot do, and the accounts."""
 
     def __init__(self, on_fix: OnFix, parent: QWidget | None = None) -> None:
         """Hidden until needed; "Open accounts" calls `on_fix` with the accounts fix."""
@@ -233,6 +245,11 @@ class KeyBanner(QWidget):
         layout.addWidget(self.accounts_button)
         self._on_fix = on_fix
         self.setVisible(False)
+
+    def show_key(self, key: RunpodKey) -> None:
+        """Show the note of a missing or read-only key, or hide the banner."""
+        self.setVisible(key.blocks_writes)
+        self.message.setText(read_only_text() if key.read_only else missing_key_text())
 
     def _open_accounts(self) -> None:
         self._on_fix(Fix("accounts", fix_label("accounts")))

@@ -26,7 +26,7 @@ from support.launch import (
     set_up_cloud,
 )
 from support.parity import Exchange, run_one
-from support.runpod import Cloud, CloudLegs
+from support.runpod import READ_ONLY_SCOPES, Cloud, CloudLegs
 from support.runpod_api import FAKE_API_KEY, FakeSettings
 from support.runs import RUN_ID, RunsWorld, app_pod_name, seed_ready
 from transcribe_ui.api.ports import CancelFlag, DiscardProgress, RequestContext
@@ -42,8 +42,6 @@ from transcribe_ui.runpod.constants import (
     WRITE_SCOPES,
 )
 
-# The scopes of a "Read Only" key: every read scope the app needs, no write scope.
-READ_SCOPES = frozenset(REQUIRED_SCOPES) - frozenset(WRITE_SCOPES)
 # A key lacking one write scope only (not read-only: the missing-scope answers stay).
 NO_SECRET_WRITES = frozenset(REQUIRED_SCOPES) - {SCOPE_SECRETS_WRITE}
 # A key lacking only the pods' write scope.
@@ -68,12 +66,12 @@ def _error_code(exchange: Exchange) -> str:
 
 def _read_only(world: RunsWorld) -> None:
     """Turn the world's key into a read-only one (the fake answers 403 to every write)."""
-    world.cloud.api.settings.scopes = READ_SCOPES
+    world.cloud.api.settings.scopes = READ_ONLY_SCOPES
 
 
 def test_the_check_says_status_only(tmp_path: Path) -> None:
     """A read-only key passes as `read_only` with its own text, not as a list of missing permissions."""
-    cloud = Cloud(settings=FakeSettings(scopes=READ_SCOPES))
+    cloud = Cloud(settings=FakeSettings(scopes=READ_ONLY_SCOPES))
     context = RequestContext(cloud.ports(tmp_path), DiscardProgress(), CancelFlag())
     checked = check_runpod(context)
     assert (checked.outcome, checked.code, checked.details) == (
@@ -89,7 +87,7 @@ def test_the_check_says_status_only(tmp_path: Path) -> None:
     ("scopes", "access", "missing"),
     [
         (None, "full", []),
-        (READ_SCOPES, "read_only", list(WRITE_SCOPES)),
+        (READ_ONLY_SCOPES, "read_only", list(WRITE_SCOPES)),
         (NO_SECRET_WRITES, "limited", [SCOPE_SECRETS_WRITE]),
     ],
 )
@@ -122,7 +120,7 @@ def test_check_runpod_key_refused_everything(tmp_path: Path) -> None:
 
 def test_the_cloud_setup_refuses_a_read_only_key(tmp_path: Path) -> None:
     """`setup_cloud` with a read-only key: the one read-only refusal, and nothing was created."""
-    legs = CloudLegs(scopes=READ_SCOPES)
+    legs = CloudLegs(scopes=READ_ONLY_SCOPES)
     exchange = run_one(tmp_path, SETUP, ports=legs)
     assert _error_code(exchange) == ERROR_RUNPOD_KEY_READ_ONLY
     assert all(not collection.records for collection in (legs.clouds[0].api.volumes, legs.clouds[0].api.secrets))

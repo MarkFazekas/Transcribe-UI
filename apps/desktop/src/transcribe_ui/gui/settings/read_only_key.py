@@ -1,0 +1,122 @@
+"""Was a typed read-only Runpod key meant? Asked once per key (architecture §3.6 "Read-only key").
+
+Qt-free. Save probes a typed Runpod key first (`check_runpod_key`); Test finds it through its
+Runpod check. A read-only key raises the question (`AccountsState.read_only_question`, a dialog
+of the view): Keep read-only key keeps it (and Save goes on to store it), Enter another key drops
+it from the field, so nothing is stored and the stored key stays. A key kept, or one the probe
+found writing (or could not probe: Save never needed the service), is not probed or asked again.
+"""
+
+from collections.abc import Callable
+from functools import partial
+from typing import TYPE_CHECKING
+
+from pydantic import SecretStr
+
+from transcribe_ui.api.classes import Response
+from transcribe_ui.credentials.classes import CheckCredentialsResponse
+from transcribe_ui.gui.executor import Executor
+from transcribe_ui.gui.runpod_access import RunpodAccess
+from transcribe_ui.i18n.catalog import tr
+from transcribe_ui.runpod.classes import CheckRunpodKeyRequest, CheckRunpodKeyResponse
+
+if TYPE_CHECKING:
+    from transcribe_ui.gui.settings.accounts import AccountsState
+
+# Called once a step is done (the save again, the change notice, dropping the typed key).
+type Proceed = Callable[[], None]
+# What the stored Runpod key may do (the shared view-model).
+type KeyAccessModel = RunpodAccess
+
+
+def _found_read_only(response: CheckCredentialsResponse) -> bool:
+    outcomes = [check.outcome for check in response.checks if check.service == "runpod"]
+    return "read_only" in outcomes
+
+
+class ReadOnlyKeyCheck:
+    """The probe of a typed Runpod key before it is stored, and the question about a read-only one."""
+
+    def __init__(
+        self,
+        executor: Executor,
+        shown: "AccountsState",
+        changed: Proceed,
+        drop_key: Proceed,
+        access: KeyAccessModel | None = None,
+    ) -> None:
+        """Probe through `executor`, show the state in `shown`, tell `changed`; `drop_key` empties the key's field.
+
+        `access`: what the stored key may do (shared with the Cloud page; None: its own).
+        """
+        self._executor = executor
+        self._shown = shown
+        self._changed = changed
+        self._drop_key = drop_key
+        self.access = RunpodAccess(executor) if access is None else access
+        # Keys not to probe or ask about again: kept although read-only, or found writing.
+        self._cleared: set[str] = set()
+        self._asked: SecretStr | None = None
+        self._on_keep: Proceed | None = None
+
+    def before_store(self, key: SecretStr | None, save: Proceed) -> bool:
+        """Probe a typed key not cleared yet and return True: `save` runs again once it is (or asks first).
+
+        False: nothing to probe, store now.
+        """
+        if key is None or key.get_secret_value() in self._cleared:
+            return False
+        self._shown.probing_key = True
+        self._shown.message = tr("Checking the Runpod API key...")
+        self._changed()
+        probe = CheckRunpodKeyRequest(action="check_runpod_key", runpod_api_key=key)
+        self._executor.submit(probe, partial(self._probed, key, save))
+        return True
+
+    def after_test(self, key: SecretStr | None, response: CheckCredentialsResponse) -> None:
+        """Ask about the typed key when the test found it read-only (and it was not kept already)."""
+        if key is None or key.get_secret_value() in self._cleared:
+            return
+        if _found_read_only(response):
+            self._ask(key, None)
+
+    def keep(self) -> None:
+        """Answer: keep the read-only key (not asked again); a Save goes on to store it."""
+        asked = self._asked
+        on_keep = self._on_keep
+        if not self._shown.read_only_question or asked is None:
+            return
+        self._cleared.add(asked.get_secret_value())
+        self.drop()
+        self._changed()
+        if on_keep is not None:
+            on_keep()
+
+    def enter_another(self) -> None:
+        """Answer: drop the typed key (its field is emptied); nothing is stored, the stored key stays."""
+        if not self._shown.read_only_question:
+            return
+        self.drop()
+        self._drop_key()
+
+    def drop(self) -> None:
+        """Forget the open question (the key changed, or what was typed was discarded)."""
+        self._asked = None
+        self._on_keep = None
+        self._shown.read_only_question = False
+
+    def _probed(self, key: SecretStr, save: Proceed, response: Response) -> None:
+        self._shown.probing_key = False
+        self._shown.message = ""
+        if isinstance(response, CheckRunpodKeyResponse) and response.access == "read_only":
+            self._ask(key, save)
+            return
+        # A writing key, or a probe that failed: stored as typed. A key typed meanwhile is probed in turn.
+        self._cleared.add(key.get_secret_value())
+        save()
+
+    def _ask(self, key: SecretStr, on_keep: Proceed | None) -> None:
+        self._asked = key
+        self._on_keep = on_keep
+        self._shown.read_only_question = True
+        self._changed()

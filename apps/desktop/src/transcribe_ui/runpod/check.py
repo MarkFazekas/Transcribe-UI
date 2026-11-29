@@ -9,7 +9,7 @@ stop on the request's cancel token, and never parse a body (pods carry secrets i
 
 from collections.abc import Mapping
 
-from transcribe_ui.api.errors import DomainError
+from transcribe_ui.api.errors import CancelledError, DomainError
 from transcribe_ui.api.ports import RequestContext
 from transcribe_ui.credentials.checks import failed_check
 from transcribe_ui.credentials.classes import CredentialName, ServiceCheck
@@ -33,6 +33,8 @@ def check_runpod(context: RequestContext, given: Given = None) -> ServiceCheck:
     """Probe every required scope with the stored key (the one `given` instead, when there is one)."""
     try:
         missing = probe_missing(context, given)
+    except CancelledError:
+        raise
     except DomainError as error:
         return failed_check("runpod", error)
     access = key_access(missing)

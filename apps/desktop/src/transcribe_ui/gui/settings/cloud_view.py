@@ -1,4 +1,9 @@
-"""The cloud setup section: the Runpod objects' state, Check, and Set up / Update (architecture §3.7)."""
+"""The cloud setup section: the Runpod objects' state, Check, Set up / Update and Delete backup volume (§3.7).
+
+Delete backup volume is on the settings page only (not in the first-start wizard); its question
+is a dialog with a red Delete button and Cancel as the default. With a read-only Runpod key, Set
+up and the delete are disabled and one line says why (watch-only mode, architecture §3.6).
+"""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -6,12 +11,13 @@ from dataclasses import dataclass
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 
 from transcribe_ui.gui.accent import PrimaryButton
-from transcribe_ui.gui.dialogs import wrapped_label
-from transcribe_ui.gui.feedback import ErrorView
+from transcribe_ui.gui.dialogs import DestructiveConfirmation, wrapped_label
+from transcribe_ui.gui.feedback import ConfirmationView, ErrorView
 from transcribe_ui.gui.settings.cloud_setup import CloudObjectRow, CloudSetupViewModel
 from transcribe_ui.gui.settings.constants import CLOUD_COLUMNS
 from transcribe_ui.gui.settings.widgets import show_text
 from transcribe_ui.i18n.catalog import tr
+from transcribe_ui.i18n.credential_texts import write_permission_hint
 
 # Shows an error in the generic error dialog.
 type ShowError = Callable[[ErrorView], object]
@@ -22,12 +28,15 @@ class CloudControls:
     """The section's state lines, table and buttons."""
 
     key_label: QLabel
+    # Why Set up and the delete are disabled with a read-only key.
+    read_only_label: QLabel
     state_label: QLabel
     table: QTableWidget
     error_label: QLabel
     details_button: QPushButton
     check_button: QPushButton
     setup_button: QPushButton
+    delete_button: QPushButton
 
 
 def _table(parent: QWidget) -> QTableWidget:
@@ -50,18 +59,21 @@ def _key_note() -> str:
 def _controls(parent: QWidget) -> CloudControls:
     return CloudControls(
         key_label=wrapped_label(_key_note(), parent),
+        read_only_label=wrapped_label(write_permission_hint(), parent),
         state_label=wrapped_label("", parent),
         table=_table(parent),
         error_label=wrapped_label("", parent),
         details_button=QPushButton(tr("Details"), parent),
         check_button=QPushButton(tr("Check"), parent),
         setup_button=PrimaryButton(tr("Set up"), parent),
+        delete_button=QPushButton(tr("Delete backup volume..."), parent),
     )
 
 
 def _buttons(controls: CloudControls) -> QHBoxLayout:
     row = QHBoxLayout()
     row.addWidget(controls.details_button)
+    row.addWidget(controls.delete_button)
     row.addStretch()
     row.addWidget(controls.check_button)
     row.addWidget(controls.setup_button)
@@ -74,6 +86,11 @@ def _fill(table: QTableWidget, rows: tuple[CloudObjectRow, ...]) -> None:
         for column, text in enumerate((row.kind, row.name, row.state)):
             table.setItem(row_index, column, QTableWidgetItem(text))
     table.resizeColumnsToContents()
+
+
+def _error(model: CloudSetupViewModel) -> ErrorView | None:
+    """Return the error shown: of the last check or setup, else of the last delete."""
+    return model.error or model.volume.error
 
 
 def _state_text(model: CloudSetupViewModel) -> str:
@@ -101,17 +118,32 @@ def _setup_label(model: CloudSetupViewModel) -> str:
 class CloudSetupView(QWidget):
     """The cloud setup, bound to a `CloudSetupViewModel`; also the wizard's second step."""
 
-    def __init__(self, model: CloudSetupViewModel, show_error: ShowError, parent: QWidget | None = None) -> None:
-        """Build the section and follow `model`; Details shows the error through `show_error`."""
+    def __init__(
+        self,
+        model: CloudSetupViewModel,
+        show_error: ShowError,
+        parent: QWidget | None = None,
+        *,
+        volume_delete: bool = False,
+    ) -> None:
+        """Build the section and follow `model`; Details shows the error through `show_error`.
+
+        `volume_delete`: offer Delete backup volume (the settings page; the wizard does not).
+        """
         super().__init__(parent)
         self._model = model
         self._show_error = show_error
+        self._volume_delete = volume_delete
         self._rows: tuple[CloudObjectRow, ...] = ()
         self.controls = _controls(self)
+        self.delete_dialog: DestructiveConfirmation | None = None
         self._lay_out()
         self.controls.check_button.clicked.connect(self._check)
         self.controls.setup_button.clicked.connect(model.set_up)
         self.controls.details_button.clicked.connect(self._details)
+        self.controls.delete_button.clicked.connect(self._delete)
+        if volume_delete:
+            model.volume.ask = self._ask_delete
         model.subscribe(self._repaint)
         self._repaint()
 
@@ -124,6 +156,7 @@ class CloudSetupView(QWidget):
         )
         layout.addWidget(wrapped_label(intro, self))
         layout.addWidget(controls.key_label)
+        layout.addWidget(controls.read_only_label)
         layout.addWidget(controls.state_label)
         layout.addWidget(controls.table, 1)
         layout.addWidget(controls.error_label)
@@ -134,8 +167,19 @@ class CloudSetupView(QWidget):
         self._model.check()
 
     def _details(self) -> None:
-        if self._model.error is not None:
-            self._show_error(self._model.error)
+        error = _error(self._model)
+        if error is not None:
+            self._show_error(error)
+
+    def _delete(self) -> None:
+        self._model.volume.start()
+
+    def _ask_delete(self, question: ConfirmationView, on_confirm: Callable[[], None]) -> None:
+        """Show the question of the delete: Cancel is the default, the red Delete confirms."""
+        dialog = DestructiveConfirmation(question, tr("Delete"), self)
+        dialog.accepted.connect(on_confirm)
+        self.delete_dialog = dialog
+        dialog.open()
 
     def _repaint(self) -> None:
         model = self._model
@@ -146,11 +190,25 @@ class CloudSetupView(QWidget):
             _fill(controls.table, rows)
         controls.key_label.setVisible(not model.key_set)
         controls.table.setVisible(bool(rows))
-        show_text(controls.state_label, _state_text(model))
-        error = model.error
+        # A delete under way says so first.
+        show_text(controls.state_label, model.volume.message or _state_text(model))
+        error = _error(model)
         show_text(controls.error_label, "" if error is None else error.message)
-        controls.details_button.setVisible(model.error is not None)
-        idle = model.key_set and not (model.checking or model.running)
+        controls.details_button.setVisible(error is not None)
+        self._repaint_buttons()
+
+    def _repaint_buttons(self) -> None:
+        """Enable the buttons: all wait while something runs; Set up and the delete need a writing key."""
+        model = self._model
+        controls = self.controls
+        read_only = model.key_set and model.access.read_only
+        controls.read_only_label.setVisible(read_only)
+        busy = model.checking or model.running or model.volume.deleting
+        idle = model.key_set and not busy
         controls.check_button.setEnabled(idle)
-        controls.setup_button.setEnabled(idle)
         controls.setup_button.setText(_setup_label(model))
+        controls.delete_button.setVisible(self._volume_delete)
+        hint = write_permission_hint() if read_only else ""
+        for button in (controls.setup_button, controls.delete_button):
+            button.setEnabled(idle and not read_only)
+            button.setToolTip(hint)

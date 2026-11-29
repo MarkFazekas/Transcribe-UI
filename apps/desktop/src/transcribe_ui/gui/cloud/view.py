@@ -2,8 +2,8 @@
 
 Binds the sections to the view-models and decides nothing. A failed check of the cloud shows a
 banner with its fix and Retry; machines that need attention show a banner that leads to the
-cloud machines list; without a Runpod key a banner says what this computer can and cannot do,
-with a button to the accounts. Each showing of the page asks again whether the key is set.
+cloud machines list; without a Runpod key, or with a read-only one, a banner says what this
+computer can and cannot do, with a button to the accounts. Each showing of the page asks again whether the key is set.
 Other areas may add a section below the current run (`add_section`).
 """
 
@@ -88,7 +88,7 @@ class CloudPage(QScrollArea):
         models = self._models
         error = models.machines_error() or models.poll.shown_error()
         self.check_banner.show_error(error)
-        self._key_banner.setVisible(models.key.missing)
+        self._key_banner.show_key(models.key)
         self.attention.setVisible(models.machines.attention)
 
     def add_section(self, section: QWidget) -> None:

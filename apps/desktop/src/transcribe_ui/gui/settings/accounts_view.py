@@ -4,28 +4,44 @@ Fields never show a stored value (none ever reaches the GUI): they start empty w
 example as placeholder and are cleared once what was typed is stored or discarded. The
 endpoint, the bucket and the access key ID show what is typed; the secret access key and the
 Runpod API key hide it, with an eye that shows it on request (hidden again once cleared).
+
+A typed read-only Runpod key is asked about in a dialog (the view shown at the time opens it):
+Keep read-only key, or Enter another key (the default), which empties the field and focuses it.
 """
 
 from dataclasses import dataclass
 from functools import partial
 
-from PySide6.QtWidgets import QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from transcribe_ui.credentials.constants import CREDENTIAL_ORDER, R2_CREDENTIALS, SHOWN_CREDENTIALS
 from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.settings.account_texts import (
+    CheckRow,
     credential_label,
     credential_placeholders,
     keyring_note,
     r2_permission_note,
     runpod_optional_note,
 )
-from transcribe_ui.gui.settings.accounts import AccountRow, AccountsState, AccountsViewModel, CheckRow
+from transcribe_ui.gui.settings.accounts import AccountRow, AccountsState, AccountsViewModel
 from transcribe_ui.gui.settings.constants import FORM_FIELD, OPTIONAL_CREDENTIAL
 from transcribe_ui.gui.settings.credential_widgets import PermissionsSection, RevealAction
 from transcribe_ui.gui.settings.widgets import error_line, fit_texts, show_text
 from transcribe_ui.i18n.catalog import tr
+from transcribe_ui.i18n.credential_texts import read_only_text
 
 
 @dataclass(frozen=True)
@@ -122,6 +138,25 @@ def _paint_field(field: CredentialField, row: AccountRow, *, saving: bool) -> No
     show_text(field.error, row.error)
 
 
+class ReadOnlyQuestion(QDialog):
+    """Was a read-only Runpod key meant? What it allows and what not; Keep read-only key, or Enter another key."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        """Keep read-only key accepts; Enter another key (the default, also Esc) rejects."""
+        super().__init__(parent)
+        self.setWindowTitle(tr("Read-only Runpod key"))
+        layout = QVBoxLayout(self)
+        layout.addWidget(wrapped_label(read_only_text(), self))
+        buttons = QDialogButtonBox(self)
+        self.keep_button = buttons.addButton(tr("Keep read-only key"), QDialogButtonBox.ButtonRole.AcceptRole)
+        self.other_button = buttons.addButton(tr("Enter another key"), QDialogButtonBox.ButtonRole.RejectRole)
+        self.keep_button.setAutoDefault(False)
+        self.other_button.setDefault(True)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+
 class AccountsView(QWidget):
     """The credentials, bound to an `AccountsViewModel`; also the wizard's first step."""
 
@@ -132,6 +167,7 @@ class AccountsView(QWidget):
         self.fields: Fields = {name: _field(name, self) for name in CREDENTIAL_ORDER}
         self.permissions = PermissionsSection(self)
         self.controls = _controls(self, primary_save=primary_save)
+        self.question: ReadOnlyQuestion | None = None
         self._lay_out()
         for name, field in self.fields.items():
             field.edit.textEdited.connect(partial(model.type_value, name))
@@ -165,8 +201,26 @@ class AccountsView(QWidget):
         show_text(controls.keyring_label, keyring)
         show_text(controls.load_label, shown.load_error)
         for row in shown.rows():
-            _paint_field(self.fields[row.name], row, saving=shown.saving)
+            _paint_field(self.fields[row.name], row, saving=shown.busy)
         controls.message_label.setText(_message_text(shown))
         controls.save_button.setEnabled(shown.can_save)
         controls.test_button.setEnabled(not shown.checking)
         show_text(controls.checks_label, _checks_text(shown))
+        if shown.read_only_question and self.question is None and self.isVisible():
+            self._ask_read_only()
+
+    def _ask_read_only(self) -> None:
+        """Ask whether the typed read-only key was meant (window-modal; answered once)."""
+        question = ReadOnlyQuestion(self)
+        question.accepted.connect(self._model.key_check.keep)
+        question.rejected.connect(self._enter_another_key)
+        question.finished.connect(self._question_closed)
+        self.question = question
+        question.open()
+
+    def _enter_another_key(self) -> None:
+        self._model.key_check.enter_another()
+        self.fields[OPTIONAL_CREDENTIAL].edit.setFocus()
+
+    def _question_closed(self) -> None:
+        self.question = None

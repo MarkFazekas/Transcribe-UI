@@ -143,6 +143,14 @@
     },
     "batch_removed_from_cloud": {
       "batch_id": "batch_20261127_130000"
+    },
+    "cloud_volume_in_use": {
+      "name": "transcribe-ui-backups",
+      "run_ids": [],
+      "pod_ids": [
+        "p1"
+      ],
+      "queued_pod_ids": []
     }
   },
   "confirmation": {
@@ -240,6 +248,12 @@
       "batch_id": "batch_20261127_120000",
       "scope": "everything",
       "phase": "ready"
+    },
+    "delete_backup_volume": {
+      "name": "transcribe-ui-backups",
+      "volume_ids": [
+        "gsb_1"
+      ]
     }
   },
   "plan_error": {

@@ -3,11 +3,14 @@
 Qt-free. Each text is translated when it is shown (`tr`), never at import time.
 """
 
+from dataclasses import dataclass
+
 from transcribe_ui.credentials.classes import (
     CheckedService,
     CheckOutcome,
     CredentialStatus,
     KeyringState,
+    ServiceCheck,
 )
 from transcribe_ui.gui.settings.constants import NoticeKind
 from transcribe_ui.i18n.catalog import ntr, tr
@@ -18,7 +21,13 @@ from transcribe_ui.i18n.credential_texts import (
     scope_explanations,
     scope_resource,
 )
-from transcribe_ui.runpod.classes import CloudObjectKind, CloudObjectStatus, SetupCloudResponse
+from transcribe_ui.i18n.texts import code_text
+from transcribe_ui.runpod.classes import (
+    CloudObjectKind,
+    CloudObjectStatus,
+    DeleteBackupVolumeResponse,
+    SetupCloudResponse,
+)
 from transcribe_ui.runpod.constants import REQUIRED_SCOPES
 
 
@@ -113,6 +122,23 @@ def runpod_optional_note() -> str:
     )
 
 
+@dataclass(frozen=True)
+class CheckRow:
+    """The result of trying one service's credentials."""
+
+    service: str
+    outcome: CheckOutcome
+    outcome_label: str
+    text: str
+
+
+def check_row(check: ServiceCheck) -> CheckRow:
+    """Return the result of a service's check as the accounts page shows it."""
+    text = code_text("check", check.code, check.details, check.message)
+    service = service_label(check.service)
+    return CheckRow(service, check.outcome, outcome_label(check.outcome), text)
+
+
 def service_label(service: CheckedService) -> str:
     """Return the name of a checked service."""
     return {"r2": tr("R2 storage"), "runpod": tr("Runpod")}[service]
@@ -164,6 +190,13 @@ def setup_summary(response: SetupCloudResponse) -> str:
         return summary
     duplicates = ntr("{count} duplicate removed.", "{count} duplicates removed.", removed).format(count=removed)
     return f"{summary} {duplicates}"
+
+
+def volume_summary(response: DeleteBackupVolumeResponse) -> str:
+    """Return what `delete_backup_volume` did, as one line."""
+    if not response.deleted_volume_ids:
+        return tr("There is no backup volume to delete.")
+    return tr("The backup volume was deleted. Run Set up before the next transcription.")
 
 
 def notice_text(notice: NoticeKind, error: str) -> str:
