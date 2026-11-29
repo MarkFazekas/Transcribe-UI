@@ -14,6 +14,9 @@ A 403 means the scope is missing. When probes disagree, the outcome is the first
 a 401 (the key is rejected), then any other failure (429, 5xx, a 3xx, a transport error, an
 unexpected answer to a listing: nothing can be said), then the missing scopes. At most
 `SCOPE_PROBE_WORKERS` probes run at the same time.
+
+A key missing exactly the write scopes (`WRITE_SCOPES`) is a "Read Only" key (`key_access`):
+the app then only watches the cloud (architecture §3.6).
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -21,6 +24,7 @@ from dataclasses import dataclass
 
 from transcribe_ui.runpod import constants
 from transcribe_ui.runpod.calls import Call, Endpoint, item_path
+from transcribe_ui.runpod.classes import KeyAccess
 from transcribe_ui.runpod.errors import RunpodApiError
 from transcribe_ui.runpod.session import RunpodHttp
 
@@ -44,6 +48,15 @@ class ScopeProbe:
 
 # What a probe found: whether the key has its scope, or the error that ends the check.
 type ProbeAnswer = bool | RunpodApiError
+
+
+def key_access(missing: tuple[str, ...]) -> KeyAccess:
+    """Return what a key lacking these scopes may do (read-only: exactly the write scopes miss)."""
+    if not missing:
+        return "full"
+    if set(missing) == set(constants.WRITE_SCOPES):
+        return "read_only"
+    return "limited"
 
 
 def _collections() -> tuple[ProbedCollection, ...]:
@@ -163,6 +176,17 @@ class ScopesApi:
         with ThreadPoolExecutor(max_workers=constants.SCOPE_PROBE_WORKERS) as pool:
             answers = list(pool.map(self._answer, probes.values()))
         return decide(dict(zip(probes, answers, strict=True)))
+
+    def has(self, scope: str) -> bool:
+        """Return whether the key has one required scope (its probe alone).
+
+        Raises:
+            RunpodApiError: The key was rejected (401) or the API failed for the probe.
+        """
+        answer = self._answer(scope_probes()[scope])
+        if isinstance(answer, RunpodApiError):
+            raise answer
+        return answer
 
     def _answer(self, probe: ScopeProbe) -> ProbeAnswer:
         try:

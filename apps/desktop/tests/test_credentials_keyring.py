@@ -80,8 +80,6 @@ def test_two_full_stores_leave_one_entry_each() -> None:
     store = _store(vault)
     store.store(FIRST_VALUES)
     store.store(SECOND_VALUES)
-    assert {name: vault.entries_of(name) for name in NAMES} == {
-        name: [found] for name, found in SECOND_VALUES.items()
-    }
+    assert {name: vault.entries_of(name) for name in NAMES} == {name: [found] for name, found in SECOND_VALUES.items()}
     lookup = store.lookup()
     assert {name: lookup.text(name) for name in NAMES} == dict(SECOND_VALUES)

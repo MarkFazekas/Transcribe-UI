@@ -148,6 +148,11 @@ def confirmation_texts() -> CodeTable:
             "Stop waiting for the queued cloud machine {name} ({status})? A machine it has started meanwhile is "
             "stopped too; finished results stay in the cloud.",
         ),
+        "delete_backup_volume": tr(
+            "Delete the backup volume {name} on Runpod? The result backups on it are lost for good. Subtitles "
+            "already in R2 or downloaded stay. The next start of transcription needs the cloud setup again, "
+            "which creates a new, empty volume.",
+        ),
     }
 
 

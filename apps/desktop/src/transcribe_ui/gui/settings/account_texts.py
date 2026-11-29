@@ -122,6 +122,7 @@ def outcome_label(outcome: CheckOutcome) -> str:
     """Return the short result of a credential check."""
     labels: dict[CheckOutcome, str] = {
         "ok": tr("OK"),
+        "read_only": tr("Read-only key"),
         "missing": tr("Not set"),
         "failed": tr("Failed"),
     }

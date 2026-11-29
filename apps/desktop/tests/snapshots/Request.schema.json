@@ -169,6 +169,34 @@
       "title": "CheckCredentialsRequest",
       "type": "object"
     },
+    "CheckRunpodKeyRequest": {
+      "additionalProperties": false,
+      "description": "Probe what the Runpod API key may do (`access`); changes nothing.\n\nThe key given here is probed instead of the stored one, and is not stored (a key typed into\na form, before it is saved); left out: the stored one. A \"Read Only\" key (`read_only`) lets\nthis computer watch the cloud, but not start or stop a run, set up the cloud or delete the\nbackup volume.",
+      "properties": {
+        "action": {
+          "const": "check_runpod_key",
+          "title": "Action",
+          "type": "string"
+        },
+        "runpod_api_key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Token"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Runpod API key to probe instead of the stored one."
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "CheckRunpodKeyRequest",
+      "type": "object"
+    },
     "CleanupCloudRequest": {
       "additionalProperties": false,
       "description": "Delete a batch's audio, or all its data, from the cloud; needs `confirm`.\n\n`everything` on a batch whose results may not be downloaded yet also needs\n`confirm_not_downloaded`. A batch this database does not know (another computer's, Q28)\ncan be cleaned up with `everything` once its manifest reads. When the cloud holds another\ncomputer's batch under the id of one this database knows, deleting it also needs\n`confirm_unknown`: the confirmation of the known batch does not cover it.",
@@ -357,6 +385,28 @@
         "output_folder"
       ],
       "title": "CustomPlacementOptions",
+      "type": "object"
+    },
+    "DeleteBackupVolumeRequest": {
+      "additionalProperties": false,
+      "description": "Delete the Global Volume of the worker's result backups (every one with the app's name); needs `confirm`.\n\nThe backups on it are lost for good; the next start of transcription needs the cloud setup\nagain, which creates a new, empty volume. Refused while a run of this computer has not ended\nor Runpod lists a live pod or a waiting queued pod of the app (`cloud_volume_in_use`), and\nfor a key without `volumes:write` (`runpod_key_read_only` for a read-only key). Without a\nvolume the answer lists none and nothing is asked.",
+      "properties": {
+        "action": {
+          "const": "delete_backup_volume",
+          "title": "Action",
+          "type": "string"
+        },
+        "confirm": {
+          "default": false,
+          "description": "Delete the volume; without it the answer asks first.",
+          "title": "Confirm",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "DeleteBackupVolumeRequest",
       "type": "object"
     },
     "DeleteBatchRequest": {
@@ -1826,11 +1876,13 @@
       "cancel_queued_pod": "#/$defs/CancelQueuedPodRequest",
       "cancel_worker": "#/$defs/CancelWorkerRequest",
       "check_credentials": "#/$defs/CheckCredentialsRequest",
+      "check_runpod_key": "#/$defs/CheckRunpodKeyRequest",
       "cleanup_cloud": "#/$defs/CleanupCloudRequest",
       "cloud_setup_status": "#/$defs/CloudSetupStatusRequest",
       "create_batch": "#/$defs/CreateBatchRequest",
       "create_retry_batch": "#/$defs/CreateRetryBatchRequest",
       "credentials_status": "#/$defs/CredentialsStatusRequest",
+      "delete_backup_volume": "#/$defs/DeleteBackupVolumeRequest",
       "delete_batch": "#/$defs/DeleteBatchRequest",
       "edit_batch": "#/$defs/EditBatchRequest",
       "exclude_items": "#/$defs/ExcludeItemsRequest",
@@ -1896,10 +1948,16 @@
       "$ref": "#/$defs/CheckCredentialsRequest"
     },
     {
+      "$ref": "#/$defs/CheckRunpodKeyRequest"
+    },
+    {
       "$ref": "#/$defs/SetupCloudRequest"
     },
     {
       "$ref": "#/$defs/CloudSetupStatusRequest"
+    },
+    {
+      "$ref": "#/$defs/DeleteBackupVolumeRequest"
     },
     {
       "$ref": "#/$defs/CreateBatchRequest"

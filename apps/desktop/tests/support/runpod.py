@@ -128,12 +128,14 @@ class CloudLegs:
     seed: Callable[[FakeRunpodApi], None] | None = None
     # Credentials in the keyring, by credential store name.
     credentials: Mapping[str, str] = FULL_CREDENTIALS
+    # The scopes of the key (None: every scope).
+    scopes: frozenset[str] | None = None
     # The clouds of the legs, in creation order (backend leg first).
     clouds: list[Cloud] = field(default_factory=list)
 
     def __call__(self, root: Path) -> Ports:
         """Return the ports of one leg."""
-        cloud = Cloud(credentials=self.credentials)
+        cloud = Cloud(credentials=self.credentials, settings=FakeSettings(scopes=self.scopes))
         if self.seed is not None:
             self.seed(cloud.api)
         self.clouds.append(cloud)

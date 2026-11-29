@@ -4,7 +4,8 @@ Everything runs under the runs lock, so no cleanup, withdrawal or other launch o
 can change the run activity or the scope in between: an interrupted cloud cleanup refuses
 (`cleanup_pending`), as does the activity check (a live run, a straggler, another computer's
 live lease), then the cloud setup check, the plan and its fingerprint (a plan other than the
-confirmed one asks for confirmation again), the run row (committed before the pod request), the
+confirmed one asks for confirmation again), a probe of the key's `pods:write` (a read-only key
+is refused before anything is recorded), the run row (committed before the pod request), the
 run's lease (`runs/<run_id>/launch.json`: the covered batches, which
 the worker alone processes; a failed write makes the run `launch_failed` before anything is
 created) and the single `POST /pods`. No database transaction is open across a
@@ -20,7 +21,7 @@ from transcribe_ui.runpod.inventory import require_cloud_setup
 from transcribe_ui.runs.classes import LaunchWorkerRequest
 from transcribe_ui.runs.cloud import open_cloud_client
 from transcribe_ui.runs.errors import NothingToLaunchError
-from transcribe_ui.runs.guards import require_no_pending_cleanup, require_no_run
+from transcribe_ui.runs.guards import require_can_start, require_no_pending_cleanup, require_no_run
 from transcribe_ui.runs.lease_release import releasing_leases
 from transcribe_ui.runs.planning import confirmation, current_plan
 from transcribe_ui.runs.pod_body import Decided, NewRun, create_body, name_run
@@ -54,6 +55,7 @@ def launch_worker(request: LaunchWorkerRequest, context: RequestContext) -> Laun
         fingerprint = request.confirm_fingerprint
         if fingerprint != plan.fingerprint:
             return confirmation(plan, changed=fingerprint is not None)
+        require_can_start(client)
         return _launch(request, context, client, Decided(plan, setup), cloud.store)
 
 
