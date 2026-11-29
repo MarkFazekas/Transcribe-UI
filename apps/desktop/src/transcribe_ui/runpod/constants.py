@@ -112,6 +112,12 @@ REQUIRED_SCOPES: Final = (
     SCOPE_CATALOG_READ,
 )
 
+# Id a scope probe deletes: no Runpod object can have it (ids are letters and digits), so a probe
+# with the scope gets a 404 or 400 and never deletes anything.
+SCOPE_PROBE_ID: Final = "transcribe-ui-scope-check-no-such-id"
+# Statuses (besides 403) with which a scope probe's call shows the key may use the scope: a refused
+# body, an unknown id, a conflict or a request that cannot be processed (all after the scope check).
+SCOPE_PROBE_ANSWERS: Final = frozenset((400, 404, 409, 422))
 # Pod status of a terminated pod (the only status in which a pod no longer exists).
 POD_TERMINATED: Final = "TERMINATED"
 # Pod status of a running pod (its first sighting starts the desktop deadline).

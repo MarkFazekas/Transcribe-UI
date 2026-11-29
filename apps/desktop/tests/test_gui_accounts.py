@@ -5,7 +5,7 @@ Credentials never reach display data, the log or a golden file: the sentinel val
 the log).
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import closing
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -176,26 +176,34 @@ def test_the_credential_test_reports_each_service(backend: Backend) -> None:
     _assert_nothing_shown(area)
 
 
+def _typed_area(backend: Backend, typed: Mapping[str, str]) -> Area:
+    """Return the area with its status loaded and `typed` typed into the fields (not stored)."""
+    area = _area(backend)
+    area.accounts.load()
+    for name, value_typed in typed.items():
+        area.accounts.type_value(name, value_typed)
+    return area
+
+
 def test_the_test_tries_what_was_typed(backend: Backend) -> None:
     """Test before Save tries the typed values (nothing stored); a missing Runpod key is named by its label."""
     with moto_bucket():
-        area = _area(backend)
-        area.accounts.load()
-        for name, typed in R2_TYPED.items():
-            area.accounts.type_value(name, typed)
+        area = _typed_area(backend, R2_TYPED)
         area.accounts.test()
     checks = area.accounts.shown.checks
-    assert [(check.service, check.outcome) for check in checks] == [("R2 storage", "ok"), ("Runpod", "missing")]
+    assert [(check.service, check.outcome_label) for check in checks] == [("R2 storage", "OK"), ("Runpod", "Not set")]
     assert checks[1].text == "Not filled in: Runpod API key. Fill them in above, then test again."
-    assert (_stores(area), area.typed()) == ([], list(R2_TYPED))
-    _assert_nothing_shown(area)
+    shown = area.shown()
+    assert (_stores(area), area.typed(), [secret for secret in NEVER_SHOWN if secret in shown]) == (
+        [],
+        list(R2_TYPED),
+        [],
+    )
 
 
 def test_a_refused_typed_value_is_marked_on_test(backend: Backend) -> None:
     """A typed value the request's validator refuses is marked; nothing is sent."""
-    area = _area(backend)
-    area.accounts.load()
-    area.accounts.type_value("r2_endpoint_url", "http://not-https.example")
+    area = _typed_area(backend, {"r2_endpoint_url": "http://not-https.example"})
     area.accounts.test()
     shown = area.accounts.shown
     assert (list(shown.errors), shown.message, shown.checks) == (

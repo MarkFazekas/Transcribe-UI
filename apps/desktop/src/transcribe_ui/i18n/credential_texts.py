@@ -85,3 +85,15 @@ def credential_names_text(names: JsonValue) -> str:
 
 def _label(labels: dict[str, str], name: str) -> str:
     return labels.get(name, name)
+
+
+def scope_resource(scope: str) -> str:
+    """Return the Runpod resource of a scope (`pods` of `pods:read`)."""
+    resource, _separator, _access = scope.partition(":")
+    return resource
+
+
+def scope_line(scope: str) -> str:
+    """Return a scope with what the app does with it ("pods:write: start, watch ...")."""
+    explanation = scope_explanations().get(scope_resource(scope), "")
+    return f"{scope}: {explanation}" if explanation else scope

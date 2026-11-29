@@ -16,12 +16,11 @@ from support.fakes import seeded_ports
 from support.gui_settings import Recorded
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.credentials.constants import CREDENTIAL_ORDER, SHOWN_CREDENTIALS
-from transcribe_ui.gui.settings.account_texts import scope_resource
 from transcribe_ui.gui.settings.accounts import AccountsViewModel
 from transcribe_ui.gui.settings.accounts_view import AccountsView
 from transcribe_ui.gui.settings.credential_widgets import RevealAction
 from transcribe_ui.gui.settings.hooks import AreaHooks
-from transcribe_ui.i18n.credential_texts import credential_examples, scope_explanations
+from transcribe_ui.i18n.credential_texts import credential_examples, scope_explanations, scope_resource
 from transcribe_ui.runpod.constants import REQUIRED_SCOPES
 
 PASSWORD = QLineEdit.EchoMode.Password

@@ -172,6 +172,14 @@ msgstr[1] ""
 "Hozzáadja ennek a számítógépnek a feladataihoz a(z) {batch_id} felhőbeli "
 "feladatot ({files} fájl), amelyet egy másik számítógépről töltöttek fel?"
 
+#: src/transcribe_ui/i18n/check_texts.py
+msgid ""
+"Add them to the key, or create a key with every permission listed under "
+"the Runpod API key."
+msgstr ""
+"Adja hozzá őket a kulcshoz, vagy hozzon létre egy kulcsot a Runpod API-"
+"kulcs alatt felsorolt összes jogosultsággal."
+
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid "Advanced"
 msgstr "Speciális"
@@ -1473,7 +1481,7 @@ msgstr "Még nincs ellenőrizve."
 msgid "Not chosen"
 msgstr "Nincs kiválasztva"
 
-#: src/transcribe_ui/i18n/code_texts.py
+#: src/transcribe_ui/i18n/check_texts.py
 #, python-brace-format
 msgid "Not filled in: {missing}. Fill them in above, then test again."
 msgstr "Nincs kitöltve: {missing}. Töltse ki fent, majd próbálja újra."
@@ -1666,7 +1674,7 @@ msgstr "Pandzsábi"
 msgid "Quit now"
 msgstr "Kilépés most"
 
-#: src/transcribe_ui/i18n/code_texts.py
+#: src/transcribe_ui/i18n/check_texts.py
 msgid "R2 accepted the credentials and the bucket can be listed."
 msgstr "Az R2 elfogadta a hozzáférési adatokat, és a bucket tartalma listázható."
 
@@ -1865,7 +1873,7 @@ msgstr "Runpod (nem kötelező)"
 msgid "Runpod API key"
 msgstr "Runpod API-kulcs"
 
-#: src/transcribe_ui/i18n/code_texts.py
+#: src/transcribe_ui/i18n/check_texts.py
 msgid "Runpod accepted the API key and the cloud machines can be listed."
 msgstr "A Runpod elfogadta az API-kulcsot, és a felhőgépek listázhatók."
 
@@ -2424,7 +2432,7 @@ msgstr ""
 "feltölti és letölti a feladatokat, az átírást pedig egy másik, kulccsal "
 "rendelkező számítógép indítja el."
 
-#: src/transcribe_ui/i18n/error_texts.py
+#: src/transcribe_ui/i18n/check_texts.py src/transcribe_ui/i18n/error_texts.py
 #, python-brace-format
 msgid ""
 "The Runpod API key lacks the permission {scope}. Create a key with the "
@@ -2432,6 +2440,10 @@ msgid ""
 msgstr ""
 "A Runpod API-kulcsából hiányzik ez a jogosultság: {scope}. Hozzon létre "
 "egy kulcsot az alkalmazás által felsorolt jogosultságokkal."
+
+#: src/transcribe_ui/i18n/check_texts.py
+msgid "The Runpod API key lacks these permissions:"
+msgstr "A Runpod API-kulcsból ezek a jogosultságok hiányoznak:"
 
 #: src/transcribe_ui/i18n/code_texts.py
 msgid ""

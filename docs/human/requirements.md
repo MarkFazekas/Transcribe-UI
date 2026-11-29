@@ -387,6 +387,9 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
 - "Below the Runpod API key it should be written what it needs access to." Then: "OK, then
   the required permissions should be under the Runpod API key in an expandable section, with
   an explanation."
+- "The Runpod API key check is not right. It only got Pods Read and it said it is fine. There
+  should be an itemised list of which permissions are still needed if not all of them are
+  present."
 
 ## Name
 

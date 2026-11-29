@@ -7,7 +7,7 @@ environment), which answers `credentials_missing` or `credentials_invalid` itsel
 from dataclasses import dataclass, replace
 
 import httpx
-from pydantic import SecretStr
+from pydantic import JsonValue, SecretStr
 
 from transcribe_ui.api.errors import DomainError
 from transcribe_ui.credentials.constants import CREDENTIAL_ORDER
@@ -84,6 +84,14 @@ def api_failure(error: RunpodApiError) -> DomainError:
         return DomainError(ERROR_RUNPOD_KEY_SCOPE, message, {"scope": error.scope})
     message = f"Runpod could not be reached or answered unexpectedly ({error.message}). Try again later."
     return DomainError(ERROR_CLOUD_UNREACHABLE, message, {"cause": error.message})
+
+
+def missing_scopes_error(missing: tuple[str, ...]) -> DomainError:
+    """Return the error of a key that lacks scopes: every missing one, in `REQUIRED_SCOPES` order (names only)."""
+    listed = ", ".join(missing)
+    message = f"The Runpod API key lacks the permissions {listed}. Create a key with the permissions the app lists."
+    details: dict[str, JsonValue] = {"scope": missing[0], "missing_scopes": list(missing)}
+    return DomainError(ERROR_RUNPOD_KEY_SCOPE, message, details)
 
 
 def setup_credentials(store: CredentialStore) -> tuple[SecretStr, dict[str, SecretStr]]:

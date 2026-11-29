@@ -44,6 +44,8 @@ if TYPE_CHECKING:
 # Golden files are named after the action first: `.gitignore` drops `credentials*.json`.
 
 STATUS = '{"action": "credentials_status"}'
+# Fixture serving the test bucket from moto.
+MOTO_BUCKET = "bucket"
 CHECK = '{"action": "check_credentials"}'
 # Every test checks the log records for credentials.
 pytestmark = pytest.mark.usefixtures("no_credential_logs")
@@ -124,7 +126,7 @@ def _locked_keyring() -> LockedKeyring:
     return LockedKeyring(allowed_writes=2)
 
 
-@pytest.mark.usefixtures("bucket")
+@pytest.mark.usefixtures(MOTO_BUCKET)
 def test_store_status_and_check_flow(tmp_path: Path) -> None:
     """Credentials stored in the keyring are reported by name and source and pass the R2 check."""
     exchanges = run_parity(tmp_path, [STATUS, store_request(), STATUS, CHECK])
@@ -142,7 +144,7 @@ def test_check_without_credentials_reports_missing(tmp_path: Path) -> None:
     assert_golden("check_credentials_missing.json", exchange.golden())
 
 
-@pytest.mark.usefixtures("bucket")
+@pytest.mark.usefixtures(MOTO_BUCKET)
 def test_check_reports_unknown_bucket(tmp_path: Path) -> None:
     """A bucket R2 does not have fails the check with `r2_bucket_not_found`."""
     exchanges = run_parity(tmp_path, [store_request(r2_bucket="no-such-bucket"), CHECK])
@@ -151,7 +153,7 @@ def test_check_reports_unknown_bucket(tmp_path: Path) -> None:
     assert_golden("check_credentials_unknown_bucket.json", exchanges[1].golden())
 
 
-@pytest.mark.usefixtures("bucket")
+@pytest.mark.usefixtures(MOTO_BUCKET)
 def test_check_tries_typed_values_and_stores_nothing(tmp_path: Path) -> None:
     """Typed values are tried with nothing stored: R2 passes, and the status afterwards is still empty."""
     exchanges = run_parity(tmp_path, [check_request(**r2_fields()), STATUS])
@@ -161,7 +163,7 @@ def test_check_tries_typed_values_and_stores_nothing(tmp_path: Path) -> None:
     assert exchanges[1].golden() == run_one(tmp_path / "empty", STATUS).golden()
 
 
-@pytest.mark.usefixtures("bucket")
+@pytest.mark.usefixtures(MOTO_BUCKET)
 def test_check_falls_back_to_stored_values(tmp_path: Path) -> None:
     """A partly typed form: the typed bucket is tried with the stored endpoint and keys (a wrong one fails)."""
     stored = store_request(r2_bucket="stored-bucket")
@@ -180,7 +182,7 @@ def test_store_without_keyring_names_the_variables(tmp_path: Path) -> None:
     assert_golden("store_credentials_no_keyring.json", exchange.golden())
 
 
-@pytest.mark.usefixtures("bucket")
+@pytest.mark.usefixtures(MOTO_BUCKET)
 def test_environment_fallback_without_keyring(tmp_path: Path) -> None:
     """Without a keyring the environment variables are used, reported as such, and work."""
     exchanges = run_parity(tmp_path, [STATUS, CHECK], StoreRoutes(NoKeyring, R2_ENVIRONMENT))
@@ -276,7 +278,7 @@ class RecordingClients:
         return r2_client(credentials, limits)
 
 
-@pytest.mark.usefixtures("bucket")
+@pytest.mark.usefixtures(MOTO_BUCKET)
 def test_check_uses_short_limits(tmp_path: Path) -> None:
     """`check_credentials` builds its client with 2 attempts and short timeouts."""
     clients = RecordingClients()

@@ -16,6 +16,7 @@ from transcribe_ui.i18n.credential_texts import (
     credential_labels,
     credential_rules,
     scope_explanations,
+    scope_resource,
 )
 from transcribe_ui.runpod.classes import CloudObjectKind, CloudObjectStatus, SetupCloudResponse
 from transcribe_ui.runpod.constants import REQUIRED_SCOPES
@@ -59,12 +60,6 @@ def credential_placeholders(name: str) -> tuple[str, ...]:
 def r2_permission_note() -> str:
     """Return what the R2 API token must be allowed to do."""
     return tr("The R2 API token needs the Object Read & Write permission for this bucket.")
-
-
-def scope_resource(scope: str) -> str:
-    """Return the Runpod resource of a scope (`pods` of `pods:read`)."""
-    resource, _separator, _access = scope.partition(":")
-    return resource
 
 
 def runpod_permission_lines() -> tuple[str, ...]:

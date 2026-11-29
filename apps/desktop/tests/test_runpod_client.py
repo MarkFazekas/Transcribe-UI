@@ -435,14 +435,14 @@ def test_key_check(
     failures: tuple[Failure, ...],
     expected: tuple[str, str | None, int],
 ) -> None:
-    """The Runpod half of `check_credentials`: one pod-list entry read (never parsed), at most 2 attempts."""
+    """The Runpod half of `check_credentials`: every scope probed (bodies never parsed), at most 2 attempts each."""
     cloud = Cloud(credentials=credentials)
     cloud.api.fail(GET, PODS, *failures)
     context = RequestContext(cloud.ports(tmp_path), DiscardProgress(), CancelFlag())
     checked = check_runpod(context)
     outcome = (checked.outcome, checked.code, cloud.api.count(GET, PODS))
     assert (checked.service, outcome) == ("runpod", expected)
-    assert all(seen.query == "limit=1" for seen in cloud.api.seen())
+    assert all(seen.query == "limit=1" for seen in cloud.api.seen() if seen.path == PODS)
 
 
 def test_key_check_bounds_rate_limit_waits(tmp_path: Path) -> None:
@@ -453,7 +453,7 @@ def test_key_check_bounds_rate_limit_waits(tmp_path: Path) -> None:
     checked = check_runpod(context)
     assert (checked.outcome, checked.code, cloud.sleeps.delays) == ("failed", "cloud_unreachable", [1.0])
     seen = cloud.api.seen()
-    assert len(seen) == CHECK_ATTEMPTS
+    assert len([request for request in seen if request.path == PODS]) == CHECK_ATTEMPTS
     assert {request.timeouts for request in seen} == {(CHECK_CONNECT_TIMEOUT_S, CHECK_READ_TIMEOUT_S)}
 
 

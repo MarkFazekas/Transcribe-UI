@@ -9,7 +9,6 @@ transcriptions what it calls jobs.
 
 from transcribe_ui.i18n.catalog import ntr, tr
 from transcribe_ui.i18n.codes import CodeTable, Details, count_of
-from transcribe_ui.i18n.error_texts import missing_fields
 from transcribe_ui.runs.constants import WAITING_RUN_STAGES
 
 
@@ -218,20 +217,6 @@ def rename_reason_texts() -> CodeTable:
         "folders": tr("Folder names were added to tell apart files of different folders."),
         "source_extension": tr("The media file's extension was added to tell apart files of the same folder."),
     }
-
-
-def check_texts() -> CodeTable:
-    """Return the entries of the credential checks that passed (a failed check has an error code)."""
-    return {
-        "r2_check_passed": tr("R2 accepted the credentials and the bucket can be listed."),
-        "runpod_check_passed": tr("Runpod accepted the API key and the cloud machines can be listed."),
-        # Shown next to the fields (the set-up wizard or Accounts): no way to another page.
-        "credentials_missing.available": _missing_here,
-    }
-
-
-def _missing_here(details: Details) -> str:
-    return tr("Not filled in: {missing}. Fill them in above, then test again.").format_map(missing_fields(details))
 
 
 def result_error_texts() -> CodeTable:

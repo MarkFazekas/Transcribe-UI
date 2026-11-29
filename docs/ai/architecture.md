@@ -1839,7 +1839,13 @@ database):
     only (source `request`), nothing is stored, and fields left out come from the store; the
     CLI's request file takes the same fields. R2 lists one key of the bucket
     (`r2_auth_failed`, `r2_access_denied`, `r2_bucket_not_found`, `r2_unreachable`,
-    `r2_failed`); Runpod reads one entry of the pod list (`runpod_key_rejected`,
+    `r2_failed`); Runpod probes every scope of `REQUIRED_SCOPES` at once (`runpod/scopes.py`: no
+    endpoint tells a key's scopes; each read scope lists its collection, the pods with
+    `limit=1`, each write scope deletes an id no object can have, so nothing is ever created,
+    changed or deleted; a 403 is a missing scope, other API answers mean the key may use it;
+    `research/runpod.md`) and names every missing one in one `runpod_key_missing_scope`
+    (details `missing_scopes`, in that order; the accounts page lists them, each with what it
+    is for), a 401 is `runpod_key_rejected` (`runpod_key_rejected`,
     `runpod_key_missing_scope`, `cloud_unreachable`; `credentials_missing` /
     `credentials_invalid` from the store). Each check's client makes 2 attempts with a 5 s
     connect and a 10 s read timeout (the Runpod check waits at most 1 s between them, even for
@@ -1921,8 +1927,9 @@ database):
   `duplicated`; `require_cloud_setup` gives `launch_worker` the template and volume ids, or
   refuses with `cloud_volume_duplicated` (the same message with the ids), `cloud_not_set_up` or
   `cloud_setup_outdated` (duplicates included), so no pod mounts an arbitrary volume.
-- `runpod/check.py` is the Runpod check of `check_credentials` (§3.6; `GET /v2/pods?limit=1`,
-  body not parsed, 2 attempts, 5 s connect and 10 s read timeouts).
+- `runpod/check.py` is the Runpod check of `check_credentials` (§3.6; the scope probes of
+  `runpod/scopes.py`, run concurrently, bodies not parsed, 2 attempts each, 5 s connect and
+  10 s read timeouts).
 - `POST /v2/pods` with: `gpu {id: "NVIDIA RTX A5000", count: 1, minCudaVersion: "12.8"}` (excludes
   A5000 hosts that report CUDA 12.4), `cloud: SECURE` (on-demand; spot no longer exists),
   `disk: 60`, the Global Volume mount, the template (which alone pins the image tag), non-secret

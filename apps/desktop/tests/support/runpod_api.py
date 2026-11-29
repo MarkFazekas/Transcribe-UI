@@ -13,6 +13,7 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from types import MappingProxyType
 from typing import Any
 
 import httpx
@@ -22,6 +23,7 @@ from transcribe_ui.runpod.constants import (
     HTTP_ACCEPTED,
     HTTP_CLIENT_ERROR,
     HTTP_CONFLICT,
+    HTTP_FORBIDDEN,
     HTTP_NOT_FOUND,
     HTTP_UNAUTHORIZED,
     POD_TERMINATED,
@@ -140,6 +142,8 @@ class FakeSettings:
     terminate_effective: bool = True
     # Called with each request before it is answered (tests pause a request here).
     on_request: Callable[[httpx.Request], None] | None = None
+    # The scopes the key has (a request needing another one answers 403); None: every scope.
+    scopes: frozenset[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -470,6 +474,9 @@ class FakeRunpodApi:
             return problem(HTTP_NOT_FOUND, "unknown host or path")
         if not authorised:
             return problem(HTTP_UNAUTHORIZED, "invalid API key")
+        scopes = self.settings.scopes
+        if scopes is not None and required_scope(request.method, path) not in scopes:
+            return problem(HTTP_FORBIDDEN, "the API key lacks the scope")
         queued = self._failures.get((request.method, path))
         failure = queued.popleft() if queued else Failure()
         refused = _refusal(failure, request)
@@ -518,6 +525,26 @@ class FakeRunpodApi:
         if method != "GET" or found is None:
             return problem(HTTP_NOT_FOUND, NOT_FOUND)
         return httpx.Response(httpx.codes.OK, json=found)
+
+
+# The resource of a scope, by the first part of an API path (below `/v2/`).
+SCOPE_RESOURCES = MappingProxyType(
+    {
+        "pods": "pods",
+        "queued-pods": "pods",
+        "templates": "templates",
+        "account": "secrets",
+        "global-volumes": "volumes",
+        "catalog": "catalog",
+    },
+)
+
+
+def required_scope(method: str, path: str) -> str:
+    """Return the scope a request needs (as the real API names them: `pods:read`, `templates:write`)."""
+    first = path.removeprefix(FAKE_API_PREFIX).split("/", 1)[0]
+    access = "read" if method == "GET" else "write"
+    return f"{SCOPE_RESOURCES.get(first, first)}:{access}"
 
 
 def _locate(collections: dict[str, Collection], path: str) -> tuple[Collection | None, str | None]:

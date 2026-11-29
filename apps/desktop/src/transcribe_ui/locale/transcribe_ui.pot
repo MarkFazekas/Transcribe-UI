@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 00:56+0100\n"
+"POT-Creation-Date: 2026-11-29 01:05+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -141,6 +141,12 @@ msgid_plural ""
 "computer, to this computer's jobs?"
 msgstr[0] ""
 msgstr[1] ""
+
+#: src/transcribe_ui/i18n/check_texts.py
+msgid ""
+"Add them to the key, or create a key with every permission listed under "
+"the Runpod API key."
+msgstr ""
 
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid "Advanced"
@@ -1395,7 +1401,7 @@ msgstr ""
 msgid "Not chosen"
 msgstr ""
 
-#: src/transcribe_ui/i18n/code_texts.py
+#: src/transcribe_ui/i18n/check_texts.py
 #, python-brace-format
 msgid "Not filled in: {missing}. Fill them in above, then test again."
 msgstr ""
@@ -1582,7 +1588,7 @@ msgstr ""
 msgid "Quit now"
 msgstr ""
 
-#: src/transcribe_ui/i18n/code_texts.py
+#: src/transcribe_ui/i18n/check_texts.py
 msgid "R2 accepted the credentials and the bucket can be listed."
 msgstr ""
 
@@ -1775,7 +1781,7 @@ msgstr ""
 msgid "Runpod API key"
 msgstr ""
 
-#: src/transcribe_ui/i18n/code_texts.py
+#: src/transcribe_ui/i18n/check_texts.py
 msgid "Runpod accepted the API key and the cloud machines can be listed."
 msgstr ""
 
@@ -2291,11 +2297,15 @@ msgid ""
 "the transcription."
 msgstr ""
 
-#: src/transcribe_ui/i18n/error_texts.py
+#: src/transcribe_ui/i18n/check_texts.py src/transcribe_ui/i18n/error_texts.py
 #, python-brace-format
 msgid ""
 "The Runpod API key lacks the permission {scope}. Create a key with the "
 "permissions the app lists."
+msgstr ""
+
+#: src/transcribe_ui/i18n/check_texts.py
+msgid "The Runpod API key lacks these permissions:"
 msgstr ""
 
 #: src/transcribe_ui/i18n/code_texts.py
