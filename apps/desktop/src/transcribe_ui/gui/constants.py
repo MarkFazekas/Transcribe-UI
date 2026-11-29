@@ -317,3 +317,5 @@ COLUMN_MAX_CHARS: Final = 32
 NO_COLUMNS: Final = frozenset[int]()
 # Least width left to a table's stretched column before the others are narrowed, in average characters.
 STRETCH_MIN_CHARS: Final = 16
+# Rows a table's columns are looked at for buttons, tick boxes and icons, which are never narrowed.
+FIT_SAMPLE_ROWS: Final = 1000

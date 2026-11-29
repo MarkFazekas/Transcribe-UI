@@ -12,7 +12,7 @@ the header and its rows, at most `TABLE_MAX_ROWS`, and one line while it is empt
 from typing import override
 
 import shiboken6
-from PySide6.QtCore import QEvent, QModelIndex, QObject, QPersistentModelIndex, Qt
+from PySide6.QtCore import QEvent, QModelIndex, QObject, QPersistentModelIndex, QSize, Qt
 from PySide6.QtGui import QHelpEvent, QPainter, QPaintEvent, QPalette
 from PySide6.QtGui import Qt as GuiQt
 from PySide6.QtWidgets import (
@@ -28,13 +28,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from transcribe_ui.gui.column_fit import ColumnFitter, RowView, column_header, fitter_of
+from transcribe_ui.gui.column_fit import ColumnFitter, RowView, column_header, fitter_of, stretch_room
 from transcribe_ui.gui.constants import COLUMN_MAX_CHARS, NO_COLUMNS, TABLE_MAX_ROWS
 
 # A model index as Qt passes it.
 type AnyIndex = QModelIndex | QPersistentModelIndex
 # The text of a tooltip is one line, as the cell shows it.
 NO_WRAP = GuiQt.WhiteSpaceMode.WhiteSpaceNoWrap
+# The resize mode of the column that takes the width the others leave.
+STRETCH = QHeaderView.ResizeMode.Stretch
 
 
 class ElidingDelegate(QStyledItemDelegate):
@@ -104,8 +106,9 @@ def set_up_columns(view: RowView, stretch: int, middle: frozenset[int] = NO_COLU
     _scroll_by_pixels(view)
     view.setWordWrap(False)
     view.setItemDelegate(ElidingDelegate(middle, view))
-    # Keeps the other columns within the width on every resize (`gui/column_fit.py`).
-    ColumnFitter(view, stretch)
+    # Keeps the other columns within the width on every resize (`gui/column_fit.py`); one per view.
+    if fitter_of(view) is None:
+        ColumnFitter(view, stretch)
 
 
 def size_columns(view: RowView) -> None:
@@ -123,31 +126,36 @@ def size_columns(view: RowView) -> None:
         fitter.remember()
 
 
-def _shown_width(view: QTableView, column: int, widest: int) -> int:
-    """Return the width a column shows whole at: as sized, the stretched one at its contents (at most `widest`)."""
+def _stretch_need(view: QTableView) -> int:
+    """Return the width the stretched column wants: its contents (at most `COLUMN_MAX_CHARS`), at least its room."""
     header = view.horizontalHeader()
-    if header.isSectionHidden(column):
-        return 0
-    if header.sectionResizeMode(column) != QHeaderView.ResizeMode.Stretch:
-        fitter = fitter_of(view)
-        natural = None if fitter is None else fitter.natural_width(column)
-        return header.sectionSize(column) if natural is None else natural
-    needed = max(view.sizeHintForColumn(column), header.sectionSizeHint(column))
-    return min(needed, widest)
-
-
-def keep_columns_shown(view: QTableView) -> None:
-    """Make the table at least as wide as its columns (after `size_columns`), so it never scrolls sideways.
-
-    Its fitted height then does not depend on its width (no horizontal scroll bar comes and goes).
-    """
     widest = view.fontMetrics().averageCharWidth() * COLUMN_MAX_CHARS
-    columns = range(view.horizontalHeader().count())
-    shown = [_shown_width(view, column, widest) for column in columns]
-    width = 2 * view.frameWidth() + sum(shown)
+    needs = [stretch_room(view)]
+    for index in range(header.count()):
+        if header.sectionResizeMode(index) == STRETCH:
+            needed = max(view.sizeHintForColumn(index), header.sectionSizeHint(index))
+            needs.append(min(needed, widest))
+    return max(needs)
+
+
+def keep_columns_shown(view: "RowTable") -> None:
+    """Make the table never scroll sideways (after `size_columns`): at least as wide as the fitter needs.
+
+    Its least width is the columns' floors and the stretched column's room (what `fit` needs, so
+    no column is narrowed past its floor and no horizontal scroll bar shows); it prefers the
+    natural widths, so a dialog opens showing the columns whole where the screen allows. Its fitted
+    height then does not depend on its width.
+    """
+    fitter = fitter_of(view)
+    if fitter is None:
+        return
+    outside = 2 * view.frameWidth()
     if view.model().rowCount() > TABLE_MAX_ROWS:
-        width += view.verticalScrollBar().sizeHint().width()
-    view.setMinimumWidth(width)
+        outside += view.verticalScrollBar().sizeHint().width()
+    least, naturals = fitter.widths()
+    view.setMinimumWidth(outside + least)
+    view.preferred_width = outside + naturals + _stretch_need(view)
+    view.updateGeometry()
 
 
 def fitted_height(view: QTableView) -> int:
@@ -206,6 +214,14 @@ class RowTable(QTableWidget):
         """Start without columns and without an empty text."""
         super().__init__(parent)
         self.empty_text = ""
+        # The width the table asks for (`keep_columns_shown`: its columns whole), 0 for Qt's own hint.
+        self.preferred_width = 0
+
+    @override
+    def sizeHint(self) -> QSize:
+        """Return Qt's hint, at least as wide as `preferred_width`."""
+        hint = super().sizeHint()
+        return QSize(max(hint.width(), self.preferred_width), hint.height())
 
     def show_empty_text(self, text: str) -> None:
         """Show `text` while the table has no rows ("" shows nothing)."""

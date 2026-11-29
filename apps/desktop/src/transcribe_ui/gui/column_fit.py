@@ -1,26 +1,30 @@
 """Keeps a table's columns within its width, whatever the platform's fonts and item padding (M8.8).
 
-`size_columns` (`gui/tables.py`) sizes each column but the stretched one to its contents once per
-fill; those are the columns' natural widths. The style decides how wide a cell is: the windows11
-style pads every cell, so the same columns that fit on Linux overflowed on Windows and a
-horizontal scroll bar appeared. Whenever the view is resized (and after each sizing), the fitter
-gives the stretched column at least `STRETCH_MIN_CHARS` and, when the natural widths do not fit
-in the rest, narrows the widest columns first (one common cap) but none below its title's text
-and the header's margins; text that no longer fits is elided. Only a view too narrow even for the headers scrolls.
+`size_columns` (`gui/tables.py`) sizes each column but the stretched one to its contents once
+per fill; those are the columns' natural widths, and a width the user drags becomes the natural
+width of that column. The style decides how wide a cell is: the windows11 style pads every cell,
+so the same columns that fit on Linux overflowed on Windows and a horizontal scroll bar appeared.
+Whenever the view is resized (and after each sizing), the fitter gives the stretched column at
+least `STRETCH_MIN_CHARS` and, when the natural widths do not fit in the rest, narrows the widest
+columns first (one common cap) but none below its floor: its title's text with the header's
+margins and one character more, or its whole natural width for a column of buttons, tick boxes or
+icons, which cannot be elided. Text that no longer fits is elided. Only a view too narrow even
+for the floors scrolls sideways.
 """
 
-from dataclasses import dataclass
+from contextlib import ExitStack
+from dataclasses import dataclass, replace
 from typing import override
 
 from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import QHeaderView, QStyle, QTableView, QTreeView
 
-from transcribe_ui.gui.constants import STRETCH_MIN_CHARS
+from transcribe_ui.gui.constants import FIT_SAMPLE_ROWS, STRETCH_MIN_CHARS
 
 # A view the set-up applies to: a table, or a tree shown as a list of rows.
 type RowView = QTableView | QTreeView
-# The space a header keeps on each side of its title (`QStyle` pixel metric).
-HEADER_MARGIN = QStyle.PixelMetric.PM_HeaderMargin
+# What a cell draws that is never elided: a tick box, an icon.
+DRAWN_ROLES = (Qt.ItemDataRole.CheckStateRole, Qt.ItemDataRole.DecorationRole)
 
 
 @dataclass(frozen=True)
@@ -58,55 +62,97 @@ def capped(columns: list[Column], budget: int) -> list[int]:
     return [column.at_cap(low) for column in columns]
 
 
-def _title_width(header: QHeaderView, index: int) -> int:
-    """Return the width the column's title needs: its text and the header's margins, not the style's padding.
+def stretch_room(view: RowView) -> int:
+    """Return the least width the stretched column keeps before the others are narrowed."""
+    return view.fontMetrics().averageCharWidth() * STRETCH_MIN_CHARS
 
-    A style's own padding (windows11 pads every section) must not keep a column from narrowing.
+
+def _title_width(view: RowView, index: int) -> int:
+    """Return the width the column's title needs: its text, the header's margins and one character.
+
+    Not the style's own padding (windows11 pads every section), which must not keep a column
+    from narrowing; the character leaves room for the style's extras (a sort mark).
     """
+    header = column_header(view)
     model = header.model()
     title = ""
     if model is not None:
         title = str(model.headerData(index, Qt.Orientation.Horizontal) or "")
-    margin = header.style().pixelMetric(HEADER_MARGIN, None, header)
-    return header.fontMetrics().horizontalAdvance(title) + 2 * margin
+    margin = header.style().pixelMetric(QStyle.PixelMetric.PM_HeaderMargin, None, header)
+    text = header.fontMetrics().horizontalAdvance(title)
+    return text + 2 * margin + view.fontMetrics().averageCharWidth()
 
 
-def _remembered(header: QHeaderView, index: int) -> Column:
-    natural = header.sectionSize(index)
-    return Column(index, natural, min(natural, _title_width(header, index)))
+def _cannot_elide(view: RowView, index: int) -> bool:
+    """Return whether the column shows buttons, tick boxes or icons (in its first rows), which cannot be elided."""
+    model = view.model()
+    rows = min(model.rowCount(), FIT_SAMPLE_ROWS)
+    for row in range(rows):
+        cell = model.index(row, index)
+        drawn = [cell.data(role) for role in DRAWN_ROLES]
+        if view.indexWidget(cell) is not None:
+            return True
+        if any(shown is not None for shown in drawn):
+            return True
+    return False
+
+
+def _remembered(view: RowView, index: int) -> Column:
+    natural = column_header(view).sectionSize(index)
+    if _cannot_elide(view, index):
+        return Column(index, natural, natural)
+    return Column(index, natural, min(natural, _title_width(view, index)))
+
+
+def _dragged(column: Column, index: int, width: int) -> Column:
+    """Return the column with `width` as its natural width if it is column `index`."""
+    if column.index != index:
+        return column
+    return replace(column, natural=width, floor=min(column.floor, width))
 
 
 class ColumnFitter(QObject):
-    """Fits a view's columns into its width on every resize (see the module)."""
+    """Fits a view's columns into its width on every resize, keeping widths the user dragged (see the module)."""
 
     def __init__(self, view: RowView, stretch: int) -> None:
-        """Follow `view`'s viewport; `stretch` is the column that takes the width the others leave."""
+        """Follow `view`'s viewport and header; `stretch` is the column that takes the width the others leave."""
         super().__init__(view)
         self._view = view
         self._stretch = stretch
         self._columns: list[Column] = []
+        # The fitter is resizing sections itself (not the user).
+        self._fitting = False
         view.viewport().installEventFilter(self)
+        column_header(view).sectionResized.connect(self._resized)
 
     def remember(self) -> None:
         """Take the columns' current widths as their natural ones (after sizing to contents), then fit."""
-        header = column_header(self._view)
-        self._columns = [_remembered(header, index) for index in self._kept(header)]
+        view = self._view
+        kept = self._kept(column_header(view))
+        self._columns = [_remembered(view, index) for index in kept]
         self.fit()
 
     def natural_width(self, index: int) -> int | None:
         """Return a column's natural width (None: not remembered, as the stretched one)."""
-        naturals = {column.index: column.natural for column in self._columns}
-        return naturals.get(index)
+        found = [column.natural for column in self._columns if column.index == index]
+        return found[0] if found else None
+
+    def widths(self) -> tuple[int, int]:
+        """Return the narrowest viewport that never scrolls sideways (floors and room), and the columns' natural sum."""
+        floors = sum(column.floor for column in self._columns)
+        naturals = sum(column.natural for column in self._columns)
+        return floors + stretch_room(self._view), naturals
 
     def fit(self) -> None:
         """Give each remembered column its natural width, narrowed as far as needed to leave the stretched one room."""
         view = self._view
-        header = column_header(view)
-        room = view.fontMetrics().averageCharWidth() * STRETCH_MIN_CHARS
-        widths = capped(self._columns, view.viewport().width() - room)
-        for column, width in zip(self._columns, widths, strict=True):
-            if header.sectionSize(column.index) != width:
-                header.resizeSection(column.index, width)
+        budget = view.viewport().width() - stretch_room(view)
+        widths = capped(self._columns, budget)
+        # An `ExitStack` callback: the style checks refuse try/finally without `except` (their rule 501).
+        with ExitStack() as done:
+            self._fitting = True
+            done.callback(self._fitted)
+            self._apply(column_header(view), widths)
 
     @override
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
@@ -114,6 +160,20 @@ class ColumnFitter(QObject):
         if event.type() == QEvent.Type.Resize:
             self.fit()
         return False
+
+    def _fitted(self) -> None:
+        self._fitting = False
+
+    def _apply(self, header: QHeaderView, widths: list[int]) -> None:
+        for column, width in zip(self._columns, widths, strict=True):
+            if header.sectionSize(column.index) != width:
+                header.resizeSection(column.index, width)
+
+    def _resized(self, index: int, _old: int, new: int) -> None:
+        """A width the user (or Qt, outside a fit) gave a column becomes its natural width."""
+        if self._fitting:
+            return
+        self._columns = [_dragged(column, index, new) for column in self._columns]
 
     def _kept(self, header: QHeaderView) -> list[int]:
         """Return the shown columns but the stretched one."""

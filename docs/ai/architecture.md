@@ -357,38 +357,48 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     unselected item with a background of `Base` tinted with the accent (22 % light, 35 % dark,
     weakened to keep 7:1 for the text) and a 3 px accent mark at its leading edge; the windows11
     style's own selection fill is a fixed grey.
-- **Tables** (M8.8, `gui/tables.py`, used by every table and list of rows of the GUI; the
+- **Tables** (M8.8, `gui/tables.py`, used by every table and list of rows of the GUI except
+  the New job page's file tree, whose name column has its own width (`NAME_COLUMN_WIDTH`); the
   architect's Windows test of the f58c463 build): `set_up_columns` gives each table one main
   column in `Stretch` mode (the job page's path, the review's folder, the download plan's
   folder, a machine's name, a run's outcome, the start dialog's job, a detail's value, ...), so
   the header reaches the right edge and no empty section trails the last column; the other
   columns are `Interactive`, sized to their contents once per fill (`size_columns`, at most
-  `COLUMN_MAX_CHARS` = 32 average characters; wider text is elided and the user can widen the
-  column). Those are the columns' natural widths: on every resize `gui/column_fit.py` gives the
-  main column at least `STRETCH_MIN_CHARS` (16) and, when the others do not fit in the rest,
-  narrows the widest first to one common cap, none below its title's text and the header's
-  margins. The style decides a cell's width (the windows11 style pads every cell, and the job
-  page's 32 long paths overflowed a 1000 px window on Windows CI with fixed widths), so only a
-  window too narrow for the titles scrolls sideways. Paths and file names are elided in the middle (`ElidingDelegate`); any cell whose
-  text does not fit shows it in full as its tooltip (as plain text, so a name like `<b>x</b>.mp4`
-  shows literally; tied to the cell's rectangle, so it hides when the mouse leaves the cell). A
-  click on a row no longer draws the header bold (`setHighlightSections(False)`; the architect
-  on the start dialog: "The top of the table is bold because I clicked into it"). A refill
-  (`fill_table`) empties the table first, so no row button stays wired to an old row. Scrolling is per pixel in both directions
-  (Qt's default on Windows is per item: the job page's scroll bar jumped a whole column, up to
-  577 px, per step: the "stuttering" scroll bar). A column of row buttons (Terminate, Worker
-  log, Delete from cloud) is hidden while no row has a button. Tables that are not the main
-  content of their page or dialog (the Cloud page's machines, run history and other computers'
-  jobs, the start dialog's jobs, the download's failures, the cloud setup's objects, the
-  details of a dialog) fit their rows (`fit_rows`): as high as the header and the rows, at most
-  `TABLE_MAX_ROWS` (8) before they scroll, one line while empty, where `RowTable` paints its
-  empty text in the placeholder colour (machines: "No cloud machine of the app is running."
-  once checked; history: "No run yet."). The start dialog hides its jobs table while nothing
-  waits (the summary says so) and is never narrower than the jobs' columns
-  (`keep_columns_shown`), so the table never scrolls sideways and the dialog's height does not
-  depend on its width: its minimum and size hint stay consistent (the architect's log showed
-  `QWindowsWindow::setGeometry: Unable to set geometry` for it). The main tables (jobs list,
-  job page, review, download plan, languages) keep filling their space.
+  `COLUMN_MAX_CHARS` = 32 average characters; wider text is elided).
+  - Fitting (`gui/column_fit.py`, one `ColumnFitter` per view): those widths, and any width the
+    user drags, are the columns' natural widths. On every resize the main column keeps at least
+    `STRETCH_MIN_CHARS` (16) and, when the others do not fit in the rest, the widest are
+    narrowed first to one common cap, none below its floor: its title's text with the header's
+    margins and one character, or its whole natural width for a column of buttons, tick boxes
+    or icons (looked for in its first `FIT_SAMPLE_ROWS` rows). The style decides a cell's width
+    (the windows11 style pads every cell; the job page's 32 long paths overflowed a 1000 px
+    window on Windows CI with widths sized to contents), so only a view too narrow for the
+    floors scrolls sideways.
+  - Text: paths and file names are elided in the middle (`ElidingDelegate`); any cell whose
+    text does not fit shows it in full as its tooltip (as plain text, so a name like
+    `<b>x</b>.mp4` shows literally; tied to the cell's rectangle, so it hides when the mouse
+    leaves the cell). A click on a row no longer draws the header bold
+    (`setHighlightSections(False)`; the architect on the start dialog: "The top of the table is
+    bold because I clicked into it"). A refill (`fill_table`) empties the table first, so no row
+    button stays wired to an old row. Scrolling is per pixel in both directions (Qt's default on
+    Windows is per item: the job page's scroll bar jumped a whole column, up to 577 px, per
+    step: the "stuttering" scroll bar). A column of row buttons (Terminate, Worker log, Delete
+    from cloud) is hidden while no row has a button.
+  - Height: tables that are not the main content of their page or dialog (the Cloud page's
+    machines, run history and other computers' jobs, the start dialog's jobs, the download's
+    failures, the cloud setup's objects, the details of a dialog) fit their rows (`fit_rows`):
+    as high as the header and the rows, at most `TABLE_MAX_ROWS` (8) before they scroll, one
+    line while empty, where `RowTable` paints its empty text in the placeholder colour
+    (machines: "No cloud machine of the app is running." once checked; history: "No run
+    yet."). The main tables (jobs list, job page, review, download plan, languages) keep
+    filling their space.
+  - The start dialog hides its jobs table while nothing waits (the summary says so). Its jobs
+    table is at least as wide as the fitter needs (`keep_columns_shown`: the columns' floors
+    and the main column's room, so it never scrolls sideways) and asks for its natural widths
+    (`RowTable.preferred_width`), so the dialog opens with the columns whole where the screen
+    allows; its height does not depend on its width, and its minimum and size hint stay
+    consistent (the architect's log showed `QWindowsWindow::setGeometry: Unable to set
+    geometry` for it).
 - **Progress bars keep their space**: the review page's upload box keeps the current file's
   line and bar in the layout (hidden, `keep_space`) while the upload runs, so its texts do not
   move as each file starts and ends; the Cloud page's run keeps its progress row while the run
