@@ -160,6 +160,8 @@ class OptionsPanel(QWidget):
         for choice in constants.STRATEGY_CHOICES:
             self.strategy.addItem(strategy_text(choice), choice)
         self.strategy.currentIndexChanged.connect(self._strategy_changed)
+        # Chosen by the user, also the strategy already shown (no index change): it is kept.
+        self.strategy.activated.connect(self._strategy_changed)
         self.output_folder.editingFinished.connect(self._folder_typed)
         self.overwrite.toggled.connect(self._overwrite_toggled)
         self.include_empty.toggled.connect(self._empty_toggled)

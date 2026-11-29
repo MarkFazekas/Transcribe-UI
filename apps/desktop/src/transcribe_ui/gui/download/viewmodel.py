@@ -7,7 +7,7 @@ by side and, once both answered, pre-fills the choices from the settings' placem
 so no plan of choices about to change is sent. Choices the user made before the answers stay (the
 settings then pre-fill nothing), but the job's `mirror` still applies. If that first batch load
 failed, the first batch summary that loads later (a plan's, or Retry's batch) still sets `mirror`;
-either way not once the user chose a strategy. Every later opening loads the batch (for the step header) and the plan.
+either way not once the user chose a strategy, also the one already shown. Every later opening loads the batch (for the step header) and the plan.
 A reload stays consistent when an executor answers at once (a batch or plan answer that changes
 the choices reloads them, and the outer reload sends no second plan).
 Each change of a choice asks for the plan again (`plan_download`, or for a custom plan the
@@ -117,13 +117,17 @@ class DownloadModel(ViewModel):
             state.plan_call = call
 
     def edit(self, *, soon: bool = False, **changes: Unpack[FormChanges]) -> None:
-        """Take changed choices and ask for their plan (`soon`: after the delay, for steps and ticks in a row)."""
+        """Take changed choices and ask for their plan (`soon`: after the delay, for steps and ticks in a row).
+
+        A strategy given (one the user chose, also the one shown) is never replaced by the job's.
+        """
+        if "strategy" in changes:
+            self._state.strategy_pending = False
         form = replace(self.form, **changes)
         if form == self.form:
             return
         if form.strategy != self.form.strategy:
             self.export.clear()
-            self._state.strategy_pending = False
         self.form = form
         self._state.edited = True
         self.reload(batch=False, soon=soon)

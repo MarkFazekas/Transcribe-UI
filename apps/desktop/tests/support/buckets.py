@@ -102,11 +102,16 @@ type _ClientKey = tuple[str, str, str, ClientLimits]
 
 
 class _ClientCache:
-    """R2 clients of the interruption tests, by connection settings (the upload's worker threads share it)."""
+    """R2 clients of the interruption tests, by connection settings; one cache per test process.
+
+    Requests may ask for a client on several threads at once, so the clients are read and built
+    under the lock; a client itself is then shared as the app shares its own (boto3 clients are
+    thread-safe).
+    """
 
     def __init__(self) -> None:
         """Start empty."""
-        self.clients: dict[_ClientKey, S3Client] = {}
+        self._clients: dict[_ClientKey, S3Client] = {}
         self._lock = threading.Lock()
 
     def __call__(self, credentials: R2Credentials, limits: ClientLimits) -> "S3Client":
@@ -118,9 +123,9 @@ class _ClientCache:
             limits,
         )
         with self._lock:
-            if key not in self.clients:
-                self.clients[key] = r2_client(credentials, limits)
-            return self.clients[key]
+            if key not in self._clients:
+                self._clients[key] = r2_client(credentials, limits)
+            return self._clients[key]
 
 
 # The shared clients.

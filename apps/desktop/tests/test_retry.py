@@ -223,6 +223,8 @@ def test_retry_interrupted_at_every_call_resumes(
     """A kill before or after any R2 call: repeating the request finishes the one retry batch."""
     fired = 0
     with moto_bucket():
+        # `seed_world` gives the items fixed ids and draws none, so the ids a copy draws (its id
+        # source restarts from the seed, `Template.copy`) cannot repeat one of the template's.
         template = Template.prepare(tmp_path / TEMPLATE, TEMPLATE, seed_world)
         for at in itertools.count(1):
             if not _killed_then_resumed(template, tmp_path, monkeypatch, Tripwire(at=at, after=after)):
