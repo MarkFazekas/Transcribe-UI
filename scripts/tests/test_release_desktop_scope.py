@@ -201,6 +201,7 @@ def pull_request_builds(paths: Sequence[str]) -> list[bool]:
     completed = subprocess.run(
         [_bash(), "-e", "-c", f"{relevant_function()}{RELEVANT_LOOP}"],
         input="".join(f"{path}\n" for path in paths),
+        env=clean_environment(),
         capture_output=True,
         text=True,
         encoding=ENCODING,
@@ -268,12 +269,13 @@ def test_push_covers_pull_request() -> None:
     assert not uncovered
 
 
-def git_environment() -> dict[str, str]:
+def clean_environment() -> dict[str, str]:
     """Return this process's environment without any `GIT_*` variable, and without user or system git config.
 
-    A git hook running the tests sets `GIT_DIR`, `GIT_INDEX_FILE` or `GIT_WORK_TREE`, which would
-    point the temporary repository's git commands at the real one. Without the config files the
-    defaults of git apply (`core.quotePath` among them).
+    Every subprocess of these tests runs with it. A git hook running the tests sets `GIT_DIR`,
+    `GIT_INDEX_FILE` or `GIT_WORK_TREE`, which would point the temporary repository's git commands
+    at the real one. Without the config files the defaults of git apply (`core.quotePath` among
+    them).
     """
     environment = {name: setting for name, setting in os.environ.items() if not name.startswith("GIT_")}
     return {**environment, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
@@ -283,7 +285,7 @@ def _git(repo: Path, *arguments: str) -> None:
     git = shutil.which("git")
     assert git is not None, "the scope tests need git"
     # A fixed identity; the commit is not signed.
-    environment = git_environment()
+    environment = clean_environment()
     subprocess.run(
         [git, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *arguments],
         cwd=repo,
@@ -322,7 +324,7 @@ def test_the_decide_step(tmp_path: Path, event: str, forced: str, changed: str, 
     _commit(repo, changed)
     output = tmp_path / "output"
     environment = {
-        **git_environment(),
+        **clean_environment(),
         "EVENT": event,
         "FORCED": forced,
         "GITHUB_OUTPUT": str(output),

@@ -29,6 +29,9 @@ SLOW_TEST_SLEEP_S = 0.05
 PYTEST_TIMEOUT_S = 120
 # The exit code of argparse for a usage error.
 USAGE_ERROR = 2
+# The target a split CI leg runs, and the arguments of its second shard.
+DESKTOP_NAME = "desktop"
+SPLIT_LEG = ("--split", "2/2", "--only", "test", DESKTOP_NAME)
 
 
 def _arguments(monkeypatch: pytest.MonkeyPatch, *argv: str) -> argparse.Namespace:
@@ -55,8 +58,38 @@ def test_contradicting_options_are_refused(monkeypatch: pytest.MonkeyPatch, argv
 
 def test_split_runs_one_shard_of_one_suite(monkeypatch: pytest.MonkeyPatch) -> None:
     """`--split N/M --only test <target>` is what a split CI leg runs."""
-    args = _arguments(monkeypatch, "--split", "2/2", "--only", "test", "desktop")
+    args = _arguments(monkeypatch, *SPLIT_LEG)
     assert (args.split, args.parts) == (check.Split(2, 2), frozenset((check.Part.TEST,)))
+
+
+class RecordedOptions:
+    """Stands in for `run_target`: records the options of each call; every step passes."""
+
+    def __init__(self) -> None:
+        """Start without calls."""
+        self.received: list[dict[str, object]] = []
+
+    def __call__(self, target: check.Target, **options: object) -> check.TargetOutcome:
+        """Record the options and pass."""
+        self.received.append(options)
+        return _outcome(target, 0)
+
+
+# A target whose tests run on xdist workers unless `--serial` is given.
+DESKTOP = check.Target(DESKTOP_NAME, (DESKTOP_NAME,), ("desktop/src",), "desktop/tests")
+
+
+@pytest.mark.parametrize(("serial", "xdist"), [((), check.PARALLEL_ARGS), (("--serial",), ())])
+def test_a_split_leg_reaches_its_target(
+    monkeypatch: pytest.MonkeyPatch, serial: tuple[str, ...], xdist: tuple[str, ...]
+) -> None:
+    """`--split` reaches `run_target` with the shard; `--serial` with it runs the shard without xdist workers."""
+    recorded = RecordedOptions()
+    monkeypatch.setattr(check, "discover_targets", lambda: [DESKTOP])
+    monkeypatch.setattr(check, "run_target", recorded)
+    monkeypatch.setattr(sys, "argv", ["check.py", *serial, *SPLIT_LEG])
+    assert check.main() == 0
+    assert [(options["split"], options["xdist"]) for options in recorded.received] == [(check.Split(2, 2), xdist)]
 
 
 def _outcome(target: check.Target, returncode: int) -> check.TargetOutcome:
