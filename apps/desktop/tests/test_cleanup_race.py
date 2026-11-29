@@ -106,7 +106,9 @@ def test_cleanup_waiting_for_a_launch_sees_its_run(ready: RunsWorld) -> None:
     assert reached.wait(THREAD_TIMEOUT_S)
     cleanup = send(ready, confirmed("everything"), waiting)
     launched = launch.join()
-    # The rest of the launch may outlast the cleanup's bounded wait on a slow machine.
+    # The rest of the launch may outlast the cleanup's bounded wait on a slow machine. The first
+    # attempt already proved the wait (its token was asked, asserted below), so the resend needs
+    # no waiting token.
     if error_code(cleanup) == "runs_busy":
         cleanup = send(ready, confirmed("everything"))
     # The cleanup waited for the launch's runs lock (its first question to its token).

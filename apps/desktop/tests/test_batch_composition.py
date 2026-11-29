@@ -39,6 +39,8 @@ CAREFUL = "careful"
 # Languages of the batch.
 EN = "en"
 HU = "hu"
+# The podcast's path in other case and with Windows' separators.
+PODCAST_RESPELLED = f"{MEDIA_ROOT}\\AUDIO\\{PODCAST.upper()}"
 # The podcast's own languages (`item_languages`).
 PODCAST_LANGUAGES = MappingProxyType({"path": f"{MEDIA_ROOT}/Audio/{PODCAST}", "languages": (EN,)})
 
@@ -111,6 +113,16 @@ def test_careful_choices_make_careful_jobs(batch_leg: Leg) -> None:
     assert _stored(batch_leg).careful
 
 
+def _windows_leg(tmp_path: Path) -> Leg:
+    """Return a batch leg on Windows' path rule (both separators, names in any case); close it."""
+    return Leg.create(tmp_path / "leg", None, build_batch_tree, windows_batch_ports)
+
+
+def _languages(leg: Leg) -> dict[str, list[str]]:
+    """Return each file's job languages, by file name."""
+    return {member["name"]: [job["language"] for job in member["jobs"]] for member in _batch(leg)["items"]}
+
+
 def _no_spec(root: str) -> ScanSpec:
     """A job with a stored composition reopens with its own scan, never the settings' one."""
     pytest.fail(f"a stored composition was expected, not the settings' scan of {root}")
@@ -122,16 +134,26 @@ def test_reopened_languages_keep_the_scan_spelling(tmp_path: Path) -> None:
     "Edit selection" matches the reopened entries to the scanned files exactly, so they are
     stored as the scan spells the files.
     """
-    respelled = f"{MEDIA_ROOT}\\AUDIO\\{PODCAST.upper()}"
-    own = [{"path": respelled, "languages": [EN]}]
-    with closing(Leg.create(tmp_path / "leg", None, build_batch_tree, windows_batch_ports)) as leg:
+    own = [{"path": PODCAST_RESPELLED, "languages": [EN]}]
+    with closing(_windows_leg(tmp_path)) as leg:
         run_ok(leg, create_request(HU, item_languages=own))
         detail = BatchDetail.model_validate(_batch(leg))
         podcast = _item_path(leg, PODCAST)
     job = reopened(detail, _no_spec)
     targets = TargetModel(lambda: None)
     targets.reset(job.languages, job.own)
-    assert (podcast == respelled, targets.of(podcast)) == (False, (EN,))
+    assert (podcast == PODCAST_RESPELLED, targets.of(podcast)) == (False, (EN,))
+
+
+def test_the_later_of_two_spellings_wins(tmp_path: Path) -> None:
+    """Two `item_languages` entries naming one file in other case (Windows): the later one counts, stored once."""
+    own = [dict(PODCAST_LANGUAGES), {"path": PODCAST_RESPELLED, "languages": [EN, HU]}]
+    with closing(_windows_leg(tmp_path)) as leg:
+        run_ok(leg, create_request(HU, item_languages=own))
+        jobs = _languages(leg)[PODCAST]
+        stored = [(entry.path, entry.languages) for entry in _stored(leg).item_languages]
+        podcast = _item_path(leg, PODCAST)
+    assert (jobs, stored) == ([EN, HU], [(podcast, (EN, HU))])
 
 
 def test_delete_asks_then_deletes(batch_leg: Leg) -> None:

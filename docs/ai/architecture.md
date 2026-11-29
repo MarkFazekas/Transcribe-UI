@@ -374,16 +374,18 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     its floor: its title's text with the header's margins and one character, or its whole
     natural width for a column of buttons, tick boxes or icons (looked for in its first
     `FIT_SAMPLE_ROWS` rows). The floors are kept as measured: a dragged column, which
-    `size_columns` leaves alone, keeps the floor of its last measure (or, never measured, the
-    floor of its width then), so a drag below the floor lowers it only while that drag lasts.
-    The style decides a cell's width (the windows11 style pads every cell; the job page's 32
-    long paths overflowed a 1000 px window on Windows CI with widths sized to contents), so only
-    a view too narrow for the floors scrolls sideways. A fit never nests: a viewport resized by
-    its own writes (a scroll bar appearing) makes the running fit fit again (at most
-    `FIT_PASSES` times), and the fitter's own writes are never taken for drags; still unsettled
-    after those passes, it fits once more in the next event loop pass (one pending at a time,
-    none scheduled by that one: a layout that never settles keeps its sideways scroll bar). No
-    fit runs while `size_columns` measures (the fit after it does).
+    `size_columns` leaves alone, keeps the floor of its last measure, so a drag below the floor
+    lowers it only while that drag lasts; a dragged column never measured (dragged before its
+    first fill) takes its width at the fill as its floor if it shows buttons, tick boxes or
+    icons, else the smaller of that width and its title's width. The style decides a cell's
+    width (the windows11 style pads every cell; the job page's 32 long paths overflowed a
+    1000 px window on Windows CI with widths sized to contents), so only a view too narrow for the
+    floors scrolls sideways. A fit never nests: a viewport resized by its own writes (a scroll
+    bar appearing) makes the running fit fit again (at most `FIT_PASSES` times), and the
+    fitter's own writes are never taken for drags; still unsettled after those passes, it fits
+    once more in the next event loop pass (one pending at a time, none scheduled by that one: a
+    layout that never settles keeps its sideways scroll bar). No fit runs while `size_columns`
+    measures (the fit after it does).
   - Text: paths and file names are elided in the middle (`ElidingDelegate`); any cell whose
     text does not fit shows it in full as its tooltip (as plain text, so a name like
     `<b>x</b>.mp4` shows literally; tied to the cell's rectangle, so it hides when the mouse
