@@ -39,6 +39,7 @@ codecs
 codeload
 codesign
 coeng
+combobox
 copyfile
 copytree
 crb
@@ -116,6 +117,7 @@ fullmatch
 fullwidth
 func
 gc
+getbasetemp
 geteuid
 getframerate
 getmembers
@@ -212,6 +214,7 @@ mako
 manylinux
 matroska
 maxsplit
+menubuttonindicator
 metavar
 mingw
 minimalegl
@@ -294,6 +297,7 @@ q29
 q30
 q32
 q33
+qapp
 qpa
 qs
 qt
@@ -364,6 +368,7 @@ taskkill
 tmp
 tokenizer
 tomllib
+toolbutton
 tooltip
 tracebacks
 traversable

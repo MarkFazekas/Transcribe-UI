@@ -12,7 +12,6 @@ events and exit code); both flows must draw the same ids and send each step at t
 import time
 from collections.abc import Iterator
 from contextlib import closing
-from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
@@ -23,7 +22,6 @@ from support.cloud import ManualTimers
 from support.credentials import moto_bucket
 from support.end_to_end import EN, HU, STEPS, golden_bytes, golden_name
 from support.flow_steps import GuiFlow, drive
-from support.gated import DRAIN_MS
 from support.gui_flow import (
     FlowRecorder,
     Sent,
@@ -36,15 +34,13 @@ from support.gui_flow import (
 )
 from support.launch_legs import LaunchLegs
 from support.parity import Exchange
-from support.selection_window import settled, settled_window
+from support.selection_window import settled_and_closed, settled_window
 from support.upload import build_upload_tree
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.classes import GetSettingsRequest, GetSettingsResponse, UpdateSettingsRequest
 from transcribe_ui.api.ports import Ports
 from transcribe_ui.gui import areas
-from transcribe_ui.gui.bridge import QtExecutor
 from transcribe_ui.gui.cloud.install import install_cloud
-from transcribe_ui.gui.shell import MainWindow
 
 # Prefix of the GUI leg's bucket, apart from the replay's legs in the same moto mock.
 GUI_BUCKET_PREFIX = "transcribe-gui-"
@@ -64,28 +60,6 @@ def _english_first(ports: Ports) -> None:
     settings = loaded.settings.model_copy(update={"enabled_languages": (EN, HU, *others)})
     stored = backend.execute(UpdateSettingsRequest(action="update_settings", settings=settings))
     assert stored.status == "ok", stored
-
-
-@dataclass
-class _Closing:
-    """Closes an executor when the block ends, however it ends: queued calls cancelled, its pool threads ended."""
-
-    executor: QtExecutor
-
-    def __enter__(self) -> None:
-        """Nothing to do before the block."""
-
-    def __exit__(self, *_exc_info: object) -> None:
-        """Shut the executor down, wait for its threads, close it."""
-        self.executor.shutdown()
-        assert self.executor.wait_for_threads(DRAIN_MS)
-        self.executor.close()
-
-
-def _closed(qtbot: QtBot, window: MainWindow) -> None:
-    """Wait for every call, then close the window's executor (also when the wait fails)."""
-    with _Closing(window.context.executor):
-        settled(qtbot, window)
 
 
 @pytest.fixture
@@ -109,7 +83,7 @@ def flow(qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Itera
             recorder.attach(Backend(recorder.wrap(ports)))
             window = settled_window(qtbot, recorder, tmp_path / "log")
             yield GuiFlow(window, recorder, legs, root, timers)
-            _closed(qtbot, window)
+            settled_and_closed(qtbot, window)
 
 
 def _assert_goldens(matched: list[Sent], replayed: list[Exchange], root: Path) -> None:

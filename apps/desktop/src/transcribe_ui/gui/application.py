@@ -7,7 +7,7 @@ from PySide6.QtCore import QEvent, Signal
 from PySide6.QtWidgets import QApplication
 
 from transcribe_ui.api.classes import AppearanceChoice
-from transcribe_ui.gui.appearance import Appearance
+from transcribe_ui.gui.appearance import AccentSource, Appearance, platform_accent
 from transcribe_ui.gui.constants import QT_APPLICATION_ARGUMENTS
 from transcribe_ui.gui.icon import app_icon
 
@@ -41,10 +41,13 @@ def application() -> QApplication:
     return app
 
 
-def use_appearance(choice: AppearanceChoice, stack: ExitStack) -> Appearance:
-    """Paint the application in `choice`'s scheme and tint until `stack` closes (then the platform's own again)."""
+def use_appearance(choice: AppearanceChoice, stack: ExitStack, accent: AccentSource = platform_accent) -> Appearance:
+    """Paint the application in `choice`'s scheme and tint until `stack` closes (then the platform's own again).
+
+    `accent` picks the accent colour (the platform's; the README's screenshots: a fixed one).
+    """
     app = application()
-    appearance = Appearance(app)
+    appearance = Appearance(app, accent)
     # Tests run several GUIs in one process: each gives the platform its palette back.
     stack.callback(appearance.close)
     if isinstance(app, GuiApplication):
