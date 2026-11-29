@@ -260,6 +260,11 @@ the log does not say [?].
     [I] An image read from `docker-daemon:` has uncompressed layers, so skopeo compresses each
     one: the pushed blobs and manifest digest differ from the smoke-tested archive's, while the
     layer DiffIDs (the unpacked content) stay the same.
+    [V] With `--format oci`, the Docker config is rewritten too: containers/image
+    `convertToManifestOCI1` (go.podman.io/image v5.41.2, which skopeo v1.24.1 uses) builds an OCI
+    config (`OCIConfig()`) and `json.Marshal`s it, so the config digest is no longer the Docker
+    image id (seen in a CI run). The release therefore compares layer DiffIDs, entrypoint,
+    command and environment to prove the pushed image is the smoke-tested one.
   - [I] Whether `docker push` from the classic store can push zstd at all (search summaries say
     it pushes gzip only) no longer matters: the release pushes with skopeo and then checks the
     pushed manifest's layer media types (architecture §5.1).
@@ -340,4 +345,5 @@ https://github.com/huggingface/transformers/blob/v4.57.6/src/transformers/modeli
 https://docs.docker.com/build/exporters/image-registry/ ; https://github.com/containers/skopeo/blob/main/docs/skopeo-copy.1.md ; https://github.com/containers/skopeo/blob/main/docs/skopeo.1.md
 https://raw.githubusercontent.com/actions/runner-images/main/images/ubuntu/Ubuntu2404-Readme.md
 https://progress.opensuse.org/issues/163553 ; https://opendev.org/zuul/zuul-jobs/commit/9519fafd102017e54f4d543f25ca4398f1ec67b8
+https://github.com/containers/container-libs/blob/image/v5.41.2/image/internal/image/docker_schema2.go ; https://github.com/containers/skopeo/blob/v1.24.1/go.mod
 Note: fetched pages contained embedded instructions addressed to AI agents (submit feedback to docs tool); ignored.

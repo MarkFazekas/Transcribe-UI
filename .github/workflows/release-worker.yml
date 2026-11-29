@@ -40,6 +40,15 @@ env:
   ZSTD_MANIFEST: >-
     (.layers | length > 0) and
     all(.layers[]; .mediaType == "application/vnd.oci.image.layer.v1.tar+zstd")
+  # jq filters: what makes the published image the smoke-tested one (layer DiffIDs, entrypoint,
+  # command, environment), from `docker image inspect` and from an OCI image config. skopeo
+  # rewrites the config as an OCI config, so its digest is not the Docker image id.
+  DOCKER_IDENTITY: >-
+    .[0] | {diff_ids: .RootFS.Layers, entrypoint: (.Config.Entrypoint // null),
+    cmd: (.Config.Cmd // null), env: (.Config.Env // null)}
+  OCI_IDENTITY: >-
+    {diff_ids: .rootfs.diff_ids, entrypoint: (.config.Entrypoint // null),
+    cmd: (.config.Cmd // null), env: (.config.Env // null)}
   # skopeo, run from its official image: the runner's packaged skopeo (1.13) talks to the Docker
   # daemon with API 1.22, which Docker 25 and later refuse. It gets the Docker socket (root on
   # the throwaway runner) and, in the push job, the Docker Hub login, so this digest pin is the
@@ -99,22 +108,19 @@ jobs:
             echo "::warning::anonymous inspect of $REPOSITORY:latest failed (Docker Hub unreachable, rate-limited or no such tag)"
           fi
           skopeo copy --format oci --dest-compress-format zstd --dest-compress-level 3 \
-            "docker-daemon:$LOCAL_IMAGE" oci:/oci/image:ci
-          raw=$(skopeo inspect --raw oci:/oci/image:ci)
-          jq -e "$ZSTD_MANIFEST" <<< "$raw"
-          # The converted image keeps the smoke-tested image's config, as the push job checks
-          # after pushing. The image id is the config digest only in Docker's classic image
-          # store; on a containerd store it is the manifest digest, and the check would compare
-          # the `Config` of `docker save`'s manifest.json (or the DiffIDs) instead.
-          driver=$(docker info --format '{{.Driver}}')
-          if [ "$driver" != overlay2 ]; then
-            echo "Docker uses the $driver storage driver, not the classic overlay2 store: the image id is not the config digest; adapt this check and the push job's"
-            exit 1
-          fi
-          want=$(docker image inspect --format '{{.Id}}' "$LOCAL_IMAGE")
-          got=$(jq -r .config.digest <<< "$raw")
-          [[ "$want" =~ ^sha256:[0-9a-f]{64}$ ]]
-          test "$got" = "$want"
+            "docker-daemon:$LOCAL_IMAGE" oci:/oci/image:ci || { echo "the zstd conversion failed" >&2; exit 1; }
+          raw=$(skopeo inspect --raw oci:/oci/image:ci) || { echo "reading the converted manifest failed" >&2; exit 1; }
+          jq -e "$ZSTD_MANIFEST" <<< "$raw" > /dev/null \
+            || { echo "the converted manifest does not have only zstd layers" >&2; exit 1; }
+          # The converted image is the smoke-tested one, as the push job checks after pushing.
+          want=$(docker image inspect "$LOCAL_IMAGE" | jq -c "$DOCKER_IDENTITY") \
+            || { echo "docker image inspect $LOCAL_IMAGE failed" >&2; exit 1; }
+          jq -e '.diff_ids | length > 0' <<< "$want" > /dev/null \
+            || { echo "no layer DiffIDs for $LOCAL_IMAGE" >&2; exit 1; }
+          got=$(skopeo inspect --config oci:/oci/image:ci | jq -c "$OCI_IDENTITY") \
+            || { echo "reading the converted config failed" >&2; exit 1; }
+          [ "$got" = "$want" ] \
+            || { echo "the converted image differs from the smoke-tested one: $got vs $want" >&2; exit 1; }
           sudo rm -rf "$RUNNER_TEMP/oci" "$RUNNER_TEMP/auth.json"
           df -h /
       - id: meta
@@ -174,23 +180,21 @@ jobs:
               -v "$HOME/.docker/config.json:/auth.json:ro" -e REGISTRY_AUTH_FILE=/auth.json \
               "$SKOPEO_IMAGE" "$@"
           }
-          # The image id is the config digest in Docker's classic image store (see the build job's
-          # check for a containerd store).
-          image_id=$(docker image inspect --format '{{.Id}}' "$LOCAL_IMAGE")
-          if [[ ! "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "no image id for $LOCAL_IMAGE"
-            exit 1
-          fi
+          want=$(docker image inspect "$LOCAL_IMAGE" | jq -c "$DOCKER_IDENTITY") \
+            || { echo "docker image inspect $LOCAL_IMAGE failed" >&2; exit 1; }
+          jq -e '.diff_ids | length > 0' <<< "$want" > /dev/null \
+            || { echo "no layer DiffIDs for $LOCAL_IMAGE" >&2; exit 1; }
           # checked_digest TAG: print the tag's manifest digest after checking that the manifest
-          # has only zstd layers and the smoke-tested image's config.
+          # has only zstd layers and the image is the smoke-tested one.
           checked_digest() {
-            local ref="docker://docker.io/$REPOSITORY:$1" raw digest
+            local ref="docker://docker.io/$REPOSITORY:$1" raw config digest
             raw=$(skopeo inspect --raw "$ref") || { echo "$1: skopeo inspect failed" >&2; return 1; }
             if ! jq -e "$ZSTD_MANIFEST" <<< "$raw" > /dev/null; then
               echo "$1: the pushed manifest does not have only zstd layers" >&2
               return 1
             fi
-            if [ "$(jq -r .config.digest <<< "$raw")" != "$image_id" ]; then
+            config=$(skopeo inspect --config "$ref") || { echo "$1: skopeo inspect failed" >&2; return 1; }
+            if [ "$(jq -c "$OCI_IDENTITY" <<< "$config")" != "$want" ]; then
               echo "$1: the pushed image is not the smoke-tested one" >&2
               return 1
             fi
@@ -204,19 +208,20 @@ jobs:
           first="docker://docker.io/$REPOSITORY:sha-$SHORT_SHA"
           df -h /
           skopeo copy --format oci --dest-compress-format zstd --dest-compress-level 3 \
-            "docker-daemon:$LOCAL_IMAGE" "$first"
+            "docker-daemon:$LOCAL_IMAGE" "$first" || { echo "pushing sha-$SHORT_SHA failed" >&2; exit 1; }
           df -h /
-          digest=$(checked_digest "sha-$SHORT_SHA")
+          digest=$(checked_digest "sha-$SHORT_SHA") || { echo "sha-$SHORT_SHA failed its check" >&2; exit 1; }
           digests=("$digest")
           for tag in "schema-$SCHEMA_MAJOR" latest; do
-            skopeo copy --preserve-digests "$first" "docker://docker.io/$REPOSITORY:$tag"
+            skopeo copy --preserve-digests "$first" "docker://docker.io/$REPOSITORY:$tag" \
+              || { echo "copying to $tag failed" >&2; exit 1; }
           done
           for tag in "schema-$SCHEMA_MAJOR" latest; do
-            digest=$(checked_digest "$tag")
+            digest=$(checked_digest "$tag") || { echo "$tag failed its check" >&2; exit 1; }
             digests+=("$digest")
           done
           printf '%s\n' "${digests[@]}"
           if [ "${#digests[@]}" != 3 ] || [ "$(printf '%s\n' "${digests[@]}" | sort -u | wc -l)" != 1 ]; then
-            echo "the tags point to different manifests"
+            echo "the tags point to different manifests" >&2
             exit 1
           fi
