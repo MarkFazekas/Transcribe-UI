@@ -27,7 +27,7 @@ from transcribe_ui.i18n.catalog import tr
 
 
 class MainWindow(QMainWindow):
-    """Left navigation of the four pages (Q33), the page area and the activity panel."""
+    """Left navigation of the four pages (Q33), the page area, the activity panel and the step bar at the bottom."""
 
     def __init__(self, context: GuiContext) -> None:
         """Build the shell with a placeholder per page."""
@@ -40,7 +40,11 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(central)
         layout.addWidget(self.pages, 1)
         layout.addWidget(self.activity_panel)
+        # The step header of the page shown, across the window's full width at its bottom.
+        layout.addWidget(self.pages.step_bar)
         self.setCentralWidget(central)
+        # Usable at its least size: the pages scroll below their own size (`pages.scrolled`).
+        self.setMinimumSize(*constants.MINIMUM_WINDOW_SIZE)
         self.closing = CloseGuard(self, context.executor, context.quit_now, self._run_active)
         self.dialog: ErrorDialog | ConfirmationDialog | None = None
         self._handled: set[str] = set()
@@ -67,7 +71,7 @@ class MainWindow(QMainWindow):
 
         Its fix opens a page, or (`app_busy`) calls `retry` and probes the lock.
         """
-        fix = partial(self._apply_fix, retry)
+        fix = partial(_apply_fix, self.context, retry)
         dialog = ErrorDialog(view, self.context.log_dir, fix, over or self)
         self.dialog = dialog
         dialog.open()
@@ -86,6 +90,15 @@ class MainWindow(QMainWindow):
         return self.context.executor.pending() > 0
 
     @override
+    def focusNextPrevChild(self, forward: bool) -> bool:
+        """Move the focus for Tab or Shift+Tab, the page's controls chained with its Back and Next first.
+
+        Every Tab inside the window reaches here; a page may have built controls since the last one.
+        """
+        self.pages.step_bar.order_tabs()
+        return super().focusNextPrevChild(forward)
+
+    @override
     def closeEvent(self, event: QCloseEvent) -> None:
         """Close at once when nothing is in flight; otherwise ask (Q30), stop the calls and wait."""
         if self.closing.allows_close():
@@ -101,20 +114,46 @@ class MainWindow(QMainWindow):
         if signal_name not in self._handled:
             self.statusBar().showMessage(tr("Not available yet."), constants.STATUS_MESSAGE_MS)
 
-    def _apply_fix(self, retry: Callable[[], object] | None, fix: Fix) -> None:
-        signals = self.context.signals
-        if fix.kind == "accounts":
-            signals.open_settings.emit(constants.SECTION_ACCOUNTS)
-        elif fix.kind == "cloud_setup":
-            signals.open_settings.emit(constants.SECTION_CLOUD_SETUP)
-        elif fix.kind == "open_batch":
-            signals.open_job.emit(fix.argument)
-        else:
-            # `app_busy`: re-send the failed request (if any) and probe the writer lock, so the
-            # lock notice also learns when the other process has let go.
-            if retry is not None:
-                retry()
-            self.context.lock.retry()
+
+def _apply_fix(context: GuiContext, retry: Callable[[], object] | None, fix: Fix) -> None:
+    """Carry out the fix of an error dialog: open a page or a job, or (`app_busy`) retry."""
+    signals = context.signals
+    if fix.kind == "accounts":
+        signals.open_settings.emit(constants.SECTION_ACCOUNTS)
+    elif fix.kind == "cloud_setup":
+        signals.open_settings.emit(constants.SECTION_CLOUD_SETUP)
+    elif fix.kind == "open_batch":
+        signals.open_job.emit(fix.argument)
+    else:
+        # `app_busy`: re-send the failed request (if any) and probe the writer lock, so the
+        # lock notice also learns when the other process has let go.
+        if retry is not None:
+            retry()
+        context.lock.retry()
+
+
+def _opening_side(index: int, room: int) -> int:
+    inside = room - constants.WINDOW_FRAME_ROOM[index]
+    fitting = min(constants.DEFAULT_WINDOW_SIZE[index], inside)
+    return max(fitting, constants.MINIMUM_WINDOW_SIZE[index])
+
+
+def opening_size(available: tuple[int, int]) -> tuple[int, int]:
+    """Return the size the window opens at on a screen with `available` room (width, height), in pixels.
+
+    `DEFAULT_WINDOW_SIZE`, smaller where the screen leaves less (its frame and title bar get
+    `WINDOW_FRAME_ROOM`), never below `MINIMUM_WINDOW_SIZE`.
+    """
+    width, height = available
+    return _opening_side(0, width), _opening_side(1, height)
+
+
+def show_on_screen(window: QWidget) -> None:
+    """Show the window at its opening size on its screen (`opening_size`)."""
+    room = window.screen().availableGeometry()
+    width, height = opening_size((room.width(), room.height()))
+    window.resize(width, height)
+    window.show()
 
 
 def _connect_navigation(window: MainWindow) -> None:

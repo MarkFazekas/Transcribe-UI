@@ -1237,6 +1237,11 @@ msgstr[1] "{batch_id} feladat: {count} fájl visszakerült az ellenőrzéshez."
 msgid "Job {batch_id}: {status}"
 msgstr "{batch_id} feladat: {status}"
 
+#: src/transcribe_ui/gui/navigation/job_entry.py
+#, python-brace-format
+msgid "Job {name}"
+msgstr "{name} feladat"
+
 #: src/transcribe_ui/gui/texts.py
 msgid "Jobs"
 msgstr "Feladatok"

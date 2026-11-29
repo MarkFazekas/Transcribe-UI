@@ -32,7 +32,10 @@ if TYPE_CHECKING:
 
 
 class ReviewHeader(QWidget):
-    """Back to the job, the step header (Next once the upload is done), the title and a load error."""
+    """Back to the job, the title and a load error; the step header (Next once the upload is done) for the step bar.
+
+    The step header is shown in the window's step bar (`gui/steps/dock.py`), not in this header.
+    """
 
     def __init__(self, model: ReviewModel, parent: QWidget) -> None:
         """Bind to `model`."""
@@ -48,7 +51,6 @@ class ReviewHeader(QWidget):
         line.addWidget(self.back_button)
         line.addWidget(self.title, 1)
         layout.addLayout(line)
-        layout.addWidget(self.steps)
         layout.addWidget(self.banner)
 
     def refresh(self) -> None:

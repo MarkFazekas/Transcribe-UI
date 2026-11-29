@@ -1,0 +1,225 @@
+"""The open job's indented entry below Jobs in the navigation (plan m8 M8.12).
+
+The window runs offscreen over the seeded scenarios. The open job is an entry below Jobs, painted
+further in than the pages' entries in the light and the dark scheme, never wider than the list.
+It shows the job's name (M8.13), follows the job shown (another job, the review) and a rename,
+the arrow keys reach it, and a deliberate choice of Jobs (a click or Enter), All jobs and a
+deleted job remove it.
+"""
+
+from collections.abc import Iterator
+from contextlib import ExitStack
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import QRect, Qt
+from PySide6.QtGui import QColor, QImage
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QListWidget, QPushButton, QStyle
+from pytestqt.qtbot import QtBot
+
+from support.actions import scenario_batch_id
+from support.flow_window import navigate
+from support.gated import wait_for
+from support.step_window import resize_window, scenario_window
+from transcribe_ui.api.classes import AppearanceChoice, AppearanceSetting
+from transcribe_ui.gui.application import use_appearance
+from transcribe_ui.gui.constants import FALLBACK_ACCENT, MINIMUM_WINDOW_SIZE, PAGE_CLOUD, PAGE_JOBS
+from transcribe_ui.gui.dialogs import ConfirmationDialog
+from transcribe_ui.gui.jobs.view import JobsPage
+from transcribe_ui.gui.shell import MainWindow
+
+# A job at step 3 (Transcription).
+READY = "ready"
+# A job whose next step is the review (step 2).
+REVIEWING = "reviewing_open"
+# A job that can be deleted.
+COMPOSING = "composing"
+# The pages' entries in the navigation.
+PAGE_TITLES = ("New job", "Jobs", "Cloud", "Settings")
+# Entries without a job open.
+PAGE_ENTRIES = len(PAGE_TITLES)
+# A name too long for the navigation at the window's least size.
+LONG_NAME = "Lectures of the autumn term, recorded in the big hall"
+# Rows of Jobs' own entry and of the open job's entry (below it).
+JOBS_ROW = 1
+JOB_ROW = 2
+
+
+@pytest.fixture
+def window(qtbot: QtBot, tmp_path: Path) -> Iterator[MainWindow]:
+    """Return the window over the seeded scenarios (`support.step_window.scenario_window`)."""
+    with scenario_window(qtbot, tmp_path) as shown:
+        yield shown
+
+
+def _open(qtbot: QtBot, window: MainWindow, name: str) -> JobsPage:
+    jobs = window.pages.page(PAGE_JOBS)
+    assert isinstance(jobs, JobsPage)
+    batch_id = scenario_batch_id(name)
+    window.context.signals.open_job.emit(batch_id)
+    model = jobs.page_view.model
+    wait_for(qtbot, lambda: model.batch_id == batch_id and model.header is not None)
+    return jobs
+
+
+def _name(jobs: JobsPage) -> str:
+    """Return the name of the job the job page loaded (the backend's)."""
+    header = jobs.page_view.model.header
+    assert header is not None
+    return header.name
+
+
+def _titles(navigation: QListWidget) -> tuple[str, ...]:
+    return tuple(navigation.item(row).text() for row in range(navigation.count()))
+
+
+def _background(image: QImage, box: QRect) -> QColor:
+    """Return the colour at the right end of a row of the list (where no text reaches)."""
+    return image.pixelColor(box.right() - 1, box.center().y())
+
+
+def _leading_edge(image: QImage, box: QRect, background: QColor) -> int:
+    """Return the first column of a row, from its left, that is not the list's background."""
+    for column in range(box.left(), box.right()):
+        for line in range(box.top(), box.bottom() + 1):
+            if image.pixelColor(column, line) != background:
+                return column
+    return box.right()
+
+
+def _edges(navigation: QListWidget) -> list[int]:
+    """Return where each row's painting starts (its text, or a selected row's tint)."""
+    image = navigation.viewport().grab().toImage()
+    boxes = [navigation.visualRect(navigation.model().index(row, 0)) for row in range(navigation.count())]
+    background = _background(image, boxes[0])
+    return [_leading_edge(image, box, background) for box in boxes]
+
+
+def _indentation(navigation: QListWidget) -> int:
+    return navigation.style().pixelMetric(QStyle.PixelMetric.PM_TreeViewIndentation, None, navigation)
+
+
+def _themed(scheme: AppearanceSetting, stack: ExitStack) -> None:
+    choice = AppearanceChoice(appearance=scheme, tinted_backgrounds=True)
+    use_appearance(choice, stack, accent=lambda _platform: QColor(FALLBACK_ACCENT))
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_open_job_is_indented_below_jobs(qtbot: QtBot, window: MainWindow, scheme: AppearanceSetting) -> None:
+    """The open job is an entry below Jobs, painted further in than every page's entry, selected or not."""
+    with ExitStack() as stack:
+        _themed(scheme, stack)
+        jobs = _open(qtbot, window, READY)
+        navigation = window.pages.navigation
+        name = _name(jobs)
+        assert (_titles(navigation), name == scenario_batch_id(READY)) == (
+            (*PAGE_TITLES[:2], name, *PAGE_TITLES[2:]),
+            False,
+        )
+        assert (navigation.currentRow(), window.pages.current_page()) == (JOB_ROW, PAGE_JOBS)
+        least = _indentation(navigation) // 2
+        selected = _edges(navigation)
+        navigate(qtbot, window, PAGE_CLOUD)
+        unselected = _edges(navigation)
+    pages = [edge for row, edge in enumerate(unselected) if row != JOB_ROW]
+    # Selected: its tinted background starts further in; not selected: its text does.
+    assert min(selected[JOB_ROW], unselected[JOB_ROW]) >= max(pages) + least
+
+
+def _renamed(qtbot: QtBot, jobs: JobsPage, name: str) -> None:
+    """Rename the open job on its page (as the user does) and wait for its new name."""
+    line = jobs.page_view.header.name
+    line.field.setText(name)
+    line.field.setModified(True)
+    line.rename_button.click()
+    wait_for(qtbot, lambda: _name(jobs) == name)
+
+
+def test_a_long_name_is_elided_without_scrolling(qtbot: QtBot, window: MainWindow) -> None:
+    """The entry follows a rename; in a narrow navigation it is as wide as the list, its tooltip and name whole."""
+    resize_window(qtbot, window, MINIMUM_WINDOW_SIZE)
+    jobs = _open(qtbot, window, READY)
+    _renamed(qtbot, jobs, LONG_NAME)
+    navigation = window.pages.navigation
+    entry = navigation.item(JOB_ROW)
+    wait_for(qtbot, lambda: entry.text() == LONG_NAME)
+    room = navigation.viewport().width()
+    # At the window's least size the name does not fit: it is elided.
+    assert navigation.fontMetrics().horizontalAdvance(entry.text()) + _indentation(navigation) > room
+    width = navigation.visualRect(navigation.model().index(JOB_ROW, 0)).width()
+    assert (width <= room, navigation.horizontalScrollBar().isVisible()) == (True, False)
+    named = (entry.toolTip(), entry.data(Qt.ItemDataRole.AccessibleTextRole))
+    assert named == (f"{LONG_NAME} ({scenario_batch_id(READY)})", f"Job {LONG_NAME}")
+
+
+def test_the_entry_follows_the_job_shown(qtbot: QtBot, window: MainWindow) -> None:
+    """Another job opened over the shown one names the entry; its review keeps the name once it loaded."""
+    jobs = _open(qtbot, window, READY)
+    navigation = window.pages.navigation
+    _open(qtbot, window, REVIEWING)
+    name = _name(jobs)
+    assert (navigation.item(JOB_ROW).text(), navigation.count()) == (name, PAGE_ENTRIES + 1)
+    buttons = jobs.page_view.button_row.buttons
+    buttons["review"].click()
+    wait_for(qtbot, lambda: navigation.item(JOB_ROW).text() == name and not window.busy())
+    assert navigation.currentRow() == JOB_ROW
+
+
+def test_arrow_keys_reach_the_entry_enter_chooses(qtbot: QtBot, window: MainWindow) -> None:
+    """Up to Jobs and Down to the job keep the job open; Enter on Jobs shows the list and removes the entry."""
+    jobs = _open(qtbot, window, READY)
+    navigation = window.pages.navigation
+    navigation.setFocus()
+    QTest.keyClick(navigation, Qt.Key.Key_Up)
+    assert (navigation.currentRow(), jobs.currentWidget(), navigation.count()) == (
+        JOBS_ROW,
+        jobs.page_view,
+        PAGE_ENTRIES + 1,
+    )
+    QTest.keyClick(navigation, Qt.Key.Key_Down)
+    assert navigation.currentRow() == JOB_ROW
+    QTest.keyClick(navigation, Qt.Key.Key_Up)
+    QTest.keyClick(navigation, Qt.Key.Key_Return)
+    assert (jobs.currentWidget(), navigation.count(), navigation.currentRow()) == (
+        jobs.list_view,
+        PAGE_ENTRIES,
+        JOBS_ROW,
+    )
+
+
+def test_clicking_jobs_leaves_the_job_and_its_entry(qtbot: QtBot, window: MainWindow) -> None:
+    """A click on Jobs shows the list and removes the job's entry, also while Jobs is already selected."""
+    jobs = _open(qtbot, window, READY)
+    navigation = window.pages.navigation
+    navigation.setCurrentRow(JOBS_ROW)
+    assert jobs.currentWidget() is jobs.page_view
+    navigate(qtbot, window, PAGE_JOBS)
+    assert (jobs.currentWidget(), navigation.count()) == (jobs.list_view, PAGE_ENTRIES)
+
+
+def test_all_jobs_removes_the_shown_entry(qtbot: QtBot, window: MainWindow) -> None:
+    """Back on Jobs from another page, the job's entry is selected; All jobs removes it."""
+    jobs = _open(qtbot, window, READY)
+    navigation = window.pages.navigation
+    navigate(qtbot, window, PAGE_CLOUD)
+    window.pages.show_page(PAGE_JOBS)
+    page_view = jobs.page_view
+    assert (jobs.currentWidget(), navigation.currentRow()) == (page_view, JOB_ROW)
+    all_jobs = next(button for button in page_view.findChildren(QPushButton) if button.text() == "All jobs")
+    all_jobs.click()
+    assert (navigation.count(), navigation.currentRow()) == (PAGE_ENTRIES, JOBS_ROW)
+
+
+def test_a_deleted_job_loses_its_entry(qtbot: QtBot, window: MainWindow) -> None:
+    """Deleting the shown job (the backend's confirmation, then `open_jobs`) shows the list without the entry."""
+    jobs = _open(qtbot, window, COMPOSING)
+    buttons = jobs.page_view.button_row.buttons
+    buttons["delete"].click()
+    wait_for(qtbot, lambda: isinstance(window.dialog, ConfirmationDialog))
+    dialog = window.dialog
+    assert isinstance(dialog, ConfirmationDialog)
+    dialog.confirm_button.click()
+    navigation = window.pages.navigation
+    wait_for(qtbot, lambda: jobs.currentWidget() is jobs.list_view)
+    assert (navigation.count(), navigation.currentRow()) == (PAGE_ENTRIES, JOBS_ROW)
