@@ -321,3 +321,10 @@ STRETCH_MIN_CHARS: Final = 16
 FIT_SAMPLE_ROWS: Final = 100
 # Most times one fit runs again because its own writes resized the viewport (a scroll bar came or went).
 FIT_PASSES: Final = 3
+# Size the main window opens at, in pixels; smaller on a smaller screen (`shell.opening_size`).
+DEFAULT_WINDOW_SIZE: Final = (1200, 760)
+# Least size of the main window, in pixels: every page stays usable (scrolling below its own
+# size) and the window fits a screen of 1280 by 720 with its frame and the taskbar.
+MINIMUM_WINDOW_SIZE: Final = (800, 560)
+# Room left for the window's frame and title bar when it opens on a small screen, in pixels.
+WINDOW_FRAME_ROOM: Final = (16, 48)

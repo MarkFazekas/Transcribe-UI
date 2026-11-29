@@ -19,7 +19,7 @@ from transcribe_ui.gui.constants import SHUTDOWN_WAIT_MS
 from transcribe_ui.gui.context import ApplyAppearance, build_context
 from transcribe_ui.gui.language import StartLanguages, use_language
 from transcribe_ui.gui.messages import exceptions_to_log, qt_messages_to_log
-from transcribe_ui.gui.shell import MainWindow, build_shell
+from transcribe_ui.gui.shell import MainWindow, build_shell, show_on_screen
 from transcribe_ui.gui.smoke import SmokeTest, smoke_test_requested
 
 logger = logging.getLogger(__name__)
@@ -48,7 +48,7 @@ def _run_window(
     app = application()
     context = build_context(backend, quit_now, languages.system, apply_appearance)
     window = build_shell(context)
-    window.show()
+    show_on_screen(window)
     QTimer.singleShot(0, context.hooks.run)
     if on_window is not None:
         on_window(window)
