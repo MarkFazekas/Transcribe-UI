@@ -154,28 +154,49 @@ def test_every_duplicate_is_deleted() -> None:
 
 
 @dataclass
-class LockingKeyring(DuplicatingKeyring):
-    """A keyring that locks after its first delete (a delete fails part-way through the duplicates)."""
-
-    deletes_left: int = 1
+class LockingDeleteKeyring(MemoryKeyring):
+    """A keyring that deletes the entry and then fails (it locks during the delete)."""
 
     def delete_password(self, service: str, username: str) -> None:
-        """Delete one value while deletes are left, then refuse.
+        """Delete the value, then refuse.
 
         Raises:
-            KeyringLocked: No delete is left.
+            KeyringLocked: Always, after the delete.
         """
-        if self.deletes_left <= 0:
-            raise KeyringLocked(service)
-        self.deletes_left -= 1
         super().delete_password(service, username)
+        raise KeyringLocked(service)
+
+
+@dataclass
+class LockedVault(WinVaultKeyring):
+    """keyring's Windows targets, locked for deletes (nothing is deleted)."""
+
+    def delete_password(self, service: str, username: str) -> None:
+        """Refuse before deleting anything.
+
+        Raises:
+            KeyringLocked: Always.
+        """
+        target = f"{username}@{service}"
+        raise KeyringLocked(target)
 
 
 def test_a_failed_delete_puts_the_old_value_back() -> None:
-    """The keyring locks while the duplicates are deleted: the old value is written back."""
-    keyring = LockingKeyring({(KEYRING_SERVICE, RUNPOD_API_KEY): [CURRENT_KEY, CURRENT_KEY]})
+    """The only entry is deleted, then the keyring fails: the old value is written back."""
+    keyring = LockingDeleteKeyring()
+    keyring.set_password(KEYRING_SERVICE, RUNPOD_API_KEY, CURRENT_KEY)
     store = CredentialStore(lambda: keyring, {})
     with pytest.raises(DomainError) as refused:
         store.store({RUNPOD_API_KEY: NEW_KEY})
     assert refused.value.code == "keyring_failed"
-    assert store.runpod_api_key().get_secret_value() == CURRENT_KEY
+    assert keyring.entries == {(KEYRING_SERVICE, RUNPOD_API_KEY): CURRENT_KEY}
+
+
+def test_nothing_deleted_nothing_written_back() -> None:
+    """A delete that deleted nothing leaves the entry alone: writing it back would add a stale copy."""
+    vault = LockedVault()
+    vault.set_password(KEYRING_SERVICE, RUNPOD_API_KEY, CURRENT_KEY)
+    store = CredentialStore(lambda: vault, {})
+    with pytest.raises(DomainError):
+        store.store({RUNPOD_API_KEY: NEW_KEY})
+    assert vault.targets == {KEYRING_SERVICE: (RUNPOD_API_KEY, CURRENT_KEY)}

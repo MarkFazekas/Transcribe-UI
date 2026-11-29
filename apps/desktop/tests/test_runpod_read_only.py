@@ -267,10 +267,23 @@ def test_a_read_only_deadline_stop_is_recorded(ready: RunsWorld) -> None:
         ERROR_RUNPOD_KEY_READ_ONLY,
         1,
     )
-    probes = _probe_deletes(ready)
-    # The next poll tries the stop again, but does not probe the known read-only key again.
-    assert (refreshed_run(ready, run_id).stop_error, _probe_deletes(ready)) == (ERROR_RUNPOD_KEY_READ_ONLY, probes)
+    probes = _deletes(ready, PROBE_ID)
+    pod_id = str(ready.cloud.api.pods.live()[0]["id"])
+    stops = _deletes(ready, pod_id)
+    assert probes > 0
+    # The next poll tries the stop again (one terminate), but does not probe the known read-only key again.
+    again = refreshed_run(ready, run_id)
+    assert (again.stop_error, _deletes(ready, PROBE_ID), _deletes(ready, pod_id)) == (
+        ERROR_RUNPOD_KEY_READ_ONLY,
+        probes,
+        stops + 1,
+    )
+    # A key with write permission meanwhile: the next poll stops the pod, and the stop error goes.
+    ready.cloud.api.settings.scopes = None
+    stopped = refreshed_run(ready, run_id)
+    assert (stopped.run.status, stopped.stop_error, ready.cloud.api.pods.live()) == ("failed", None, [])
 
 
-def _probe_deletes(world: RunsWorld) -> int:
-    return sum(1 for seen in world.cloud.api.seen() if seen.method == "DELETE" and seen.path.endswith(PROBE_ID))
+def _deletes(world: RunsWorld, ending: str) -> int:
+    """Return how many DELETEs reached the fake for a path ending so (an id)."""
+    return sum(1 for seen in world.cloud.api.seen() if seen.method == "DELETE" and seen.path.endswith(ending))
