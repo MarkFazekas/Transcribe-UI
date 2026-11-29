@@ -18,7 +18,7 @@ from transcribe_ui.batches.actions import (
     batch_labels,
     batch_stage,
     copying_sources,
-    flagged_job,
+    job_flags,
     placed_job_ids,
     stored_cleanup_pending,
 )
@@ -145,17 +145,22 @@ def stored_items(session: Session, batch_id: str) -> list[StoredItem]:
 def job_view(member: ItemPayload, job: StoredJob) -> JobView:
     """Return a job as responses show it."""
     payload = job.payload
+    status = job.row.status
+    flags = job_flags(job.kind, status, payload)
     return JobView(
         language=job.row.language,
         kind=job.kind,
         mode=payload.mode,
         track_index=payload.track_index,
         stream_index=payload.stream_index,
-        status=job.row.status,
+        status=status,
         resolved=choice_problem(member, job.kind, payload) is None,
         result_error=payload.result_error,
         result_error_code=payload.result_error_code,
-        flagged=flagged_job(job.kind, job.row.status),
+        flagged=flags.flagged,
+        repeats=flags.advice.repeats,
+        compression_ratio=flags.advice.compression_ratio,
+        careful_advised=flags.careful_advised,
     )
 
 
@@ -185,8 +190,9 @@ def batch_summary(
 ) -> BatchSummary:
     """Return a batch as the batch list shows it.
 
-    From its item counts, its jobs' keys (language, kind, status, and whether a download recorded
-    the job's placement outcome: `placed`, which `subtitles_ready` reads) and whether a retry
+    From its item counts, its jobs' keys (language, kind, status, whether careful mode may help it:
+    `advised`, and whether a download recorded the job's placement outcome: `placed`, which
+    `subtitles_ready` reads) and whether a retry
     batch still copies its audio (`actions.copying_sources`), and the known run scope
     (`batches/run_scope.py`, for `waits_for_current_run`).
     """

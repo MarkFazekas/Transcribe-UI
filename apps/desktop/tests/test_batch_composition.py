@@ -1,4 +1,4 @@
-"""The stored composition and the batch confirmations (plan m6 M6.1).
+"""The stored composition, its careful modes, and the batch confirmations (plan m6 M6.1, M8.9).
 
 `create_batch` and `edit_batch` keep the selection they were sent, and `get_batch` returns it, so
 "Edit selection" reopens it; `delete_batch` and `exclude_items` ask first and act once the
@@ -16,6 +16,9 @@ from transcribe_ui.batches.payloads import BatchPayload
 from transcribe_ui.batches.responses import BatchSelection
 from transcribe_ui.state.models import BatchRow
 
+# Job modes.
+NORMAL = "normal"
+CAREFUL = "careful"
 # Languages of the batch.
 EN = "en"
 HU = "hu"
@@ -55,6 +58,29 @@ def test_create_and_edit_keep_the_composition(batch_leg: Leg) -> None:
     reopened = {"action": "edit_batch", "batch_id": FIRST_BATCH_ID, **stored.model_dump(mode="json")}
     run_ok(batch_leg, json.dumps(reopened))
     assert _stored(batch_leg) == stored
+
+
+def _modes(leg: Leg) -> dict[str, set[str]]:
+    """Return each file's job modes, by file name."""
+    batch = run_ok(leg, batch_request("get_batch"))["batch"]
+    assert isinstance(batch, dict)
+    return {member["name"]: {job["mode"] for job in member["jobs"]} for member in batch["items"]}
+
+
+def test_careful_choices_make_careful_jobs(batch_leg: Leg) -> None:
+    """M8.9: `careful_paths` makes one file's jobs careful, `careful` every file's; stored, kept by the review."""
+    podcast = f"{MEDIA_ROOT}/Audio/{PODCAST}"
+    _confirmed(batch_leg, create_request(EN, scan_id=None, careful_paths=[podcast]))
+    modes = _modes(batch_leg)
+    assert modes.pop(PODCAST) == {CAREFUL}
+    assert {frozenset(found) for found in modes.values()} == {frozenset((NORMAL,))}
+    assert _stored(batch_leg).careful_paths == (batch_leg.document(podcast),)
+    every = composition(EN, careful=True, confirm_existing_languages=True)
+    run_ok(batch_leg, json.dumps({"action": "edit_batch", "batch_id": FIRST_BATCH_ID, **every}))
+    run_ok(batch_leg, batch_request("start_review"))
+    run_ok(batch_leg, batch_request("review_batch"))
+    assert {frozenset(found) for found in _modes(batch_leg).values()} == {frozenset((CAREFUL,))}
+    assert _stored(batch_leg).careful
 
 
 def test_delete_asks_then_deletes(batch_leg: Leg) -> None:

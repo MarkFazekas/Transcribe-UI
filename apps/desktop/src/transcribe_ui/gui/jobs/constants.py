@@ -79,3 +79,9 @@ LIST_KEY: Final = "jobs_list"
 PAGE_KEY: Final = "job_page"
 # Separator of the languages and the labels in one cell.
 CELL_SEPARATOR: Final = ", "
+# Seconds in a minute (a media moment as `m:ss`).
+SECONDS_PER_MINUTE: Final = 60
+# Minutes in an hour (a media moment as `h:mm:ss`).
+MINUTES_PER_HOUR: Final = 60
+# Decimals of a compression ratio shown in the careful advice.
+RATIO_DECIMALS: Final = 1

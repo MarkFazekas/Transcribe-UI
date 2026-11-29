@@ -54,7 +54,7 @@ def _placed(session: Session, listed: Listing) -> frozenset[int]:
 def _job_keys(session: Session, listed: Listing) -> defaultdict[str, list[JobKey]]:
     jobs: defaultdict[str, list[JobKey]] = defaultdict(list)
     placed = _placed(session, listed)
-    keyed = (JobRow.language, JobRow.kind, JobRow.status)
+    keyed = (JobRow.language, JobRow.kind, JobRow.status, JobRow.payload)
     columns = select(JobRow.batch_id, JobRow.job_id, *keyed)
     for job in session.execute(columns.join(BatchRow).where(*listed)):
         jobs[job.batch_id].append(JobKey.of_row(job, placed))

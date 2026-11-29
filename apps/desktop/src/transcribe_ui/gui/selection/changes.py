@@ -1,14 +1,14 @@
 """Which rows of the tree a change of the page shows differently (architecture §3.1 "GUI" "New job").
 
 Qt-free. The item model keeps a snapshot of what its cells show (`Shown`: the preview's marks,
-the clicks waiting for an answer, the filters' matches, the target languages) and, after a
+the clicks waiting for an answer, the filters' matches, the target languages and modes) and, after a
 change, compares it with the new one, so it tells the view only about the rows that changed:
 a click costs as much as what it changed, not as much as the tree. Turning the filters on or
 off can change the dimming of any row; only then is everything repainted.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from transcribe_ui.gui.selection.constants import CheckMark, Languages
@@ -29,6 +29,9 @@ class Shown:
     matches: Marks | None
     languages: Languages
     own: Mapping[str, Languages]
+    # Every file transcribed carefully, and the single files that are.
+    careful: bool = False
+    careful_files: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -55,7 +58,10 @@ def shown_of(model: "NewJobModel") -> Shown:
     matches = None
     if scanned is not None:
         matches = model.filters.matches_on(scanned.index.tree.root)
-    return Shown(ticks.marks, ticks.pending, matches, targets.languages, targets.own_map())
+    careful = targets.careful
+    own = targets.own_map()
+    shown = Shown(ticks.marks, ticks.pending, matches, targets.languages, own)
+    return replace(shown, careful=careful.every, careful_files=careful.files())
 
 
 # Values per path, as a snapshot keeps them.
@@ -92,8 +98,9 @@ def changed_cells(old: Shown, new: Shown) -> Changed:
         return Changed(everything=True)
     clicked = _differing(old.pending, new.pending)
     rows = _marks_changed(old.marks, new.marks) | clicked | dimmed
-    targets = _differing(old.own, new.own)
-    if old.languages != new.languages:
+    careful_files = old.careful_files ^ new.careful_files
+    targets = _differing(old.own, new.own) | careful_files
+    if old.languages != new.languages or old.careful != new.careful:
         targets |= new.marks.files
     return Changed(frozenset(rows), frozenset(targets - rows))
 

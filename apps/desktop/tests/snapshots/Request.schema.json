@@ -240,6 +240,21 @@
           "title": "Action",
           "type": "string"
         },
+        "careful": {
+          "default": false,
+          "description": "Transcribe every selected file in careful mode: slower and stricter, about three times the GPU time; worth it for hard audio (music, noise, long silences).",
+          "title": "Careful",
+          "type": "boolean"
+        },
+        "careful_paths": {
+          "default": [],
+          "description": "Single files to transcribe in careful mode, each path exactly as the scan reported it.",
+          "items": {
+            "$ref": "#/$defs/LocalPath"
+          },
+          "title": "Careful Paths",
+          "type": "array"
+        },
         "confirm_existing_languages": {
           "default": false,
           "description": "Create jobs also for languages a file already has a subtitle in.",
@@ -294,7 +309,7 @@
     },
     "CreateRetryBatchRequest": {
       "additionalProperties": false,
-      "description": "Retry failed or no-speech jobs of a batch in a new batch (mode `careful`, the audio copied in R2).\n\nRepeating the request with the same batch and jobs returns that retry batch and resumes it.",
+      "description": "Retry failed, no-speech or careful-advised jobs of a batch in a new batch (mode `careful`, audio copied in R2).\n\nRepeating the request with the same batch and jobs returns that retry batch and resumes it.",
       "properties": {
         "action": {
           "const": "create_retry_batch",
@@ -396,6 +411,21 @@
         },
         "batch_id": {
           "$ref": "#/$defs/BatchId"
+        },
+        "careful": {
+          "default": false,
+          "description": "Transcribe every selected file in careful mode: slower and stricter, about three times the GPU time; worth it for hard audio (music, noise, long silences).",
+          "title": "Careful",
+          "type": "boolean"
+        },
+        "careful_paths": {
+          "default": [],
+          "description": "Single files to transcribe in careful mode, each path exactly as the scan reported it.",
+          "items": {
+            "$ref": "#/$defs/LocalPath"
+          },
+          "title": "Careful Paths",
+          "type": "array"
         },
         "confirm_existing_languages": {
           "default": false,

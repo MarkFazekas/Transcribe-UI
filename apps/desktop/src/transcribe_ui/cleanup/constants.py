@@ -67,11 +67,11 @@ CLEANUP_STAGE: Final = "delete_objects"
 
 # Error code: the source batch's audio was cleaned up, so it cannot be retried.
 ERROR_AUDIO_DELETED: Final = "audio_deleted"
-# Error code: a job of `create_retry_batch` is not a failed or no-speech transcribe job of the source.
+# Error code: a job of `create_retry_batch` is not a failed, no-speech or careful-advised transcribe job of the source.
 ERROR_RETRY_JOB_INVALID: Final = "retry_job_invalid"
 # Reason of `retry_job_invalid`: the source has no transcribe job with this item and language.
 REASON_NO_SUCH_JOB: Final = "no_such_job"
-# Reason of `retry_job_invalid`: the job neither failed nor found no speech.
+# Reason of `retry_job_invalid`: the job neither failed nor found no speech, and careful mode is not advised for it.
 REASON_NOT_FLAGGED: Final = "not_flagged"
 # Error code: a retry batch of this batch is still copying its audio, so the audio must stay.
 ERROR_RETRY_COPYING: Final = "retry_copying"

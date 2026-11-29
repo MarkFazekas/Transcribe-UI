@@ -34,9 +34,9 @@ from support.parity import run_parity
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.classes import Request
 from transcribe_ui.api.ports import Ports
-from transcribe_ui.batches.payloads import JobPayload, RetryJob
+from transcribe_ui.batches.payloads import JobPayload, RetryJob, StoredChecks, StoredRepeat
 from transcribe_ui.gui.jobs.constants import JobButtonKey
-from transcribe_ui.gui.jobs.display import created_text
+from transcribe_ui.gui.jobs.display import advice_summary, clock_text, created_text
 from transcribe_ui.gui.steps.viewmodel import step_views
 from transcribe_ui.i18n.catalog import activate
 from transcribe_ui.i18n.texts import code_text
@@ -54,6 +54,10 @@ CLEAN_ALL: Final[JobButtonKey] = "cleanup_everything"
 HIDE: Final[JobButtonKey] = "hide"
 DELETE: Final[JobButtonKey] = "delete"
 CHANGED = "batches_changed"
+# Where the repeats of the careful advice start (12:34 and 1:02:05), and a normal compression ratio.
+REPEAT_AT_S = 754.0
+LATER_REPEAT_AT_S = 3725.0
+NORMAL_RATIO = 1.9
 DONE: Final = "done"
 # The job page's buttons per scenario: its allowed actions as buttons, each once.
 BUTTONS = MappingProxyType(
@@ -209,6 +213,28 @@ def _fail(state: LocalState, name: str, payload: JobPayload) -> None:
     with state.session() as session:
         job = session.scalars(select(JobRow).where(JobRow.item_id == item_id)).one()
         job.payload = payload.model_dump(mode="json")
+
+
+def test_careful_advice_shows_and_ticks(area: JobsArea, ports: Ports) -> None:
+    """M8.9: a finished job whose repeat reaches the threshold shows what repeats, a note and a Retry tick box."""
+    name = "transcribed_clean"
+    found = StoredRepeat(kind="words", text="blah", words=1, count=9, segment_index=4, start_s=REPEAT_AT_S)
+    other = found.model_copy(update={"text": "no", "count": 8, "start_s": LATER_REPEAT_AT_S})
+    checks = StoredChecks(repeats=(found, other), compression_ratio=NORMAL_RATIO)
+    _fail(ports.state, name, JobPayload(mode="normal", result_checks=checks))
+    page = _opened(area, name).page
+    advised = page.rows[1]
+    retry = RetryJob(item_id=scenario_item_id(name, 1), language=LANGUAGE)
+    reason = "“blah” repeats 9 times in a row at 12:34 (and 1 more place)"
+    assert (advised.flagged, advised.reason, advised.retry) == (True, reason, retry)
+    assert RETRY in _button_keys(area)
+    assert advice_summary(page.detail).startswith("Careful mode may help 1 transcription: ")
+    assert clock_text(other.start_s) == "1:02:05"
+    careful = JobPayload(mode="careful", result_checks=checks)
+    _fail(ports.state, name, careful)
+    page.reload()
+    shown = page.rows[1]
+    assert (shown.kind, shown.retry, advice_summary(page.detail)) == ("Transcription (careful)", None, "")
 
 
 def test_signal_buttons_emit_their_signal(area: JobsArea) -> None:

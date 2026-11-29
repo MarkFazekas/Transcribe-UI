@@ -21,7 +21,8 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from transcribe_ui.batches import constants as rules
-from transcribe_ui.batches.payloads import CleanupScope
+from transcribe_ui.batches.advice import Advice, careful_advised, job_advice, stored_advised
+from transcribe_ui.batches.payloads import CleanupScope, JobPayload
 from transcribe_ui.batches.responses import BatchAction, BatchLabel, BatchStage
 from transcribe_ui.batches.run_scope import RunScope
 from transcribe_ui.cleanup.constants import CLEANED, FLAGGED_STATUSES, RETRY_SOURCE_PATH
@@ -49,6 +50,10 @@ class JobFields(Protocol):
     def status(self) -> str:
         """Return the job's status."""
 
+    @property
+    def payload(self) -> object:
+        """Return the job's stored payload (JSON)."""
+
 
 class JobKey(NamedTuple):
     """A job of a batch as the summary reads it."""
@@ -58,12 +63,15 @@ class JobKey(NamedTuple):
     status: str
     # A download recorded the job's placement outcome (placed, or skipped and why).
     placed: bool = False
+    # Careful mode may help its finished transcription (`batches/advice.py`).
+    advised: bool = False
 
     @classmethod
     def of_row(cls, job: "JobFields", placed: frozenset[int]) -> "JobKey":
         """Return a job's key (a row, or its columns); `placed` holds the ids of the jobs with a placement outcome."""
         recorded = job.job_id in placed
-        return cls(job.language, job.kind, job.status, placed=recorded)
+        advised = stored_advised(job.kind, job.status, job.payload)
+        return cls(job.language, job.kind, job.status, placed=recorded, advised=advised)
 
 
 @dataclass(frozen=True)
@@ -89,6 +97,8 @@ class JobCounts:
     pending_results: int
     flagged: int
     extract: int
+    # Finished transcriptions careful mode may help (a retry can take them too).
+    advised: int = 0
     # Jobs whose subtitle can be placed and has no placement outcome yet: a transcription's
     # result, or an extracted subtitle.
     subtitles: int = 0
@@ -102,6 +112,7 @@ class JobCounts:
             pending_results=transcribing.count(rules.JOB_PENDING),
             flagged=sum(1 for job in jobs if flagged_job(job.kind, job.status)),
             extract=sum(1 for job in jobs if job.kind == "extract"),
+            advised=sum(1 for job in jobs if job.advised),
             subtitles=sum(1 for job in unplaced if job.status in rules.SUBTITLE_STATUSES),
         )
 
@@ -126,8 +137,32 @@ class BatchFacts:
     outside_current_run: bool = False
 
 
+@dataclass(frozen=True)
+class JobFlags:
+    """Whether a retry batch can take a job, and why: it failed or found no speech, or careful mode may help."""
+
+    flagged: bool
+    advice: Advice
+    careful_advised: bool
+
+    @property
+    def takes_retry(self) -> bool:
+        """Return whether a retry batch can take the job."""
+        return self.flagged or self.careful_advised
+
+
+def job_flags(kind: str, status: str, payload: JobPayload) -> JobFlags:
+    """Return a job's flags from its kind, status and payload (its mode and the worker's checks)."""
+    advice = job_advice(payload.result_checks)
+    advised = careful_advised(kind, status, payload.mode, advice)
+    return JobFlags(flagged=flagged_job(kind, status), advice=advice, careful_advised=advised)
+
+
 def flagged_job(kind: str, status: str) -> bool:
-    """Return whether a job failed or found no speech, so a retry batch can take it (`JobView.flagged`)."""
+    """Return whether a job failed or found no speech, so a retry batch can take it (`JobView.flagged`).
+
+    A retry batch also takes a job careful mode may help (`advice.careful_advised`).
+    """
     return kind == "transcribe" and status in FLAGGED_STATUSES
 
 
@@ -205,6 +240,7 @@ def batch_labels(facts: BatchFacts) -> tuple[BatchLabel, ...]:
         rules.LABEL_REMOVED_FROM_CLOUD: removed,
         rules.LABEL_SUBTITLES_READY: results_in and jobs.subtitles > 0,
         rules.LABEL_FLAGGED_JOBS: jobs.flagged > 0,
+        rules.LABEL_CAREFUL_ADVISED: jobs.advised > 0,
         rules.LABEL_AUDIO_DELETED: facts.audio_deleted and facts.phase != CLEANED,
         rules.LABEL_ADOPTED: facts.adopted,
         rules.LABEL_HIDDEN: facts.hidden,
@@ -223,7 +259,7 @@ def _holds(condition: str, facts: BatchFacts) -> bool:
         rules.CONDITION_SEVERAL_ITEMS: counted.total > 1,
         rules.CONDITION_REVIEW_COMPLETE: facts.phase != REVIEWED_BATCH or counted.not_reviewed == 0,
         rules.CONDITION_RESULTS_IN: jobs.pending_results == 0,
-        rules.CONDITION_FLAGGED_JOBS: jobs.flagged > 0,
+        rules.CONDITION_RETRY_JOBS: jobs.flagged + jobs.advised > 0,
         rules.CONDITION_AUDIO_KEPT: not facts.audio_deleted,
         rules.CONDITION_NO_COPYING_RETRY: not facts.copying_retry,
         rules.CONDITION_REVIEW_NOT_STARTED: facts.phase == rules.COMPOSING,

@@ -2,6 +2,7 @@
 
 from transcribe_ui.runs.classes import PendingJob
 from transcribe_ui.runs.constants import (
+    CAREFUL_WEIGHT,
     MAX_RUNTIME_CAP_S,
     STARTUP_ALLOWANCE_S,
     TEST_MODE_RUNTIME_S,
@@ -22,13 +23,13 @@ def _job(mode: str, duration_s: float = HOUR_S) -> PendingJob:
     return PendingJob.model_validate({"item_id": "item", "language": "en", "mode": mode, "duration_s": duration_s})
 
 
-def test_careful_jobs_count_twice() -> None:
-    """A `careful` job weighs twice a `normal` one in the runtime and the duration the cost is sized on."""
+def test_careful_jobs_count_three_times() -> None:
+    """A `careful` job weighs three `normal` ones (M8.9, measured) in the runtime and the duration the cost uses."""
     normal = [_job("normal")]
     careful = [_job("careful")]
     assert max_runtime_s(normal, test_mode=False) == STARTUP_ALLOWANCE_S + NORMAL_HOUR_RUNTIME_S
-    assert max_runtime_s(careful, test_mode=False) == STARTUP_ALLOWANCE_S + 2 * NORMAL_HOUR_RUNTIME_S
-    assert weighted_duration(careful) == 2 * weighted_duration(normal)
+    assert max_runtime_s(careful, test_mode=False) == STARTUP_ALLOWANCE_S + CAREFUL_WEIGHT * NORMAL_HOUR_RUNTIME_S
+    assert weighted_duration(careful) == CAREFUL_WEIGHT * weighted_duration(normal)
 
 
 def test_runtime_is_capped_and_fixed_in_test_mode() -> None:

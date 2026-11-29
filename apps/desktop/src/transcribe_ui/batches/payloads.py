@@ -46,6 +46,29 @@ class StoredItemLanguages(BaseModel):
     languages: tuple[str, ...]
 
 
+class StoredRepeat(BaseModel):
+    """A repeat the worker reported in a job's transcript (contracts `RepeatFinding`), as stored (plain values)."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    # `words` (a word or phrase inside one segment) or `segments` (segments with the same text).
+    kind: str
+    text: str
+    words: int
+    count: int
+    segment_index: int
+    start_s: float
+
+
+class StoredChecks(BaseModel):
+    """What the worker's checks found in a job's transcript (contracts `TranscriptChecks`), as stored."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    repeats: tuple[StoredRepeat, ...] = ()
+    compression_ratio: float | None = None
+
+
 class StoredComposition(BaseModel):
     """The selection a batch was composed from (`create_batch`, `edit_batch`), kept so it can be reopened.
 
@@ -61,6 +84,9 @@ class StoredComposition(BaseModel):
     operations: tuple[dict[str, JsonValue], ...]
     languages: tuple[str, ...]
     item_languages: tuple[StoredItemLanguages, ...] = ()
+    # Every file transcribed in careful mode, and the single files that are (M8.9).
+    careful: bool = False
+    careful_paths: tuple[str, ...] = ()
 
 
 class AdoptedBatch(FrozenModel):
@@ -148,3 +174,6 @@ class JobPayload(FrozenModel):
     result_run_id: str | None = None
     result_started_at: AwareDatetime | None = None
     result_finished_at: AwareDatetime | None = None
+    # What the worker's checks found in the transcript (its result's `checks`); None without a
+    # readable result, for a failed job, or from a worker older than contracts 1.2.
+    result_checks: StoredChecks | None = None

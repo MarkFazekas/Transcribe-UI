@@ -291,7 +291,7 @@ def _panel(qtbot: QtBot, job: tuple[str, ...]) -> Panel:
     received: list[object] = []
     holder = QWidget()
     qtbot.addWidget(holder)
-    panel = FileLanguages(received.append, holder)
+    panel = FileLanguages(received.append, received.append, holder)
     panel.use_job_languages(job)
     return Panel(holder, panel, received)
 
@@ -352,3 +352,16 @@ def test_the_last_own_language_can_go(qtbot: QtBot) -> None:
     assert (panel.same.isChecked(), panel.checks.isEnabled(), panel.checks.ticked()) == (False, True, ())
     panel.checks.boxes[HUNGARIAN].click()
     assert received == [ENGLISH_ONLY, None, (HUNGARIAN,)]
+
+
+def test_the_careful_boxes(qtbot: QtBot) -> None:
+    """M8.9: the file's careful box reports its tick; while every file is careful it is ticked and fixed."""
+    shown = _panel(qtbot, ENGLISH_ONLY)
+    panel, received = shown.widget, shown.received
+    _show(panel, None)
+    panel.show_careful(own=False, every=False, tooltip="why")
+    assert (panel.careful.isChecked(), panel.careful.isEnabled(), panel.careful.toolTip()) == (False, True, "why")
+    panel.careful.click()
+    assert received == [True]
+    panel.show_careful(own=False, every=True, tooltip="why")
+    assert (panel.careful.isChecked(), panel.careful.isEnabled(), received) == (True, False, [True])

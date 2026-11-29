@@ -1,6 +1,7 @@
 """What a retry batch holds, read from its source batch (plan m5 §1 "Retry").
 
-A retry batch gets the source's flagged jobs that the request names, as `careful` transcribe
+A retry batch gets the source's flagged jobs that the request names (failed, no speech, or a
+normal transcription careful mode may help: `batches/advice.py`), as `careful` transcribe
 jobs in the same language on the same audio track. Each of its items is a new item (its own id,
 so its own audio key) whose audio is copied server side from the source's verified object of
 that track (`CopySource`); the file itself is never read again.
@@ -12,7 +13,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from transcribe_ui.batches.actions import flagged_job, stored_adopted
+from transcribe_ui.batches.actions import job_flags, stored_adopted
 from transcribe_ui.batches.payloads import BatchPayload, RetryJob, RetryOrigin
 from transcribe_ui.batches.phases import load_batch, require_not_adopted, require_phase
 from transcribe_ui.batches.records import StoredItem, StoredJob, stored_items
@@ -67,7 +68,7 @@ def plan_retry(session: Session, origin: RetryOrigin, request: CreateRetryBatchR
         AdoptedBatchError: The source is another computer's job (its uploader retries it).
         AudioDeletedError: The source's audio was cleaned up.
         WrongPhaseError: The source has no results yet (not `transcribed` or `downloaded`).
-        RetryJobInvalidError: A job is not a failed or no-speech transcribe job of the source.
+        RetryJobInvalidError: A job is not a failed, no-speech or careful-advised transcribe job of the source.
         CopySourceMissingError: The source has no verified audio object for a job's track.
     """
     row = load_batch(session, origin.source_batch_id)
@@ -101,7 +102,7 @@ def _chosen_jobs(members: list[StoredItem], wanted: tuple[RetryJob, ...]) -> Cho
         found = by_key.get((job_ref.item_id, job_ref.language))
         if found is None or found.kind != "transcribe":
             raise RetryJobInvalidError(index, REASON_NO_SUCH_JOB)
-        if not flagged_job(found.kind, found.row.status):
+        if not job_flags(found.kind, found.row.status, found.payload).takes_retry:
             raise RetryJobInvalidError(index, REASON_NOT_FLAGGED)
         chosen[job_ref.item_id].append(found)
     for jobs in chosen.values():

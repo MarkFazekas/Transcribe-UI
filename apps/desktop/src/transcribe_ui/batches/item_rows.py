@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from transcribe_ui.api.ports import IdSource
 from transcribe_ui.batches.classes import BatchComposition, ItemLanguages
 from transcribe_ui.batches.composition import Composition, Languages
-from transcribe_ui.batches.constants import COMPOSING, DEFAULT_MODE, JOB_PENDING
+from transcribe_ui.batches.constants import CAREFUL_MODE, COMPOSING, DEFAULT_MODE, JOB_PENDING
 from transcribe_ui.batches.payloads import (
     BatchPayload,
     ItemPayload,
@@ -41,18 +41,24 @@ def _stored_composition(request: BatchComposition) -> StoredComposition:
         operations=operations,
         languages=request.languages,
         item_languages=tuple(per_file),
+        careful=request.careful,
+        careful_paths=request.careful_paths,
     )
 
 
 def add_items(session: Session, batch_id: str, composition: Composition, ids: IdSource) -> None:
-    """Insert the composition's items in `composing`, each with a pending `transcribe` job per language."""
-    job = JobPayload(mode=DEFAULT_MODE).model_dump(mode="json")
+    """Insert the composition's items in `composing`, each with a pending `transcribe` job per language.
+
+    The jobs of an item the request marks careful get mode `careful`, the others `normal`.
+    """
     members = composition.members
     rows = [_item_row(batch_id, ids.new_id(), new.payload) for new in members]
     session.add_all(rows)
     # The tables have no ORM relationships, so the unit of work does not order inserts by foreign key.
     session.flush()
     for row, new in zip(rows, members, strict=True):
+        mode = CAREFUL_MODE if new.careful else DEFAULT_MODE
+        job = JobPayload(mode=mode).model_dump(mode="json")
         session.add_all(_job_rows(row.item_id, batch_id, new.languages, job))
     session.flush()
 

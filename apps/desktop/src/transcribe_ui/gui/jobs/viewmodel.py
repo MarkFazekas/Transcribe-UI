@@ -140,7 +140,7 @@ class JobPageModel(ViewModel):
         self.rows: tuple[TranscriptionRow, ...] = ()
         self.buttons: tuple[JobButton, ...] = ()
         self.error: ErrorView | None = None
-        # Jobs the user took the tick off; every other failed or no-speech job is ticked for Retry.
+        # Jobs the user took the tick off; every other failed, no-speech or advised job is ticked for Retry.
         self._cleared: set[RetryJob] = set()
 
     def build_get_request(self) -> GetBatchRequest | None:
@@ -186,7 +186,7 @@ class JobPageModel(ViewModel):
         return tuple(job for job in offered if job not in self._cleared)
 
     def set_ticked(self, job: RetryJob, *, ticked: bool) -> None:
-        """Tick or untick a failed or no-speech job for Retry."""
+        """Tick or untick a failed, no-speech or advised job for Retry."""
         if ticked:
             self._cleared.discard(job)
         else:

@@ -237,6 +237,7 @@
         "removed_from_cloud",
         "subtitles_ready",
         "flagged_jobs",
+        "careful_advised",
         "audio_deleted",
         "adopted",
         "hidden"
@@ -361,6 +362,19 @@
       "additionalProperties": false,
       "description": "The selection a batch was composed from: send it back as an `edit_batch` to reopen it.",
       "properties": {
+        "careful": {
+          "default": false,
+          "title": "Careful",
+          "type": "boolean"
+        },
+        "careful_paths": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/LocalPath"
+          },
+          "title": "Careful Paths",
+          "type": "array"
+        },
         "item_languages": {
           "items": {
             "$ref": "#/$defs/ItemLanguages"
@@ -387,7 +401,9 @@
         "scan",
         "operations",
         "languages",
-        "item_languages"
+        "item_languages",
+        "careful",
+        "careful_paths"
       ],
       "title": "BatchSelection",
       "type": "object"
@@ -1990,10 +2006,63 @@
       ],
       "type": "string"
     },
+    "JobRepeat": {
+      "additionalProperties": false,
+      "description": "A repeat in a transcript that reaches the advice thresholds (`batches/advice.py`).",
+      "properties": {
+        "count": {
+          "exclusiveMinimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/RepeatKind"
+        },
+        "start_s": {
+          "minimum": 0,
+          "title": "Start S",
+          "type": "number"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "words": {
+          "exclusiveMinimum": 0,
+          "title": "Words",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "text",
+        "words",
+        "count",
+        "start_s"
+      ],
+      "title": "JobRepeat",
+      "type": "object"
+    },
     "JobView": {
       "additionalProperties": false,
       "description": "One target language of an item.",
       "properties": {
+        "careful_advised": {
+          "title": "Careful Advised",
+          "type": "boolean"
+        },
+        "compression_ratio": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Compression Ratio"
+        },
         "flagged": {
           "title": "Flagged",
           "type": "boolean"
@@ -2007,6 +2076,13 @@
         },
         "mode": {
           "$ref": "#/$defs/TranscriptionMode"
+        },
+        "repeats": {
+          "items": {
+            "$ref": "#/$defs/JobRepeat"
+          },
+          "title": "Repeats",
+          "type": "array"
         },
         "resolved": {
           "title": "Resolved",
@@ -2072,7 +2148,10 @@
         "resolved",
         "result_error",
         "result_error_code",
-        "flagged"
+        "flagged",
+        "repeats",
+        "compression_ratio",
+        "careful_advised"
       ],
       "title": "JobView",
       "type": "object"
@@ -2943,6 +3022,13 @@
       "enum": [
         "folders",
         "source_extension"
+      ],
+      "type": "string"
+    },
+    "RepeatKind": {
+      "enum": [
+        "words",
+        "segments"
       ],
       "type": "string"
     },

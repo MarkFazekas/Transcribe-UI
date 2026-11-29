@@ -66,10 +66,20 @@ def size_text(size_bytes: int) -> str:
     return units[step].format(size=format_number(shown, decimals))
 
 
-def targets_text(languages: tuple[str, ...], *, own: bool) -> str:
-    """Return the languages a selected file is transcribed into (its own ones marked)."""
+def targets_text(languages: tuple[str, ...], *, own: bool, careful: bool = False) -> str:
+    """Return the languages a selected file is transcribed into (its own ones marked), and careful mode."""
     joined = LANGUAGE_SEPARATOR.join(languages)
-    return tr("{languages} (this file)").format(languages=joined) if own else joined
+    shown = tr("{languages} (this file)").format(languages=joined) if own else joined
+    return tr("{languages}, careful").format(languages=shown) if careful else shown
+
+
+def careful_tooltip() -> str:
+    """Return the tooltip of the careful-mode boxes: what careful mode is and when it is worth it."""
+    return tr(
+        "Careful mode decodes more strictly, so it repeats and makes up less over music, noise and long "
+        "silences, but it takes about three times the GPU time (and cost). Use it for files known to be "
+        "hard, or for files a finished job's page suggests. Normal mode is right for most files.",
+    )
 
 
 def _found_text(counts: ScanCounts) -> str:

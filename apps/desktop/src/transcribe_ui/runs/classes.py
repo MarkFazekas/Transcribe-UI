@@ -137,7 +137,7 @@ class LaunchPlan(FrozenModel):
 
     scope: LaunchScope
     test_mode: bool
-    # Pending audio with `careful` jobs counted twice (what the runtime and cost are sized on).
+    # Pending audio with `careful` jobs weighted (`CAREFUL_WEIGHT`; what the runtime and cost are sized on).
     weighted_duration_s: NonNegativeFloat
     # `MAX_RUNTIME_S` the worker would get.
     max_runtime_s: PositiveInt

@@ -59,7 +59,10 @@
               "resolved": false,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             }
           ]
         },
@@ -83,7 +86,10 @@
               "resolved": true,
               "result_error": null,
               "result_error_code": null,
-              "flagged": true
+              "flagged": true,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             }
           ]
         },
@@ -107,7 +113,10 @@
               "resolved": false,
               "result_error": "decoding failed",
               "result_error_code": null,
-              "flagged": true
+              "flagged": true,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             }
           ]
         },
@@ -131,7 +140,10 @@
               "resolved": false,
               "result_error": null,
               "result_error_code": null,
-              "flagged": false
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
             }
           ]
         }

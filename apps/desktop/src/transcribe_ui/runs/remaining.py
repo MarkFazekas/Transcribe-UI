@@ -3,7 +3,7 @@
 `refresh_status` computes it once the `ready` batches' results are recorded and stores it in the
 run payload with the refresh, so `list_runs` shows the same values (`runs/progress.py`). The
 followed audio is that of the transcribe jobs the launch found pending in the covered batches this
-database knows (`weighted_known_duration_s`), `careful` jobs counted twice as in the estimate; a
+database knows (`weighted_known_duration_s`), `careful` jobs weighted as in the estimate; a
 job no longer pending here (ok, no speech or failed) counts as done.
 
 The remaining time is the pending work less the time the worker has spent on the file in

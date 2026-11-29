@@ -1,7 +1,7 @@
 """Runtime limit and cost estimate of a run (plan m5 §1 "Run deadline and wait", "Cost estimate").
 
-Both are sized on the pending transcribe jobs of the launch scope, `careful` jobs (two passes)
-counted twice. The factors are placeholders recalibrated at M7.
+Both are sized on the pending transcribe jobs of the launch scope, `careful` jobs counted
+`CAREFUL_WEIGHT` (3) times. The factors are placeholders recalibrated at M7.
 """
 
 import hashlib
@@ -33,12 +33,12 @@ from transcribe_ui.runs.manifests import total_duration
 
 
 def job_weight(job: PendingJob) -> int:
-    """Return how many passes a job takes (`careful`: two)."""
+    """Return a job's weight: how many normal-mode GPU times it takes (`careful`: `CAREFUL_WEIGHT`)."""
     return CAREFUL_WEIGHT if job.mode == "careful" else 1
 
 
 def weighted_duration(jobs: Iterable[PendingJob]) -> float:
-    """Return the pending audio duration with `careful` jobs counted twice."""
+    """Return the pending audio duration with `careful` jobs counted `CAREFUL_WEIGHT` times."""
     return total_duration(job.duration_s * job_weight(job) for job in jobs)
 
 
