@@ -1,0 +1,307 @@
+name: measure-worker-pull
+
+# One-off measurement for M8.11 (docs/ai/plans/m8.md): how long the published worker image takes
+# to pull and unpack with Docker's classic image store (what Runpod's "Extracting" lines suggest),
+# and how much zstd or uncompressed layers would save. Runs only on pushes to its own branch that
+# change this file; it reads the public image anonymously and never publishes anything. The
+# results go to the job summary. Not meant for main.
+on:
+  push:
+    branches: [perf/m8.11-worker-image]
+    paths: [.github/workflows/measure-worker-pull.yml]
+
+permissions: {}
+
+env:
+  REPOSITORY: markfazekasgh/transcribe-ui-worker
+  TAG: latest
+  WORK: /mnt/m811
+
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Prepare the runner and the helpers
+        run: |
+          # Docker's root on / holds an unpacked image (~15 GB) plus, during `docker load`, the
+          # whole archive (up to ~15 GB); nothing here needs the preinstalled toolchains.
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache \
+            /usr/local/.ghcup /usr/share/swift /usr/local/share/powershell /usr/local/share/chromium
+          docker image prune --all --force
+          sudo mkdir -p "$WORK"
+          sudo chown "$(id -u):$(id -g)" "$WORK"
+          command -v unpigz || sudo apt-get install -y --no-install-recommends pigz
+          command -v zstd || sudo apt-get install -y --no-install-recommends zstd
+          avail=$(df --output=avail -B1G /mnt | tail -1)
+          if [ "$avail" -lt 40 ]; then echo "/mnt has only ${avail} GB free; need 40"; df -h; exit 1; fi
+          avail=$(df --output=avail -B1G / | tail -1)
+          if [ "$avail" -lt 32 ]; then echo "/ has only ${avail} GB free; need 32"; df -h; exit 1; fi
+
+          # Docker's classic store (overlay2 graph driver), as the "Extracting" lines of a Runpod
+          # pod log come from; the containerd image store unpacks differently.
+          cfg=$(sudo cat /etc/docker/daemon.json 2>/dev/null || echo '{}')
+          echo "$cfg" | jq '. + {features: ((.features // {}) + {"containerd-snapshotter": false})}' \
+            | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker
+
+          cat > "$WORK/lib.sh" <<'EOF'
+          # pigz_mode on|off: on lets dockerd decompress gzip with unpigz (Moby's default when
+          # unpigz is on PATH); off sets MOBY_DISABLE_PIGZ, so Go's compress/gzip is used.
+          pigz_mode() {
+            sudo mkdir -p /etc/systemd/system/docker.service.d
+            if [ "$1" = off ]; then
+              printf '[Service]\nEnvironment=MOBY_DISABLE_PIGZ=true\n' \
+                | sudo tee /etc/systemd/system/docker.service.d/m811.conf >/dev/null
+            else
+              sudo rm -f /etc/systemd/system/docker.service.d/m811.conf
+            fi
+            sudo systemctl daemon-reload
+            sudo systemctl restart docker
+          }
+          # clean_docker: no images and a cold page cache before each measurement.
+          clean_docker() {
+            docker image prune --all --force >/dev/null
+            sync
+            echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
+          }
+          # timed NAME CMD...: run CMD and append "NAME<TAB>seconds" (or "failed") to results.tsv.
+          timed() {
+            local name=$1 start end
+            shift
+            start=$(date +%s.%N)
+            if "$@"; then
+              end=$(date +%s.%N)
+              awk -v n="$name" -v a="$start" -v b="$end" 'BEGIN { printf "%s\t%.1f\n", n, b - a }' \
+                | tee -a "$WORK/results.tsv"
+            else
+              printf '%s\tfailed\n' "$name" | tee -a "$WORK/results.tsv"
+            fi
+          }
+          # pull LABEL: cold `docker pull` of the published image, every output line time-stamped.
+          pull() {
+            docker pull "$REPOSITORY:$TAG" 2>&1 \
+              | while IFS= read -r line; do printf '%s %s\n' "$(date +%s.%N)" "$line"; done \
+              > "$WORK/pull-$1.log"
+          }
+          # load DIR: `docker load` of a docker-archive directory (its layers may be gzip, zstd or
+          # plain tar; Moby's DecompressStream picks by magic bytes, as on a pull). dockerd first
+          # writes the whole archive to /var/lib/docker/tmp, then unpacks layer by layer.
+          load() {
+            tar -C "$1" -ch . | docker load
+          }
+          # copy_baseline DIR: the first phase of `load` alone (write the archive, then sync), so
+          # unpack time = load - baseline.
+          copy_baseline() {
+            sudo mkdir -p /var/lib/docker/tmp
+            tar -C "$1" -ch . | sudo sh -c 'cat > /var/lib/docker/tmp/m811.tar && sync'
+            sudo rm -f /var/lib/docker/tmp/m811.tar
+          }
+          EOF
+
+          cat > "$WORK/m811.py" <<'EOF'
+          """Helpers of measure-worker-pull.yml: registry metadata, archives, pull log, summary."""
+
+          import json
+          import os
+          import pathlib
+          import sys
+          import urllib.request
+
+          WORK = pathlib.Path(os.environ["WORK"])
+          REPOSITORY = os.environ["REPOSITORY"]
+          REGISTRY = "https://registry-1.docker.io"
+          ACCEPT = (
+              "application/vnd.docker.distribution.manifest.v2+json, "
+              "application/vnd.oci.image.manifest.v1+json"
+          )
+          MB = 1e6
+
+
+          def registry(path, token, accept="*/*"):
+              headers = {"Authorization": f"Bearer {token}", "Accept": accept}
+              request = urllib.request.Request(f"{REGISTRY}/v2/{REPOSITORY}/{path}", headers=headers)
+              with urllib.request.urlopen(request) as response:
+                  return response.read()
+
+
+          def fetch_meta(tag):
+              """Write manifest, config and token; print `lNN digest size` per layer."""
+              url = (
+                  "https://auth.docker.io/token?service=registry.docker.io"
+                  f"&scope=repository:{REPOSITORY}:pull"
+              )
+              with urllib.request.urlopen(url) as response:
+                  token = json.load(response)["token"]
+              manifest = json.loads(registry(f"manifests/{tag}", token, ACCEPT))
+              (WORK / "token").write_text(token)
+              (WORK / "manifest.json").write_text(json.dumps(manifest))
+              (WORK / "config.json").write_bytes(registry(f"blobs/{manifest['config']['digest']}", token))
+              for index, layer in enumerate(manifest["layers"]):
+                  print(f"l{index:02d} {layer['digest']} {layer['size']}")
+
+
+          def archive(directory, tag):
+              """Make DIR a docker-archive: its lNN files become the layers, in order."""
+              directory = pathlib.Path(directory)
+              layers = sorted(p.name for p in directory.iterdir() if p.name.startswith("l"))
+              (directory / "config.json").write_bytes((WORK / "config.json").read_bytes())
+              entry = {"Config": "config.json", "RepoTags": [tag], "Layers": layers}
+              (directory / "manifest.json").write_text(json.dumps([entry]))
+
+
+          def pull_stats(log, label):
+              """Markdown: per-layer download and extraction phases of a time-stamped pull log."""
+              lines = pathlib.Path(log).read_text().splitlines()
+              start = float(lines[0].split(" ", 1)[0])
+              events = {}
+              order = []
+              for line in lines:
+                  stamp, _, text = line.partition(" ")
+                  layer, sep, status = text.partition(": ")
+                  if not sep or len(layer) != 12:
+                      continue
+                  if layer not in events:
+                      events[layer] = {}
+                      order.append(layer)
+                  events[layer].setdefault(status.split(" ")[0], float(stamp) - start)
+              sizes = {
+                  layer["digest"][7:19]: layer["size"]
+                  for layer in json.loads((WORK / "manifest.json").read_text())["layers"]
+              }
+              out = [f"### {label}", "", "| layer | gzip MB | downloaded at s | unpacked at s | unpack s |", "|---|---:|---:|---:|---:|"]
+              previous = 0.0
+              for layer in order:
+                  phases = events[layer]
+                  done = phases.get("Download", phases.get("Verifying", 0.0))
+                  unpacked = phases.get("Pull", 0.0)
+                  unpack = unpacked - max(done, previous)
+                  previous = unpacked
+                  out.append(
+                      f"| {layer} | {sizes.get(layer, 0) / MB:.1f} | {done:.1f} | {unpacked:.1f} | {unpack:.1f} |"
+                  )
+              total = float(lines[-1].split(" ", 1)[0]) - start
+              out += ["", f"Total {total:.1f} s.", ""]
+              print("\n".join(out))
+
+
+          def summary():
+              """Markdown: per-layer sizes of each variant, then every timed result."""
+              config = json.loads((WORK / "config.json").read_text())
+              steps = [h.get("created_by", "") for h in config["history"] if not h.get("empty_layer")]
+              variants = ["gzip", "raw", "zstd"]
+              out = ["## Layers", "", "| layer | step | " + " | ".join(f"{v} MB" for v in variants) + " |"]
+              out.append("|---|---|" + "---:|" * len(variants))
+              totals = dict.fromkeys(variants, 0)
+              for index, step in enumerate(steps):
+                  name = f"l{index:02d}"
+                  cells = []
+                  for variant in variants:
+                      path = WORK / variant / name
+                      size = path.stat().st_size if path.exists() else 0
+                      totals[variant] += size
+                      cells.append(f"{size / MB:.1f}")
+                  step = step.replace("|", "/").replace("/bin/sh -c ", "")[:70]
+                  out.append(f"| {name} | `{step}` | " + " | ".join(cells) + " |")
+              out.append("| total | | " + " | ".join(f"{totals[v] / MB:.1f}" for v in variants) + " |")
+              out += ["", "## Timings", "", "| measurement | seconds |", "|---|---:|"]
+              for row in (WORK / "results.tsv").read_text().splitlines():
+                  name, seconds = row.split("\t")
+                  out.append(f"| {name} | {seconds} |")
+              print("\n".join(out))
+
+
+          if __name__ == "__main__":
+              command, *args = sys.argv[1:]
+              {"fetch-meta": fetch_meta, "archive": archive, "pull-stats": pull_stats, "summary": summary}[command](*args)
+          EOF
+
+          {
+            echo "## Host"
+            echo '```'
+            echo "CPUs: $(nproc), $(lscpu | sed -n 's/^Model name: *//p')"
+            docker info --format 'Docker {{.ServerVersion}}, storage driver {{.Driver}}'
+            echo "unpigz: $(command -v unpigz), zstd: $(zstd --version)"
+            df -h / /mnt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$(docker info --format '{{.Driver}}')" = overlay2
+
+      - name: Cold pull with unpigz, then with Go's gzip
+        run: |
+          source "$WORK/lib.sh"
+          pigz_mode on
+          clean_docker
+          timed "docker pull, gzip, unpigz" pull unpigz
+          python3 -I "$WORK/m811.py" pull-stats "$WORK/pull-unpigz.log" "docker pull, gzip, unpigz" >> "$GITHUB_STEP_SUMMARY"
+          pigz_mode off
+          clean_docker
+          timed "docker pull, gzip, Go gzip" pull go
+          python3 -I "$WORK/m811.py" pull-stats "$WORK/pull-go.log" "docker pull, gzip, Go gzip" >> "$GITHUB_STEP_SUMMARY"
+          clean_docker
+
+      - name: Fetch the layers and build the variants
+        run: |
+          source "$WORK/lib.sh"
+          mkdir -p "$WORK/gzip" "$WORK/raw" "$WORK/zstd" "$WORK/mixed"
+          python3 -I "$WORK/m811.py" fetch-meta "$TAG" > "$WORK/layers.txt"
+          fetch() {
+            xargs -P 4 -L 1 sh -c 'curl -sfL --retry 5 -H "Authorization: Bearer $(cat "$WORK/token")" \
+              "https://registry-1.docker.io/v2/$REPOSITORY/blobs/$1" -o "$WORK/gzip/$0" \
+              && test "$(stat -c %s "$WORK/gzip/$0")" = "$2"' < "$WORK/layers.txt"
+          }
+          timed "fetch all layers from Docker Hub (4 streams)" fetch
+          for f in "$WORK"/gzip/l*; do
+            n=$(basename "$f")
+            gzip -dc "$f" > "$WORK/raw/$n"
+            zstd -q -3 -T0 "$WORK/raw/$n" -o "$WORK/zstd/$n"
+            ln -s "$WORK/zstd/$n" "$WORK/mixed/$n"
+          done
+          # The model bake is the last layer: uncompressed in the mixed variant.
+          last=$(basename "$(ls "$WORK"/gzip/l* | tail -1)")
+          ln -sf "$WORK/raw/$last" "$WORK/mixed/$last"
+          for v in gzip raw zstd mixed; do python3 -I "$WORK/m811.py" archive "$WORK/$v" "m811:$v"; done
+          df -h / /mnt
+
+      - name: Decompression only (command-line tools, big layers)
+        run: |
+          source "$WORK/lib.sh"
+          for f in $(find "$WORK/gzip" -name 'l*' -size +1G | sort); do
+            n=$(basename "$f")
+            sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
+            timed "$n gzip -dc" sh -c "gzip -dc '$f' > /dev/null"
+            sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
+            timed "$n unpigz -dc" sh -c "unpigz -dc '$f' > /dev/null"
+            sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
+            timed "$n zstd -dc (level 3)" sh -c "zstd -dc '$WORK/zstd/$n' > /dev/null"
+            sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
+            timed "$n cat (plain tar read)" sh -c "cat '$WORK/raw/$n' > /dev/null"
+          done
+
+      - name: Unpack each variant with docker load (no network)
+        run: |
+          source "$WORK/lib.sh"
+          pigz_mode on
+          clean_docker
+          timed "docker load, gzip, unpigz" load "$WORK/gzip"
+          pigz_mode off
+          clean_docker
+          timed "docker load, gzip, Go gzip" load "$WORK/gzip"
+          clean_docker
+          timed "docker load, zstd -3" load "$WORK/zstd"
+          clean_docker
+          timed "docker load, zstd -3 + plain model layer" load "$WORK/mixed"
+          clean_docker
+          timed "docker load, all plain tar" load "$WORK/raw"
+          clean_docker
+          for v in gzip zstd mixed raw; do
+            clean_docker
+            timed "copy baseline (archive to disk), $v" copy_baseline "$WORK/$v"
+          done
+
+      - name: Summary
+        if: always()
+        run: |
+          test -f "$WORK/results.tsv" || exit 0
+          python3 -I "$WORK/m811.py" summary >> "$GITHUB_STEP_SUMMARY"
+          cat "$WORK/results.tsv"
