@@ -35,6 +35,8 @@ class WorkedJob(NamedTuple):
     finished_at: datetime
     # Whether its time measures the worker's pace (`ok` or `no_speech`; a failure may have taken none).
     paced: bool
+    # Its audio's duration (not weighted; seconds).
+    audio_s: float = 0
 
     @property
     def spent_s(self) -> float:
@@ -118,7 +120,8 @@ def _worked_job(job: PendingJob, stored: JobPayload, *, paced: bool) -> WorkedJo
     finished = stored.result_finished_at
     if started is None or finished is None:
         return None
-    return WorkedJob(job.duration_s * job_weight(job), started, finished, paced=paced)
+    weighted_s = job.duration_s * job_weight(job)
+    return WorkedJob(weighted_s, started, finished, paced=paced, audio_s=job.duration_s)
 
 
 def _durations(session: Session, batch_ids: Sequence[str]) -> AudioDurations:

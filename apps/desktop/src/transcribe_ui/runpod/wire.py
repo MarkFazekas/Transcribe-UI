@@ -6,7 +6,18 @@ response, a log line or an error message. Template env values are kept as `Secre
 template someone edited by hand to hold a plaintext value cannot leak either.
 """
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, SecretStr, alias_generators
+from typing import Annotated
+
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    JsonValue,
+    SecretStr,
+    alias_generators,
+)
 
 from transcribe_ui.runpod.constants import ID_FIELD
 
@@ -32,8 +43,36 @@ class Paged(ApiModel):
     pagination: Pagination = Field(default_factory=Pagination)
 
 
+def _text_or_none(raw: object) -> str | None:
+    """Return a text (a number as text); anything else as None, so an odd value never fails the read."""
+    if isinstance(raw, str):
+        return raw
+    if isinstance(raw, int | float) and not isinstance(raw, bool):
+        return str(raw)
+    return None
+
+
+def _object_or_none(raw: object) -> object:
+    """Return an object as is; anything else as None, so an odd value never fails the read."""
+    return raw if isinstance(raw, dict) else None
+
+
+# A fact the app only records and logs (lenient: a value of another shape reads as None).
+type LoggedText = Annotated[str | None, BeforeValidator(_text_or_none)]
+
+
+class PodGpu(ApiModel):
+    """The GPU a pod landed on (`gpu`); only its type id is kept."""
+
+    gpu_id: LoggedText = Field(default=None, alias=ID_FIELD)
+
+
 class Pod(ApiModel):
-    """A pod, without its `env`."""
+    """A pod, without its `env`.
+
+    The pod read by id carries the GPU type, the host's CUDA version and the data center
+    (`research/runpod.md` §12); a list item or a create's answer may lack them.
+    """
 
     pod_id: str = Field(alias=ID_FIELD)
     name: str
@@ -46,6 +85,15 @@ class Pod(ApiModel):
     cost: float | None = None
     # Id of the template the pod was created from.
     template: str | None = None
+    # The GPU type it landed on, the host's CUDA version and its data center (recorded and logged).
+    gpu: Annotated[PodGpu | None, BeforeValidator(_object_or_none)] = None
+    cuda_version: LoggedText = None
+    data_center_id: LoggedText = None
+
+    @property
+    def gpu_type_id(self) -> str | None:
+        """Return the GPU type id the pod reports (None when the read lacks it)."""
+        return None if self.gpu is None else self.gpu.gpu_id
 
 
 class QueueWindow(ApiModel):

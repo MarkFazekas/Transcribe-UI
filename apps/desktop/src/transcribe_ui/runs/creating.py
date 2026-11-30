@@ -6,6 +6,10 @@ sent once: a refusal (Runpod answered, nothing was created) makes the run `launc
 ambiguous failure (timeout, 5xx, connection drop after sending) is never re-sent. Instead the
 name is looked up once in both lists and what is found is adopted; otherwise the run stays
 `launching` for `refresh_status` and `reconcile_cloud` to resolve (`runs/settling.py`).
+
+Each request is kept in the run's `launch_attempts` and logged (`launch step:`) with the price
+and speed the plan used and Runpod's status (`runs/pricing.py`); a pod answer records the
+machine's facts it carries.
 """
 
 from collections.abc import Callable
@@ -21,6 +25,7 @@ from transcribe_ui.runpod.wire import Pod, QueuedPod
 from transcribe_ui.runs.adopting import Launched, look_up
 from transcribe_ui.runs.errors import launch_refusal
 from transcribe_ui.runs.pod_body import NewRun
+from transcribe_ui.runs.pricing import answer_status, pod_facts, record_attempt
 from transcribe_ui.runs.records import update_run
 from transcribe_ui.state.store import LocalState
 
@@ -43,8 +48,10 @@ def request_pod(state: LocalState, pods: PodsApi, run: NewRun, body: CreatePod, 
     run_id = run.run_id
     sent = _send(pods, body, partial(_record_sending, state, run_id, clock))
     now = clock.now()
+    record_attempt(state, run_id, run.payload.estimate, answer_status(sent), now)
     if isinstance(sent, Pod):
         changes = {"pod_id": sent.pod_id, "pod_seen": True, "posted_at": now}
+        changes.update(pod_facts(None, sent))
         started = update_run(state, run_id, now, "running", changes)
         return Launched("pod", adopted=False, run=started)
     if isinstance(sent, QueuedPod):

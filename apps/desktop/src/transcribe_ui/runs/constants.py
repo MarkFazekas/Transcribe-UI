@@ -52,6 +52,12 @@ CONFIRMATION_CANCEL_WORKER: Final = "cancel_worker"
 
 # GPU type of the worker pod (Runpod catalog id).
 GPU_TYPE_ID: Final = "NVIDIA RTX A5000"
+# Display name of that GPU type (the progress's `gpu_name`; the id is not a display name).
+GPU_NAME: Final = "RTX A5000"
+# Speed of that GPU relative to the A5000 (`docs/gpus.md`, 2026-11-30: the reference itself).
+GPU_SPEED_FACTOR: Final = 1.0
+# Where that speed factor comes from: the app's own runs (`docs/gpus.md`, 2026-11-30).
+GPU_SPEED_SOURCE: Final = "measured"
 # GPUs per pod.
 GPU_COUNT: Final = 1
 # Lowest CUDA version the host must offer (excludes A5000 hosts that report CUDA 12.4).
@@ -122,6 +128,12 @@ FALLBACK_PRICE_PER_HOUR: Final = 0.27
 COST_DECIMALS: Final = 2
 # Seconds per hour.
 SECONDS_PER_HOUR: Final = 3600
+# Audio of the GPUs' comparison figure, the cost per 100 h of audio (seconds): one typical start-up
+# (`EXPECTED_STARTUP_S`) plus 100 h at the typical pace (`EXPECTED_REAL_TIME_FACTOR` / the speed
+# factor). An average for comparing GPUs, unlike the cost range, which bounds one run's cost.
+COMPARISON_AUDIO_S: Final = 360_000
+# Decimals of that comparison figure in the launch log.
+COMPARISON_COST_DECIMALS: Final = 3
 # Runs `list_runs` returns when the request gives no `limit`.
 LIST_RUNS_DEFAULT: Final = 20
 # Most runs one `list_runs` returns.
@@ -225,3 +237,14 @@ LEASE_MAX_SPAN_S: Final = WAIT_MAX_S + MAX_RUNTIME_CAP_S + NAME_DEADLINE_MARGIN_
 LEASE_LIVE: Final = "live"
 # Content type of a run lease object.
 LEASE_CONTENT_TYPE: Final = "application/json"
+
+# Pricing log (plans/secure-gpus.md §8): one line per launch step and one summary per collected run.
+
+# Prefix of the log line of one pod request of a launch (grep-able).
+LAUNCH_STEP_PREFIX: Final = "launch step:"
+# Prefix of a run's one-line pricing summary (grep-able; the worker logs one with the same prefix and `run_id`).
+PRICING_PREFIX: Final = "pricing summary:"
+# Characters that make a value of those lines quoted (with any white space).
+PRICING_QUOTED_CHARS: Final = frozenset('"=\\')
+# Value of an unknown figure in those lines.
+PRICING_UNKNOWN: Final = "unknown"

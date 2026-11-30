@@ -650,7 +650,7 @@ its estimate (A5).
       `EngineStartError` before its first job, with the self-test's log line, and records no
       result; the summary of that run says `unknown` for the job fields.
   - Concurrency (the sampler thread): **high effort**. Size: S.
-- **A2 Desktop pricing log** (desktop backend; before A3)
+- **A2 Desktop pricing log** (desktop backend; before A3) **(built)**
   - The pod parser reads `gpu.id`, `cudaVersion`, `dataCenterId` and `cost`.
   - The payload: `gpu_type_id`, `cuda_version`, `data_center_id`, `pod_price_per_hour_usd`,
     all optional, each filled by the first pod read that carries it and backfilled on every

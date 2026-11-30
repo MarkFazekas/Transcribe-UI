@@ -46,6 +46,12 @@ FAKE_GPU_ID = "NVIDIA RTX A5000"
 FAKE_GPU_PRICE = 0.27
 # Status a pod gets when the fake creates it.
 FAKE_POD_START_STATUS = "RUNNING"
+# CUDA version of the host every fake pod lands on.
+FAKE_CUDA_VERSION = "13.2"
+# Data center every fake pod lands in.
+FAKE_DATA_CENTER = "EU-RO-1"
+# Fields of the machine a pod landed on (the GPU type, the host's CUDA version, the data center).
+POD_FACT_FIELDS = ("gpu", "cudaVersion", "dataCenterId")
 # Multiplier scrambling the fake's ids (prime, sharing no factor with `ID_SPACE`: ids stay unique).
 ID_STRIDE = 7919
 # Number of distinct ids per collection.
@@ -83,6 +89,8 @@ VALIDATION_FAILED = 422
 STATUS = "status"
 # Name field of every object.
 NAME = "name"
+# Id field of every object (and of a pod's GPU).
+ID = "id"
 # Env field of pods and templates.
 ENV = "env"
 # Not-found detail of the fake's problem responses.
@@ -145,6 +153,11 @@ class FakeSettings:
     on_request: Callable[[httpx.Request], None] | None = None
     # The scopes the key has (a request needing another one answers 403); None: every scope.
     scopes: frozenset[str] | None = None
+    # False: the items of the pod list lack the machine's fields (`POD_FACT_FIELDS`); a read by
+    # id carries them.
+    pod_facts_listed: bool = True
+    # False: the answer to a create (`201`) lacks them.
+    pod_facts_created: bool = True
 
 
 @dataclass(frozen=True)
@@ -191,7 +204,7 @@ class Collection:
         self._created += 1
         # Not monotonic, like the real ids: the lowest id is not the oldest object.
         object_id = f"{self._prefix}{self._created * ID_STRIDE % ID_SPACE:04d}"
-        stored = {"id": object_id, **body, "createdAt": iso(now)}
+        stored = {ID: object_id, **body, "createdAt": iso(now)}
         self.records[object_id] = Record(stored, now + self.api.settings.list_lag)
         return stored
 
@@ -245,16 +258,27 @@ class Pods(Collection):
         self.create_bodies: list[Json] = []
 
     def add(self, name: str, status: str = FAKE_POD_START_STATUS, env: dict[str, str] | None = None) -> Json:
-        """Seed a pod (its `env` is served like Runpod's: secrets included)."""
+        """Seed a pod (its `env` is served like Runpod's: secrets included) on the fake catalog's GPU."""
         body = {NAME: name, STATUS: status, ENV: dict(env or {}), "template": None, "cost": 0.27}
-        return self.insert({**body, "startedAt": None, "mounts": {}})
+        return self.insert({**body, "startedAt": None, "mounts": {}, **_machine(FAKE_GPU_ID)})
+
+    def page(self, query: httpx.QueryParams) -> httpx.Response:
+        """Return one page of the list; its items lack the machine's fields unless `pod_facts_listed`."""
+        response = super().page(query)
+        if self.api.settings.pod_facts_listed:
+            return response
+        served = json.loads(response.content)
+        served[self.list_key] = [_without_machine(pod) for pod in served[self.list_key]]
+        return httpx.Response(response.status_code, json=served)
 
     def create(self, body: Json) -> httpx.Response:
         """Create a pod if there is capacity, otherwise queue it (with `queue`) or answer 400."""
         self.create_bodies.append(body)
         settings = self.api.settings
         if settings.capacity:
-            return httpx.Response(httpx.codes.CREATED, json=self.start(body))
+            pod = self.start(body)
+            answered = pod if settings.pod_facts_created else _without_machine(pod)
+            return httpx.Response(httpx.codes.CREATED, json=answered)
         if "queue" not in body:
             return problem(HTTP_CLIENT_ERROR, "There are no instances currently available")
         queued = self.api.queued_pods.queue_up(body)
@@ -266,7 +290,8 @@ class Pods(Collection):
         template = self.api.templates.find(str(body.get("templateId")))
         env = {**(template or {}).get(ENV, {}), **body.get(ENV, {})}
         pod = {NAME: body[NAME], STATUS: FAKE_POD_START_STATUS, ENV: env, "cost": self.api.settings.gpu_price}
-        return self.insert({**pod, "template": body.get("templateId"), "mounts": body.get("mounts", {})})
+        machine = _machine(str(body.get("gpu", {}).get(ID, FAKE_GPU_ID)))
+        return self.insert({**pod, "template": body.get("templateId"), "mounts": body.get("mounts", {}), **machine})
 
     def delete(self, object_id: str) -> httpx.Response:
         """Terminate the pod; it stays listed as TERMINATED unless `keep_terminal` is off."""
@@ -327,6 +352,16 @@ class QueuedPods(Collection):
         if found[STATUS] == QUEUED_POD_QUEUED:
             found.update({STATUS: QUEUED_POD_CANCELLED, "resolvedAt": iso(self.api.now())})
         return httpx.Response(httpx.codes.NO_CONTENT)
+
+
+def _machine(gpu_id: str) -> Json:
+    """Return the fields of the machine a pod landed on, as `GET /pods/{id}` serves them."""
+    return {"gpu": {ID: gpu_id, "count": 1}, "cudaVersion": FAKE_CUDA_VERSION, "dataCenterId": FAKE_DATA_CENTER}
+
+
+def _without_machine(pod: Json) -> Json:
+    """Return the pod without the machine's fields (a list item or a create's answer that lacks them)."""
+    return {field: served for field, served in pod.items() if field not in POD_FACT_FIELDS}
 
 
 def _queued_body(body: Json, status: str) -> Json:

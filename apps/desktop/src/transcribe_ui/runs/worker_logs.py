@@ -15,7 +15,8 @@ the next write (the runs lock and the writer lock keep any other writer out); ea
 effort and only logged, so an antivirus or indexer handle on Windows never blocks a collection.
 The first log of a run is `worker-<run_id>.log`; a log collected again (after a straggler) goes to
 `worker-<run_id>-<n>.log` with the next free n from 2. A log already kept with the same bytes (a
-collection retried after a later step failed) is not written again.
+collection retried after a later step failed) is not written again. The caller learns which name
+it was published under (none when it was kept already), so the first log is known as such.
 """
 
 import itertools
@@ -45,8 +46,8 @@ def worker_log_path(log_dir: Path, run_id: str) -> Path:
     return log_dir / WORKER_LOG_NAME.format(run_id=run_id)
 
 
-def keep_log(log_dir: Path, run_id: str, body: bytes) -> None:
-    """Keep the worker log, unless a log with the same bytes is kept already.
+def keep_log(log_dir: Path, run_id: str, body: bytes) -> Path | None:
+    """Keep the worker log, unless a log with the same bytes is kept already; return where it was kept now (else None).
 
     Raises:
         OSError: The log could not be written (nothing partial is left under a log name).
@@ -58,15 +59,16 @@ def keep_log(log_dir: Path, run_id: str, body: bytes) -> None:
     extra = WORKER_LOG_EXTRA_NAME.format(run_id=run_id, number="*")
     kept = [worker_log_path(log_dir, run_id), *log_dir.glob(extra)]
     if any(_same_bytes(path, body) for path in kept):
-        return
+        return None
     staged = _written_temp(log_dir, prefix, body)
     try:
-        _publish(staged, body, log_dir, run_id)
+        published = _publish(staged, body, log_dir, run_id)
     except OSError:
         _discard(staged)
         raise
     _discard(staged)
     _sync(log_dir)
+    return published
 
 
 def _same_bytes(path: Path, body: bytes) -> bool:
@@ -112,20 +114,22 @@ def _write_all(descriptor: int, body: bytes) -> None:
         os.fsync(written.fileno())
 
 
-def _publish(staged: Path, body: bytes, log_dir: Path, run_id: str) -> None:
-    """Publish the temp file under the first free log name, never replacing a file.
+def _publish(staged: Path, body: bytes, log_dir: Path, run_id: str) -> Path:
+    """Publish the temp file under the first free log name, never replacing a file; return that name.
 
     Raises:
         OSError: Publishing failed for another reason than a taken name.
     """
+    names = _log_names(log_dir, run_id)  # endless: `-2`, `-3`, ... follow the first name
     linking = True
-    for target in _log_names(log_dir, run_id):
+    while True:
+        target = next(names)
         published = _link(staged, target) if linking else None
         if published is None:
             linking = False  # no hard links on this file system
             published = _create(staged, body, target)
         if published:
-            return
+            return target
 
 
 def _link(staged: Path, target: Path) -> bool | None:
