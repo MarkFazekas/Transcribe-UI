@@ -1653,6 +1653,41 @@
       "title": "EditBatchResponse",
       "type": "object"
     },
+    "EnableLongPathsResponse": {
+      "additionalProperties": false,
+      "description": "The long-path state after the request.",
+      "properties": {
+        "action": {
+          "const": "enable_long_paths",
+          "default": "enable_long_paths",
+          "title": "Action",
+          "type": "string"
+        },
+        "changed": {
+          "description": "Whether this request switched long paths on (false: already on, or not Windows).",
+          "title": "Changed",
+          "type": "boolean"
+        },
+        "state": {
+          "$ref": "#/$defs/LongPathState",
+          "description": "needs_restart once switched on: the app uses long paths after it is restarted."
+        },
+        "status": {
+          "const": "ok",
+          "default": "ok",
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "action",
+        "state",
+        "changed"
+      ],
+      "title": "EnableLongPathsResponse",
+      "type": "object"
+    },
     "EndReason": {
       "enum": [
         "worker_finished",
@@ -2736,6 +2771,15 @@
       "type": "object"
     },
     "LocalPath": {
+      "type": "string"
+    },
+    "LongPathState": {
+      "enum": [
+        "enabled",
+        "needs_restart",
+        "disabled",
+        "not_applicable"
+      ],
       "type": "string"
     },
     "MediaExtensions": {
@@ -5073,6 +5117,7 @@
           "delete_backup_volume": "#/$defs/DeleteBackupVolumeResponse",
           "delete_batch": "#/$defs/DeleteBatchResponse",
           "edit_batch": "#/$defs/EditBatchResponse",
+          "enable_long_paths": "#/$defs/EnableLongPathsResponse",
           "exclude_items": "#/$defs/ExcludeItemsResponse",
           "export_custom_plan": "#/$defs/ExportCustomPlanResponse",
           "get_app_info": "#/$defs/GetAppInfoResponse",
@@ -5152,6 +5197,9 @@
         },
         {
           "$ref": "#/$defs/DeleteBackupVolumeResponse"
+        },
+        {
+          "$ref": "#/$defs/EnableLongPathsResponse"
         },
         {
           "$ref": "#/$defs/CreateBatchResponse"

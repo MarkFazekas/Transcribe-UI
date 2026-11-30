@@ -191,6 +191,9 @@ Naming and conflicts:
   their original folder is gone are placed later.
 - Two subtitles that would get the same name in one folder are shown; by default each gets its
   folder name as prefix: `A_movie.hu.srt`, `B_movie.hu.srt`. No numbering.
+- Long paths on Windows *(architect, 2026-11-30)*: "On my Windows machine 'enable very long
+  paths' is switched on. On Windows machines where it is not on, there should be a button for
+  it."
 
 ## Runpod control
 

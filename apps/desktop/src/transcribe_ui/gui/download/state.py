@@ -29,6 +29,8 @@ class PlanData:
     # "Updating the plan…" while the plan of the current choices is on its way, else "".
     loading: str
     errors: tuple[str, ...]
+    # The long-path state the plan's `path_too_long` errors report (`disabled`, `needs_restart`), or None.
+    long_paths: str | None
     summary: str
     rows: tuple[PlanRow, ...]
 
@@ -73,6 +75,7 @@ def _plan_data(model: DownloadModel) -> PlanData:
         error=loaded.error,
         loading=tr("Updating the plan…") if loaded.loading else "",
         errors=() if view is None else view.errors,
+        long_paths=None if view is None else view.long_paths,
         summary="" if view is None else view.summary,
         rows=() if view is None else view.rows,
     )

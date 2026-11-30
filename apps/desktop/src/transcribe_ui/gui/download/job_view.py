@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QPushButton, QWidget
 
 from transcribe_ui.gui.download.chooser import FileChooser
 from transcribe_ui.gui.download.constants import CUSTOM
+from transcribe_ui.gui.download.long_paths import LongPathsSwitch, long_paths_data
 from transcribe_ui.gui.download.panels import CustomPanel, OptionsPanel
 from transcribe_ui.gui.download.results import PlanPanel, RunPanel
 from transcribe_ui.gui.download.state import DialogData, dialog_data
@@ -44,9 +45,11 @@ class DownloadView(QWidget):
         """Bind to `model`; the file dialogs come from `chooser`."""
         super().__init__(parent)
         self.model = model
+        # Switching Windows' long paths on, which the plan's errors offer; its answers repaint through the model.
+        self.long_paths = LongPathsSwitch(model.executor, model.changed)
         self.options = OptionsPanel(model, chooser, self)
         self.custom = CustomPanel(model, chooser, self)
-        self.plan_panel = PlanPanel(model, self)
+        self.plan_panel = PlanPanel(model, self.long_paths.enable, self)
         self.run_panel = RunPanel(model, self)
         widgets = (self.options, self.custom, self.plan_panel, self.run_panel)
         stacked(self, widgets, self.plan_panel)
@@ -62,5 +65,6 @@ class DownloadView(QWidget):
         self.custom.setVisible(model.form.strategy == CUSTOM)
         self.custom.show_files(shown)
         self.plan_panel.show_plan(shown.plan)
+        self.plan_panel.long_paths.show_long_paths(long_paths_data(shown.plan.long_paths, self.long_paths))
         self.run_panel.show_run(shown.run)
         return shown

@@ -34,11 +34,18 @@ from transcribe_ui.placement.constants import (
     ERROR_TARGET_NOT_A_FILE,
     ERROR_TARGET_UNREADABLE,
     FLAT_STRATEGIES,
+    LONG_PATHS_DETAIL,
     MAX_NAME_LENGTH,
     WRITING_OUTCOMES,
 )
 from transcribe_ui.placement.drafts import Draft, Source, closest_levels, resolve_collisions, source_of
-from transcribe_ui.placement.naming import TargetNames, is_clean_absolute, source_pure, target_names
+from transcribe_ui.placement.naming import (
+    TargetNames,
+    is_clean_absolute,
+    path_too_long_message,
+    source_pure,
+    target_names,
+)
 from transcribe_ui.placement.probe import PlacementProbe
 
 if TYPE_CHECKING:
@@ -116,7 +123,8 @@ def name_errors(target: str | None, job: PlacementJob, names: TargetNames) -> li
         limits: Details = {"name": name, "max_length": MAX_NAME_LENGTH}
         errors.append(job_error(ERROR_NAME_TOO_LONG, message, job, limits))
     if names.path_too_long(target):
-        errors.append(job_error(ERROR_PATH_TOO_LONG, "the target path is longer than Windows allows", job))
+        state: Details = {LONG_PATHS_DETAIL: names.long_paths}
+        errors.append(job_error(ERROR_PATH_TOO_LONG, path_too_long_message(names.long_paths), job, state))
     return errors
 
 

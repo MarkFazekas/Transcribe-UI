@@ -1,13 +1,15 @@
 """Deterministic port fakes."""
 
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 
 from support.credentials import memory_store
 from support.runpod_api import FakeRunpodApi
 from transcribe_ui.api.ports import Ports, UlidSource
+from transcribe_ui.long_paths.classes import LongPathState
+from transcribe_ui.long_paths.ports import Elevation
 from transcribe_ui.media.fake import FakeMediaTools
 from transcribe_ui.media.ports import MediaTools
 from transcribe_ui.runpod.access import RunpodAccess
@@ -38,6 +40,32 @@ class FixedClock:
         return self.moment
 
 
+@dataclass
+class FakeLongPaths:
+    """Windows' long-path switch, faked: a set state, and what switching it on does.
+
+    `enable` answers `elevation` and records the call; an `enabled` elevation moves a `disabled`
+    state to `needs_restart`, as the real switch does (this process keeps its start's state),
+    unless `takes_effect` is false (`reg.exe` reported success, yet the switch stayed off).
+    """
+
+    current: LongPathState = "not_applicable"
+    elevation: Elevation = field(default_factory=lambda: Elevation("enabled"))
+    takes_effect: bool = True
+    enabled_calls: int = 0
+
+    def state(self) -> LongPathState:
+        """Return the set state."""
+        return self.current
+
+    def enable(self) -> Elevation:
+        """Record the call and answer the set elevation."""
+        self.enabled_calls += 1
+        if self.elevation.outcome == "enabled" and self.current == "disabled" and self.takes_effect:
+            self.current = "needs_restart"
+        return self.elevation
+
+
 def app_paths_under(root: Path) -> AppPaths:
     """Return the app directories of a test root (`<root>/app/{data,config,cache,log}`)."""
     return AppPaths.under(root / APP_STATE_FOLDER)
@@ -49,13 +77,15 @@ def seeded_ports(
     *,
     media: MediaTools | None = None,
     local_zone: tzinfo = UTC,
+    long_paths: FakeLongPaths | None = None,
 ) -> Ports:
     """Return seeded test ports with fakes and fixed values.
 
     Fixed clock, seeded ULIDs, fake media tools (or `media`), an empty in-memory keyring and a
     fake Runpod API (never the real one); local times (batch ids) are in `local_zone` (UTC
-    unless given). The local state lives under `root`; its commits are not flushed to disk
-    (`power_safe` off: no test cuts the power, and a flush per commit is slow on Windows).
+    unless given); Windows' long-path switch is `long_paths` (else a fake: not Windows). The
+    local state lives under `root`; its commits are not flushed to disk (`power_safe` off: no
+    test cuts the power, and a flush per commit is slow on Windows).
 
     Close `ports.state` when done (it may hold the database and its writer lock).
     """
@@ -78,6 +108,8 @@ def seeded_ports(
             UlidSource(clock, random.Random(str(root)).getrandbits).new_id,  # noqa: S311 -- reproducible test ids
         ),
         local_zone=local_zone,
+        # Never the real switch (its administrator prompt): not Windows unless a test sets a state.
+        long_paths=FakeLongPaths() if long_paths is None else long_paths,
     )
 
 

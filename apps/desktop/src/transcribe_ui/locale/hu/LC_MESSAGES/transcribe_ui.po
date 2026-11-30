@@ -994,6 +994,10 @@ msgstr "Beágyazott felirat"
 msgid "Embedded subtitles ({count})"
 msgstr "Beágyazott feliratok ({count})"
 
+#: src/transcribe_ui/gui/download/results.py
+msgid "Enable long paths"
+msgstr "Hosszú elérési utak engedélyezése"
+
 #: src/transcribe_ui/i18n/language_names.py
 msgid "English"
 msgstr "Angol"
@@ -1523,6 +1527,23 @@ msgstr "A harmadik féltől származó licencek betöltése…"
 #, python-brace-format
 msgid "Log folder: {folder}"
 msgstr "Naplómappa: {folder}"
+
+#: src/transcribe_ui/gui/download/long_paths.py
+msgid "Long paths are now enabled in Windows. Restart the app to use them."
+msgstr ""
+"A hosszú elérési utak már engedélyezve vannak a Windowsban. Indítsa újra "
+"az alkalmazást, hogy használhassa őket."
+
+#: src/transcribe_ui/i18n/error_texts.py
+#, python-brace-format
+msgid "Long paths could not be enabled ({reason})."
+msgstr "A hosszú elérési utakat nem sikerült engedélyezni ({reason})."
+
+#: src/transcribe_ui/i18n/error_texts.py
+msgid "Long paths were not enabled: the administrator prompt was declined."
+msgstr ""
+"A hosszú elérési utak nem lettek engedélyezve: a rendszergazdai kérést "
+"elutasították."
 
 #: src/transcribe_ui/gui/download/others_view.py
 msgid "Look in the cloud"
@@ -3925,6 +3946,15 @@ msgstr "Elhelyezi"
 #: src/transcribe_ui/gui/download/display.py
 msgid "Will replace the existing file"
 msgstr "A meglévő fájl lecserélődik"
+
+#: src/transcribe_ui/gui/download/long_paths.py
+msgid ""
+"Windows allows paths this long only when long paths are enabled. Enabling"
+" them needs administrator rights; restart the app afterwards."
+msgstr ""
+"A Windows csak akkor enged ilyen hosszú elérési utat, ha a hosszú elérési"
+" utak engedélyezve vannak. Az engedélyezéshez rendszergazdai jogosultság "
+"kell; utána indítsa újra az alkalmazást."
 
 #: src/transcribe_ui/gui/settings/languages_view.py
 msgid "Word timing"

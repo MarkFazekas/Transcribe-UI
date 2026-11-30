@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-30 23:30+0100\n"
+"POT-Creation-Date: 2026-12-01 00:11+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -909,6 +909,10 @@ msgstr ""
 msgid "Embedded subtitles ({count})"
 msgstr ""
 
+#: src/transcribe_ui/gui/download/results.py
+msgid "Enable long paths"
+msgstr ""
+
 #: src/transcribe_ui/i18n/language_names.py
 msgid "English"
 msgstr ""
@@ -1420,6 +1424,19 @@ msgstr ""
 #: src/transcribe_ui/gui/settings/about_view.py
 #, python-brace-format
 msgid "Log folder: {folder}"
+msgstr ""
+
+#: src/transcribe_ui/gui/download/long_paths.py
+msgid "Long paths are now enabled in Windows. Restart the app to use them."
+msgstr ""
+
+#: src/transcribe_ui/i18n/error_texts.py
+#, python-brace-format
+msgid "Long paths could not be enabled ({reason})."
+msgstr ""
+
+#: src/transcribe_ui/i18n/error_texts.py
+msgid "Long paths were not enabled: the administrator prompt was declined."
 msgstr ""
 
 #: src/transcribe_ui/gui/download/others_view.py
@@ -3584,6 +3601,12 @@ msgstr ""
 
 #: src/transcribe_ui/gui/download/display.py
 msgid "Will replace the existing file"
+msgstr ""
+
+#: src/transcribe_ui/gui/download/long_paths.py
+msgid ""
+"Windows allows paths this long only when long paths are enabled. Enabling"
+" them needs administrator rights; restart the app afterwards."
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/languages_view.py

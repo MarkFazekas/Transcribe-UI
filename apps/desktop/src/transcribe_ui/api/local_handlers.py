@@ -1,7 +1,7 @@
 """Handlers of the requests that never open the database (architecture §3.1).
 
 App info, the third-party notices, scans, settings, credentials, the cloud setup and the GPUs
-checked at the last start: a second
+checked at the last start, and switching Windows' long paths on: a second
 process (the CLI while the GUI holds the writer lock) can run them. `api/routes.py` marks them
 so in the dispatch table.
 """
@@ -16,6 +16,7 @@ from transcribe_ui.api.ports import RequestContext
 from transcribe_ui.credentials.services import check_credentials, credentials_status, store_credentials
 from transcribe_ui.discovery.recent import get_recent_folder
 from transcribe_ui.discovery.services import preview_selection, scan_tree
+from transcribe_ui.long_paths.services import enable_long_paths
 from transcribe_ui.runpod.check import check_runpod_key
 from transcribe_ui.runpod.setup import cloud_setup_status, setup_cloud
 from transcribe_ui.runpod.write_access import RefusingReadOnly
@@ -45,5 +46,6 @@ def local_handlers() -> Mapping[str, RequestRunner]:
             "check_runpod_key": check_runpod_key,
             "setup_cloud": RefusingReadOnly(setup_cloud),
             "cloud_setup_status": cloud_setup_status,
+            "enable_long_paths": enable_long_paths,
         },
     )

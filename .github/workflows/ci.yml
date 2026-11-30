@@ -243,6 +243,16 @@ jobs:
       # Without the workflow linters (only the tooling lint runs them); `--no-sync` below keeps
       # `uv run` from installing them.
       - run: uv sync --locked --all-packages --no-group lint-ci
+      # Windows reads the switch when a process starts, so pytest (started after it) can use long
+      # paths and test_long_paths_windows.py writes past MAX_PATH; REQUIRE_LONG_PATHS makes those
+      # tests fail instead of skip when the switch did not take. Writing HKLM needs an administrator,
+      # which GitHub-hosted runners are; the runner is thrown away after.
+      - name: Enable Windows long paths (desktop long-path tests)
+        if: runner.os == 'Windows' && matrix.target == 'desktop'
+        shell: pwsh
+        run: |
+          Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -Value 1 -Type DWord
+          'REQUIRE_LONG_PATHS=1' | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Run the tests (one shard where the leg is split)
         shell: bash
         env:
