@@ -517,12 +517,12 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     page's step stack ask only for the room of the page they show. Qt's `QStackedWidget` asks
     for the largest of all its pages, the hidden ones too, and a scroll area takes a page's
     height for its width as its least height, so step 4's table scrolled inside a page that
-    scrolled as well (sized for step 5's download page). A hidden page's size policy is
-    `Ignored` (the shown page's Qt's default, so a page of the stack does not set its own), the
-    stack's height for a width (asked by the Jobs page's scroll area) is the shown page's, and a hidden step page
-    answers no height for a width (`StepPage.heightForWidth`). At the least size, steps 1 to 4
-    need no page scroll bar: the job's table takes the height that is left
-    (`test_gui_page_fit.py`).
+    scrolled as well (sized for step 5's download page). Hidden pages get the size policy
+    `Ignored` and the shown page `Preferred` (so a page of the stack must not set its own
+    policy); the stack's height for a width (asked by the Jobs page's scroll area) is the shown
+    page's, and a hidden step page answers no height for a width (`StepPage.heightForWidth`).
+    At the least size, steps 1 to 4 need no page scroll bar: the job's table takes the height
+    that is left (`test_gui_page_fit.py`).
   - The navigation (`gui/navigation/`; M8.12, M8.14; requirements Q37 b, T3, D7): below the
     Jobs entry, every unfinished job (a phase before `downloaded` and `cleaned`, not hidden) is
     an entry by its name, in the list's order (newest first), indented by the style's tree

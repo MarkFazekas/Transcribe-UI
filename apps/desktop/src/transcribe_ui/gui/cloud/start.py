@@ -109,6 +109,7 @@ class StartModel(StartPlanning):
         # Before the send: an executor may answer inside it.
         self.phase = "launching"
         self.error = None
+        self.form.cost_question = None
         self.notice = ""
         self.reopened = False
         self._failed = None

@@ -30,7 +30,10 @@ class PageStack(QStackedWidget):
         self.currentChanged.connect(self._fit_pages)
 
     def add_page(self, page: QWidget) -> None:
-        """Add `page` (the first one added shows; the others take no room until shown)."""
+        """Add `page` (the first one added shows; the others take no room until shown).
+
+        The page must not set its own size policy: the stack sets it on every change of the shown page.
+        """
         self.addWidget(page)
         self._fit_pages()
 
