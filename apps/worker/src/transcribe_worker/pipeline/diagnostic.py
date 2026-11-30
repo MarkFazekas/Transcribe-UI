@@ -22,7 +22,7 @@ from transcribe_contracts.constants import (
 from transcribe_contracts.diagnostic import GpuDiagnostic
 from transcribe_worker.engine.classes import GpuFacts, StartFailure
 from transcribe_worker.engine.failure import Versions, exception_types
-from transcribe_worker.engine.host import EngineStartError
+from transcribe_worker.engine.host import EngineStartError, describe
 from transcribe_worker.engine.sanitize import bounded, sanitized
 from transcribe_worker.pipeline.constants import IMAGE_CUDA_VARIABLE
 from transcribe_worker.pipeline.pod import HostFacts
@@ -47,6 +47,11 @@ class DiagnosticContext:
 def secret_values(config: "WorkerConfig") -> tuple[str, ...]:
     """Return the worker's secret values that no error text or diagnostic may show."""
     return tuple(secret.get_secret_value() for secret in config.redacted_values)
+
+
+def start_error_text(config: "WorkerConfig", failure: EngineStartError) -> str:
+    """Return a failed engine start as 'Type: message', sanitized (for the run's error and the logs)."""
+    return sanitized(describe(failure), secret_values(config))
 
 
 def diagnose(config: "WorkerConfig", ports: "WorkerPorts", failure: EngineStartError) -> GpuDiagnostic | None:

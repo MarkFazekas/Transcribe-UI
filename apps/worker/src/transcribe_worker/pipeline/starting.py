@@ -59,7 +59,6 @@ class PodStart:
         try:
             ports.engine.start()
         except EngineStartError as error:
-            logger.exception("the engine could not start")
             self.failure = pod_failure(self.config, ports, error)
             return False
         self.timeline.mark_engine_ready(ports.monotonic())
