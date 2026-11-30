@@ -157,6 +157,7 @@ class ScriptedChild:
         self.exitcode: int | None = None
         self.daemon = False
         self.waits: list[float] = []
+        self.killed = False
 
     def start(self) -> None:
         """Start (nothing to do)."""
@@ -166,7 +167,8 @@ class ScriptedChild:
         return self.exitcode is None
 
     def kill(self) -> None:
-        """Exit as SIGKILL ends a process."""
+        """Exit as SIGKILL ends a process, and remember that it was killed."""
+        self.killed = True
         self.exitcode = -9
 
     def join(self, timeout: float | None = None) -> None:
@@ -278,11 +280,36 @@ def test_start_failing_after_the_gpu_facts(
         engine.start()
 
     assert str(failure.value) == f"engine did not start: {problem}"
+    # start() reads the clock twice (the deadline, then the rest), one step apart.
     assert child.waits == [START_LIMIT_S, START_LIMIT_S - CLOCK_STEP_S]
     assert [line for line in logged(caplog) if line.startswith("GPU: ")] == [
         "GPU: Fake GPU, compute capability 8.6, 24564 MiB total, driver 570.0 (CUDA 12.8)",
     ]
-    assert not child.is_alive()
+    # A dead child has exited already; a hung one is killed.
+    assert child.killed == (exit_code is None)
+
+
+@pytest.mark.parametrize(
+    "messages",
+    [
+        [(MESSAGE_GPU, {"memory_total_mib": -1})],
+        [gpu_message(), (MESSAGE_READY, ([], {}, SELF_TEST_S))],
+        [gpu_message(), (MESSAGE_READY, "not a tuple")],
+    ],
+    ids=["bad-gpu", "missing-modes", "bad-ready"],
+)
+def test_unreadable_start_message_fails_the_start(
+    monkeypatch: pytest.MonkeyPatch,
+    messages: list[tuple[str, Any]],
+) -> None:
+    """A start message the parent cannot read fails the start as an EngineStartError and kills the engine."""
+    child = ScriptedChild(messages, exit_code=None)
+    engine = scripted_engine(monkeypatch, [child])
+
+    with pytest.raises(EngineStartError, match=r"^engine sent an unreadable start message: "):
+        engine.start()
+
+    assert child.killed
 
 
 def test_failed_restart_keeps_runtime_and_self_test(monkeypatch: pytest.MonkeyPatch) -> None:
