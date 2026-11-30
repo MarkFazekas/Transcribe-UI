@@ -1307,8 +1307,9 @@ its estimate (A5).
       - a dead claimant that never wrote `status.json` → the desktop's released report is
         built with "the machine stopped before it was ready";
     - desktop stops: a queued run stays `queued` while one of several is `QUEUED` and, without
-      a release, ends `queue_ended` only when all ended; nothing is stopped before the claimant is settled;
-      once `engine_ready` (or a final `finished`), every waiting queued pod is cancelled and
+      a release, ends `queue_ended` only when all ended; nothing is stopped before the
+      claimant is settled; once `engine_ready` (or a final `finished`), every waiting queued
+      pod is cancelled and
       every other live pod terminated, verified; a queued pod that deploys during that cancel
       does not re-point the run; `cancel_worker` and the deadline stop stop everything and
       leave the run open while one stop is unverified; `cancel_queued_pod` on one queued pod
