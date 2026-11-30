@@ -125,3 +125,15 @@ def test_stored_payload_without_new_fields_loads(run: MultiQueueRun) -> None:
     payload = run.payload()
     assert (payload.multi_queue, payload.queued_pods, payload.failed_pods, payload.gpu_reports) == (False, (), (), ())
     assert ok_as(send(run.world, "list_runs"), ListRunsResponse).runs[0].failed_gpus == ()
+
+
+def test_a_deploy_without_resolved_at_is_timed(run: MultiQueueRun) -> None:
+    """A queued pod read with a pod but no `resolvedAt` gets the refresh's time as its deploy time."""
+    run.deploy(0)
+    queued_pods = run.world.cloud.api.queued_pods
+    fake = queued_pods.find(run.queued[0])
+    assert fake is not None
+    fake.pop("resolvedAt", None)
+    run.later()
+    entry = run.payload().queued_pods[0]
+    assert (entry.pod_id is not None, entry.deployed_at) == (True, run.world.now())

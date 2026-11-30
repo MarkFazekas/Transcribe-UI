@@ -36,7 +36,13 @@ from transcribe_ui.runs.following import sighting
 from transcribe_ui.runs.losing import stop_leftovers
 from transcribe_ui.runs.multi_queue_base import Cloud, MultiQueueRefresh, deadline_checked, undecided
 from transcribe_ui.runs.multi_queue_unclaimed import follow_unclaimed
-from transcribe_ui.runs.queue_records import is_run_pod, merged_by_name, refreshed_records, with_pods_seen
+from transcribe_ui.runs.queue_records import (
+    is_run_pod,
+    merged_by_name,
+    refreshed_records,
+    with_deploy_times,
+    with_pods_seen,
+)
 from transcribe_ui.runs.records import read_run, update_run
 from transcribe_ui.runs.refreshed import Refreshed, read_report
 from transcribe_ui.runs.settling import resolve_launching
@@ -105,6 +111,7 @@ def _record_reads(refresh: MultiQueueRefresh, run_id: str) -> None:
     records = refreshed_records(refresh.pods, payload, queued, now)
     records = merged_by_name(records, queued, refresh.name(run_id))
     records = with_pods_seen(records, (pod.pod_id for pod in refresh.listed.pods))
+    records = with_deploy_times(records, now)
     changes: dict[str, object] = {"queued_pods": records}
     if payload.queued_pod_id is None and records:
         changes["queued_pod_id"] = records[0].queued_pod_id

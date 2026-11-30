@@ -127,6 +127,20 @@ def _seen(entry: QueuedPodRecord, shown: set[str]) -> QueuedPodRecord:
     return entry.model_copy(update={"pod_seen": True})
 
 
+def with_deploy_times(records: Records, now: datetime) -> Records:
+    """Return the records with `now` as the deploy time of a pod read without `resolvedAt`.
+
+    Without a deploy time a pod never seen and not listed would never count as gone (`KnownPod`).
+    """
+    return tuple(_timed(entry, now) for entry in records)
+
+
+def _timed(entry: QueuedPodRecord, now: datetime) -> QueuedPodRecord:
+    if entry.pod_id is None or entry.deployed_at is not None:
+        return entry
+    return entry.model_copy(update={"deployed_at": now})
+
+
 def known_pod(entry: QueuedPodRecord) -> KnownPod | None:
     """Return the pod the queued pod deployed, as far as it was seen (None before it deployed one)."""
     if entry.pod_id is None:

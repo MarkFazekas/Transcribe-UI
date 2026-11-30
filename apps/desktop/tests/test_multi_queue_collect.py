@@ -251,10 +251,10 @@ def test_only_ended_queued_pods_are_no_stragglers(run: MultiQueueRun) -> None:
     pod_name = entries[0].name
     listed = Listed((), tuple(entries))
     pods_api = None
-    assert straggler_listed(pod_name, run.payload(), listed, pods_api, run.world.now())  # type: ignore[arg-type]
+    assert straggler_listed(pod_name, run.payload(), listed, pods_api, run.world.now())  # type: ignore[arg-type]  # no lookup: no entry deployed a pod
     records = tuple(entry.model_copy(update={"ended": True}) for entry in run.payload().queued_pods)
     ended = run.payload().model_copy(update={"queued_pods": records})
-    assert not straggler_listed(pod_name, ended, listed, pods_api, run.world.now())  # type: ignore[arg-type]
+    assert not straggler_listed(pod_name, ended, listed, pods_api, run.world.now())  # type: ignore[arg-type]  # no lookup: no entry deployed a pod
 
 
 def test_a_deployed_pod_not_listed_yet_is_a_straggler(run: MultiQueueRun) -> None:
@@ -266,11 +266,11 @@ def test_a_deployed_pod_not_listed_yet_is_a_straggler(run: MultiQueueRun) -> Non
     pods_api = None
     # Empty lists: nothing carries the name, so only the recorded queued pod can count.
     nothing = Listed((), ())
-    assert straggler_listed(ANY_NAME, lagging, nothing, pods_api, now)  # type: ignore[arg-type]
+    assert straggler_listed(ANY_NAME, lagging, nothing, pods_api, now)  # type: ignore[arg-type]  # no lookup: no entry deployed a pod
     settled = now + timedelta(seconds=DEPLOY_SETTLE_S)
-    assert not straggler_listed(ANY_NAME, lagging, nothing, pods_api, settled)  # type: ignore[arg-type]
+    assert not straggler_listed(ANY_NAME, lagging, nothing, pods_api, settled)  # type: ignore[arg-type]  # no lookup: no entry deployed a pod
     own = lagging.model_copy(update={"pod_id": OTHER_POD})
-    assert not straggler_listed(ANY_NAME, own, nothing, pods_api, now)  # type: ignore[arg-type]
+    assert not straggler_listed(ANY_NAME, own, nothing, pods_api, now)  # type: ignore[arg-type]  # no lookup: no entry deployed a pod
 
 
 def test_collection_waits_for_a_queued_pod_left(run: MultiQueueRun) -> None:
