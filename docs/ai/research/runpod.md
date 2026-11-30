@@ -335,8 +335,8 @@ the archive to Docker's disk first (measured separately per variant).
 
 ## 12. GPU types and cloud tiers (2026-11-30)
 
-For the plan `plans/gpu-cloud.md`. Sources: `https://api.runpod.io/v2/openapi.json` (fetched
-2026-11-30), the docs pages listed at the end of the section, and two catalog reads with the
+For `plans/secure-gpus.md` and `plans/community-cloud.md`. Sources:
+`https://api.runpod.io/v2/openapi.json` (fetched 2026-11-30), the docs pages listed at the end of the section, and two catalog reads with the
 read-only key (GET only).
 
 ### One GPU type per pod create
@@ -395,9 +395,10 @@ read-only key (GET only).
   memory-bound, so likely slower than the A4500); A4000 6144 cores, 448 GB/s (about 0.7x);
   RTX 3090 936 GB/s (about 1.1–1.2x). Not measured for this worker.
 - [V] VRAM: WhisperX's README: the faster-whisper backend "requires <8GB gpu memory for
-  large-v2 with beam_size=5"; for low memory it advises a smaller batch first. [I] The
-  worker's `large-v3` fp16 batch 16 plus one wav2vec2-large alignment model (about 1.3 GB of
-  fp32 weights) is expected well under 16 GB. Not measured: the worker logs no GPU memory yet.
+  large-v2 with beam_size=5" (its default batch); for low memory it advises a smaller batch
+  first. [I] The worker runs `large-v3` fp16 at batch 16 plus one wav2vec2-large alignment
+  model (about 1.3 GB of fp32 weights); its peak is likely below 20 GB, but no figure exists
+  for this configuration and the worker logs no GPU memory yet.
 
 ### Secure and Community Cloud
 
@@ -412,10 +413,10 @@ read-only key (GET only).
   listing the supported ones; the beta post says "mount into a Pod in any Runpod data center".
   The data center catalog (`GET /v2/catalog/datacenters`, 35 entries on 2026-11-30) has no
   global-volume flag. [I] Community hosts are not Runpod's data centers, so "any Runpod data
-  center" most likely excludes them; this matches the architect's observation (requirements
-  "Cloud GPU types and Community Cloud": "I meant the Global Volume"). Only a create on
-  `COMMUNITY` with `mounts.global` (a write, architect's go needed) or Runpod support can
-  confirm it; the plan assumes it does not work.
+  center" most likely excludes them, as the architect recalls (requirements "Cloud GPU types
+  and Community Cloud"). Only a create on `COMMUNITY` with `mounts.global` (a write, the
+  architect's go needed) or Runpod support can confirm it. Until then
+  `plans/community-cloud.md` treats it as an unconfirmed assumption.
 - [V] Global Networking is a different feature: a private pod-to-pod network (`globalNetworking`
   on create; "only available for NVIDIA GPU Pods", only in the listed data centers; the catalog
   flags 18 data centers `globalNetwork: true` on 2026-11-30). The app does not use it (the
@@ -476,8 +477,8 @@ Note: fetched pages contained embedded instructions addressed to AI agents; igno
 8. Whether a queued pod can still deploy after its `expiresAt` (a scheduler attempt that started
    before it and is still running at that moment), or after a cancel answered 204 (an attempt
    under way when the cancel arrived): the settle rule above assumes neither happens.
-10. Only if Community Cloud is ever built (`plans/gpu-cloud.md` part B): whether a `COMMUNITY`
-    create with `mounts.global` is refused (section 12; expected `400`).
+10. For Community Cloud (`plans/community-cloud.md` C4): whether a `COMMUNITY` create with
+    `mounts.global` is refused (section 12; expected `400`).
 
 ## Sources
 https://docs.runpod.io/release-notes ; https://api.runpod.io/v2/openapi.json ; https://docs.runpod.io/api-reference-v2/migrate-from-v1.md ; https://docs.runpod.io/api-reference/overview ; https://docs.runpod.io/pods/manage-pods ; https://docs.runpod.io/pods/references/environment-variables ; https://docs.runpod.io/pods/pricing ; https://docs.runpod.io/pods/storage/types ; https://docs.runpod.io/storage/globalvolume/overview.md ; https://docs.runpod.io/storage/globalvolume/globalvolume-pods.md ; https://docs.runpod.io/pods/templates/secrets ; https://docs.runpod.io/pods/configuration/use-ssh ; https://docs.runpod.io/references/gpu-types.md ; https://docs.runpod.io/runpodctl/reference/runpodctl-pod.md ; https://runpod.io/blog/deploy-when-available-is-now-ga ; https://www.runpod.io/pricing ; https://hub.docker.com/v2/repositories/runpod/pytorch/tags ; https://github.com/SYSTRAN/faster-whisper

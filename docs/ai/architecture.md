@@ -4094,9 +4094,12 @@ next step are in `docs/ai/status.md`.
   - A check that the provider supports the conditional write, else a clear error.
   - Flow tests against moto with a region other than `auto`.
   - A README note on egress costs (R2 has none; AWS S3 bills the pod's download of the audio).
-- **GPU fallback** (planned in `plans/gpu-cloud.md`; waits on A35–A38): RTX A4500 as an
-  automatic fallback when no RTX A5000 is free (creates in order, then the queue), the
-  per-GPU estimate, and the worker's GPU memory log. Community Cloud is written down there,
-  not planned for building.
+- **Several GPU types on Secure Cloud** (planned in `plans/secure-gpus.md`; waits on
+  A35–A37): an ordered list of candidate GPU types (RTX A5000, then RTX A4500 once the GPU
+  memory gate passes), one create per candidate and then the queue, per-GPU estimates, and the
+  worker's GPU memory log.
+- **Community Cloud support** (planned in `plans/community-cloud.md`; waits on A38): Community
+  candidates after the Secure ones, without the backup volume and the queue, as an opt-in
+  setting; it first needs a pod without a long-lived bucket-wide R2 key.
 - **Out of scope**: MCP (only on the architect's explicit request; after M9); the requests
   would be reused.
