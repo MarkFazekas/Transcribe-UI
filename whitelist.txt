@@ -291,7 +291,6 @@ param
 params
 parsedate
 parsers
-partialmethod
 pathext
 pathsep
 pcm

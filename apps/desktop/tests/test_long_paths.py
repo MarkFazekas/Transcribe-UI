@@ -5,9 +5,8 @@ rules run on any OS and no test ever reaches the real administrator prompt.
 """
 
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
-from functools import partialmethod
 from pathlib import Path
 
 import pytest
@@ -43,21 +42,19 @@ OFF: LongPathState = "disabled"
 RESTART_NOTE = "Restart the app"
 
 
-def _nothing_at_long_targets(
-    asked: Callable[[OsPlacementProbe, str], TargetKind], probe: OsPlacementProbe, path: str
-) -> TargetKind:
-    return "missing" if path.startswith(LONG_OUTPUT) else asked(probe, path)
+def _nothing_there(_probe: OsPlacementProbe, _path: str) -> TargetKind:
+    """Answer the probe's `target_kind`: every target of these tests is below the long output folder."""
+    return "missing"
 
 
 @pytest.fixture(autouse=True)
 def nothing_at_long_targets(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The file system has nothing below the long output folder.
+    """The file system has nothing at the targets: every one is below the long output folder.
 
     It exists on no test machine, and on POSIX the whole Windows path is one name too long to ask
     for (`ENAMETOOLONG`, which the probe reports as unreadable).
     """
-    probed = partialmethod(_nothing_at_long_targets, OsPlacementProbe.target_kind)
-    monkeypatch.setattr(OsPlacementProbe, "target_kind", probed)
+    monkeypatch.setattr(OsPlacementProbe, "target_kind", _nothing_there)
 
 
 @dataclass
@@ -135,20 +132,21 @@ def test_enable_changes_nothing_unless_off(tmp_path: Path, state: LongPathState)
 
 
 @pytest.mark.parametrize(
-    ("elevation", "code", "details"),
+    ("switch", "code", "details"),
     [
-        (Elevation("declined"), "long_paths_declined", {}),
-        (Elevation("failed", "exit_code_5"), "long_paths_failed", {"reason": "exit_code_5"}),
+        (FakeLongPaths(OFF, Elevation("declined")), "long_paths_declined", {}),
+        (FakeLongPaths(OFF, Elevation("failed", "exit_code_5")), "long_paths_failed", {"reason": "exit_code_5"}),
+        (FakeLongPaths(OFF, takes_effect=False), "long_paths_failed", {"reason": "not_set"}),
     ],
 )
 def test_enable_reports_declined_or_failed(
     tmp_path: Path,
-    elevation: Elevation,
+    switch: FakeLongPaths,
     code: str,
     details: dict[str, str],
 ) -> None:
-    """A declined administrator prompt and a failed `reg.exe` are errors; the switch stays off."""
-    response, exit_code, switches = _enable(tmp_path, FakeLongPaths(OFF, elevation))
+    """A declined prompt, a failed `reg.exe` and a switch still off afterwards are errors; it stays off."""
+    response, exit_code, switches = _enable(tmp_path, switch)
     error = response["error"]
     assert isinstance(error, dict)
     assert (error["code"], error["details"], exit_code) == (code, details, EXIT_ERROR)
