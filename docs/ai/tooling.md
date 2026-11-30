@@ -361,7 +361,10 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
 `.claude/settings.json` registers `.claude/hooks/review_gate.py` (stdlib only, run via
 `uv run --no-project`):
 
-- `UserPromptSubmit` stores a fingerprint of HEAD and all changed/untracked files.
+- `UserPromptSubmit` stores a fingerprint of HEAD and all changed/untracked files. A HEAD
+  already on a remote-tracking branch (e.g. after `git pull --ff-only`) counts as a fixed
+  placeholder and its commits are not listed; only local unpushed commits and uncommitted
+  changes trigger a review.
 - `Stop` compares; if anything changed this turn and that change-set was not reviewed yet, it
   returns `additionalContext` that makes Claude run the `code-reviewer` sub-agent
   (`.claude/agents/code-reviewer.md`, read-only tools) and address high/medium findings.
