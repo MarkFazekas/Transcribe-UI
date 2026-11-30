@@ -24,7 +24,7 @@ from support.runs import JSON_TYPE, OTHER_RUN_ID, OUTAGE, RunsWorld, app_pod_nam
 from transcribe_contracts.layout import manifest_key
 from transcribe_ui.batches.responses import BatchSummary, ListBatchesResponse
 from transcribe_ui.batches.run_scope import run_scope
-from transcribe_ui.runs.constants import HEARTBEAT_MARGIN_S, LAUNCH_SETTLE_S
+from transcribe_ui.runs.constants import LEASE_LAUNCH_WINDOW_S
 from transcribe_ui.runs.leases import write_lease
 from transcribe_ui.runs.responses import RefreshStatusResponse
 from transcribe_ui.state.store import LocalState
@@ -38,8 +38,9 @@ MISSING_BUCKET = "no-such-bucket"
 OTHER_BUCKET = "another-bucket"
 # The batch an orphan lease of another computer lists (its pod request never created a pod).
 LEASED_BATCH = "batch_20261130_131410"
-# Past the launch settle time and the clock margin: a lease's run should be in the Runpod lists by then.
-SETTLED = timedelta(seconds=LAUNCH_SETTLE_S + HEARTBEAT_MARGIN_S + 60)
+# Past the lease's launch window (the latest create of a launch, its list lag and the clock margin):
+# a lease's run should be in the Runpod lists by then.
+SETTLED = timedelta(seconds=LEASE_LAUNCH_WINDOW_S + 60)
 # The pod list the refresh reads for the leases.
 PODS_LIST = "/v2/pods"
 

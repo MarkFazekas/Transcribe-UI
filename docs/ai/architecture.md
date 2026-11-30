@@ -3295,7 +3295,7 @@ Q28, Q35, A21 and A22.
   - Known leases agree with the launch (`runs/known_leases.py`): the refresh keeps
     only the leases `may_still_run` keeps, judged by the run ids of the live Runpod entries
     (`runs/pods.py` `listed_sources`, the activity check's rules). A lease written more than
-    `LAUNCH_SETTLE_S` + `HEARTBEAT_MARGIN_S` ago whose run has no live entry is not stored (its
+    `LEASE_LAUNCH_WINDOW_S` (1580 s, §3.7 "Run activity") ago whose run has no live entry is not stored (its
     pod request never created a pod, or the pod is gone), so it neither makes a `ready` batch
     wait nor blocks Start for hours. A more recent lease whose run is not listed yet is stored
     with its `until` cut to the end of that settle time; the next refresh judges it again (a
