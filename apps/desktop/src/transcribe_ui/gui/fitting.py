@@ -32,17 +32,6 @@ def fitted_size(widget: QWidget) -> QSize:
     return wanted.expandedTo(least)
 
 
-def _clamped(size: QSize, asked: QSize, widget: QWidget) -> bool:
-    """Return whether `size` can be the window system's clamp of `asked`: no larger in either side, within the screen."""
-    if size.boundedTo(asked) != size:
-        return False
-    screen = widget.screen()
-    if screen is None:
-        return True
-    room = screen.availableGeometry().size()
-    return size.boundedTo(room) == size
-
-
 class ContentFit(QObject):
     """Grows its dialog to its content on showing and after each layout change, until the user resizes it."""
 
@@ -86,14 +75,16 @@ class ContentFit(QObject):
     def _note_resize(self, size: QSize) -> None:
         """Note a resize to another size than the one last asked for while shown: the user's.
 
-        Right after an ask (`FIT_ANSWER_S`), a size no larger than the one asked and within the
-        screen is the window system's answer (a clamp): it becomes the size asked.
+        Right after an ask (`FIT_ANSWER_S`), a size no larger than the one asked in either side is
+        the window system's answer (a clamp): it becomes the size asked. No check against the screen
+        is needed: the size asked is within the screen's share (`fitted_size`), unless the least
+        size is larger, and then a clamp to the screen is smaller than it anyway.
         """
         asked = self._asked
         if not self._dialog.isVisible() or asked is None or size == asked:
             return
         answer = self._clock() - self._asked_at < FIT_ANSWER_S
-        if answer and _clamped(size, asked, self._dialog):
+        if answer and size.boundedTo(asked) == size:
             self._asked = size
             return
         self.user_sized = True
