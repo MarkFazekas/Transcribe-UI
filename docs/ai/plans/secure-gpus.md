@@ -34,6 +34,8 @@ Runpod; the measurements below come from the architect's approved runs.
   min of pod time (start-up about 4.3 min, transcription 108.6 min), so about $0.51 at $0.27/h.
 - The A4500's GPU-bound speed is estimated at about 0.85 of the A5000's (data sheet ratios,
   `research/runpod.md` §12). This is an estimate, not a measurement.
+- The source of the speed factors: `docs/gpus.md` (Runpod's Whisper article, derived estimates
+  for the GPUs it does not measure, and our measured runs, with the cost per 100 h of audio).
 
 ## 2. The candidate list
 
