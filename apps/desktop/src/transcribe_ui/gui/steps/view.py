@@ -110,11 +110,6 @@ def _margin_room(button: QWidget) -> int:
     return max(button.width() - 2 * _button_margin(button), 0)
 
 
-def _escaped(text: str) -> str:
-    """Return `text` for `QPushButton.setText` as plain text: an `&` stays an `&`, no mnemonic or shortcut."""
-    return text.replace("&", "&&")
-
-
 class StepTitle(QPushButton):  # noqa: WPS214 -- its title's accessors, its sizes and Qt's event handlers of one button
     """A step's title, a flat button that opens its step; cut at its end with "…" while too narrow.
 
@@ -125,22 +120,24 @@ class StepTitle(QPushButton):  # noqa: WPS214 -- its title's accessors, its size
     style's frame on each side. Its size hint asks for the style's button margin on each side
     besides the text, at least that frame, so a title as wide as it asks is never cut, whatever
     margins a style would put around a button's text; a cut title keeps that margin on each side
-    too, clear of the focus frame. The title is plain text (an `&` shows as typed, no mnemonic),
-    and it is cut again when its font or style changes.
+    too, clear of the focus frame. The button's own text stays empty: the title is plain text
+    (an `&` shows as typed, no mnemonic or shortcut), its accessible name the full title, and it
+    is cut again when its font or style changes.
     """
 
     def __init__(self, parent: QWidget) -> None:
         """Start empty and flat; Tab and a click reach it while it is enabled."""
+        # Set first: the button's own construction sends events `changeEvent` handles.
+        self._title = ""
+        self._hint = ""
+        # The text shown: the title, or the title cut.
+        self._shown = ""
         super().__init__(parent)
         self.setFlat(True)
         self.setAutoDefault(False)
         # Wants its whole title, takes less down to `TITLE_LEAST_TEXT`.
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._title = ""
-        self._hint = ""
-        # The text shown: the title, or the title cut.
-        self._shown = ""
 
     def show_reach(self, *, reachable: bool, navigable: bool) -> None:
         """Open the step while `reachable` on a header that opens steps (`navigable`).
@@ -169,6 +166,8 @@ class StepTitle(QPushButton):  # noqa: WPS214 -- its title's accessors, its size
         self._hint = hint
         self.setFont(font)
         self.setAccessibleName(text)
+        # Its size hint follows the title.
+        self.updateGeometry()
         self._fit()
 
     def text_room(self) -> int:
@@ -223,8 +222,9 @@ class StepTitle(QPushButton):  # noqa: WPS214 -- its title's accessors, its size
         cut = metrics.horizontalAdvance(title) > self.text_room()
         if cut:
             title = metrics.elidedText(title, Qt.TextElideMode.ElideRight, _margin_room(self))
-        self._shown = title
-        self.setText(_escaped(title))
+        if title != self._shown:
+            self._shown = title
+            self.update()
         tooltip = self._title if cut else ""
         if self._hint:
             tooltip = f"{self._title}: {self._hint}" if cut else self._hint
