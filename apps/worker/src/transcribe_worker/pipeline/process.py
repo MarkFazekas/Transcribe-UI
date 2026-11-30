@@ -6,7 +6,7 @@ mode the user chose to be `careful`, never as an automatic re-run (architecture 
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -39,49 +39,67 @@ class Engine(Protocol):
 
 @dataclass
 class PhaseTotals:
-    """The phase times and aligned segments summed over the jobs of a run."""
+    """Where a run's time went, summed over its jobs (log only; the runner logs it at the end).
+
+    The engine phases cover the jobs whose engine step returned; wait, build and upload every
+    job that was not left for the next run.
+    """
 
     jobs: int = 0
+    engine_jobs: int = 0
+    aligner_s: float = 0
     load_s: float = 0
     asr_s: float = 0
     align_s: float = 0
-    write_s: float = 0
     aligned_segments: int = 0
+    wait_s: float = 0
+    build_s: float = 0
+    upload_s: float = 0
 
-    def add(self, phases: PhaseTimes, write_s: float) -> None:
-        """Add one job."""
-        self.jobs += 1
+    def add_engine(self, key: str, phases: PhaseTimes) -> None:
+        """Log and add the engine phases of one job: aligner load, audio load, VAD+decode, alignment."""
+        logger.info(
+            "job %s engine phases: aligner %.1f s, load %.1f s, asr %.1f s, align %.1f s (%d segments)",
+            key,
+            phases.aligner_s,
+            phases.load_s,
+            phases.asr_s,
+            phases.align_s,
+            phases.aligned_segments,
+        )
+        self.engine_jobs += 1
+        self.aligner_s += phases.aligner_s
         self.load_s += phases.load_s
         self.asr_s += phases.asr_s
         self.align_s += phases.align_s
-        self.write_s += write_s
         self.aligned_segments += phases.aligned_segments
 
+    def add_around(self, key: str, waits: tuple[float, float, float]) -> None:
+        """Log and add the phases around the engine of one job: prefetch wait, subtitle build, upload."""
+        wait_s, build_s, upload_s = waits
+        logger.info("job %s other phases: wait %.1f s, build %.1f s, upload %.1f s", key, wait_s, build_s, upload_s)
+        self.jobs += 1
+        self.wait_s += wait_s
+        self.build_s += build_s
+        self.upload_s += upload_s
+
     def log(self) -> None:
-        """Log the sums (nothing when no job reported phases)."""
+        """Log the sums (nothing when no job ran)."""
         if self.jobs:
             logger.info(
-                "phases of %d jobs in total: load %.1f s, asr %.1f s, align %.1f s (%d segments), write %.1f s",
+                "phases of %d jobs in total (engine step returned for %d): wait %.1f s, aligner %.1f s, "
+                "load %.1f s, asr %.1f s, align %.1f s (%d segments), build %.1f s, upload %.1f s",
                 self.jobs,
+                self.engine_jobs,
+                self.wait_s,
+                self.aligner_s,
                 self.load_s,
                 self.asr_s,
                 self.align_s,
                 self.aligned_segments,
-                self.write_s,
+                self.build_s,
+                self.upload_s,
             )
-
-
-def log_phases(key: str, phases: PhaseTimes, write_s: float) -> None:
-    """Log the phases of one job: audio load, VAD and decoding (asr), alignment, subtitle build."""
-    logger.info(
-        "job %s phases: load %.1f s, asr %.1f s, align %.1f s (%d segments), write %.1f s",
-        key,
-        phases.load_s,
-        phases.asr_s,
-        phases.align_s,
-        phases.aligned_segments,
-        write_s,
-    )
 
 
 @dataclass(frozen=True)
@@ -92,8 +110,7 @@ class JobContext:
     engine: Engine
     now: Callable[[], datetime]
     min_timeout_s: float
-    # Sums of the phase times of the run's jobs (the runner logs them at the end).
-    totals: PhaseTotals = field(default_factory=PhaseTotals)
+    totals: PhaseTotals
 
 
 @dataclass(frozen=True)
@@ -102,6 +119,8 @@ class JobOutput:
 
     job_result: JobResult
     srt: bytes
+    # Seconds spent building the subtitle and checks (log only; 0 for a failed job).
+    build_s: float = 0
 
 
 @dataclass(frozen=True)
@@ -109,6 +128,7 @@ class _Success:
     checks: TranscriptChecks | None
     aligned: bool
     cue_count: int
+    build_s: float
 
 
 def transcribe_job(context: JobContext, planned: PlannedJob, wav: Path | None, problem: str | None) -> JobOutput:
@@ -154,16 +174,15 @@ def _transcribe_to_srt(
     if wav is None:
         raise EngineError(problem or "audio could not be prepared")
     transcript = _run(context, planned, wav)
+    if transcript.phases is not None:
+        context.totals.add_engine(planned.json_key, transcript.phases)
     transcribed_at = context.now()
     cues = build_cues(clean(transcript))
     srt = srt_format.to_srt(cues)
     checks = _checks(transcript, planned.json_key)
     cue_count = len(cues)
-    write_s = (context.now() - transcribed_at).total_seconds()
-    if transcript.phases is not None:
-        log_phases(planned.json_key, transcript.phases, write_s)
-        context.totals.add(transcript.phases, write_s)
-    return _Success(checks, transcript.aligned, cue_count), srt.encode()
+    build_s = (context.now() - transcribed_at).total_seconds()
+    return _Success(checks, transcript.aligned, cue_count, build_s), srt.encode()
 
 
 def _checks(transcript: Transcript, key: str) -> TranscriptChecks | None:
@@ -215,7 +234,8 @@ def _output(
         engine=context.engine.settings(careful=planned.job.mode == "careful"),
         checks=checks,
     )
-    return JobOutput(job_result=job_result, srt=srt)
+    build_s = 0 if isinstance(outcome, str) else outcome.build_s
+    return JobOutput(job_result=job_result, srt=srt, build_s=build_s)
 
 
 def _log_done(job_result: JobResult, key: str) -> None:

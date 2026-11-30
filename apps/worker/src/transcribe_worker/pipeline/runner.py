@@ -86,13 +86,13 @@ def run_worker(config: WorkerConfig, ports: WorkerPorts) -> int:
 
 
 def _finish(run: _Run, error: str | None) -> None:
-    """Log the run's sums and disk use, stop the engine and record the end."""
-    run.totals.log()
+    """Log disk use, stop the engine, log the run's phase sums and record the end."""
     log_disk_usage("at the end", run.config.work_dir)
     try:
         run.ports.engine.close()
     except Exception:
         logger.exception("could not stop the engine process")
+    run.totals.log()
     run.status.finish(error)
 
 
@@ -148,7 +148,11 @@ def _record(run: _Run, remaining: dict[str, int], planned: PlannedJob, *, stored
 
 def _transcribe(run: _Run, planned: PlannedJob, prefetcher: Prefetcher) -> bool:
     """Transcribe and store one job; False when its result is not in R2 (retried next run)."""
-    with prefetcher.take() as prepared:
+    now = run.ports.now
+    asked_at = now()
+    taken = prefetcher.take()
+    wait_s = (now() - asked_at).total_seconds()
+    with taken as prepared:
         if prepared.planned != planned:
             msg = f"prefetch order broken: got {prepared.planned.json_key}, expected {planned.json_key}"
             raise RuntimeError(msg)
@@ -156,4 +160,8 @@ def _transcribe(run: _Run, planned: PlannedJob, prefetcher: Prefetcher) -> bool:
             logger.warning("%s left for the next run: %s", planned.json_key, prepared.problem)
             return False
         output = transcribe_job(run.job_context(), planned, prepared.wav, prepared.problem)
-    return store_output(run.ports.store, run.backup, planned, output)
+    stored_from = now()
+    stored = store_output(run.ports.store, run.backup, planned, output)
+    upload_s = (now() - stored_from).total_seconds()
+    run.totals.add_around(planned.json_key, (wait_s, output.build_s, upload_s))
+    return stored

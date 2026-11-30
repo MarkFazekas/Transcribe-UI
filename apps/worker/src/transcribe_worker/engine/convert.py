@@ -1,4 +1,4 @@
-"""Conversion of WhisperX result segments into a Transcript (pure; no GPU stack imports).
+"""Conversion of WhisperX result segments into a Transcript, and the phase stopwatch (pure; no GPU stack imports).
 
 WhisperX returns one mapping per segment, `{"start", "end", "text"}` from transcription and,
 after alignment, also `"words"`: `{"word", "start"?, "end"?, "score"?}` per word, where a word
@@ -6,21 +6,76 @@ the aligner could not place has no times. Times may be numpy scalars or NaN (pan
 """
 
 import math
-from collections.abc import Iterable, Mapping
-from typing import SupportsFloat
+from collections.abc import Callable, Iterable, Mapping
+from time import perf_counter
+from typing import Literal, SupportsFloat
 
-from transcribe_worker.engine.classes import Segment, Transcript, Word
+from transcribe_worker.engine.classes import PhaseTimes, Segment, Transcript, Word
 
 
-def build_transcript(segments: Iterable[Mapping[str, object]], language: str, *, aligned: bool) -> Transcript:
+def build_transcript(
+    segments: Iterable[Mapping[str, object]],
+    language: str,
+    *,
+    aligned: bool,
+    phases: PhaseTimes | None = None,
+) -> Transcript:
     """Return the transcript of WhisperX result segments.
 
     Segments without text or usable times are dropped; words without usable times are kept
-    without times; an end before the start is moved to the start.
+    without times; an end before the start is moved to the start. `phases` (log only) is carried along.
     """
     converted = (_segment(raw) for raw in segments)
     kept = tuple(segment for segment in converted if segment is not None)
-    return Transcript(language=language, segments=kept, aligned=aligned)
+    return Transcript(language=language, segments=kept, aligned=aligned, phases=phases)
+
+
+type Phase = Literal["aligner", "load", "asr", "align"]
+
+
+class PhaseClock:
+    """Measures the consecutive phases of one job: each `lap` ends the running phase."""
+
+    def __init__(self, clock: Callable[[], float] = perf_counter) -> None:
+        """Start the first phase; `clock` returns seconds (injected for tests)."""
+        self._clock = clock
+        self._mark = clock()
+        self._laps: dict[Phase, float] = {}
+
+    def lap(self, phase: Phase) -> None:
+        """End the running phase, named `phase`, and start the next one."""
+        now = self._clock()
+        self._laps[phase] = now - self._mark
+        self._mark = now
+
+    def phases(self, aligned_segments: int) -> PhaseTimes:
+        """Return the laps so far (a phase never ended took no time) with the aligned segment count."""
+        return PhaseTimes(
+            aligner_s=self._laps.get("aligner", 0),
+            load_s=self._laps.get("load", 0),
+            asr_s=self._laps.get("asr", 0),
+            align_s=self._laps.get("align", 0),
+            aligned_segments=aligned_segments,
+        )
+
+
+def finish_transcript(
+    segments: Iterable[Mapping[str, object]],
+    language: str,
+    clock: PhaseClock,
+    aligned_segments: int | None,
+) -> Transcript:
+    """Return the transcript of the segments with the clock's phase times.
+
+    `aligned_segments` is how many segments went through alignment, or None when the job ran
+    unaligned (then the transcript is unaligned and counts 0 aligned segments).
+    """
+    return build_transcript(
+        segments,
+        language,
+        aligned=aligned_segments is not None,
+        phases=clock.phases(0 if aligned_segments is None else aligned_segments),
+    )
 
 
 def _segment(raw: Mapping[str, object]) -> Segment | None:

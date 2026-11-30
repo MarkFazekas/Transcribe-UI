@@ -17,6 +17,7 @@ from transcribe_contracts.constants import ALIGNMENT_LANGUAGES
 from transcribe_worker.engine.classes import PhaseTimes, Segment, Transcript, Word
 from transcribe_worker.engine.constants import (
     FAKE_ALIGN_S,
+    FAKE_ALIGNER_S,
     FAKE_ASR_S,
     FAKE_BROKEN_FLAG_ENV,
     FAKE_CRASH_EXIT_CODE,
@@ -105,9 +106,10 @@ def _speech(language: str, texts: list[str]) -> Transcript:
         segments.append(segment)
         clock = segment.end
     phases = PhaseTimes(
+        aligner_s=FAKE_ALIGNER_S if aligned else 0,
         load_s=FAKE_LOAD_S,
         asr_s=FAKE_ASR_S,
-        align_s=FAKE_ALIGN_S if aligned else 0,
+        align_s=FAKE_ALIGN_S if aligned and segments else 0,
         aligned_segments=len(segments) if aligned else 0,
     )
     return Transcript(language=language, segments=tuple(segments), aligned=aligned, phases=phases)

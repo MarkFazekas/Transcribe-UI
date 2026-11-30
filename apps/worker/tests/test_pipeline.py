@@ -54,6 +54,8 @@ BATCH_B = "batch_20261126_150000"
 START = datetime.fromisoformat("2026-11-26T12:00:00+00:00")
 ENGLISH = "en"
 HUNGARIAN = "hu"
+# A language WhisperX has no alignment model for (the fake engine then runs unaligned).
+UNALIGNED = "sw"
 JSON_TYPE = "application/json"
 OK = "ok"
 FAILED = "failed"
@@ -399,18 +401,56 @@ def test_job_lines_are_logged(store: S3ObjectStore, config: WorkerConfig, caplog
     assert [most in message for message in done] == [True]
 
 
+def phase_lines(messages: list[str], kind: str) -> dict[str, str]:
+    """Return the per-job lines `job <key> <kind>: <times>` as {key: times}."""
+    marker = f" {kind}: "
+    split = [message.removeprefix("job ").split(marker) for message in messages if marker in message]
+    return dict(split)
+
+
 def test_phase_times_are_logged(store: S3ObjectStore, config: WorkerConfig, caplog: pytest.LogCaptureFixture) -> None:
-    """Each job logs its phases (the fake engine's times plus the clock's write time); the run logs the sums."""
-    put_batch(store, BATCH_A, [SPEECH_SOURCE, Source(SPEECH, (HUNGARIAN,))])
+    """Jobs log engine phases and wait/build/upload, and the run logs the sums.
+
+    The fake engine reports fixed times; wait, build and upload come from `make_clock`, which
+    advances 1 s per `now()` call, so each is exactly 1.0 s (a failed job builds nothing: 0.0 s).
+    The unaligned job (no alignment model for its language) reports no aligner, no align time and
+    0 segments; the failed job never reaches the end of the engine step, so it has no engine line.
+    """
+    aligned, unaligned, failing = ITEM_IDS[:3]
+    put_batch(store, BATCH_A, [SPEECH_SOURCE, Source(SPEECH, (UNALIGNED,)), Source(b"FAKE:fail")])
 
     with caplog.at_level(logging.INFO, logger=PROCESS_LOGGER):
         run(store, config)
 
     messages = [record.getMessage() for record in caplog.records if record.name == PROCESS_LOGGER]
-    messages = [message for message in messages if " phases: " in message or message.startswith("phases of")]
-    times = "load 1.5 s, asr 2.5 s, align 0.5 s (1 segments), write 1.0 s"
-    assert [message.split(" phases: ")[1] for message in messages[:2]] == [times, times]
-    assert messages[2] == "phases of 2 jobs in total: load 3.0 s, asr 5.0 s, align 1.0 s (2 segments), write 2.0 s"
+    key = partial(layout.result_json_key, BATCH_A)
+    assert phase_lines(messages, "engine phases") == {
+        key(aligned, ENGLISH): "aligner 0.5 s, load 1.5 s, asr 2.5 s, align 1.0 s (1 segments)",
+        key(unaligned, UNALIGNED): "aligner 0.0 s, load 1.5 s, asr 2.5 s, align 0.0 s (0 segments)",
+    }
+    assert phase_lines(messages, "other phases") == {
+        key(aligned, ENGLISH): "wait 1.0 s, build 1.0 s, upload 1.0 s",
+        key(unaligned, UNALIGNED): "wait 1.0 s, build 1.0 s, upload 1.0 s",
+        key(failing, ENGLISH): "wait 1.0 s, build 0.0 s, upload 1.0 s",
+    }
+    totals = (
+        "phases of 3 jobs in total (engine step returned for 2): wait 3.0 s, aligner 0.5 s, load 3.0 s, asr 5.0 s, "
+        "align 1.0 s (1 segments), build 2.0 s, upload 3.0 s"
+    )
+    assert [message for message in messages if message.startswith("phases of")] == [totals]
+
+
+def test_phase_times_stay_out_of_results(store: S3ObjectStore, config: WorkerConfig) -> None:
+    """The timing is log only: result JSON files hold exactly the `JobResult` fields, subtitles only text."""
+    put_batch(store, BATCH_A, ONE_SPEECH)
+
+    run(store, config)
+
+    body = store.read(layout.result_json_key(BATCH_A, ITEM_IDS[0], ENGLISH))
+    assert body is not None
+    assert set(json.loads(body)) == set(JobResult.model_fields)
+    assert "phase" not in body.decode()
+    assert "phase" not in read_subtitle(store, BATCH_A, ITEM_IDS[0])
 
 
 def test_careful_job_runs_careful(run_once: Callable[[], int], store: S3ObjectStore) -> None:
@@ -486,7 +526,7 @@ def test_failed_upload_is_finished_from_the_backup(store: S3ObjectStore, config:
 
 def test_done_and_unreadable_batches_are_skipped(run_once: Callable[[], int], store: S3ObjectStore) -> None:
     """A batch with `_done.json` and a manifest of another schema major are left alone."""
-    put_batch(store, BATCH_A, [SPEECH_SOURCE])
+    put_batch(store, BATCH_A, ONE_SPEECH)
     store.write(layout.done_key(BATCH_A), b"{}", JSON_TYPE)
     future = json.dumps({"schema_version": "2.0", "batch_id": BATCH_B}).encode()
     store.write(layout.manifest_key(BATCH_B), future, JSON_TYPE)
@@ -574,7 +614,7 @@ def test_broken_audio_fails_only_its_job(store: S3ObjectStore, config: WorkerCon
 
 def test_unreachable_storage_fails_the_run(store: S3ObjectStore, config: WorkerConfig) -> None:
     """Listing fails: exit code 1 and a failed run status."""
-    put_batch(store, BATCH_A, [SPEECH_SOURCE])
+    put_batch(store, BATCH_A, ONE_SPEECH)
 
     assert run(FailingStore(store, fail_list=True), config) == EXIT_FAILED
 
@@ -749,7 +789,7 @@ def full_disk_decode(source: Path, target: Path) -> None:
 
 def test_full_disk_leaves_jobs_for_the_next_run(store: S3ObjectStore, config: WorkerConfig) -> None:
     """A full disk is not the file's fault: no failed result, and the run reports failure."""
-    put_batch(store, BATCH_A, [SPEECH_SOURCE])
+    put_batch(store, BATCH_A, ONE_SPEECH)
 
     assert run(store, config, decode=full_disk_decode) == EXIT_FAILED
 
