@@ -33,8 +33,15 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
   architect confirms the navigation model.
 - Desktop releases are normal releases marked latest (#101): version
   `0.1.0+YYYYMMDD.HHMMSS.<sha>`, tag `desktop-YYYYMMDD-HHMMSS-<sha>`. The architect is testing
-  build 0.1.0+20261130.3a2165b (both navigation PRs and all review-low fixes); they had been on
-  ee9010c because GitHub listed same-day pre-releases by hash.
+  builds up to 0.1.0+20261130.173959.1ec2588, the latest desktop release (it includes A3).
+- Merged since the navigation PRs (#113-#120, `plans/secure-gpus.md`): the worker's GPU facts,
+  memory peaks, self-test and pricing log (#112-#114); the pod's GPU recorded and a pricing
+  summary logged (#113); leases judged by the Runpod lists (#117); A3 (#115): launch over the
+  checked Secure GPUs, then a queued create, default A4500; the A3b design (§5a, #116, #119;
+  A39 and Q49 answered, in `requirements.md`); retry hooks, refused launches and a hardened
+  engine host (#120).
+- A3b worker part, PR #121 (claim, release, owner cancel of losing queued pods, GPU
+  diagnostic, `schema-<major>-claim` image tag): in review.
 - On the uploading computer, a download made on another computer is not visible (R2 holds no
   record of downloads; by design, architecture §3.9). A possible product question was raised in
   chat; awaiting the architect.
@@ -67,11 +74,19 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
   **(built)** in architecture §10 only after this acceptance, by the status PR that records it.
 - On the architect's machine: compacting the WSL vhdx and pruning the uv cache (the local disk
   is nearly full).
-- Open questions: only the deferred A29 (parallel machines) in `questions-for-architect.md`
-  (next ID A30); none in `questions-for-product.md`.
+- Open questions: only the deferred A29 (parallel machines; after the GPU chooser) in
+  `questions-for-architect.md` (next ID A40); none in `questions-for-product.md` (next ID
+  Q50).
 
 ## Next
 
+0. Secure GPUs (`plans/secure-gpus.md` §10), in order: the A3b desktop part (round-2 queues
+   per GPU, claim reading, cancelling losing queues, the desktop-side release, GPU report
+   rendering, the `-claim` template); then A4 GUI (GPU checkboxes, costs, the wait-time
+   spinbox in whole hours 1-24, default 4 h, and the GPU report button next to Worker log);
+   then A5 (measured pace per GPU); later the dynamic GPU catalog (§11), then A29.
+   Optimisation idea, not planned: the GPU idles during each job's CPU decode and VAD;
+   overlapping the next job's decode and VAD with the current GPU work could save time.
 1. After the A24 acceptance: a status PR marks M8 **(built)** in architecture §10.
    Windows is the focus platform; macOS work stays minimal (architect).
 2. Every database schema change, including any change of a stored payload's shape (an added
