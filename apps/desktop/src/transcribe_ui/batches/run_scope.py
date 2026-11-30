@@ -3,9 +3,10 @@
 A run processes only the batches its lease lists (A21, architecture §3.9 "Run scope"). A `ready`
 batch waits for the current run while a live run is known and none lists it. What is known: the
 local runs that are not final (their covered batch ids), and the live leases the last
-`refresh_status` read (`state/leases.py`, stored in the database, so every request and process
-sees the same; leases past their end (`until`, by the injected clock) and leases of runs that are
-final here since are left out). No list request reads R2 for it.
+`refresh_status` read and kept (`state/leases.py`, stored in the database, so every request and
+process sees the same; the refresh leaves out a lease without a live Runpod entry of its run past
+its settle time, as the launch does; leases past their end (`until`, by the injected clock) and
+leases of runs that are final here since are left out). No list request reads R2 for it.
 """
 
 from dataclasses import dataclass
