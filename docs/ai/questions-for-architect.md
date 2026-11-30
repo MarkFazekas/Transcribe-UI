@@ -15,26 +15,24 @@ Background for most items: `docs/ai/architecture.md` and `docs/ai/research/`.
   - Proposed default: keep one run at a time until the architect picks this up. The architect
     placed it after the GPU chooser (`plans/secure-gpus.md` A1 to A5, A3b included).
 - **A39 (before A3b).** Queue on every checked GPU, the first pod to start claims the run
-  (`plans/secure-gpus.md` §5a; its "Pending decisions" lists what each other answer changes).
+  (`plans/secure-gpus.md` §5a; its "What A39 changes" says what each other answer changes).
   Each part can be answered on its own.
   - (a) Round 1 (an immediate create per checked GPU) stays before the queued creates.
     Proposed default: yes. A GPU free now then gives the cheapest free one with no queue entry
-    and no loser, and a refused create costs nothing. Without it, the cheapest could be queued
-    while a later create places a dearer GPU at once.
+    and no loser, and a refused create costs nothing.
   - (b) A cap on the queued creates. Proposed default: none besides the checked set (at most
-    seven); the account's queue limit (`409`) keeps what was queued, and the losers'
-    start-ups cost at most about $0.24 per run. The alternative: the three cheapest checked.
+    seven); the account's queue limit (`409`) keeps what was queued, and the losers' cost
+    stays small (§5a "The app closed"). The alternative: the three cheapest checked.
   - (c) The queue expiry: every queued create uses the launch's one `expiresAt` (the user's
-    wait), so one name deadline covers all. Proposed default: yes. Shorter expiries for the
-    dearer GPUs save nothing per loser (its cost does not depend on when it deploys) and only
-    narrow the wait.
+    wait). Proposed default: yes. Shorter expiries for the dearer GPUs save nothing per loser
+    (its cost does not depend on when it deploys) and only narrow the wait.
   - (d) The owner pod cancels the other queued pods itself. Proposed default: no, not in A3b:
     whether the pod-scoped key may read and cancel queued pods is unverified, and the app's
     next refresh and the reaper cover them at a bounded cost.
   - (e) When the rest is stopped. Proposed default: once the claimant is settled (its engine
-    ready, or a final status), so a claimant failing on its GPU releases the run to another
+    ready, or a final status), so a claimant failing on its GPU can release the run to another
     queued GPU, app open or not; a loser start-up now and then is the price. The alternative:
-    at the first deploy, which drops the hand-off.
+    at the first deploy.
 - **A30 (deferred, not now; M9, S3 compatibility).** Names once storage is not only R2
   (`plans/s3-compat.md` §1 "Names").
   - Options: (a) only the texts change; (b) the texts and the public API (credential names in
