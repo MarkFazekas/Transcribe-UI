@@ -121,5 +121,8 @@ def test_a_failing_self_test_fails_the_start(monkeypatch: pytest.MonkeyPatch, tm
 
     assert [kind for kind, _ in messages] == [MESSAGE_GPU, MESSAGE_START_FAILED]
     problem: str = messages[1][1]
-    assert problem.startswith("GPU self-test failed after ")
-    assert problem.endswith(" s: FakeError: CUDA error: no kernel image is available for execution on the device")
+    assert problem.startswith("GPU self-test failed on Fake GPU (sm_86) after ")
+    assert problem.endswith(
+        " s: FakeError: CUDA error: no kernel image is available for execution on the device; "
+        "the image may not support this GPU",
+    )

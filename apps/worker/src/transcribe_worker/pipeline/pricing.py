@@ -145,7 +145,6 @@ def _run_figures(totals: PhaseTotals) -> list[tuple[str, Figure]]:
     return [
         ("jobs", totals.jobs),
         ("engine_jobs", totals.engine_jobs),
-        ("careful_jobs", totals.modes["careful"].jobs),
         ("audio_s", _tenths(audio_s)),
         ("busy_s", _tenths(busy_s)),
         ("pace", _ratio(audio_s, busy_s)),
@@ -167,6 +166,7 @@ def _timeline_figures(timeline: Timeline) -> list[tuple[str, Figure]]:
 
 def _mode_figures(mode: TranscriptionMode, totals: ModeTotals) -> list[tuple[str, Figure]]:
     return [
+        (f"{mode}_jobs", totals.jobs),
         (f"{mode}_audio_s", _tenths(totals.audio_s)),
         (f"{mode}_busy_s", _tenths(totals.busy_s)),
         (f"{mode}_pace", _ratio(totals.audio_s, totals.busy_s)),

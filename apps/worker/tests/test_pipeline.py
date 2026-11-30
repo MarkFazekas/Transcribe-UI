@@ -112,7 +112,6 @@ SUMMARY_FIELDS = MappingProxyType(
         "dc": "EU-RO-1",
         "jobs": "2",
         "engine_jobs": "2",
-        "careful_jobs": "1",
         "audio_s": "10.0",
         "busy_s": "11.0",
         "pace": "0.91",
@@ -120,9 +119,11 @@ SUMMARY_FIELDS = MappingProxyType(
         "worker_start_s": "unknown",
         "gpu_mem_peak_mib_normal": "4321",
         "gpu_mem_peak_mib_careful": "4321",
+        "normal_jobs": "1",
         "normal_audio_s": "5.0",
         "normal_busy_s": "5.5",
         "normal_pace": "0.91",
+        "careful_jobs": "1",
         "careful_audio_s": "5.0",
         "careful_busy_s": "5.5",
         "careful_pace": "0.91",
@@ -615,8 +616,8 @@ def test_gpu_lines_are_logged(
     }
     host_lines = logged_by(caplog, HOST_LOGGER)
     assert "GPU: Fake GPU, compute capability 8.6, 24564 MiB total, driver 570.0 (CUDA 12.8)" in host_lines
-    runtime_lines = [line for line in host_lines if line.startswith("engine runtime: ")]
-    assert [line.startswith("engine runtime: fake 1; GPU self-test ") for line in runtime_lines] == [True]
+    self_test = [line.startswith("GPU self-test passed in ") for line in host_lines if "self-test" in line]
+    assert ("engine runtime: fake 1" in host_lines, self_test) == (True, [True])
     assert "pod environment: RUNPOD_POD_ID='pod-test', RUNPOD_DC_ID='EU-RO-1'" in logged_by(caplog, POD_LOGGER)
     assert FAKE_SECRET not in caplog.text
 
@@ -667,7 +668,7 @@ def test_pricing_summary_of_a_run_without_engine(
 
     summary = pricing_summary(caplog)
     assert ' gpu="Fake GPU" ' in summary  # the failed start still reported the GPU
-    assert " jobs=0 engine_jobs=0 careful_jobs=0 audio_s=0.0 busy_s=0.0 pace=unknown " in summary
+    assert " jobs=0 engine_jobs=0 audio_s=0.0 busy_s=0.0 pace=unknown " in summary
     assert " engine_ready_s=unknown first_job_s=unknown last_job_end_s=unknown end_s=" in summary
 
 
@@ -688,7 +689,7 @@ def test_a_failing_gpu_self_test_stops_the_run(
     with caplog.at_level(logging.INFO):
         assert run_once() == EXIT_FAILED
 
-    assert "engine did not start: GPU self-test failed after " in caplog.text
+    assert "engine did not start: GPU self-test failed on Fake GPU (sm_86) after " in caplog.text
     assert store.read(layout.result_json_key(BATCH_A, job_id, ENGLISH)) is None
     assert ' gpu="Fake GPU" ' in pricing_summary(caplog)
     gpu_lines = [line for line in logged_by(caplog, HOST_LOGGER) if line.startswith("GPU: Fake GPU")]
@@ -710,7 +711,7 @@ def test_a_gpu_fault_mid_run_stops_at_the_restart(
 
     assert read_result(store, BATCH_A, faulting).status == FAILED
     assert store.read(layout.result_json_key(BATCH_A, pending, ENGLISH)) is None
-    assert "engine did not start: GPU self-test failed after " in caplog.text
+    assert "engine did not start: GPU self-test failed on Fake GPU (sm_86) after " in caplog.text
 
 
 def test_phase_times_stay_out_of_results(store: S3ObjectStore, config: WorkerConfig) -> None:

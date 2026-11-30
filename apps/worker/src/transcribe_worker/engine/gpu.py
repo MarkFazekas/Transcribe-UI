@@ -80,11 +80,15 @@ def describe_gpu(gpu: GpuFacts) -> str:
 
 
 def describe_runtime(gpu: GpuFacts) -> str:
-    """Return the engine's runtime versions and its GPU self-test time as one log text."""
+    """Return the engine's runtime versions as one log text."""
     versions = [" ".join(entry) for entry in gpu.runtime.items()]
-    runtime = ", ".join(versions) or UNKNOWN
-    test = UNKNOWN if gpu.self_test_s is None else f"{gpu.self_test_s:.1f} s"
-    return f"{runtime}; GPU self-test {test}"
+    return ", ".join(versions) or UNKNOWN
+
+
+def architecture(gpu: GpuFacts) -> str:
+    """Return the GPU's architecture as CUDA names it ('sm_86' for compute capability 8.6)."""
+    capability = gpu.compute_capability
+    return f"sm_{UNKNOWN if capability is None else capability.replace('.', '')}"
 
 
 def cuda_version(encoded: int) -> str:

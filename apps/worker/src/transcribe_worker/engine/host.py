@@ -30,9 +30,16 @@ from transcribe_worker.engine.constants import (
     MESSAGE_START_FAILED,
     NO_LANGUAGE_NOTICE,
     STOP_TIMEOUT_S,
+    UNKNOWN,
     WHISPERX_ASR_LOGGER,
 )
-from transcribe_worker.engine.gpu import describe_error, describe_gpu, describe_runtime, unavailable_probe
+from transcribe_worker.engine.gpu import (
+    architecture,
+    describe_error,
+    describe_gpu,
+    describe_runtime,
+    unavailable_probe,
+)
 from transcribe_worker.engine.interface import GpuProbe, Transcriber
 from transcribe_worker.engine.sampler import MemorySampler, PeakMemory
 
@@ -157,6 +164,7 @@ class EngineProcess:
         update = {"runtime": runtime, "self_test_s": self_test_s}
         self._gpu = (self._gpu or GpuFacts()).model_copy(update=update)
         logger.info("engine runtime: %s", describe_runtime(self._gpu))
+        logger.info("GPU self-test passed in %.1f s", self_test_s)
 
     def _receive(self, timeout_s: float, what: str) -> tuple[str, Any]:
         assert self._conn is not None  # only called while a process runs
@@ -196,14 +204,15 @@ def serve(conn: Connection, factory: str, gpu_probe: str) -> None:
     logging.basicConfig(level=logging.INFO)
     logging.getLogger(WHISPERX_ASR_LOGGER).addFilter(drop_language_notice)
     probe = _probe(gpu_probe)
-    conn.send((MESSAGE_GPU, _facts(probe).model_dump()))
+    gpu = _facts(probe)
+    conn.send((MESSAGE_GPU, gpu.model_dump()))
     try:
         transcriber = _build(factory)
         settings = _settings_of(transcriber)
     except Exception as error:  # noqa: BLE001 - any start failure is reported to the parent
         conn.send((MESSAGE_START_FAILED, describe(error)))
         return
-    self_test_s, problem = _self_test(transcriber)
+    self_test_s, problem = _self_test(transcriber, gpu)
     if problem is not None:
         conn.send((MESSAGE_START_FAILED, problem))
         return
@@ -264,7 +273,7 @@ def _probe(factory: str) -> GpuProbe:
     return probe
 
 
-def _self_test(transcriber: Transcriber) -> tuple[float, str | None]:
+def _self_test(transcriber: Transcriber, gpu: GpuFacts) -> tuple[float, str | None]:
     """Run the engine's GPU self-test; return its seconds and, when it failed, why."""
     started = time.perf_counter()
     try:
@@ -272,7 +281,9 @@ def _self_test(transcriber: Transcriber) -> tuple[float, str | None]:
     except Exception as error:
         logger.exception("GPU self-test failed")
         spent_s = time.perf_counter() - started
-        return spent_s, f"GPU self-test failed after {spent_s:.1f} s: {describe(error)}"
+        where = f"{gpu.name or UNKNOWN} ({architecture(gpu)})"
+        problem = f"GPU self-test failed on {where} after {spent_s:.1f} s: {describe(error)}"
+        return spent_s, f"{problem}; the image may not support this GPU"
     return time.perf_counter() - started, None
 
 

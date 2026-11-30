@@ -106,11 +106,11 @@ def test_summary_line_from_phase_data() -> None:
     assert line == (
         f'pricing summary: run_id={RUN_ID} pod_id=pod123 gpu="NVIDIA RTX A5000" cc=8.6 vram_total_mib=24564 '
         "driver=570.124.06 driver_cuda=12.8 torch_cuda=12.8 dc=EU-RO-1 self_test_s=0.8 "
-        "jobs=4 engine_jobs=3 careful_jobs=1 audio_s=7200.0 busy_s=300.0 pace=24.00 gpu_share=0.96 wait_s=2.5 "
+        "jobs=4 engine_jobs=3 audio_s=7200.0 busy_s=300.0 pace=24.00 gpu_share=0.96 wait_s=2.5 "
         "timeline_from=entry worker_start_s=3.0 engine_ready_s=44.5 first_job_s=45.0 last_job_end_s=403.0 "
         "end_s=423.0 gpu_mem_peak_mib_normal=10240 gpu_mem_peak_mib_careful=unknown "
-        "normal_audio_s=5400.0 normal_busy_s=150.0 normal_pace=36.00 "
-        "careful_audio_s=1800.0 careful_busy_s=150.0 careful_pace=12.00"
+        "normal_jobs=2 normal_audio_s=5400.0 normal_busy_s=150.0 normal_pace=36.00 "
+        "careful_jobs=1 careful_audio_s=1800.0 careful_busy_s=150.0 careful_pace=12.00"
     )
     pairs = (pair.split("=", 1) for pair in shlex.split(line.removeprefix("pricing summary: ")))
     assert dict(pairs)["gpu"] == "NVIDIA RTX A5000"
@@ -140,7 +140,7 @@ def test_summary_when_failing_before_first_job() -> None:
     assert line.startswith(
         f"pricing summary: run_id={RUN_ID} pod_id=unknown gpu=unknown cc=unknown vram_total_mib=unknown "
         "driver=unknown driver_cuda=unknown torch_cuda=unknown dc=unknown self_test_s=unknown "
-        "jobs=0 engine_jobs=0 careful_jobs=0 audio_s=0.0 busy_s=0.0 pace=unknown gpu_share=unknown ",
+        "jobs=0 engine_jobs=0 audio_s=0.0 busy_s=0.0 pace=unknown gpu_share=unknown ",
     )
     assert (
         " timeline_from=worker worker_start_s=unknown engine_ready_s=unknown first_job_s=unknown "

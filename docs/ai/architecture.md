@@ -3634,12 +3634,13 @@ pods-only key is passed as a Runpod secret.
     supports). A probe that cannot be built or whose facts raise gives unknown figures with the
     reason. When the engine is ready the parent logs `engine runtime:` the versions it reports
     (torch, the CUDA it was built for, cuDNN, CTranslate2, the device name torch sees; each read
-    on its own, so one failure loses only that one) and the GPU self-test's duration.
+    on its own, so one failure loses only that one), then `GPU self-test passed in ... s`.
   - GPU self-test: right after the models load, the engine process runs CTranslate2's Whisper
     encoder and decoder on a second of silence (`Transcriber.self_test`; without the VAD, which
     would drop silence before the GPU) and one torch convolution. If it fails (e.g. a GPU
     architecture the wheels have no kernels for, such as missing sm_120 code), the engine start
-    fails ("GPU self-test failed after ... s: ..."), so the run fails at once (exit 1, no results
+    fails ("GPU self-test failed on {GPU name} (sm_{cc}) after ... s: {error}; the image may not
+    support this GPU"), so the run fails at once (exit 1, no results
     written) instead of failing every job one by one; it runs at every engine start, so a GPU
     fault that kills the engine mid-run stops the run at the restart. The image smoke test checks
     on the CPU that its decode options bind to the installed `WhisperModel.transcribe`, its
@@ -3665,12 +3666,13 @@ pods-only key is passed as a Runpod secret.
     the Runpod system log (the desktop's pod times cover it).
   - The run ends with one grep-able line (`pipeline/pricing.py`; logfmt: a value with a space or
     quote is quoted, an unknown one is `unknown`; nothing in it fails the run):
-    `pricing summary: run_id pod_id gpu cc vram_total_mib driver driver_cuda torch_cuda dc self_test_s jobs
-    engine_jobs careful_jobs audio_s busy_s pace gpu_share wait_s timeline_from worker_start_s
-    engine_ready_s first_job_s last_job_end_s end_s gpu_mem_peak_mib_normal
-    gpu_mem_peak_mib_careful`, then per mode `<mode>_audio_s`, `<mode>_busy_s`, `<mode>_pace`
-    (each as `key=value`). `jobs` counts the jobs taken from the prefetcher, `engine_jobs` and
-    `careful_jobs` those whose engine step returned; `busy_s` is their engine time (the phase
+    `pricing summary: run_id pod_id gpu cc vram_total_mib driver driver_cuda torch_cuda dc
+    self_test_s jobs engine_jobs audio_s busy_s pace gpu_share wait_s timeline_from
+    worker_start_s engine_ready_s first_job_s last_job_end_s end_s gpu_mem_peak_mib_normal
+    gpu_mem_peak_mib_careful`, then per mode (`normal`, `careful`) `<mode>_jobs`,
+    `<mode>_audio_s`, `<mode>_busy_s`, `<mode>_pace` (each as `key=value`). `jobs` counts the
+    jobs taken from the prefetcher, `engine_jobs` and `<mode>_jobs` those whose engine step
+    returned; `busy_s` is their engine time (the phase
     sums aligner + load + asr + align) and `audio_s` their audio; `pace` is `audio_s / busy_s`
     (times real time); `gpu_share` is (asr + align) over all phase sums (wait, build and upload
     included). The desktop logs its own `pricing summary:` line with the same `run_id` (price,
