@@ -53,16 +53,18 @@ PODCAST_ID = "01JDZZZZZZZZZZZZZZZZZZZZ02"
 # From the pod's creation to the refresh that first reads it `RUNNING`, and on to its end.
 STARTUP = timedelta(minutes=2)
 WORK = timedelta(minutes=10)
-# The launch step's fields with the fake's catalog price (only the status differs).
+# The launch step's fields with the fake's catalog price (only the status differs): the cheapest
+# GPU (the RTX A4500 at $0.25/h, derived speed 0.93), the only step of a launch on it alone, queued.
 STEP_FIELDS = MappingProxyType(
     {
         "step": "1",
         "gpu": FAKE_GPU_ID,
-        "price": "0.27",
+        "price": "0.25",
         "price_source": "catalog",
-        "speed_factor": "1.0",
-        "speed_source": "measured",
-        "per_100h_usd": "0.842",
+        "speed_factor": "0.93",
+        "speed_source": "derived",
+        "per_100h_usd": "0.836",
+        "queue": "true",
     },
 )
 # A refused request.
@@ -112,9 +114,10 @@ def _attempt(status: int | None) -> LaunchAttempt:
         gpu_type_id=FAKE_GPU_ID,
         price_per_hour_usd=FAKE_GPU_PRICE,
         price_source="catalog",
-        speed_factor=1.0,
-        speed_source="measured",
+        speed_factor=0.93,
+        speed_source="derived",
         http_status=status,
+        queued=True,
     )
 
 
@@ -186,18 +189,18 @@ def test_summary_of_a_finished_run(world: RunsWorld, caplog: pytest.LogCaptureFi
         "gpu": FAKE_GPU_ID,
         "dc": FAKE_DATA_CENTER,
         "cuda": FAKE_CUDA_VERSION,
-        "plan_price": "0.27",
+        "plan_price": "0.25",
         "price_source": "catalog",
-        "pod_price": "0.27",
+        "pod_price": "0.25",
         "startup_approx_s": "120.0",
         "refresh_gap_s": "120.0",
         "pod_s": "720.0",
-        "cost_usd": "0.054",
+        "cost_usd": "0.05",
         "jobs": "2",
         "audio_s": f"{audio_s:.1f}",
         "unknown_batches": "0",
         "wall_pace": f"{audio_s / WORK.total_seconds():.2f}",
-        "speed_factor": "1.0",
+        "speed_factor": "0.93",
         "worker_log": str(worker_log_path(world.ports.state.paths.log_dir, run_id)),
     }
     assert _summaries(caplog) == [expected]
@@ -289,4 +292,4 @@ def test_summary_without_launch_steps(world: RunsWorld, caplog: pytest.LogCaptur
         assert row is not None
         row.payload = {**row.payload, "launch_attempts": []}
     line = _ended(world, caplog)[0]
-    assert (line["plan_price"], line["price_source"], line["speed_factor"]) == ("0.27", "catalog", "unknown")
+    assert (line["plan_price"], line["price_source"], line["speed_factor"]) == ("0.25", "catalog", "unknown")

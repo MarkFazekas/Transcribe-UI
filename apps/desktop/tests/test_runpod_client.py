@@ -408,14 +408,13 @@ def test_no_capacity_without_queue_is_a_plain_error() -> None:
     assert cloud.api.count(POST, PODS) == 1
 
 
-def test_catalog_price() -> None:
-    """The secure price of a listed GPU type; None for an unknown one."""
-    cloud = Cloud(settings=FakeSettings(gpu_price=GPU_PRICE))
+def test_catalog_prices() -> None:
+    """One listing read gives the Secure price of every listed type; an unlisted one is missing."""
+    cloud = Cloud(settings=FakeSettings(gpu_prices={FAKE_GPU_ID: GPU_PRICE}))
     with cloud.client() as client:
-        listed = client.catalog.secure_price(FAKE_GPU_ID)
-        unknown = client.catalog.secure_price("NVIDIA H100")
-    assert listed == pytest.approx(GPU_PRICE)
-    assert unknown is None
+        prices = client.catalog.secure_prices()
+    assert prices == {FAKE_GPU_ID: pytest.approx(GPU_PRICE)}
+    assert cloud.api.count("GET", "/v2/catalog/gpus") == 1
 
 
 @pytest.mark.parametrize(

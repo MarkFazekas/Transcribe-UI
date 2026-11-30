@@ -1,8 +1,9 @@
 """Request and response models of the cloud setup and of the Runpod key's access (architecture §3.6-3.7)."""
 
-from typing import Literal
+from decimal import Decimal
+from typing import Annotated, Literal
 
-from pydantic import Field, NonNegativeInt
+from pydantic import Field, NonNegativeInt, PositiveInt
 
 from transcribe_ui.api.base import FrozenModel
 from transcribe_ui.credentials.classes import CredentialName, SecretModel, Token
@@ -15,6 +16,35 @@ type CloudObjectKind = Literal["global_volume", "secret", "template"]
 type SetupOutcome = Literal["created", "updated", "unchanged"]
 # How an object compares with what the app needs: fine, absent, different, or there several times.
 type CloudObjectState = Literal["ok", "missing", "outdated", "duplicated"]
+# Where a GPU's speed factor comes from: the app's own runs, the article of Runpod, or derived from similar GPUs.
+type SpeedSource = Literal["measured", "article", "derived"]
+
+
+class GpuCandidate(FrozenModel):
+    """A GPU type a launch may request on Secure Cloud (plans/secure-gpus.md §2; the figures of `docs/gpus.md`)."""
+
+    # The Runpod catalog id (`gpu.id` of the create body).
+    gpu_type_id: str
+    # The name the app shows (an id such as `NVIDIA RTX A5000` is not a display name).
+    name: str
+    vram_gb: PositiveInt
+    # The speed relative to the RTX A5000 (1 is as fast; a decimal, so the cost question compares exactly).
+    speed_factor: Annotated[Decimal, Field(gt=0)]
+    speed_source: SpeedSource
+    # The Secure price per hour (USD) used when the catalog does not list the type or cannot be read.
+    fallback_price_usd: Annotated[Decimal, Field(ge=0)]
+
+    @classmethod
+    def of_row(cls, row: tuple[str, str, int, str, SpeedSource, str]) -> "GpuCandidate":
+        """Return the candidate of a table row: type id, name, memory (GB), speed factor, its source, fallback price."""
+        return cls(
+            gpu_type_id=row[0],
+            name=row[1],
+            vram_gb=row[2],
+            speed_factor=Decimal(row[3]),
+            speed_source=row[4],
+            fallback_price_usd=Decimal(row[5]),
+        )
 
 
 # Requests

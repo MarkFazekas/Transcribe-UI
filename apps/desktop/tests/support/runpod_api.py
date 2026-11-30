@@ -11,7 +11,7 @@ import json
 import re
 import threading
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from types import MappingProxyType
@@ -40,10 +40,24 @@ FAKE_API_HOST = "api.runpod.io"
 FAKE_API_PREFIX = "/v2/"
 # The key the fake accepts unless a test sets another (the credential tests' sentinel key).
 FAKE_API_KEY = TEST_RUNPOD_KEY
-# GPU type the fake catalog lists.
-FAKE_GPU_ID = "NVIDIA RTX A5000"
-# Secure-cloud price of the fake catalog's GPU (dollars per hour).
-FAKE_GPU_PRICE = 0.27
+# The GPU type a default launch requests (the cheapest per 100 h of audio at the fake catalog's prices).
+FAKE_GPU_ID = "NVIDIA RTX A4500"
+# Its Secure price (dollars per hour).
+FAKE_GPU_PRICE = 0.25
+# The Secure prices the fake catalog lists, by GPU type id: Runpod's list of 2026-11-30 for the seven
+# candidates (`runs/constants.py`), and one type that is not a candidate.
+FAKE_GPU_PRICES: Mapping[str, float] = MappingProxyType(
+    {
+        "NVIDIA RTX A4500": 0.25,
+        "NVIDIA RTX A5000": 0.27,
+        "NVIDIA RTX A4000": 0.25,
+        "NVIDIA RTX 4000 Ada Generation": 0.28,
+        "NVIDIA GeForce RTX 3090": 0.50,
+        "NVIDIA RTX PRO 4500 Blackwell": 0.72,
+        "NVIDIA GeForce RTX 4090": 0.89,
+        "NVIDIA H100 80GB HBM3": 2.69,
+    },
+)
 # Status a pod gets when the fake creates it.
 FAKE_POD_START_STATUS = "RUNNING"
 # CUDA version of the host every fake pod lands on.
@@ -143,7 +157,10 @@ class FakeSettings:
     capacity: bool = True
     # When a queued pod deploys after its creation; None: never.
     deploy_after: timedelta | None = None
-    gpu_price: float = FAKE_GPU_PRICE
+    # The catalog's Secure prices by GPU type id (a type left out is not listed); a pod costs its GPU's.
+    gpu_prices: Mapping[str, float] = FAKE_GPU_PRICES
+    # False: the catalog cannot be read (503).
+    catalog_readable: bool = True
     # False (the documented API): a terminated pod no longer appears in the list and reads 404;
     # True: it stays listed and readable with status TERMINATED.
     keep_terminal: bool = False
@@ -259,7 +276,7 @@ class Pods(Collection):
 
     def add(self, name: str, status: str = FAKE_POD_START_STATUS, env: dict[str, str] | None = None) -> Json:
         """Seed a pod (its `env` is served like Runpod's: secrets included) on the fake catalog's GPU."""
-        body = {NAME: name, STATUS: status, ENV: dict(env or {}), "template": None, "cost": 0.27}
+        body = {NAME: name, STATUS: status, ENV: dict(env or {}), "template": None, "cost": FAKE_GPU_PRICE}
         return self.insert({**body, "startedAt": None, "mounts": {}, **_machine(FAKE_GPU_ID)})
 
     def page(self, query: httpx.QueryParams) -> httpx.Response:
@@ -288,8 +305,10 @@ class Pods(Collection):
         """Store the pod a create body (or a deploying queued pod) describes."""
         template = self.api.templates.find(str(body.get("templateId")))
         env = {**(template or {}).get(ENV, {}), **body.get(ENV, {})}
-        pod = {NAME: body[NAME], STATUS: FAKE_POD_START_STATUS, ENV: env, "cost": self.api.settings.gpu_price}
-        machine = _machine(str(body.get("gpu", {}).get(ID, FAKE_GPU_ID)))
+        gpu_id = str(body.get("gpu", {}).get(ID, FAKE_GPU_ID))
+        cost = self.api.settings.gpu_prices.get(gpu_id, FAKE_GPU_PRICE)
+        pod = {NAME: body[NAME], STATUS: FAKE_POD_START_STATUS, ENV: env, "cost": cost}
+        machine = _machine(gpu_id)
         return self.insert({**pod, "template": body.get("templateId"), "mounts": body.get("mounts", {}), **machine})
 
     def delete(self, object_id: str) -> httpx.Response:
@@ -527,12 +546,13 @@ class FakeRunpodApi:
     def _serve(self, request: httpx.Request, path: str) -> httpx.Response:
         self.queued_pods.advance()
         if path == "catalog/gpus":
-            gpu = {
-                "id": FAKE_GPU_ID,
-                NAME: "RTX A5000",
-                "price": {"secure": self.settings.gpu_price, "community": 0.16},
-            }
-            return httpx.Response(httpx.codes.OK, json={"gpus": [gpu]})
+            if not self.settings.catalog_readable:
+                return problem(httpx.codes.SERVICE_UNAVAILABLE, "catalog unavailable")
+            gpus = [
+                {"id": gpu_id, NAME: gpu_id, "price": {"secure": price, "community": None}}
+                for gpu_id, price in self.settings.gpu_prices.items()
+            ]
+            return httpx.Response(httpx.codes.OK, json={"gpus": gpus})
         collections: dict[str, Collection] = {
             "pods": self.pods,
             "queued-pods": self.queued_pods,

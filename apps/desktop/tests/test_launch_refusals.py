@@ -41,7 +41,7 @@ from transcribe_ui.runs.constants import (
     ERROR_LAUNCH_REFUSED,
     ERROR_NOTHING_TO_LAUNCH,
     ERROR_RUN_ACTIVE,
-    FALLBACK_PRICE_PER_HOUR,
+    GPU_CANDIDATES,
 )
 
 # How long a pod stays out of the list in the lag test.
@@ -134,11 +134,15 @@ def test_unreachable_activity_check_refuses(ready: RunsWorld) -> None:
 
 
 def test_catalog_failure_uses_the_fallback_price(ready: RunsWorld) -> None:
-    """An unreadable price list does not fail the plan: the usual price, with a note."""
+    """An unreadable price list does not fail the plan: every candidate's usual price, with a note."""
     ready.cloud.api.fail("GET", CATALOG, *OUTAGE)
-    cost = plan_of(ready).cost
+    plan = plan_of(ready)
+    cost = plan.cost
+    usual = {candidate.gpu_type_id: float(candidate.fallback_price_usd) for candidate in GPU_CANDIDATES}
     assert (cost.price_source, cost.price_per_hour_usd, cost.note is not None) == (
         "fallback",
-        FALLBACK_PRICE_PER_HOUR,
+        usual["NVIDIA RTX A4500"],
         True,
     )
+    shown = {option.gpu_type_id: (option.price_per_hour_usd, option.price_source) for option in plan.gpu_options}
+    assert shown == {gpu_type: (price, "fallback") for gpu_type, price in usual.items()}

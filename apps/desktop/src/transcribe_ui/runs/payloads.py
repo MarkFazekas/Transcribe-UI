@@ -12,8 +12,9 @@ from pydantic import (
 
 from transcribe_contracts.classes import RunStatus as WorkerStatus
 from transcribe_ui.api.base import FrozenModel
+from transcribe_ui.runpod.classes import GpuCandidate
 from transcribe_ui.runs.classes import CostEstimate, EndReason, ProgressFraction
-from transcribe_ui.runs.constants import GPU_NAME, GPU_TYPE_ID
+from transcribe_ui.runs.constants import CREATED_STATUSES, GPU_CANDIDATES, REFERENCE_SPEED_FACTOR
 from transcribe_ui.runs.stopping import KnownPod
 
 
@@ -69,6 +70,8 @@ class LaunchAttempt(BaseModel):
     speed_source: str
     # The HTTP status Runpod answered (None without an answer: a timeout, a lost connection or a cancel).
     http_status: int | None = None
+    # Whether the request carried `queue` (the launch's last step, deploy when available).
+    queued: bool = False
 
 
 class RunPayload(FrozenModel):
@@ -143,6 +146,9 @@ class RunPayload(FrozenModel):
     refreshed_before_running_at: AwareDatetime | None = None
     # Whether the run's pricing summary was logged (once per run, at its collection).
     pricing_logged: bool = False
+    # The checked GPU type ids in the plan's order (the cheapest first), written with the run before
+    # any pod request: the launch tries them in this order. Empty for a run of an older version.
+    gpu_candidates: tuple[str, ...] = ()
     # The launch's pod requests, in order, with the price and speed the plan used for each.
     launch_attempts: tuple[LaunchAttempt, ...] = ()
     # When `refresh_status` (or the deadline stop) saw the run end, and why.
@@ -173,10 +179,23 @@ class RunPayload(FrozenModel):
     remaining_measured: bool = False
 
     def gpu_name(self) -> str | None:
-        """Return the display name of the GPU the pod reports (its type id when the app has no name for it)."""
-        if self.gpu_type_id == GPU_TYPE_ID:
-            return GPU_NAME
-        return self.gpu_type_id
+        """Return the display name of the GPU the pod reports (its type id when it is not a candidate)."""
+        names = [candidate.name for candidate in GPU_CANDIDATES if candidate.gpu_type_id == self.gpu_type_id]
+        return names[0] if names else self.gpu_type_id
+
+    def speed_factor(self, gpus: tuple[GpuCandidate, ...]) -> float:
+        """Return the speed factor of the run's GPU among the candidates (relative to the RTX A5000).
+
+        In this order: the GPU the pod reports; the GPU of the launch step that answered with a pod
+        (201) or a queued pod (202, whose pod is of the GPU it was created for); the first (cheapest)
+        checked candidate; else 1, that of the RTX A5000 (a run of an older version).
+        """
+        factors = {candidate.gpu_type_id: float(candidate.speed_factor) for candidate in gpus}
+        created = [step.gpu_type_id for step in self.launch_attempts if step.http_status in CREATED_STATUSES]
+        first = self.gpu_candidates[:1]
+        ordered = (self.gpu_type_id, *created[-1:], *first)
+        known = [factors[gpu_type] for gpu_type in ordered if gpu_type in factors]
+        return known[0] if known else REFERENCE_SPEED_FACTOR
 
     def known_pod(self) -> KnownPod | None:
         """Return the run's pod with what is known of its sightings (None without a pod id).

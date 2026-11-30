@@ -67,7 +67,7 @@ def test_pod_create_body(ready: RunsWorld) -> None:
     expected = {
         "name": run.pod_name,
         "templateId": api.templates.listed()[0]["id"],
-        "gpu": {"id": "NVIDIA RTX A5000", "count": 1, "minCudaVersion": "12.8"},
+        "gpu": {"id": "NVIDIA RTX A4500", "count": 1, "minCudaVersion": "12.8"},
         "cloud": "SECURE",
         "disk": 60,
         "mounts": mounts,

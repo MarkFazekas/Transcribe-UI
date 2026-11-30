@@ -189,6 +189,7 @@ type Request = Annotated[
     | batch_requests.SetBatchHiddenRequest
     | batch_requests.RenameBatchRequest
     | RunUploadRequest
+    | run_requests.GetRecentGpusRequest
     | run_requests.PlanLaunchRequest
     | run_requests.LaunchWorkerRequest
     | run_requests.CancelWorkerRequest
@@ -324,6 +325,7 @@ type SuccessResponse = Annotated[
     | batch_responses.SetBatchHiddenResponse
     | batch_responses.RenameBatchResponse
     | RunUploadResponse
+    | run_responses.GetRecentGpusResponse
     | run_responses.PlanLaunchResponse
     | run_responses.LaunchWorkerResponse
     | run_responses.CancelWorkerResponse
