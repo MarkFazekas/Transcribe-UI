@@ -1,18 +1,23 @@
-"""The engine process's start messages (architecture §5.3 "GPU and pricing log"), run in-process.
+"""The engine process's start (architecture §5.3 "GPU and pricing log"), run in-process.
 
 `serve` gets a recording pipe end that answers the stop message at once, so each test sees the
 messages a start sends: the GPU facts first, then "ready" (settings, runtime versions, self-test
-seconds) or "start_failed".
+seconds) or "start_failed". The parent's side (`EngineProcess`) gets a scripted child process
+and pipe instead of a spawned one, and a clock that moves a fixed step per reading, so a child
+that dies or hangs after the GPU facts is seen without waiting for a real timeout.
 """
 
 import logging
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from transcribe_worker.engine.classes import GpuFacts
 from transcribe_worker.engine.constants import (
+    FAKE_CRASH_EXIT_CODE,
     FAKE_GPU_PROBE_FACTORY,
     FAKE_SELF_TEST_FAIL_FLAG_ENV,
     MESSAGE_GPU,
@@ -23,11 +28,21 @@ from transcribe_worker.engine.constants import (
 from transcribe_worker.engine.convert import collect_runtime
 from transcribe_worker.engine.fake import FakeTranscriber
 from transcribe_worker.engine.fake_gpu import FakeGpuProbe
-from transcribe_worker.engine.host import drop_language_notice, serve
+from transcribe_worker.engine.host import EngineError, EngineProcess, EngineStartError, drop_language_notice, serve
 
 # The fake engine, as the worker names it (`pipeline.constants.ENGINE_FACTORIES`).
 FAKE_FACTORY = "transcribe_worker.engine.fake:FakeTranscriber"
 MISSING_PROBE = "transcribe_worker.engine.no_such_probe:Probe"
+# The engine host's module: its logger's name, and where the scripted context and clock go.
+HOST_MODULE = "transcribe_worker.engine.host"
+# The engine start limit the scripted starts get.
+START_LIMIT_S = 1200.0
+# Seconds the fake clock moves per reading (the start reads it for the deadline, then for the rest).
+CLOCK_STEP_S = 7.0
+# The self-test seconds a scripted "ready" reports.
+SELF_TEST_S = 0.5
+# A job's timeout in the scripted runs (never waited for: the scripted pipe answers at once).
+JOB_TIMEOUT_S = 60.0
 
 
 class RecordingConnection:
@@ -126,3 +141,203 @@ def test_a_failing_self_test_fails_the_start(monkeypatch: pytest.MonkeyPatch, tm
         " s: FakeError: CUDA error: no kernel image is available for execution on the device; "
         "the image may not support this GPU",
     )
+
+
+class ScriptedChild:
+    """A scripted engine process and the parent's end of its pipe: it sends its messages, then dies or hangs.
+
+    `exit_code` None means it hangs after its last message (the parent's wait times out);
+    otherwise it dies with that exit code (the parent reads the end of the pipe).
+    """
+
+    def __init__(self, messages: list[tuple[str, Any]], exit_code: int | None) -> None:
+        """Remember the script; nothing is sent or waited for yet."""
+        self.messages = messages
+        self.exit_code = exit_code
+        self.exitcode: int | None = None
+        self.daemon = False
+        self.waits: list[float] = []
+        self.killed = False
+
+    def start(self) -> None:
+        """Start (nothing to do)."""
+
+    def is_alive(self) -> bool:
+        """Return whether the process has not exited."""
+        return self.exitcode is None
+
+    def kill(self) -> None:
+        """Exit as SIGKILL ends a process, and remember that it was killed."""
+        self.killed = True
+        self.exitcode = -9
+
+    def join(self, timeout: float | None = None) -> None:
+        """Return at once: the scripted process ends only through `recv` or `kill`."""
+
+    def poll(self, timeout: float) -> bool:
+        """Record the wait; return whether a message or the end of the pipe is there."""
+        self.waits.append(timeout)
+        return bool(self.messages) or self.exit_code is not None
+
+    def recv(self) -> tuple[str, Any]:
+        """Return the next message; after the last one, exit and raise as a closed pipe does.
+
+        Raises:
+            EOFError: No message is left, so the process died.
+        """
+        if self.messages:
+            return self.messages.pop(0)
+        self.exitcode = self.exit_code
+        raise EOFError
+
+    def send(self, message: object) -> None:
+        """Take a job or the stop message (the script does not depend on it)."""
+
+    def close(self) -> None:
+        """Close the pipe end (nothing to do)."""
+
+
+class ScriptedContext:
+    """The "spawn" context as `EngineProcess` uses it: each start gets the next scripted child."""
+
+    def __init__(self, children: list[ScriptedChild]) -> None:
+        """Hand out the children in order."""
+        self._children = children
+        self._current: ScriptedChild | None = None
+
+    def Pipe(self) -> tuple[ScriptedChild, ScriptedChild]:  # noqa: N802 - mirrors multiprocessing's name
+        """Return the next child as both pipe ends (the parent's end is the one that counts)."""
+        self._current = self._children.pop(0)
+        return self._current, self._current
+
+    def Process(self, **_options: object) -> ScriptedChild:  # noqa: N802 - mirrors multiprocessing's name
+        """Return the child the last `Pipe` belongs to (its target and arguments do not matter)."""
+        assert self._current is not None, "Pipe() comes first"
+        return self._current
+
+
+class SteppingClock:
+    """A monotonic clock that moves `CLOCK_STEP_S` at each reading."""
+
+    def __init__(self) -> None:
+        """Start at zero."""
+        self._now = float(0)
+
+    def monotonic(self) -> float:
+        """Return the time, then move it on."""
+        now = self._now
+        self._now += CLOCK_STEP_S
+        return now
+
+
+def scripted_engine(monkeypatch: pytest.MonkeyPatch, children: list[ScriptedChild]) -> EngineProcess:
+    """Return an EngineProcess whose starts get the scripted children and the stepping clock."""
+    context = ScriptedContext(children)
+    monkeypatch.setattr(f"{HOST_MODULE}.multiprocessing", SimpleNamespace(get_context=lambda _method: context))
+    monkeypatch.setattr(f"{HOST_MODULE}.time", SimpleNamespace(monotonic=SteppingClock().monotonic))
+    return EngineProcess(FAKE_FACTORY, START_LIMIT_S, FAKE_GPU_PROBE_FACTORY)
+
+
+def gpu_message(name: str = "Fake GPU") -> tuple[str, Any]:
+    """Return the "gpu" message a start sends first."""
+    return MESSAGE_GPU, FakeGpuProbe().facts().model_copy(update={"name": name}).model_dump()
+
+
+def ready_message(runtime_version: str = "1", self_test_s: float = SELF_TEST_S) -> tuple[str, Any]:
+    """Return the "ready" message of a started fake engine."""
+    modes = [FakeTranscriber().settings(careful=careful).model_dump() for careful in (False, True)]
+    return MESSAGE_READY, (modes, {"fake": runtime_version}, self_test_s)
+
+
+def logged(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """Return the messages the engine host logged."""
+    return [record.getMessage() for record in caplog.records if record.name == HOST_MODULE]
+
+
+@pytest.mark.parametrize(
+    ("exit_code", "problem"),
+    [
+        (FAKE_CRASH_EXIT_CODE, f"engine process died during the start (exit code {FAKE_CRASH_EXIT_CODE})"),
+        (None, f"engine start timed out after {START_LIMIT_S:.0f} s; engine restarted"),
+    ],
+    ids=["dies", "hangs"],
+)
+def test_start_failing_after_the_gpu_facts(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    exit_code: int | None,
+    problem: str,
+) -> None:
+    """A child dying or hanging before "ready" fails the start; the GPU is logged.
+
+    The wait for "ready" gets the rest of the one start limit, and a timeout names that limit.
+    """
+    caplog.set_level(logging.INFO, logger=HOST_MODULE)
+    child = ScriptedChild([gpu_message()], exit_code)
+    engine = scripted_engine(monkeypatch, [child])
+
+    with pytest.raises(EngineStartError) as failure:
+        engine.start()
+
+    assert str(failure.value) == f"engine did not start: {problem}"
+    # start() reads the clock twice (the deadline, then the rest), one step apart.
+    assert child.waits == [START_LIMIT_S, START_LIMIT_S - CLOCK_STEP_S]
+    assert [line for line in logged(caplog) if line.startswith("GPU: ")] == [
+        "GPU: Fake GPU, compute capability 8.6, 24564 MiB total, driver 570.0 (CUDA 12.8)",
+    ]
+    # A dead child has exited already; a hung one is killed.
+    assert child.killed == (exit_code is None)
+
+
+@pytest.mark.parametrize(
+    "messages",
+    [
+        [(MESSAGE_GPU, {"memory_total_mib": -1})],
+        [gpu_message(), (MESSAGE_READY, ([], {}, SELF_TEST_S))],
+        [gpu_message(), (MESSAGE_READY, "not a tuple")],
+    ],
+    ids=["bad-gpu", "missing-modes", "bad-ready"],
+)
+def test_unreadable_start_message_fails_the_start(
+    monkeypatch: pytest.MonkeyPatch,
+    messages: list[tuple[str, Any]],
+) -> None:
+    """A start message the parent cannot read fails the start as an EngineStartError and kills the engine."""
+    child = ScriptedChild(messages, exit_code=None)
+    engine = scripted_engine(monkeypatch, [child])
+
+    with pytest.raises(EngineStartError, match=r"^engine sent an unreadable start message: "):
+        engine.start()
+
+    assert child.killed
+
+
+def test_failed_restart_keeps_runtime_and_self_test(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A restart dying before "ready" keeps the last runtime and self-test time beside its new GPU facts."""
+    crashing = ScriptedChild([gpu_message(), ready_message()], FAKE_CRASH_EXIT_CODE)
+    restarting = ScriptedChild([gpu_message("Restarted GPU")], FAKE_CRASH_EXIT_CODE)
+    engine = scripted_engine(monkeypatch, [crashing, restarting])
+    engine.start()
+    with pytest.raises(EngineError, match="died during the job"):
+        engine.transcribe(Path("job.wav"), "en", careful=False, timeout_s=JOB_TIMEOUT_S)
+
+    with pytest.raises(EngineStartError, match="died during the start"):
+        engine.transcribe(Path("job.wav"), "en", careful=False, timeout_s=JOB_TIMEOUT_S)
+
+    gpu = engine.gpu or GpuFacts()
+    assert (gpu.name, gpu.runtime, gpu.self_test_s) == ("Restarted GPU", {"fake": "1"}, SELF_TEST_S)
+
+
+def test_ready_replaces_the_carried_over_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A restart that gets ready reports its own runtime and self-test time."""
+    first = ScriptedChild([gpu_message(), ready_message()], FAKE_CRASH_EXIT_CODE)
+    second = ScriptedChild([gpu_message(), ready_message("2", SELF_TEST_S * 2)], exit_code=None)
+    engine = scripted_engine(monkeypatch, [first, second])
+    engine.start()
+    with pytest.raises(EngineError, match="died during the job"):
+        engine.transcribe(Path("job.wav"), "en", careful=False, timeout_s=JOB_TIMEOUT_S)
+
+    engine.start()
+
+    gpu = engine.gpu or GpuFacts()
+    assert (gpu.runtime, gpu.self_test_s) == ({"fake": "2"}, SELF_TEST_S * 2)
