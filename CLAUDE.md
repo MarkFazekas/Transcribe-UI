@@ -23,6 +23,10 @@ then places the subtitles locally.
   `questions-for-architect.md` and chat; product (UI/behaviour) questions go to
   `questions-for-product.md`, each with a proposed default. "default" means: apply the
   proposed default.
+- Less over-engineering: a rare edge case gets the simplest safe outcome (clear error, the
+  run fails, existing cleanup); anything more complex is an architect question with the simple
+  outcome as the default. Review findings are proposals, weighed by rarity against added code;
+  stop plan review rounds once only edge cases remain.
 - Chat may be Hungarian; everything in the repo is English.
 - Keep interim reports short. If compacting would not hurt quality, end the report with the
   line `Compactable: True`; otherwise omit the line.
