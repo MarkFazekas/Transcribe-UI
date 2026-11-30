@@ -4027,16 +4027,16 @@ next step are in `docs/ai/status.md`.
 - **M6** (built; planned in `plans/m6.md`): Desktop frontends: GUI and CLI over the same requests
   (§3.1), and several installations on one bucket (§3.9).
 - **M7**: End-to-end run from the desktop app, with the architect present.
-- **M8** (planned in `plans/m8.md`): Desktop release: `release-desktop.yml` builds the GUI
-  and the CLI for each of the four platforms, eight files (§8: one-file executables, the
-  macOS GUI an `.app` in a `.dmg` per A23; built and smoke-tested since M8.1
-  **(built)**, published as a GitHub release marked as the latest, with the FFmpeg source, on
-  every relevant push to `main` since M8.5 **(built)**), each bundling the static LGPL ffmpeg and ffprobe (M8.2
+- **M8** (planned in `plans/m8.md`): Desktop release: `release-desktop.yml` builds the GUI and
+  the CLI for each of the four platforms, eight files (§8: one-file executables, the macOS GUI
+  an `.app` in a `.dmg` per A23; built and smoke-tested since M8.1 **(built)**, published as a
+  GitHub release marked as the latest, with the FFmpeg source, on every relevant push to
+  `main` since M8.5 **(built)**), each bundling the static LGPL ffmpeg and ffprobe (M8.2
   **(built)**) and its third-party notices, with the app icon (M8.3 **(built)**); both builds
   are smoke-tested (CLI `--version`, GUI offscreen start and quit, and on Linux the CLI's
   `--help` with `LANGUAGE=hu` showing an app help text in Hungarian) and bundle the `.mo`
-  catalogs (§3.1 "Language of the texts"), the macOS GUI shaped per A23 (M8.4 **(built)**).
-  M8 is marked **(built)** only after the architect's Windows acceptance (A24) of its files,
+  catalogs (§3.1 "Language of the texts"), the macOS GUI shaped per A23 (M8.4 **(built)**). M8
+  is marked **(built)** only after the architect's Windows acceptance (A24) of its files,
   which follows its parts.
 - **M8.7** (part of M8, `plans/m8.md`; **(built)**): appearance from the architect's Windows
   trial: the accent colour on primary buttons and the selected navigation item, accent-tinted

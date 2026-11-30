@@ -31,8 +31,13 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
   steps 1-2 and maintenance on step 5; "All jobs" removed; Q47 cost range 0.03-0.1; T15 job
   display names everywhere. M8.14 and M8.15 get **(built)** in architecture §10 once the
   architect confirms the navigation model.
-- The desktop pre-release 0.1.0+20261130.3a2165b contains both navigation PRs and all review-low
-  fixes; it is the build for the architect to click through next (replacing 3c00ea3).
+- Desktop releases are normal releases marked latest (#101): version
+  `0.1.0+YYYYMMDD.HHMMSS.<sha>`, tag `desktop-YYYYMMDD-HHMMSS-<sha>`. The architect is testing
+  build 0.1.0+20261130.3a2165b (both navigation PRs and all review-low fixes); they had been on
+  ee9010c because GitHub listed same-day pre-releases by hash.
+- On the uploading computer, a download made on another computer is not visible (R2 holds no
+  record of downloads; by design, architecture §3.9). A possible product question was raised in
+  chat; awaiting the architect.
 - The worker logs the per-phase times of each job (aligner, load, asr, align, wait, build,
   upload, plus a run total; #90, #94). The phases use a monotonic clock and are kept on upload
   and build failures; release-worker for 81f758c is green. The next Runpod run's worker log
@@ -58,7 +63,7 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 - The batch-size measurement: listed among the first app-flow test's findings (`plans/m8.md`
   M8.8); raised in chat; details with the architect.
 - The Windows acceptance (A24, `plans/m8.md` §1 "Manual acceptance") of the latest
-  pre-release's files. Every planned M8 part (M8.1-M8.13) is built; M8 itself is marked
+  release's files. Every planned M8 part (M8.1-M8.13) is built; M8 itself is marked
   **(built)** in architecture §10 only after this acceptance, by the status PR that records it.
 - On the architect's machine: compacting the WSL vhdx and pruning the uv cache (the local disk
   is nearly full).
@@ -67,10 +72,8 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 
 ## Next
 
-1. After the A24 acceptance: a status PR marks M8 **(built)** in architecture §10. M7's
-   completing PR turns `PRERELEASE` off in `scripts/release_desktop.py`, switches the README
-   and `docs/cli.md` to `/releases/latest/download/` links and drops the README's pre-release
-   note. Windows is the focus platform; macOS work stays minimal (architect).
+1. After the A24 acceptance: a status PR marks M8 **(built)** in architecture §10.
+   Windows is the focus platform; macOS work stays minimal (architect).
 2. Every database schema change, including any change of a stored payload's shape (an added
    field too), is a new Alembic revision (architecture §3.8); the initial revision is not
    edited.
