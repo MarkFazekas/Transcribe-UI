@@ -4,16 +4,18 @@ The window runs offscreen over the seeded scenarios. The step bar spans the wind
 at two sizes and sits below everything else; it shows the step header of the page shown and an
 empty space of the same height on the pages without steps, so the pages keep their height. The
 tracks keep their contrast in the light and the dark
-scheme, and a narrow bar cuts its titles instead of widening the window. The download is a step
+scheme, and a narrow bar cuts its titles instead of widening the window (again for a new font;
+mirrored right to left). Titles are plain text, and a header that opens nothing gives no reasons. The download is a step
 page of the job page (requirements Q45); the start dialog has no header (D13).
 """
 
 from collections.abc import Iterator
 from contextlib import ExitStack
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QRect
+from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QStyle, QStyleFactory, QWidget
 from pytestqt import exceptions
@@ -34,6 +36,7 @@ from transcribe_ui.gui.selection.view import NewJobPage
 from transcribe_ui.gui.shell import MainWindow, opening_size
 from transcribe_ui.gui.steps.colours import filled_track, track_colour
 from transcribe_ui.gui.steps.constants import STEPS, TITLE_LEAST_TEXT, TRACK_CONTRAST
+from transcribe_ui.gui.steps.flow import job_flow
 from transcribe_ui.gui.steps.view import StepHeader, StepTitle, StepTrack
 from transcribe_ui.gui.steps.widths import share_widths
 
@@ -52,6 +55,13 @@ TRACK_SLACK = 1
 ROOMS = (1.0, 1.5, 3.0)
 # How much narrower than its titles ask in all a header is made, in pixels.
 SHORT_BY = 20
+# Side of the small window a header is shown in, in pixels.
+HOLDER_SIZE = 100
+# A title too long for half of its asked width, and one with an ampersand.
+LONG_TITLE = "3. Extract audio and upload"
+AMPERSAND_TITLE = "3. Extract audio & upload"
+# How much larger the font is made for a title that is cut again.
+FONT_GROWTH = 1.5
 # What five titles ask for, in pixels, and the least width of each step (`share_widths`).
 WANTED = (60, 60, 170, 100, 80)
 LEAST_SHARE = 50
@@ -179,7 +189,7 @@ def _parts_width(header: StepHeader) -> int:
 def test_a_narrow_header_cuts_its_titles(qtbot: QtBot) -> None:
     """At its least width the header needs no more than its titles' "✓ 1. …" (and the buttons' margins).
 
-    Each title is cut, its full title the tooltip.
+    Each title is cut within its button margins, its full title the tooltip.
     """
     header = StepHeader()
     qtbot.addWidget(header)
@@ -195,17 +205,20 @@ def test_a_narrow_header_cuts_its_titles(qtbot: QtBot) -> None:
     header.resize(narrow, header.sizeHint().height())
     wait_for(qtbot, lambda: header.width() == narrow)
     assert [title.toolTip() for title in titles] == [title.title() for title in titles]
+    # A cut title keeps the button margins on both sides, clear of the focus frame.
+    shown = [title.fontMetrics().horizontalAdvance(title.shown_text()) for title in titles]
+    assert all(width <= title.width() - margin for width, title in zip(shown, titles, strict=True))
 
 
 def _cut(titles: list[StepTitle]) -> list[str]:
     """Describe each title shown cut: its full and shown text, the font, its text's width and the room it has."""
     found = []
     for title in titles:
-        if title.text() != title.title() or title.toolTip():
+        if title.shown_text() != title.title() or title.toolTip():
             font = title.font()
             advance = title.fontMetrics().horizontalAdvance(title.title())
             found.append(
-                f"{title.title()!r} shown as {title.text()!r} (tooltip {title.toolTip()!r}): "
+                f"{title.title()!r} shown as {title.shown_text()!r} (tooltip {title.toolTip()!r}): "
                 f"text {advance} px, room {title.text_room()} px of {title.width()} px, "
                 f"style {title.style().name()}, font {font.family()} {font.pointSizeF()} pt",
             )
@@ -221,10 +234,21 @@ def _wait_whole(qtbot: QtBot, titles: list[StepTitle]) -> None:
         pytest.fail(f"Titles cut although the header is wide enough: {cut}")
 
 
-def _styled_header(qtbot: QtBot, style_name: str) -> StepHeader:
-    """Return a step header whose widgets all use the style `style_name` (the header owns the style)."""
-    header = StepHeader()
-    qtbot.addWidget(header)
+@pytest.fixture
+def held_header(qtbot: QtBot) -> Iterator[StepHeader]:
+    """Return a shown step header inside a small window, so its width is never the window system's to clamp to the screen."""
+    holder = QWidget()
+    qtbot.addWidget(holder)
+    holder.resize(HOLDER_SIZE, HOLDER_SIZE)
+    header = StepHeader(holder)
+    holder.show()
+    qtbot.waitExposed(holder)
+    yield header
+    holder.close()
+
+
+def _styled(header: StepHeader, style_name: str) -> StepHeader:
+    """Return `header` with all its widgets using the style `style_name` (the header owns the style)."""
     style = QStyleFactory.create(style_name)
     style.setParent(header)
     header.setStyle(style)
@@ -235,15 +259,15 @@ def _styled_header(qtbot: QtBot, style_name: str) -> StepHeader:
 
 @pytest.mark.parametrize("style_name", QStyleFactory.keys())
 @pytest.mark.parametrize("room", ROOMS)
-def test_a_wide_header_shows_whole_titles(qtbot: QtBot, style_name: str, room: float) -> None:
+def test_a_wide_header_shows_whole_titles(qtbot: QtBot, held_header: StepHeader, style_name: str, room: float) -> None:
     """As wide as its titles ask in all (its size hint), or wider, the header shows them whole, in every style.
 
     The titles get their width from the header's layout after it was resized (a posted layout
-    request, later on Windows), so the test waits until the layout placed the steps.
+    request, later on Windows), so the test waits until the layout placed the steps. The header is
+    a child of a small window, so a width beyond the screen stays as asked.
     """
-    header = _styled_header(qtbot, style_name)
+    header = _styled(held_header, style_name)
     header.show_stage("check")
-    header.show()
     width = round(header.sizeHint().width() * room)
     header.resize(width, header.sizeHint().height())
     wait_for(qtbot, lambda: _placed(header, width))
@@ -261,13 +285,74 @@ def test_a_narrower_header_cuts_the_longest(qtbot: QtBot) -> None:
     header.resize(width, header.sizeHint().height())
     wait_for(qtbot, lambda: _placed(header, width))
     titles = header.findChildren(StepTitle)
-    cut = [title.sizeHint().width() for title in titles if title.toolTip()]
-    whole = [title.sizeHint().width() for title in titles if not title.toolTip()]
+    narrower = [title.width() < title.sizeHint().width() for title in titles]
+    cut = [title.sizeHint().width() for title, short in zip(titles, narrower, strict=True) if short]
+    whole = [title.sizeHint().width() for title, short in zip(titles, narrower, strict=True) if not short]
     assert cut, "a title must be cut"
     assert min(cut) >= max(whole), (cut, whole)
+    # A title given less than it asks shows cut, the others whole.
+    assert [title.shown_text() != title.title() for title in titles] == narrower
     # The whole titles get what they ask for, no more: the rest goes to the cut ones.
-    whole_steps = [column for column in _columns(header) if not _title_of(column).toolTip()]
+    whole_steps = [column for column in _columns(header) if not _short(_title_of(column))]
     assert all(column.width() == column.sizeHint().width() for column in whole_steps)
+
+
+def _short(title: StepTitle) -> bool:
+    """Return whether the title is narrower than it asks for."""
+    return title.width() < title.sizeHint().width()
+
+
+def test_a_right_to_left_header_is_mirrored(qtbot: QtBot, held_header: StepHeader) -> None:
+    """Right to left, the first step is at the right end and each next one to the left of the one before."""
+    header = held_header
+    header.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+    header.show_stage("check")
+    width = round(header.sizeHint().width() * ROOMS[1])
+    header.resize(width, header.sizeHint().height())
+    wait_for(qtbot, lambda: header.width() == width and _columns(header)[0].geometry().right() == width - 1)
+    boxes = [column.geometry() for column in _columns(header)]
+    assert boxes[-1].left() == 0
+    assert all(box.left() > after.right() for box, after in pairwise(boxes)), boxes
+
+
+def test_a_header_that_opens_nothing_gives_no_reasons(held_header: StepHeader) -> None:
+    """On a header whose titles open nothing (New job), no title says why its step cannot be opened."""
+    held_header.show_flow(job_flow(None), "files")
+    titles = held_header.findChildren(StepTitle)
+    assert not any(title.accessibleDescription() for title in titles)
+    assert all(title.toolTip() in {"", title.title()} for title in titles)
+
+
+def test_a_title_is_cut_again_for_a_new_font(qtbot: QtBot) -> None:
+    """At the same width, a larger font cuts the title again to fit its room (no resize comes)."""
+    holder = QWidget()
+    qtbot.addWidget(holder)
+    title = StepTitle(holder)
+    title.show_title(LONG_TITLE, holder.font(), "")
+    title.setFixedWidth(title.sizeHint().width() // 2)
+    holder.show()
+    qtbot.waitExposed(holder)
+    larger = title.font()
+    larger.setPointSizeF(larger.pointSizeF() * FONT_GROWTH)
+    title.setFont(larger)
+    assert title.fontMetrics().horizontalAdvance(title.shown_text()) <= title.text_room()
+
+
+def test_an_ampersand_is_plain_text(qtbot: QtBot) -> None:
+    """An `&` in a (translated) title shows as typed and makes no keyboard shortcut."""
+    holder = QWidget()
+    qtbot.addWidget(holder)
+    title = StepTitle(holder)
+    title.show_title(AMPERSAND_TITLE, holder.font(), "")
+    title.setFixedWidth(title.sizeHint().width())
+    holder.show()
+    qtbot.waitExposed(holder)
+    assert (title.shown_text(), title.shortcut().isEmpty()) == (AMPERSAND_TITLE, True)
+
+
+def test_no_steps_share_nothing() -> None:
+    """A row without steps gets no widths (and raises nothing)."""
+    assert not share_widths(SHORT_BY, (), ())
 
 
 @pytest.mark.parametrize(

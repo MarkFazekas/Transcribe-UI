@@ -62,6 +62,8 @@ def _top_level(total: int, spans: Sequence[Span]) -> int:
 
 def _levelled(total: int, spans: Sequence[Span]) -> tuple[int, ...]:
     """Return each width clamped to the highest level that fits `total`; the pixels left go to the first steps."""
+    if not spans:
+        return ()
     lows = [low for low, _high in spans]
     if total <= sum(lows):
         return tuple(lows)

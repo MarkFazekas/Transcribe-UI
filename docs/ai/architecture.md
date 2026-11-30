@@ -521,12 +521,14 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (`navigation/job_steps.py`, rendered from the job page's flow, `gui/steps/flow.py`): a step
     that cannot be opened is disabled (no Tab or click reaches it), its tooltip the step and why.
     The entries stay while other pages show (D7), so a job's step is one click away from
-    anywhere. A click or Enter on a job opens it at its current step (and so expands it), on a
-    step opens that step (`sub_entry_chosen`, once, emits `open_step`; a double click, or a style
-    that activates on a single click, still chooses once: the click chooses, the activation of
-    the same mouse gesture does not again; `sub_entry_chosen` carries the page's key and the
+    anywhere. A click, Enter or Space on a job opens it at its current step (and so expands it),
+    on a step opens that step (`sub_entry_chosen`, once, emits `open_step`; a double click, or a
+    style that activates on a single click, still chooses once: the click chooses, the
+    activation of the same mouse gesture does not again, and Qt emits no `clicked` for the
+    release that ends a double click; `sub_entry_chosen` carries the page's key and the
     entry's target, so each page reads only its own entries); the arrow keys only move
-    the highlight (and show its page), so a keyboard pass opens no job and starts no check. A
+    the highlight (and show its page), so a keyboard pass opens no job and starts no check (a
+    screen reader's action on an entry, Qt's "Toggle" of a list item, only selects it). A
     highlight moved and not chosen yet stays where it is when the entries are shown again (a
     run's poll, a job's load), so Enter opens the entry the user sees; it goes back to the
     selected entry once the list loses focus to another widget (not when the window is
@@ -553,9 +555,11 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   step the page shows underlined; `done` is past every step; no job yet is step 1). Each title
   is a flat button (`StepTitle`; the style paints the button without its text, so focus and
   hover look native, and the title paints its text itself in the room it measures, so a title
-  as wide as its size hint is never cut, whatever margins a style puts around a button's text)
-  that opens its step while the flow says it can be opened, else disabled with the reason as
-  tooltip; it
+  as wide as its size hint is never cut, whatever margins a style puts around a button's text;
+  a cut title keeps the button margins, clear of the focus frame, and is cut again when its
+  font or style changes; the title is plain text, an `&` makes no mnemonic) that opens its
+  step while the flow says it can be opened, else disabled with the reason as tooltip (a
+  header whose titles open nothing gives no reasons); it
   has no Back or Next of its own (Q44: they are the step page's action row). A step that cannot
   be opened also says why to screen readers (its accessible description). The job page shows
   it for every step; New job shows step 1 (its titles open nothing and read as text: not
@@ -568,14 +572,16 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     in all, the widest steps give way first (their titles are cut), each down to its least
     width. The five titles ask for about 520 px in all, every one done and bold (English and
     Hungarian, measured with DejaVu Sans 9 pt, which is wider than Segoe UI 9 pt at 96 dpi), so
-    the step bar at the window's least width (800 px) shows them whole. The tracks of the done steps and the
-    current one are the accent colour, mixed towards the window's text only as far as needed to
-    keep 3:1 against the window (WCAG 1.4.11; the window's text colour in high contrast); an
-    upcoming step's track is the window colour with 25 % of its text colour. The titles carry
-    the state too, so colour is never its only sign. A title too long for its share is cut
-    with "…" and has its full text as tooltip, so the header never
-    makes the window wider. Its least width
-    is five times the width of "✓ 1. …" and the buttons' margins plus the gaps, well inside the
+    with these fonts the step bar at the window's least width (800 px) shows them whole; a
+    wider default font (CI's Windows runner reports "Sans Serif", whose metrics are wider) may
+    cut the longest titles there first. The tests check whole titles at the opening size on a
+    1280x720 screen and wider, on every platform. Right to left the steps are mirrored. The
+    tracks of the done steps and the current one are the accent colour, mixed towards the
+    window's text only as far as needed to keep 3:1 against the window (WCAG 1.4.11; the
+    window's text colour in high contrast); an upcoming step's track is the window colour with
+    25 % of its text colour. The titles carry the state too, so colour is never its only sign.
+    A title too long for its share is cut with "…" and has its full text as tooltip, so the
+    header never makes the window wider. Its least width is five times the width of "✓ 1. …" and the buttons' margins plus the gaps, well inside the
     1280x720 the window must fit.
   - The window's step bar (`steps/dock.py` `StepDock`, `PageArea.step_bar`, which the shell
     places at the window's bottom): the pages keep their own header and set its flow;
