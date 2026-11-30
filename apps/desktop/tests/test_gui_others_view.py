@@ -22,16 +22,17 @@ from pytestqt.qtbot import QtBot
 
 from support.batches import FILM, FIRST_BATCH_ID
 from support.cloud import RecordingRunner
+from support.download_gui import FakeChooser
 from support.gated import wait_for
 from support.gui import window_over
-from support.others_gui import uploaded_elsewhere
+from support.others_gui import opened_without_its_batch, uploaded_elsewhere
 from support.runs import RunsWorld
 from transcribe_ui.gui.cloud.constants import REFRESH_INTERVAL_MS
 from transcribe_ui.gui.cloud.sections import KeyBanner
 from transcribe_ui.gui.cloud.view import CloudPage
 from transcribe_ui.gui.constants import PAGE_CLOUD, PAGE_JOBS, PAGE_SETTINGS
 from transcribe_ui.gui.dialogs import ConfirmationDialog
-from transcribe_ui.gui.download.constants import MIRROR, STRATEGY_CHOICES
+from transcribe_ui.gui.download.constants import MIRROR, NEXT_TO_MEDIA, STRATEGY_CHOICES
 from transcribe_ui.gui.download.install import DownloadArea
 from transcribe_ui.gui.download.others_display import CloudJobRow
 from transcribe_ui.gui.download.others_view import OtherJobsSection, OtherJobsTable
@@ -226,3 +227,18 @@ def test_the_poll_follows_an_awaiting_adopted_job(
     assert not _poll_timer(window).isActive()
     _adopt(qtbot, window)
     assert _poll_timer(window).isActive()
+
+
+def test_choosing_the_shown_strategy_keeps_it(qtbot: QtBot, runs_world: RunsWorld, r2_only_world: RunsWorld) -> None:
+    """The adopted job's first batch load failed; the user picks the strategy shown: the summary loaded later keeps it."""
+    model, executor = opened_without_its_batch(runs_world, r2_only_world)
+    dialog = DownloadDialog(model, FakeChooser())
+    qtbot.addWidget(dialog)
+    box = dialog.options.strategy
+    shown = box.currentIndex()
+    # Picked in the box's list: the index does not change, so only `activated` tells.
+    box.activated.emit(shown)
+    executor.release()
+    model.reload()
+    executor.release()
+    assert (STRATEGY_CHOICES[shown], model.form.strategy) == (NEXT_TO_MEDIA, NEXT_TO_MEDIA)

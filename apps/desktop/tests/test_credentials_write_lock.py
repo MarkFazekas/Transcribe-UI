@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import override
 
+import pytest
+
 from support.credentials import MemoryKeyring
 from transcribe_ui.credentials.constants import KEYRING_SERVICE, RUNPOD_API_KEY
 from transcribe_ui.credentials.store import CredentialStore, Lookup
@@ -120,36 +122,40 @@ class Held:
         return waiting.result(WAIT_S)
 
 
-def _held_store() -> Iterator[Held]:
-    """Yield a store of `FIRST_KEY` over `OLD_KEY`, held in its write (its old key deleted, the new one not written)."""
+@pytest.fixture
+def held() -> Iterator[Held]:
+    """Yield a store of `FIRST_KEY` over `OLD_KEY`, held in its write (its old key deleted, the new one not written).
+
+    Afterwards, also when the test failed, the write is released, the store must have succeeded,
+    and every thread is joined.
+    """
     keyring = GatedKeyring(held_value=FIRST_KEY)
     keyring.entries[KEYRING_SERVICE, RUNPOD_API_KEY] = OLD_KEY
     store = WatchedStore(keyring)
     with ExitStack() as stack:
-        held = Held(keyring, store, stack)
-        stored = held.run(HELD, lambda: store.store({RUNPOD_API_KEY: FIRST_KEY}))
+        created = Held(keyring, store, stack)
+        stored = created.run(HELD, partial(store.store, {RUNPOD_API_KEY: FIRST_KEY}))
         assert keyring.writing.wait(WAIT_S)
-        yield held
+        yield created
+        keyring.release.set()
         stored.result(WAIT_S)
 
 
-def test_a_store_waits_for_the_store_in_progress() -> None:
+def test_a_store_waits_for_the_store_in_progress(held: Held) -> None:
     """Another store waits until the first has written: their calls never interleave, the later value stays."""
-    for held in _held_store():
-        held.finish(held.run(WAITING, partial(held.store.store, {RUNPOD_API_KEY: SECOND_KEY})))
-        threads = held.keyring.threads()
-        assert threads == sorted(threads, key=[HELD, WAITING].index)
-        assert held.keyring.entries == {(KEYRING_SERVICE, RUNPOD_API_KEY): SECOND_KEY}
+    held.finish(held.run(WAITING, partial(held.store.store, {RUNPOD_API_KEY: SECOND_KEY})))
+    threads = held.keyring.threads()
+    assert threads == sorted(threads, key=[HELD, WAITING].index)
+    assert held.keyring.entries == {(KEYRING_SERVICE, RUNPOD_API_KEY): SECOND_KEY}
 
 
 def _lookup(store: CredentialStore) -> Lookup:
     return store.lookup((RUNPOD_API_KEY,))
 
 
-def test_a_lookup_waits_for_the_store_in_progress() -> None:
+def test_a_lookup_waits_for_the_store_in_progress(held: Held) -> None:
     """A lookup during a store (its old key deleted, the new one not written yet) answers the new key."""
-    for held in _held_store():
-        found = held.finish(held.run(WAITING, partial(_lookup, held.store)))
-        assert isinstance(found, Lookup)
-        assert (found.text(RUNPOD_API_KEY), found.source(RUNPOD_API_KEY)) == (FIRST_KEY, "keyring")
-        assert held.keyring.calls[-1] == (WAITING, "get", "")
+    found = held.finish(held.run(WAITING, partial(_lookup, held.store)))
+    assert isinstance(found, Lookup)
+    assert (found.text(RUNPOD_API_KEY), found.source(RUNPOD_API_KEY)) == (FIRST_KEY, "keyring")
+    assert held.keyring.calls[-1] == (WAITING, "get", "")

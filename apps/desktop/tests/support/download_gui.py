@@ -53,6 +53,31 @@ class Recording:
 
 
 @dataclass
+class FakeChooser:
+    """Answers the file dialogs with fixed paths and records what was asked."""
+
+    folder_answer: str | None = None
+    save_answer: str | None = None
+    open_answer: str | None = None
+    asked: list[str] = field(default_factory=list)
+
+    def folder(self, _parent: object, start: str) -> str | None:
+        """Return the chosen output folder."""
+        self.asked.append(start)
+        return self.folder_answer
+
+    def save_plan(self, _parent: object, start: str) -> str | None:
+        """Return the file to export to."""
+        self.asked.append(start)
+        return self.save_answer
+
+    def open_plan(self, _parent: object, start: str) -> str | None:
+        """Return the file to import."""
+        self.asked.append(start)
+        return self.open_answer
+
+
+@dataclass
 class ManualDeferral:
     """The plan delay of the tests: a pending call runs only when the test fires it."""
 

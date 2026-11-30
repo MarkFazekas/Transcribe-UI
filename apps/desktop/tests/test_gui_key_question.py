@@ -8,8 +8,8 @@ the backend refusing a write itself). The question dialog: Enter another key is 
 too) and empties and focuses the field; Keep read-only key then Save stores the key; a question
 that arrives while the section is hidden is asked when it is shown, and one no longer asked closes
 without an answer. A key Runpod rejects is stored as typed, and the message of a store that wrote
-that key says so (also when its field changed meanwhile), never that of another store (after a
-refused or a skipped one). The destructive button is red only where its face is painted.
+that key says so (also when its field changed meanwhile, and for every key rejected), never that
+of another store (after a refused or a skipped one). The destructive button is red only where its face is painted.
 """
 
 from collections.abc import Iterator
@@ -45,6 +45,8 @@ STORE = "store_credentials"
 STATUS = "credentials_status"
 # A key the fake API does not accept (401).
 WRONG_KEY = "rpa_WRONGKEY0123456789"
+# Another key the fake API does not accept.
+OTHER_WRONG_KEY = "rpa_OTHERWRONGKEY0123456789"
 SERVICE_UNAVAILABLE = 503
 # How the message of a store starts when Runpod rejected the key stored.
 REJECTED_MESSAGE = "Saved. Runpod rejected the Runpod API key"
@@ -236,6 +238,27 @@ def test_the_warning_follows_the_stored_key(tmp_path: Path) -> None:
         accounts.type_value(RUNPOD_KEY, "")
         deferred.answer(STORE)
         assert accounts.shown.message.startswith(REJECTED_MESSAGE)
+
+
+def _stored_in_turn(accounts: AccountsViewModel, deferred: Deferred, keys: tuple[str, ...]) -> list[tuple[str, bool]]:
+    """Type each key, Save and answer everything sent; return each store's first action answered and whether it warns."""
+    stores = []
+    for key in keys:
+        accounts.type_value(RUNPOD_KEY, key)
+        accounts.save()
+        first = deferred.answer()
+        while deferred.actions():
+            deferred.answer()
+        stores.append((first, accounts.shown.message.startswith(REJECTED_MESSAGE)))
+    return stores
+
+
+def test_every_rejected_key_is_named_when_stored(tmp_path: Path) -> None:
+    """Two keys Runpod rejects, stored in turn; the first stored again (cleared: not probed again) still warns."""
+    keys = (WRONG_KEY, OTHER_WRONG_KEY, WRONG_KEY)
+    for backend in _backend(key_cloud(read_only=False), tmp_path):
+        stores = _stored_in_turn(*_deferred_accounts(backend), keys)
+        assert stores == [(PROBE, True), (PROBE, True), (STORE, True)]
 
 
 def _refuse(deferred: Deferred, action: str) -> None:

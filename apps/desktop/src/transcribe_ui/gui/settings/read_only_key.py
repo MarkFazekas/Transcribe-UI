@@ -10,8 +10,8 @@ those keys are remembered only as salted hashes (a random salt per window), neve
 A probe whose key is no longer the typed one is cancelled and its answer dropped (`drop`: the key
 changed, or what was typed was discarded), and a cancelled probe (the window closing) stores
 nothing. A key Runpod rejects is stored as typed, as Save always did, but the message of a store
-that wrote that key says so (the key is remembered by its hash too, so the warning follows the key
-stored, whatever happened to other stores or questions meanwhile).
+that wrote that key says so (every rejected key is remembered as a salted hash too, so the warning
+follows the key stored, whatever happened to other stores or questions meanwhile).
 """
 
 from collections.abc import Callable
@@ -72,8 +72,8 @@ class ReadOnlyKeyCheck:
         # Hash of the key asked about.
         self._asked: str | None = None
         self._on_keep: Proceed | None = None
-        # Hash of the key Runpod rejected at its probe (None: none was rejected).
-        self._rejected: str | None = None
+        # The keys Runpod rejected at their probe, as hashes (with a salt of their own).
+        self._rejected = KeyHashes()
 
     def before_store(self, key: SecretStr | None, save: Proceed) -> bool:
         """Probe a typed key not cleared yet and return True: `save` runs again once it is (or asks first).
@@ -89,7 +89,7 @@ class ReadOnlyKeyCheck:
         self._shown.message = save_texts.probing_key_message()
         self._changed()
         probe = CheckRunpodKeyRequest(action="check_runpod_key", runpod_api_key=key)
-        self._channel.send(KEY_PROBE_KEY, probe, partial(self._probed, digest, save))
+        self._channel.send(KEY_PROBE_KEY, probe, partial(self._probed, key, save))
         return True
 
     def after_test(self, key: SecretStr | None, response: CheckCredentialsResponse) -> None:
@@ -129,12 +129,12 @@ class ReadOnlyKeyCheck:
 
     def saved_message(self, stored_key: SecretStr | None) -> str:
         """Return the message of a store that succeeded; `stored_key` (None: no key stored) is named if Runpod rejected it."""
-        if stored_key is None:
-            return save_texts.saved_message(key_rejected=False)
-        digest = self._cleared.digest(stored_key)
-        return save_texts.saved_message(key_rejected=digest == self._rejected)
+        rejected = self._rejected
+        named = stored_key is not None and rejected.holds(rejected.digest(stored_key))
+        return save_texts.saved_message(key_rejected=named)
 
-    def _probed(self, digest: str, save: Proceed, response: Response) -> None:
+    def _probed(self, key: SecretStr, save: Proceed, response: Response) -> None:
+        digest = self._cleared.digest(key)
         self._shown.probing_key = False
         self._shown.message = ""
         code = _code(response)
@@ -147,7 +147,7 @@ class ReadOnlyKeyCheck:
             return
         # A writing key, or a probe that failed: stored as typed (Save never needed the service).
         if code == ERROR_RUNPOD_KEY_REJECTED:
-            self._rejected = digest
+            self._rejected.add(self._rejected.digest(key))
         self._cleared.add(digest)
         save()
 

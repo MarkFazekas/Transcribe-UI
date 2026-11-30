@@ -73,10 +73,13 @@ def _program_field(parent: QWidget, title: str) -> PathField:
 
 
 def make_fields(parent: QWidget, on_toggle: Toggle) -> PreferenceFields:
-    """Return the form's widgets; `on_toggle` hears the language boxes."""
+    """Return the form's widgets; `on_toggle` hears the language boxes.
+
+    They are made in the order the groups lay them out, which is the order Tab visits them in
+    (Qt's focus chain keeps the order widgets were made in).
+    """
     folder = partial(choose_folder, tr("Choose the output folder"))
     return PreferenceFields(
-        languages=LanguageTable(on_toggle, parent),
         video=QLineEdit(parent),
         audio=QLineEdit(parent),
         hidden=QCheckBox(tr("Include hidden and system files and folders"), parent),
@@ -86,9 +89,10 @@ def make_fields(parent: QWidget, on_toggle: Toggle) -> PreferenceFields:
         output_folder=PathField(tr("Not chosen"), folder, parent),
         folder_count=_count_box(parent),
         overwrite=QCheckBox(tr("Replace existing subtitle files"), parent),
-        language=_language_box(parent),
         appearance=_appearance_box(parent),
         tinted=QCheckBox(tr("Tint the backgrounds with the accent colour"), parent),
+        language=_language_box(parent),
+        languages=LanguageTable(on_toggle, parent),
     )
 
 

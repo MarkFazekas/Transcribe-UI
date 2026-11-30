@@ -17,20 +17,19 @@ import pytest
 from support.batches import FILM, FIRST_BATCH_ID, PODCAST, build_batch_tree
 from support.cloud import ManualExecutor, RecordingRunner, cloud_world
 from support.credentials import moto_bucket
-from support.download_gui import HeldExecutor, download_area, failing_model, held_model
+from support.download_gui import download_area, failing_model, held_model
 from support.golden import GOLDEN_DIR, assert_golden
 from support.jobs import RecordingOutlet
 from support.launch import FOREIGN_BATCH_ID
 from support.launch_legs import LaunchLegs, seed_ready_leg
-from support.others_gui import others_area, uploaded_elsewhere
+from support.others_gui import adopt_elsewhere, opened_without_its_batch, others_area, uploaded_elsewhere
 from support.parity import run_parity
 from support.runs import RunsWorld
-from transcribe_ui.api.classes import ErrorBody, ErrorResponse, GetSettingsResponse, UpdateSettingsRequest
+from transcribe_ui.api.classes import GetSettingsResponse, UpdateSettingsRequest
 from transcribe_ui.batches.cloud_responses import CloudBatch, ListCloudBatchesResponse
-from transcribe_ui.gui.download.constants import StrategyChoice
+from transcribe_ui.gui.download.constants import NEXT_TO_MEDIA, StrategyChoice
 from transcribe_ui.gui.download.others import OtherJobsModel
 from transcribe_ui.gui.download.others_display import CloudJobRow, cloud_job_row
-from transcribe_ui.gui.download.viewmodel import DownloadModel
 from transcribe_ui.i18n.catalog import activate
 from transcribe_ui.placement.classes import PlanDownloadRequest
 
@@ -43,8 +42,6 @@ ADOPT = "adopt_cloud_batch"
 # The loads of the download dialog.
 GET_BATCH = "get_batch"
 PLAN = "plan_download"
-# The default strategy, which an adopted job's `mirror` replaces unless the user chose it.
-NEXT_TO_MEDIA = "next_to_media"
 # The bus signals the adoption emits.
 BATCHES_CHANGED = "batches_changed"
 OPEN_DOWNLOAD = "open_download"
@@ -101,14 +98,6 @@ def test_an_adopted_job_is_mirrored(runs_world: RunsWorld, r2_only_world: RunsWo
     assert [path.is_file() for path in subtitles] == [True, True]
 
 
-def _adopt_elsewhere(runs_world: RunsWorld, r2_only_world: RunsWorld) -> None:
-    """Upload the job on `runs_world`; adopt it on `r2_only_world` through its list."""
-    uploaded_elsewhere(runs_world, transcribed=False)
-    others = others_area(r2_only_world.leg.backend)
-    others.model.look()
-    others.model.download(FIRST_BATCH_ID)
-
-
 def _store_placement(world: RunsWorld, placement: dict[str, str]) -> None:
     """Store these placement defaults in the world's settings."""
     backend = world.leg.backend
@@ -118,18 +107,6 @@ def _store_placement(world: RunsWorld, placement: dict[str, str]) -> None:
     stored["placement"] |= placement
     update = UpdateSettingsRequest.model_validate({"action": "update_settings", "settings": stored})
     assert backend.execute(update, None, None).status == "ok"
-
-
-def _opened_without_its_batch(runs_world: RunsWorld, r2_only_world: RunsWorld) -> tuple[DownloadModel, HeldExecutor]:
-    """Adopt the job; open its download dialog with the first `get_batch` failed (the pre-fill's plan is held)."""
-    _adopt_elsewhere(runs_world, r2_only_world)
-    model, executor = held_model(r2_only_world.leg)
-    model.on_open()
-    settings, first_batch = executor.held
-    executor.held = [settings]
-    first_batch.on_done(ErrorResponse(action="get_batch", error=ErrorBody(code="internal", message="It failed.")))
-    executor.release()
-    return model, executor
 
 
 @pytest.mark.parametrize(("chosen", "expected"), [(None, "mirror"), ("flat", "flat"), (NEXT_TO_MEDIA, NEXT_TO_MEDIA)])
@@ -143,7 +120,7 @@ def test_a_failed_first_batch_load_still_mirrors(
 
     The pre-fill's plan brings the summary; Retry loads the batch again, and its error goes.
     """
-    model, executor = _opened_without_its_batch(runs_world, r2_only_world)
+    model, executor = opened_without_its_batch(runs_world, r2_only_world)
     first = (model.form.strategy, model.loaded.error is not None)
     if chosen is not None:
         model.edit(strategy=chosen)
@@ -155,7 +132,7 @@ def test_a_failed_first_batch_load_still_mirrors(
 
 def test_choices_made_before_the_answers_still_mirror(runs_world: RunsWorld, r2_only_world: RunsWorld) -> None:
     """An output folder typed before the first answers stays, and the pre-fill still plans the adopted job's `mirror`."""
-    _adopt_elsewhere(runs_world, r2_only_world)
+    adopt_elsewhere(runs_world, r2_only_world)
     model, executor = held_model(r2_only_world.leg)
     model.on_open()
     out = str(r2_only_world.leg.root / "out")
@@ -169,7 +146,7 @@ def test_choices_made_before_the_answers_still_mirror(runs_world: RunsWorld, r2_
 
 def test_a_batch_answered_at_once_plans_once(runs_world: RunsWorld, r2_only_world: RunsWorld) -> None:
     """On a synchronous executor, Retry's batch sets `mirror` inside the reload: one plan is sent, of `mirror`."""
-    _adopt_elsewhere(runs_world, r2_only_world)
+    adopt_elsewhere(runs_world, r2_only_world)
     out = str(r2_only_world.leg.root / "out")
     _store_placement(r2_only_world, {"strategy": NEXT_TO_MEDIA, "output_folder": out})
     model, runner = failing_model(r2_only_world.leg, GET_BATCH, PLAN)
@@ -183,7 +160,7 @@ def test_a_batch_answered_at_once_plans_once(runs_world: RunsWorld, r2_only_worl
 
 def test_choices_without_a_plan_drop_a_plan_error(runs_world: RunsWorld, r2_only_world: RunsWorld) -> None:
     """A plan's error belongs to its choices: once the output folder is cleared, the hint shows, not that error."""
-    _adopt_elsewhere(runs_world, r2_only_world)
+    adopt_elsewhere(runs_world, r2_only_world)
     _store_placement(r2_only_world, {"output_folder": str(r2_only_world.leg.root / "out")})
     model, runner = failing_model(r2_only_world.leg, PLAN)
     model.on_open()
