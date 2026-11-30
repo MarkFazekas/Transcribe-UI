@@ -2,7 +2,7 @@
 
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, NonNegativeFloat, model_validator
+from pydantic import BaseModel, ConfigDict, NonNegativeFloat, NonNegativeInt, model_validator
 
 
 class EngineModel(BaseModel):
@@ -40,12 +40,23 @@ class Segment(EngineModel):
     words: tuple[Word, ...] = ()
 
 
+class PhaseTimes(EngineModel):
+    """How long the engine spent on each phase of one job (log only; never part of a result)."""
+
+    aligner_s: NonNegativeFloat
+    load_s: NonNegativeFloat
+    asr_s: NonNegativeFloat
+    align_s: NonNegativeFloat
+    aligned_segments: NonNegativeInt
+
+
 class Transcript(EngineModel):
     """Whole transcript of one audio file in one language."""
 
     language: str
     segments: tuple[Segment, ...]
     aligned: bool
+    phases: PhaseTimes | None = None
 
     @property
     def text(self) -> str:

@@ -14,12 +14,16 @@ from pathlib import Path
 
 from transcribe_contracts.classes import EngineInfo
 from transcribe_contracts.constants import ALIGNMENT_LANGUAGES
-from transcribe_worker.engine.classes import Segment, Transcript, Word
+from transcribe_worker.engine.classes import PhaseTimes, Segment, Transcript, Word
 from transcribe_worker.engine.constants import (
+    FAKE_ALIGN_S,
+    FAKE_ALIGNER_S,
+    FAKE_ASR_S,
     FAKE_BROKEN_FLAG_ENV,
     FAKE_CRASH_EXIT_CODE,
     FAKE_DEFAULT_TEXT,
     FAKE_HANG_S,
+    FAKE_LOAD_S,
     FAKE_LOOP_COUNT,
     FAKE_LOOP_TEXT,
     FAKE_QUIT_DELAY_S,
@@ -101,7 +105,14 @@ def _speech(language: str, texts: list[str]) -> Transcript:
         segment = _segment(text, clock, aligned=aligned)
         segments.append(segment)
         clock = segment.end
-    return Transcript(language=language, segments=tuple(segments), aligned=aligned)
+    phases = PhaseTimes(
+        aligner_s=FAKE_ALIGNER_S if aligned else 0,
+        load_s=FAKE_LOAD_S,
+        asr_s=FAKE_ASR_S,
+        align_s=FAKE_ALIGN_S if aligned and segments else 0,
+        aligned_segments=len(segments) if aligned else 0,
+    )
+    return Transcript(language=language, segments=tuple(segments), aligned=aligned, phases=phases)
 
 
 def _segment(text: str, start: float, *, aligned: bool) -> Segment:

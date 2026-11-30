@@ -33,7 +33,7 @@ from whisperx.asr import WhisperModel
 from transcribe_contracts.classes import EngineInfo
 from transcribe_worker.engine import constants
 from transcribe_worker.engine.classes import Transcript
-from transcribe_worker.engine.convert import build_transcript, same_text
+from transcribe_worker.engine.convert import PhaseClock, finish_transcript, same_text
 from transcribe_worker.engine.silero import build_vad
 
 logger = logging.getLogger(__name__)
@@ -113,15 +113,20 @@ class WhisperXTranscriber:
 
     def transcribe(self, audio: Path, language: str, *, careful: bool) -> Transcript:
         """Transcribe a 16 kHz mono WAV file in the given (forced) language."""
+        clock = PhaseClock()
         # The aligner first: a language switch fails or falls back before minutes of decoding.
         aligner = self._aligner_for(language)
+        clock.lap("aligner")
         samples = whisperx.load_audio(str(audio))
+        clock.lap("load")
         decode = self._careful_segments if careful else self._batched_segments
-        segments = decode(samples, language)
+        segments = decode(samples, language)  # the VAD runs inside WhisperX's batched decode
+        clock.lap("asr")
         if aligner is None:
-            return build_transcript(segments, language, aligned=False)
+            return finish_transcript(segments, language, clock, None)
         aligned = [part for segment in segments for part in _align(segment, aligner, samples)]
-        return build_transcript(aligned, language, aligned=True)
+        clock.lap("align")
+        return finish_transcript(aligned, language, clock, len(segments))
 
     def _batched_segments(self, samples: object, language: str) -> RawSegments:
         transcribed: dict[str, RawSegments] = self._pipeline.transcribe(

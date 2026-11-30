@@ -12,7 +12,7 @@ from transcribe_worker.pipeline.config import WorkerConfig
 from transcribe_worker.pipeline.constants import EXIT_FAILED, EXIT_OK, PREFETCH_DEPTH
 from transcribe_worker.pipeline.plan import PlannedJob, RunPlan, plan_run
 from transcribe_worker.pipeline.prefetch import Decoder, Prefetcher
-from transcribe_worker.pipeline.process import JobContext, transcribe_job
+from transcribe_worker.pipeline.process import JobContext, PhaseTotals, transcribe_job
 from transcribe_worker.pipeline.results import finish_batch, restore_from_backup, store_output
 from transcribe_worker.pipeline.status import StatusReporter, start_status
 from transcribe_worker.pipeline.storage import ObjectStore
@@ -38,6 +38,8 @@ class _Run:
     status: StatusReporter
     # Jobs left without a result because of a problem outside the file; they fail the run.
     deferred: list[str] = field(default_factory=list)
+    # Phase times summed over the jobs, logged when the run ends.
+    totals: PhaseTotals = field(default_factory=PhaseTotals)
 
     def finish_batch(self, batch_id: str) -> None:
         ports = self.ports
@@ -51,6 +53,7 @@ class _Run:
             engine=ports.engine,
             now=ports.now,
             min_timeout_s=self.config.job_timeout_min_s,
+            totals=self.totals,
         )
 
     def prefetcher(self, jobs: list[PlannedJob]) -> Prefetcher:
@@ -78,17 +81,19 @@ def run_worker(config: WorkerConfig, ports: WorkerPorts) -> int:
         logger.exception("the run failed")
         error = describe(failure)
     finally:
-        log_disk_usage("at the end", config.work_dir)
-        _shut_down(ports.engine, status, error)
+        _finish(run, error)
     return EXIT_FAILED if error else EXIT_OK
 
 
-def _shut_down(engine: EngineProcess, status: StatusReporter, error: str | None) -> None:
+def _finish(run: _Run, error: str | None) -> None:
+    """Log disk use, stop the engine, log the run's phase sums and record the end."""
+    log_disk_usage("at the end", run.config.work_dir)
     try:
-        engine.close()
+        run.ports.engine.close()
     except Exception:
         logger.exception("could not stop the engine process")
-    status.finish(error)
+    run.totals.log()
+    run.status.finish(error)
 
 
 def _process_plan(run: _Run, plan: RunPlan) -> None:
@@ -143,7 +148,11 @@ def _record(run: _Run, remaining: dict[str, int], planned: PlannedJob, *, stored
 
 def _transcribe(run: _Run, planned: PlannedJob, prefetcher: Prefetcher) -> bool:
     """Transcribe and store one job; False when its result is not in R2 (retried next run)."""
-    with prefetcher.take() as prepared:
+    now = run.ports.now
+    asked_at = now()
+    taken = prefetcher.take()
+    wait_s = (now() - asked_at).total_seconds()
+    with taken as prepared:
         if prepared.planned != planned:
             msg = f"prefetch order broken: got {prepared.planned.json_key}, expected {planned.json_key}"
             raise RuntimeError(msg)
@@ -151,4 +160,8 @@ def _transcribe(run: _Run, planned: PlannedJob, prefetcher: Prefetcher) -> bool:
             logger.warning("%s left for the next run: %s", planned.json_key, prepared.problem)
             return False
         output = transcribe_job(run.job_context(), planned, prepared.wav, prepared.problem)
-    return store_output(run.ports.store, run.backup, planned, output)
+    stored_from = now()
+    stored = store_output(run.ports.store, run.backup, planned, output)
+    upload_s = (now() - stored_from).total_seconds()
+    run.totals.add_around(planned.json_key, (wait_s, output.build_s, upload_s))
+    return stored
