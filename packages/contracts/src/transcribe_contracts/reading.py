@@ -5,7 +5,10 @@ from typing import Any, NoReturn
 
 from pydantic import BaseModel, ValidationError
 
-from transcribe_contracts.classes import BatchSummary, JobResult, Manifest, RunLease, RunStatus, schema_major
+from transcribe_contracts.base import schema_major
+from transcribe_contracts.claim_layout import released_report_key, run_claim_key
+from transcribe_contracts.claims import RunClaim, RunRelease
+from transcribe_contracts.classes import BatchSummary, JobResult, Manifest, RunLease, RunStatus
 from transcribe_contracts.constants import JSON_SUFFIX, SCHEMA_MAJOR
 from transcribe_contracts.errors import ContractError, UnsupportedSchemaError
 from transcribe_contracts.layout import (
@@ -83,6 +86,34 @@ def read_run_lease(key: str, body: bytes | str) -> RunLease:
     if key != run_lease_key(lease.run_id):
         _mismatch(key, lease.run_id)
     return lease
+
+
+def read_run_claim(key: str, body: bytes | str) -> RunClaim:
+    """Read `runs/<run_id>/claim.json`; its run id must match the key.
+
+    Raises:
+        UnsupportedSchemaError: The object has another schema major version.
+        ContractError: The object is invalid or does not match its key.
+    """
+    claim = _validate(RunClaim, body)
+    if key != run_claim_key(claim.run_id):
+        _mismatch(key, claim.run_id)
+    return claim
+
+
+def read_run_release(key: str, body: bytes | str) -> RunRelease:
+    """Read `runs/<run_id>/released-<pod_id>.json`; its run id and pod id (claim and status alike) must match the key.
+
+    Raises:
+        UnsupportedSchemaError: The object has another schema major version.
+        ContractError: The object is invalid (a claim or status of another major included) or does not
+            match its key.
+    """
+    release = _validate(RunRelease, body)
+    claim = release.claim
+    if key != released_report_key(claim.run_id, claim.pod_id):
+        _mismatch(key, f"{claim.run_id}/{claim.pod_id}")
+    return release
 
 
 def _validate[ModelT: BaseModel](model: type[ModelT], body: bytes | str) -> ModelT:

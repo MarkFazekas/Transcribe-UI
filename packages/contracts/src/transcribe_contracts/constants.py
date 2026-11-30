@@ -6,7 +6,7 @@ from types import MappingProxyType
 from typing import Final
 
 # Version of the data contract written into every JSON object; readers refuse another major.
-SCHEMA_VERSION: Final = "1.2"
+SCHEMA_VERSION: Final = "1.3"
 # Major part of SCHEMA_VERSION; a new major means an incompatible change.
 SCHEMA_MAJOR: Final = 1
 # Shape of a schema version string ("<major>.<minor>").
@@ -35,6 +35,12 @@ RUN_STATUS_OBJECT_NAME: Final = "status.json"
 RUN_LOG_OBJECT_NAME: Final = "worker.log"
 # Object name of a run's lease: the batches the run may process, written by the launching desktop.
 RUN_LEASE_OBJECT_NAME: Final = "launch.json"
+# Object name of a run's claim (1.3): the pod that owns the run, created once with `If-None-Match: *`.
+RUN_CLAIM_OBJECT_NAME: Final = "claim.json"
+# Start of the object names of a run's releases (1.3): `released-<pod_id>.json` (report) and `.log`.
+RELEASED_OBJECT_PREFIX: Final = "released-"
+# Suffix of a released pod's log.
+LOG_SUFFIX: Final = ".log"
 # Path parts that name the folder itself or its parent; a stored path never contains them.
 DOT_PARTS: Final = frozenset((".", ".."))
 # Separators of a stored path's parts, by path flavour (Windows also accepts "/").
@@ -71,6 +77,38 @@ POD_NAME_PATTERN: Final = r"^transcribe-ui-(?P<run_id>[0-9A-HJKMNP-TV-Z]{26})-un
 POD_DEADLINE_RESOLUTION: Final = timedelta(minutes=1)
 # Longest pod name we build: the v2 spec sets no maximum, so we keep to a DNS label (63).
 POD_NAME_MAX_LENGTH: Final = 63
+# A Runpod pod id as a claim and a release key carry it (1.3): letters and digits only, so it is
+# always one safe key segment and file name part.
+POD_ID_PATTERN: Final = r"^[A-Za-z0-9]{1,64}$"
+
+# GPU name of a claim whose worker could not read NVML; readers treat it as a missing name.
+UNKNOWN_GPU_NAME: Final = "unknown"
+# Shape of a release reason and a diagnostic stage (1.3): open sets, so a later worker may add
+# values that older readers show generically.
+OPEN_NAME_PATTERN: Final = r"^[a-z][a-z_]{0,31}$"
+# Release reasons the 1.3 worker and desktop write: the GPU self-test failed, the engine could not
+# start (a model load included), or the claimant stopped before it was ready (the desktop's).
+RELEASE_REASON_SELF_TEST: Final = "self_test"
+RELEASE_REASON_ENGINE_START: Final = "engine_start"
+RELEASE_REASON_DIED: Final = "died"
+# Diagnostic stages the 1.3 worker writes: the model load, the self-test's decode and torch steps,
+# and a start that timed out or died without saying where.
+STAGE_MODEL_LOAD: Final = "model_load"
+STAGE_SELF_TEST_DECODE: Final = "self_test_decode"
+STAGE_SELF_TEST_TORCH: Final = "self_test_torch"
+STAGE_UNKNOWN: Final = "unknown"
+# Longest error text of a diagnostic (and of the error the worker writes on that path).
+DIAGNOSTIC_TEXT_MAX: Final = 2000
+# Longest short text of a diagnostic or a claim (a GPU name, a version, a frame's function).
+DIAGNOSTIC_NAME_MAX: Final = 200
+# Longest file name of a diagnostic frame.
+DIAGNOSTIC_FILE_MAX: Final = 300
+# Most frames of the traceback summary in a diagnostic (the last ones).
+DIAGNOSTIC_FRAMES_MAX: Final = 10
+# Most exception types of a diagnostic (the error and its causes).
+DIAGNOSTIC_EXCEPTIONS_MAX: Final = 5
+# Most entries of the runtime versions in a diagnostic.
+DIAGNOSTIC_RUNTIME_MAX: Final = 16
 
 # Shape of a repeat kind in a job result's checks: an open set (`words`, `segments` today), so a later
 # worker may add kinds that older readers skip.

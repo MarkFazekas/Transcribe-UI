@@ -16,7 +16,8 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
-from transcribe_contracts import layout
+from transcribe_contracts import claim_layout, layout
+from transcribe_contracts.claims import RunClaim, RunRelease
 from transcribe_contracts.classes import BatchSummary, JobResult, Manifest, RunLease, RunStatus
 from transcribe_contracts.constants import ULID_PATTERN, ULID_RANDOM_BITS
 from transcribe_contracts.errors import ContractError, UnsupportedSchemaError
@@ -25,7 +26,9 @@ from transcribe_contracts.reading import (
     read_batch_summary,
     read_job_result,
     read_manifest,
+    read_run_claim,
     read_run_lease,
+    read_run_release,
     read_run_status,
 )
 
@@ -42,6 +45,13 @@ RESULT_KEY = layout.result_json_key(BATCH_ID, ITEM_ID, HUNGARIAN)
 SUMMARY_KEY = layout.done_key(BATCH_ID)
 STATUS_KEY = layout.run_status_key(RUN_ID)
 LEASE_KEY = layout.run_lease_key(RUN_ID)
+CLAIM_KEY = claim_layout.run_claim_key(RUN_ID)
+# The pod id of the claim and release fixtures.
+POD_ID = "abc123xyz"
+RELEASE_KEY = claim_layout.released_report_key(RUN_ID, POD_ID)
+CLAIM_FIXTURE = "run_claim.json"
+RELEASE_FIXTURE = "run_release.json"
+STATUS_FIXTURE = "run_status.json"
 MANIFEST_FIXTURE = "manifest.json"
 RESULT_FIXTURE = "job_result.json"
 DOT_PART_MESSAGE = r"has a '\.' or '\.\.' part"
@@ -56,8 +66,10 @@ READERS: tuple[tuple[Reader, str, str], ...] = (
     (read_manifest, MANIFEST_FIXTURE, MANIFEST_KEY),
     (read_job_result, RESULT_FIXTURE, RESULT_KEY),
     (read_batch_summary, "batch_summary.json", SUMMARY_KEY),
-    (read_run_status, "run_status.json", STATUS_KEY),
+    (read_run_status, STATUS_FIXTURE, STATUS_KEY),
     (read_run_lease, "run_lease.json", LEASE_KEY),
+    (read_run_claim, CLAIM_FIXTURE, CLAIM_KEY),
+    (read_run_release, RELEASE_FIXTURE, RELEASE_KEY),
 )
 READER_PARAMETERS = ("reader", "fixture", "key")
 CHANGES_AND_MESSAGE = ("changes", "message")
@@ -87,7 +99,7 @@ def _changed(name: str, changes: dict[str, object]) -> str:
     return json.dumps(document)
 
 
-@pytest.mark.parametrize("model", [Manifest, JobResult, BatchSummary, RunStatus, RunLease])
+@pytest.mark.parametrize("model", [Manifest, JobResult, BatchSummary, RunStatus, RunLease, RunClaim, RunRelease])
 def test_json_schema_matches_snapshot(model: type[BaseModel]) -> None:
     """The JSON Schema of each stored object equals the committed snapshot."""
     snapshot = SNAPSHOTS_DIR / f"{model.__name__}.schema.json"
@@ -144,8 +156,11 @@ def test_malformed_object_is_refused(body: str, message: str) -> None:
         (read_job_result, RESULT_FIXTURE, layout.result_json_key(BATCH_ID, ITEM_ID, "en")),
         (read_job_result, RESULT_FIXTURE, layout.result_srt_key(BATCH_ID, ITEM_ID, HUNGARIAN)),
         (read_batch_summary, "batch_summary.json", layout.done_key("batch_20261126_143006")),
-        (read_run_status, "run_status.json", layout.run_status_key(ITEM_ID)),
+        (read_run_status, STATUS_FIXTURE, layout.run_status_key(ITEM_ID)),
         (read_run_lease, "run_lease.json", layout.run_lease_key(ITEM_ID)),
+        (read_run_claim, CLAIM_FIXTURE, claim_layout.run_claim_key(ITEM_ID)),
+        (read_run_release, RELEASE_FIXTURE, claim_layout.released_report_key(RUN_ID, "other1")),
+        (read_run_release, RELEASE_FIXTURE, claim_layout.released_report_key(ITEM_ID, POD_ID)),
     ],
 )
 def test_object_under_a_foreign_key_is_refused(reader: Reader, fixture: str, key: str) -> None:
@@ -256,7 +271,7 @@ def test_language_outside_whisper_set_is_accepted() -> None:
 def test_inconsistent_run_status_is_refused(changes: dict[str, object], message: str) -> None:
     """The desktop app and the reaper rely on a coherent heartbeat."""
     with pytest.raises(ContractError, match=message):
-        read_run_status(STATUS_KEY, _changed("run_status.json", changes))
+        read_run_status(STATUS_KEY, _changed(STATUS_FIXTURE, changes))
 
 
 @pytest.mark.parametrize(

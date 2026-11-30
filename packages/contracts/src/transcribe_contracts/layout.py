@@ -1,8 +1,8 @@
 """Object keys of the R2 layout (architecture §4).
 
-Every key is built and parsed here, so the desktop app and the worker can never disagree on a
-path. Builders refuse key segments that could escape their folder (path separators, a leading
-dot).
+Every key is built and parsed here (a run's claim and release keys in `claim_layout`), so the
+desktop app and the worker can never disagree on a path. Builders refuse key segments that could
+escape their folder (path separators, a leading dot).
 """
 
 import re
@@ -112,19 +112,24 @@ def deleting_key(batch_id: str) -> str:
     return f"{batch_prefix(batch_id)}{DELETING_OBJECT_NAME}"
 
 
+def run_prefix(run_id: str) -> str:
+    """Return the prefix under which every object of a run lives (`runs/<run_id>/`)."""
+    return f"{RUNS_PREFIX}{_segment(run_id)}/"
+
+
 def run_status_key(run_id: str) -> str:
     """Return the key of a worker run's heartbeat and progress object."""
-    return f"{RUNS_PREFIX}{_segment(run_id)}/{RUN_STATUS_OBJECT_NAME}"
+    return f"{run_prefix(run_id)}{RUN_STATUS_OBJECT_NAME}"
 
 
 def run_log_key(run_id: str) -> str:
     """Return the key of a worker run's log."""
-    return f"{RUNS_PREFIX}{_segment(run_id)}/{RUN_LOG_OBJECT_NAME}"
+    return f"{run_prefix(run_id)}{RUN_LOG_OBJECT_NAME}"
 
 
 def run_lease_key(run_id: str) -> str:
     """Return the key of a run's lease (the batches it may process; written by the launching desktop)."""
-    return f"{RUNS_PREFIX}{_segment(run_id)}/{RUN_LEASE_OBJECT_NAME}"
+    return f"{run_prefix(run_id)}{RUN_LEASE_OBJECT_NAME}"
 
 
 def run_id_from_lease_key(key: str) -> str | None:

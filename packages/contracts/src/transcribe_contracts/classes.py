@@ -1,5 +1,8 @@
 """Pydantic models of the JSON objects stored in R2 (architecture §4) and of pod names (§3.7).
 
+A run's claim and releases are in `claims`, the GPU diagnostic in `diagnostic`, the base
+model and shared field types in `base`.
+
 Compatibility rule: a minor schema version may only add optional fields and new values of
 open sets (such as language codes). Readers therefore ignore unknown fields and accept any
 well-formed language code; the Whisper language set is enforced where requests are created.
@@ -9,13 +12,10 @@ before validating and checks that the object matches its key.
 
 import re
 from pathlib import PurePath, PurePosixPath, PureWindowsPath
-from typing import Annotated, Literal, NoReturn, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import (
-    AfterValidator,
     AwareDatetime,
-    BaseModel,
-    ConfigDict,
     Field,
     NonNegativeFloat,
     NonNegativeInt,
@@ -26,6 +26,7 @@ from pydantic import (
     model_validator,
 )
 
+from transcribe_contracts.base import ContractModel, SchemaVersion, fail
 from transcribe_contracts.constants import (
     AUDIO_EXTENSION_PATTERN,
     BATCH_ID_PATTERN,
@@ -33,37 +34,12 @@ from transcribe_contracts.constants import (
     LANGUAGE_CODE_PATTERN,
     PATH_SEPARATORS,
     REPEAT_KIND_PATTERN,
-    SCHEMA_MAJOR,
     SCHEMA_VERSION,
-    SCHEMA_VERSION_PATTERN,
     ULID_PATTERN,
 )
+from transcribe_contracts.diagnostic import GpuDiagnostic
 from transcribe_contracts.layout import audio_key
 
-
-def _fail(message: str) -> NoReturn:
-    raise ValueError(message)
-
-
-def schema_major(version: str) -> int:
-    """Return the major part of a schema version string.
-
-    Raises:
-        ValueError: If the string is not '<major>.<minor>'.
-    """
-    match = re.fullmatch(SCHEMA_VERSION_PATTERN, version)
-    if match is None:
-        _fail(f"schema version {version!r} is not '<major>.<minor>'")
-    return int(match.group(1))
-
-
-def _check_schema_version(version: str) -> str:
-    if schema_major(version) != SCHEMA_MAJOR:
-        _fail(f"schema version {version!r} is not supported (supported major: {SCHEMA_MAJOR})")
-    return version
-
-
-type SchemaVersion = Annotated[str, AfterValidator(_check_schema_version)]
 type BatchId = Annotated[str, StringConstraints(pattern=BATCH_ID_PATTERN)]
 type Ulid = Annotated[str, StringConstraints(pattern=ULID_PATTERN)]
 type LanguageCode = Annotated[str, StringConstraints(pattern=LANGUAGE_CODE_PATTERN)]
@@ -76,12 +52,6 @@ type JobStatus = Literal["ok", "no_speech", "failed"]
 type RunState = Literal["starting", "transcribing", "finished", "failed"]
 # An open set (`REPEAT_KIND_PATTERN`): `words` and `segments` today; readers skip kinds they do not know.
 type RepeatKind = Annotated[str, StringConstraints(pattern=REPEAT_KIND_PATTERN)]
-
-
-class ContractModel(BaseModel):
-    """Base of every contract model: immutable, unknown fields ignored (see module docstring)."""
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
 
 
 class AudioObject(ContractModel):
@@ -120,25 +90,25 @@ class ManifestItem(ContractModel):
     def _check_audio(self) -> Self:
         keys = {audio.object_key for audio in self.audio}
         if len(keys) != len(self.audio):
-            _fail(f"item {self.item_id} lists the same audio object twice")
+            fail(f"item {self.item_id} lists the same audio object twice")
         tracks = [audio.track_index for audio in self.audio]
         if self.media_kind == "audio" and tracks != [None]:
-            _fail(f"audio item {self.item_id} must have exactly one audio object without a track")
+            fail(f"audio item {self.item_id} must have exactly one audio object without a track")
         distinct_tracks = len(set(tracks)) == len(tracks)
         distinct_tracks = distinct_tracks and None not in tracks
         if self.media_kind == "video" and not distinct_tracks:
-            _fail(f"video item {self.item_id} needs one audio object per distinct track")
+            fail(f"video item {self.item_id} needs one audio object per distinct track")
         return self
 
     @model_validator(mode="after")
     def _check_jobs(self) -> Self:
         languages = [job.language for job in self.jobs]
         if len(set(languages)) != len(languages):
-            _fail(f"item {self.item_id} has more than one job for the same language")
+            fail(f"item {self.item_id} has more than one job for the same language")
         listed = {audio.object_key for audio in self.audio}
         unknown = {job.audio_object_key for job in self.jobs} - listed
         if unknown:
-            _fail(f"item {self.item_id} has jobs for audio objects it does not list: {sorted(unknown)}")
+            fail(f"item {self.item_id} has jobs for audio objects it does not list: {sorted(unknown)}")
         return self
 
 
@@ -178,25 +148,25 @@ class Manifest(ContractModel):
     def _check_items(self) -> None:
         item_ids = [manifest_item.item_id for manifest_item in self.items]
         if len(set(item_ids)) != len(item_ids):
-            _fail("item ids are not unique")
+            fail("item ids are not unique")
         for manifest_item in self.items:
             for audio in manifest_item.audio:
                 expected = audio_key(self.batch_id, manifest_item.item_id, audio.extension, audio.track_index)
                 if audio.object_key != expected:
-                    _fail(f"audio object key {audio.object_key!r} must be {expected!r}")
+                    fail(f"audio object key {audio.object_key!r} must be {expected!r}")
 
     def _check_paths(self) -> None:
         flavor = self.path_flavor
         root = _pure_path(self.scan_root, flavor)
         if not root.is_absolute():
-            _fail(f"scan_root {self.scan_root!r} is not an absolute {flavor} path")
+            fail(f"scan_root {self.scan_root!r} is not an absolute {flavor} path")
         originals = [manifest_item.original_path for manifest_item in self.items]
         for path in (self.scan_root, *originals):
             if has_dot_part(path, flavor):
-                _fail(f"{path!r} has a '.' or '..' part")
+                fail(f"{path!r} has a '.' or '..' part")
         for manifest_item in self.items:
             if not _pure_path(manifest_item.original_path, flavor).is_relative_to(root):
-                _fail(f"{manifest_item.original_path!r} is not under scan_root {self.scan_root!r}")
+                fail(f"{manifest_item.original_path!r} is not under scan_root {self.scan_root!r}")
 
 
 class EngineInfo(ContractModel):
@@ -251,7 +221,7 @@ class TranscriptChecks(ContractModel):
     def _check_total(cls, total: int | None, validation: ValidationInfo) -> int | None:
         listed = validation.data.get("repeats", ())
         if total is not None and total < len(listed):
-            _fail("total is smaller than the repeats listed")
+            fail("total is smaller than the repeats listed")
         return total
 
 
@@ -280,11 +250,11 @@ class JobResult(ContractModel):
     @model_validator(mode="after")
     def _check_status(self) -> Self:
         if (self.status == "failed") != (self.error is not None):
-            _fail("error must be set exactly when status is 'failed'")
+            fail("error must be set exactly when status is 'failed'")
         if (self.status == "ok") != (self.cue_count > 0):
-            _fail("cue_count must be positive exactly when status is 'ok'")
+            fail("cue_count must be positive exactly when status is 'ok'")
         if self.finished_at < self.started_at:
-            _fail("finished_at is before started_at")
+            fail("finished_at is before started_at")
         return self
 
 
@@ -328,19 +298,34 @@ class RunStatus(ContractModel):
     done_jobs: NonNegativeInt
     total_jobs: NonNegativeInt
     error: NonEmptyText | None = None
+    engine_ready: bool = Field(
+        default=False,
+        description="The engine started and passed its GPU self-test on this pod (1.3); false from an older worker.",
+    )
+    diagnostic: GpuDiagnostic | None = Field(
+        default=None,
+        description="Why the engine could not start on the GPU (1.3); only in a failed status.",
+    )
+
+    @property
+    def failed(self) -> bool:
+        """Return whether the run (or the pod's part of it) ended failed."""
+        return self.state == "failed"
 
     @model_validator(mode="after")
     def _check_progress(self) -> Self:
         if self.done_jobs > self.total_jobs:
-            _fail("done_jobs exceeds total_jobs")
+            fail("done_jobs exceeds total_jobs")
         if self.updated_at < self.started_at:
-            _fail("updated_at is before started_at")
+            fail("updated_at is before started_at")
         if self.deadline_at <= self.started_at:
-            _fail("deadline_at must be after started_at")
-        if (self.state == "failed") != (self.error is not None):
-            _fail("error must be set exactly when state is 'failed'")
+            fail("deadline_at must be after started_at")
+        if self.failed != (self.error is not None):
+            fail("error must be set exactly when state is 'failed'")
+        if self.diagnostic is not None and not self.failed:
+            fail("a diagnostic is only allowed when state is 'failed'")
         if self.state in {"finished", "failed"} and self.current is not None:
-            _fail(f"a {self.state!r} run has no current job")
+            fail(f"a {self.state!r} run has no current job")
         return self
 
 
@@ -360,7 +345,7 @@ class RunLease(ContractModel):
     @classmethod
     def _check_batches(cls, batch_ids: tuple[str, ...]) -> tuple[str, ...]:
         if len(set(batch_ids)) != len(batch_ids):
-            _fail("batch ids are not unique")
+            fail("batch ids are not unique")
         return batch_ids
 
 
