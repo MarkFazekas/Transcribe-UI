@@ -102,28 +102,58 @@ The queue's `expiresAt`:
 
 - It is the launch's, computed once at the start as today. The pod name's deadline rests on it,
   so it is never moved later.
-- The earlier steps shorten the wait the user chose: normally by seconds, but 429 waits can
-  take it up to the sequence budget below (4 min). With the shortest wait (5 min, `WAIT_MIN_S`)
-  that can leave little or nothing.
+- The earlier steps shorten the wait the user chose. Normally that is by seconds, but slow
+  creates can use up to the sequence budget below (4 min).
 - If less than 60 s of it is left when the last step is sent, the last step goes without
   `queue` (an immediate try only). So it is never sent in the past.
+- With the shortest wait (5 min, `WAIT_MIN_S`), a sequence that used most of its budget
+  therefore nearly always sends its last step without `queue`. With a normal, seconds-long
+  sequence the queue is sent as today.
 
-The sequence budget:
+The sequence budget and the lease window:
 
-- The invariant: the sequence ends while the run's lease still counts on every computer.
-- The lease is written once, before the sequence. Another computer drops a lease older than
-  `LAUNCH_SETTLE_S` + `HEARTBEAT_MARGIN_S` (600 + 300 s, `runs/leases.py`, measured from R2's
-  write time) when no live Runpod entry names the run. Until a create succeeds, no entry does.
-  - `runs/activity.py`'s docstring says `LAUNCH_SETTLE_S` alone; A2 corrects it.
-- So no step starts more than 4 min (`LAUNCH_SEQUENCE_BUDGET_S`, 240 s) after the lease write.
-- One create takes at most about 5 min: 5 attempts, a 10 s connect timeout each, and
-  `Retry-After` waits of at most 60 s. A request that was sent and timed out is ambiguous and
-  ends the sequence.
-- So the sequence ends within about 9 min of the lease write. That is inside the 10 min of
-  `LAUNCH_SETTLE_S`, while `HEARTBEAT_MARGIN_S` stays for the clock difference to R2.
+- The invariant: the last create is sent early enough that its pod (or queued pod) is listed by
+  Runpod before the run's lease lapses on other computers.
+  - The lease is written once, before the sequence. Another computer drops a lease older than
+    its window, measured from R2's write time, when no live Runpod entry names the run
+    (`runs/leases.py` `LAUNCH_SETTLE`).
+  - Until a create succeeds and the lists show its result, no entry names the run. The list
+    lag after a create is real: architecture §3.7 waits `LAUNCH_SETTLE_S` (600 s) before an
+    empty lookup counts.
+- The budget starts on this computer's clock just before `write_lease`. No step starts more
+  than `LAUNCH_SEQUENCE_BUDGET_S` (240 s) after that.
+- One create's bound, derived from the Runpod client's constants (`runpod/constants.py`) and
+  kept as `CREATE_BOUND_S`:
+  `MAX_ATTEMPTS × (CONNECT_TIMEOUT_S + READ_TIMEOUT_S) + (MAX_ATTEMPTS − 1) × RETRY_AFTER_MAX_S`
+  = 5 × (10 + 30) + 4 × 60 = 440 s. (The backoff, at most `RETRY_MAX_DELAY_S` 30 s, is below
+  `RETRY_AFTER_MAX_S`. A sent request that timed out is ambiguous and ends the sequence.)
+- So the last create is sent at most `LAUNCH_SEQUENCE_BUDGET_S` + `CREATE_BOUND_S` = 680 s
+  after the budget started.
+- Its result needs up to `LAUNCH_SETTLE_S` of list lag. On top of that, `HEARTBEAT_MARGIN_S`
+  (300 s) covers the clock difference between this computer and R2's write time.
+- The window today is `LAUNCH_SETTLE_S` + `HEARTBEAT_MARGIN_S` = 900 s, which would leave only
+  220 s for the lag after a late create. The plan takes the safe option: A2 derives the window
+  in `runs/leases.py` as
+  `LAUNCH_SETTLE_S + LAUNCH_SEQUENCE_BUDGET_S + CREATE_BOUND_S + HEARTBEAT_MARGIN_S`
+  = 600 + 240 + 440 + 300 = 1580 s (about 26 min).
+  - The cost: the lease of a launch that died before creating anything blocks other computers'
+    starts about 11 min longer than today (26 instead of 15 min). That is rare, and the block
+    names the run.
+  - The alternative, keeping 900 s and accepting the shrunken lag allowance, risks a second
+    worker on another computer; it is not taken.
+- A unit test asserts the inequality: the lease window ≥ `LAUNCH_SEQUENCE_BUDGET_S` +
+  `CREATE_BOUND_S` + `LAUNCH_SETTLE_S` + `HEARTBEAT_MARGIN_S`, with `CREATE_BOUND_S` computed
+  from the Runpod constants, so a later change to the timeouts or attempts cannot silently
+  break it.
+- `runs/activity.py`'s docstring says `LAUNCH_SETTLE_S` alone for the lease window; A2 corrects
+  it.
 - A step that the budget no longer allows is not sent. The last answer received is then mapped
-  as the last step's: a `400` gives `launch_refused`. In normal operation the whole sequence
-  takes seconds.
+  as the last step's: a `400` gives `launch_refused`, a `403` the key code. In normal operation
+  the whole sequence takes seconds.
+- The budget can already be spent before step 1, after a slow lease write or a slow
+  `concurrent_leases` listing (`runs/starting.py`). Then nothing is sent: the run ends
+  `launch_failed` with `posted` false, and the answer is a new code, `launch_too_slow` ("the
+  start took too long; nothing was created; start again").
 
 Outcomes per step:
 
@@ -155,8 +185,9 @@ Outcomes per step:
   lookups.
 - The payload keeps the candidates and each step's GPU and HTTP status (`launch_attempts`), for
   the log and support.
-- The runs lock is held for the whole sequence, as today: at most about 9 min by the budget,
-  normally seconds. Requests that need the lock wait meanwhile.
+- The runs lock is held for the whole sequence, as today: at most `LAUNCH_SEQUENCE_BUDGET_S` +
+  `CREATE_BOUND_S` (680 s, about 11 min) after the lease write, normally seconds. Requests
+  that need the lock wait meanwhile.
 - The pod name's deadline does not change: every step uses the launch's `expiresAt`, so a pod
   that starts at an immediate step gets the same, later-than-needed deadline as today's
   immediate deploy.
@@ -255,11 +286,17 @@ the 0.85 estimate.
   disabled)
   - Code changes:
     - `runs/constants.py`: the default candidates replace `GPU_TYPE_ID` and
-      `FALLBACK_PRICE_PER_HOUR`, and the new `LAUNCH_SEQUENCE_BUDGET_S` is added; the list is
-      injected through the Runpod port (§2).
+      `FALLBACK_PRICE_PER_HOUR`. The new `LAUNCH_SEQUENCE_BUDGET_S` and `CREATE_BOUND_S` are
+      added (the latter computed from `runpod/constants.py`). The list is injected through
+      the Runpod port (§2).
     - `pod_body.py`: a body per step.
-    - `creating.py`, `starting.py`: the sequence, its budget and the outcome rules of §5.
+    - `creating.py`, `starting.py`: the sequence, its budget (started just before
+      `write_lease`; spent before step 1 gives `launch_too_slow`) and the outcome rules of §5.
+    - `runs/leases.py`: the lease window becomes `LAUNCH_SETTLE_S + LAUNCH_SEQUENCE_BUDGET_S +
+      CREATE_BOUND_S + HEARTBEAT_MARGIN_S` (§5). This also closes today's smaller gap: a
+      single create slowed by 429s already eats into the 900 s.
     - `activity.py`: its docstring's lease window is corrected (§5).
+    - The error code `launch_too_slow`, with its English and Hungarian texts.
     - `estimate.py`: the candidates; the fingerprint.
     - The payload: `launch_attempts`, `gpu_type_id`, `cuda_version`, `data_center_id`, all
       optional.
@@ -272,7 +309,9 @@ the 0.85 estimate.
       sequence) and its key-code sentence (only the last step's `401`/`403` gives the key
       code), the client's create-retry sentence ("A create retries only a 429 ..."; per create,
       unchanged, plus the sequence budget), and the progress fields;
-    - architecture §3.9 "Run scope" ("single `POST /v2/pods`" after the lease write);
+    - architecture §3.7 "Run activity" (the lease clause: the new window);
+    - architecture §3.9 "Run scope" ("single `POST /v2/pods`" after the lease write, and the
+      lease window);
     - `plans/m5.md` §1 "Create calls are never re-sent" (still true per create; the sequence
       stops at an ambiguous one);
     - `docs/cli.md` (`gpu_options`, `gpu_name`);
@@ -283,6 +322,11 @@ the 0.85 estimate.
     - both `400` → queued A5000 `202`;
     - `403` on step 1 goes on;
     - `403` on all three steps gives the key code;
+    - budget spent after a `403` on step 1: no further step, the key code (the last answer
+      mapped as the last step's);
+    - budget spent before step 1 (a slow lease listing, injected clock): nothing sent,
+      `launch_failed` with `posted` false, `launch_too_slow`;
+    - the unit test of the lease-window inequality (§5);
     - `402` stops after step 1;
     - `429` on step 2 is retried there;
     - an ambiguous create on step 2 sends nothing more and adopts by name;
@@ -340,6 +384,13 @@ A5000") is human input: it changes only by the architect's answer to A35, record
 - **An ambiguous create stops the sequence**: a run may end `launch_failed` (after the settle
   rule) although a later step might have placed a pod. This is rare, and the user starts again.
 - **More creates per launch, longer lock**: up to three POSTs. The client's 429 handling covers
-  rate limits. The runs lock is held longer, and the sequence budget (§5) bounds it within the
-  lease window, so another computer cannot drop the lease and start a second worker meanwhile.
-  A sequence cut short by the budget ends `launch_failed`, and the user starts again.
+  rate limits. The runs lock is held longer: at most 680 s after the lease write, by the budget
+  and the create bound (§5). A sequence cut short by the budget ends `launch_failed`, and the
+  user starts again.
+- **A late create and list lag** (§5):
+  - The last create can be sent up to 680 s after the lease write, and Runpod may list its pod
+    only up to `LAUNCH_SETTLE_S` later. With today's 900 s lease window, another computer could
+    drop the lease meanwhile and start a second worker.
+  - The plan widens the window to 1580 s, which covers the latest send, the lag and the clock
+    difference. A unit test keeps that inequality true.
+  - The cost: a dead launch's lease blocks other computers' starts about 11 min longer.

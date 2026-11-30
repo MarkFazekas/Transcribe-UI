@@ -86,9 +86,10 @@ Runpod.
 - A Community step sends `cloud: COMMUNITY`, no `mounts.global` and no `queue`, and the env
   turns the backup off. The outcome rules are the Secure sequence's.
 - The sequence budget (`plans/secure-gpus.md` §5) stays as it is. With up to five creates, it
-  matters more: a step that would start more than 4 min after the lease write is not sent, so
-  the lease never lapses on another computer while no pod exists yet. Normally all steps take
-  seconds.
+  matters more: a step that would start more than `LAUNCH_SEQUENCE_BUDGET_S` (240 s) after the
+  budget started is not sent. The lease window covers the latest send, its list lag and the
+  clock difference, so the lease does not lapse on another computer before the pod is listed.
+  Later steps are simply skipped when the budget is spent. Normally all steps take seconds.
 - The candidate entries gain a cloud field, and the estimate uses each entry's own price
   (Community prices from the catalog's `price.community`).
 - Reaper, activity check, pod names, deadlines and the cancel paths are unchanged: they work on
