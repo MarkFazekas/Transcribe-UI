@@ -64,10 +64,15 @@ class StartModel(StartPlanning):
 
     @property
     def can_start(self) -> bool:
-        """Return whether Start applies: a plan with work is shown, no Start is in flight, no run is active."""
+        """Return whether Start applies: a plan with work is shown, no Start is in flight, no run is active.
+
+        Not after a failed plan: the plan shown may not be of the GPUs and test mode now chosen (Retry plans).
+        """
         view = self.form.view
         shown = self.phase == "ready" and view is not None and not view.empty
-        return shown and not self._launch.busy(LAUNCH_KEY) and not self.run_active()
+        current = self._failed != "plan"
+        free = not self._launch.busy(LAUNCH_KEY) and not self.run_active()
+        return current and shown and free
 
     @override
     def show_dialog(self) -> None:

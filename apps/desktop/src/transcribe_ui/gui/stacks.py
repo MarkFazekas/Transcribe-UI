@@ -4,17 +4,16 @@ Qt's `QStackedWidget` asks for the largest size of all its pages, the hidden one
 in a scroll area (`gui/pages.py` `scrolled`) takes that as its least height: the job's table at
 step 4 then scrolled inside a page that scrolled too, sized for the download page of step 5. Here
 the hidden pages' size policy is `Ignored` (Qt's stacked layout then leaves out their sizes), and
-the stack's height for a width is the shown page's. Qt's stacked layout still asks every page for
-its height for a width when the stack sits in a layout, so a page with wrapped text answers none
-while hidden (`hidden_height_for_width`).
+the stack's height for a width is the shown page's (asked by a scroll area whose widget the
+stack is, as the Jobs page). Qt's stacked layout still asks every page for its height for a
+width when the stack sits in a layout (the job page's step stack), so a step page answers none
+while hidden (`hidden_height_for_width`). A page of the stack keeps Qt's default size policy:
+the stack sets it.
 """
 
 from typing import override
 
 from PySide6.QtWidgets import QSizePolicy, QStackedWidget, QWidget
-
-# The size policy of a hidden page: its sizes are left out.
-_IGNORED = QSizePolicy.Policy.Ignored
 
 
 def hidden_height_for_width(page: QWidget, height: int) -> int:
@@ -28,13 +27,10 @@ class PageStack(QStackedWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         """Start empty; a change of the shown page asks the layout around it again."""
         super().__init__(parent)
-        # Each page's own size policy, given back while it shows.
-        self._policies: dict[QWidget, QSizePolicy] = {}
         self.currentChanged.connect(self._fit_pages)
 
     def add_page(self, page: QWidget) -> None:
         """Add `page` (the first one added shows; the others take no room until shown)."""
-        self._policies[page] = page.sizePolicy()
         self.addWidget(page)
         self._fit_pages()
 
@@ -46,6 +42,9 @@ class PageStack(QStackedWidget):
 
     def _fit_pages(self, *_qt_arguments: object) -> None:
         shown = self.currentWidget()
-        for page, policy in self._policies.items():
-            page.setSizePolicy(policy if page is shown else QSizePolicy(_IGNORED, _IGNORED))
+        pages = [self.widget(index) for index in range(self.count())]
+        for page in filter(None, pages):
+            # Hidden: its sizes are left out; shown: Qt's default.
+            policy = QSizePolicy.Policy.Preferred if page is shown else QSizePolicy.Policy.Ignored
+            page.setSizePolicy(policy, policy)
         self.updateGeometry()

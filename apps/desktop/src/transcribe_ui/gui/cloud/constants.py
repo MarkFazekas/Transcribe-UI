@@ -12,6 +12,8 @@ type StatusTarget = Literal["cloud", "machines"]
 type CloudSection = Literal["run", "history", "others", "machines"]
 # Where the start dialog is: closed, planning, showing a plan, starting the machine, or done.
 type StartPhase = Literal["closed", "planning", "ready", "launching", "launched"]
+# The phases of the start dialog in which a change (test mode, a GPU's box) plans again.
+PLANNING_PHASES: Final[frozenset[StartPhase]] = frozenset(("planning", "ready"))
 # A request of the start dialog that can fail: the plan or the launch.
 type StartStep = Literal["plan", "launch"]
 

@@ -75,7 +75,9 @@ class GpuSection(QWidget):
 
     def _show_row(self, row: GpuRow, *, enabled: bool) -> None:
         box = self.boxes[row.gpu_type_id]
-        box.setChecked(row.checked)
+        # The user's choice, not the shown plan's: a click stays while its plan is on its way.
+        chosen = self._model.form.gpu_types
+        box.setChecked(row.required or row.gpu_type_id in chosen)
         box.setEnabled(enabled and not row.required)
         labels = self.figures[row.gpu_type_id]
         for label, text in zip(labels, _cells(row), strict=True):
@@ -170,6 +172,20 @@ class StartOptions(QWidget):
         self._model.plan_again(test_mode=checked)
 
 
+def _question_box(text: str, parent: QWidget) -> QMessageBox:
+    """Return the cost question's box: "Start anyway" (its accept role) or "Back" (the default)."""
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setWindowTitle(tr("Start transcription"))
+    box.setText(text)
+    box.addButton(tr("Start anyway"), QMessageBox.ButtonRole.AcceptRole)
+    back = box.addButton(tr("Back"), QMessageBox.ButtonRole.RejectRole)
+    # A stray Enter must not start a dearer machine.
+    box.setDefaultButton(back)
+    box.setEscapeButton(back)
+    return box
+
+
 class CostQuestionBox:
     """The cost question over the start dialog while the model asks it: "Start anyway" or "Back" (the default)."""
 
@@ -181,20 +197,15 @@ class CostQuestionBox:
         self.box: QMessageBox | None = None
 
     def ask(self) -> None:
-        """Open the question while the model asks it and the dialog shows (one box at a time)."""
+        """Open the question while the model asks it and the dialog shows (one box at a time); else close it."""
         question = self._model.form.cost_question
-        asked = self.box is not None or not self._dialog.isVisible()
-        if question is None or asked:
+        if question is None:
+            # The model no longer asks (it planned again): the open box goes, answering nothing.
+            self._drop()
             return
-        box = QMessageBox(self._dialog)
-        box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle(tr("Start transcription"))
-        box.setText(question.message)
-        box.addButton(tr("Start anyway"), QMessageBox.ButtonRole.AcceptRole)
-        back = box.addButton(tr("Back"), QMessageBox.ButtonRole.RejectRole)
-        # A stray Enter must not start a dearer machine.
-        box.setDefaultButton(back)
-        box.setEscapeButton(back)
+        if self.box is not None or not self._dialog.isVisible():
+            return
+        box = _question_box(question.message, self._dialog)
         box.finished.connect(partial(self._answered, box))
         self.box = box
         box.open()
@@ -204,9 +215,18 @@ class CostQuestionBox:
         if self.box is not None:
             self.box.reject()
 
+    def _drop(self) -> None:
+        box = self.box
+        self.box = None
+        if box is not None:
+            box.reject()
+
     def _answered(self, box: QMessageBox, *_qt_arguments: object) -> None:
+        box.deleteLater()
+        if box is not self.box:
+            # Dropped: the model no longer asks.
+            return
         self.box = None
         clicked = box.clickedButton()
-        box.deleteLater()
         role = QMessageBox.ButtonRole.RejectRole if clicked is None else box.buttonRole(clicked)
         self._model.answer_cost(start=role == QMessageBox.ButtonRole.AcceptRole)

@@ -518,7 +518,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     for the largest of all its pages, the hidden ones too, and a scroll area takes a page's
     height for its width as its least height, so step 4's table scrolled inside a page that
     scrolled as well (sized for step 5's download page). A hidden page's size policy is
-    `Ignored`, the stack's height for a width is the shown page's, and a hidden step page
+    `Ignored` (the shown page's Qt's default, so a page of the stack does not set its own), the
+    stack's height for a width (asked by the Jobs page's scroll area) is the shown page's, and a hidden step page
     answers no height for a width (`StepPage.heightForWidth`). At the least size, steps 1 to 4
     need no page scroll bar: the job's table takes the height that is left
     (`test_gui_page_fit.py`).
@@ -952,9 +953,11 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     next Start confirms. A `needs_confirmation` whose only confirmation is the cost question
     (`launch_gpu_cost`, a checked GPU more than 30% above the cheapest) opens a question box
     over the dialog with its text: "Start anyway" sends the same launch again with
-    `confirm_gpu_cost` (its `set_to`), "Back" (the default, also Escape and closing the dialog)
-    starts nothing and keeps the dialog. Nothing remembers the answer; the next Start asks
-    again. Errors
+    `confirm_gpu_cost` (its `set_to`); "Back" (the default) and Escape keep the dialog;
+    closing the dialog closes it, starting nothing. A new plan meanwhile closes the question
+    unanswered. Nothing remembers the answer; the next Start asks again. A box keeps the
+    user's tick while its plan is on its way, and Start waits after a failed plan until Retry
+    planned again. Errors
     (`cleanup_pending` with "Open the job", `run_active`, cloud errors) show in the dialog with
     their fix and Retry, which sends the failed request again (the plan or the launch); a fix
     that opens a page closes the dialog first. Start is disabled while the plan has nothing to

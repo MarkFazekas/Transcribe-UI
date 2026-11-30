@@ -9,13 +9,16 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QCheckBox, QMessageBox, QPushButton
 from pytestqt.qtbot import QtBot
 
 from support.cloud import CloudArea, CloudWorld, ManualExecutor, cloud_area, cloud_world
 from support.launch import A4000, A4500, A5000, ORDERED, RTX3090
 from support.runpod_api import FAKE_GPU_PRICES
 from transcribe_ui.api.classes import ErrorBody, ErrorResponse, Request
+from transcribe_ui.api.constants import ERROR_CANCELLED
 from transcribe_ui.gui.cloud.constants import HISTORY_ACTION_COLUMN
 from transcribe_ui.gui.cloud.display import run_view
 from transcribe_ui.gui.cloud.gpu_display import gpu_notes, wait_hours
@@ -321,3 +324,112 @@ def _button(page: CloudPage, row: int, text: str) -> QPushButton:
     found = [button for button in cell.findChildren(QPushButton) if button.text() == text]
     assert len(found) == 1
     return found[0]
+
+
+def _boxes(dialog: StartDialog) -> dict[str, QCheckBox]:
+    return dialog.options.gpus.boxes
+
+
+def _checked(dialog: StartDialog) -> list[str]:
+    return [gpu for gpu, box in _boxes(dialog).items() if box.isChecked()]
+
+
+def _enabled(dialog: StartDialog) -> set[str]:
+    return {gpu for gpu, box in _boxes(dialog).items() if box.isEnabled()}
+
+
+def _planned_manually(qtbot: QtBot, world: CloudWorld) -> tuple[StartDialog, CloudArea, ManualExecutor]:
+    planned = _manual_dialog(qtbot, world)
+    manual = planned[2]
+    manual.answer(RECENT)
+    manual.answer(PLAN)
+    return planned
+
+
+def test_a_click_stays_while_its_plan_is_on_its_way(qtbot: QtBot, world: CloudWorld) -> None:
+    """A ticked box stays ticked before its plan answers, and after."""
+    shown, _created, manual = _planned_manually(qtbot, world)
+    _boxes(shown)[A5000].click()
+    assert (_checked(shown), len(manual.pending(PLAN))) == ([A4500, A5000], 1)
+    manual.answer_all()
+    assert _checked(shown) == [A4500, A5000]
+
+
+def test_the_last_click_s_plan_is_shown(qtbot: QtBot, world: CloudWorld) -> None:
+    """Two quick clicks: the first plan, answered late, is dropped; the second is shown (latest wins)."""
+    shown, cloud, manual = _planned_manually(qtbot, world)
+    boxes = _boxes(shown)
+    boxes[A5000].click()
+    boxes[A4000].click()
+    asked = [held.request.model_dump().get("gpu_types") for held in manual.pending(PLAN)]
+    assert asked == [(A4500, A5000), (A4500, A5000, A4000)]
+    manual.answer(PLAN)
+    form = cloud.models.start.form
+    assert (_checked(shown), form.gpu_types) == ([A4500, A5000, A4000], (A4500, A5000, A4000))
+    manual.answer(PLAN)
+    plan = form.plan
+    assert plan is not None
+    assert tuple(option.gpu_type_id for option in plan.gpu_options if option.checked) == (A4500, A5000, A4000)
+
+
+def test_no_start_after_a_failed_plan(qtbot: QtBot, world: CloudWorld) -> None:
+    """A plan of a new GPU set that failed leaves the old plan shown: Start waits for Retry's plan."""
+    shown, cloud, manual = _planned_manually(qtbot, world)
+    start = cloud.models.start
+    assert start.can_start
+    _boxes(shown)[A5000].click()
+    manual.answer(PLAN, ErrorResponse(action=PLAN, error=ErrorBody(code="cloud_unreachable", message="Down.")))
+    assert (start.can_start, shown.start_button.isEnabled()) == (False, False)
+    start.retry()
+    manual.answer(PLAN)
+    assert (start.can_start, shown.start_button.isEnabled()) == (True, True)
+
+
+@pytest.mark.parametrize("answer", ["error", "cancelled", "changed"])
+def test_the_boxes_come_back_after_no_start(qtbot: QtBot, world: CloudWorld, answer: str) -> None:
+    """After a launch error, a cancelled launch or a changed plan, the boxes and the wait can change again."""
+    shown, cloud, manual = _planned_manually(qtbot, world)
+    cloud.models.start.start()
+    assert _enabled(shown) == set()
+    required = A4500
+    if answer == "changed":
+        world.cloud.settings.gpu_prices = {**FAKE_GPU_PRICES, A5000: 0.24}
+        required = A5000
+        manual.answer(LAUNCH)
+    else:
+        code = ERROR_CANCELLED if answer == "cancelled" else "cloud_unreachable"
+        manual.answer(LAUNCH, ErrorResponse(action=LAUNCH, error=ErrorBody(code=code, message="No.")))
+    phase = cloud.models.start.phase
+    assert (phase, _enabled(shown), shown.options.wait.isEnabled()) == ("ready", set(ORDERED) - {required}, True)
+    manual.answer_all()
+
+
+def _asked(qtbot: QtBot, dialog: StartDialog) -> QMessageBox:
+    """Tick the RTX 3090 (above the cost line), press Start; return the cost question."""
+    _boxes(dialog)[RTX3090].click()
+    dialog.start_button.click()
+    return _question(qtbot, dialog)
+
+
+def test_escape_or_closing_the_dialog_starts_nothing(qtbot: QtBot, dialog: StartDialog, area: CloudArea) -> None:
+    """Escape answers Back and keeps the dialog; closing the dialog with the question open starts nothing."""
+    QTest.keyClick(_asked(qtbot, dialog), Qt.Key.Key_Escape)
+    qtbot.waitUntil(lambda: dialog.cost_question is None)
+    launches = len(_sent(area, LAUNCH))
+    assert (dialog.isVisible(), area.models.start.phase) == (True, "ready")
+    dialog.start_button.click()
+    _question(qtbot, dialog)
+    dialog.reject()
+    QApplication.processEvents()
+    assert (len(_sent(area, LAUNCH)), area.models.start.phase, dialog.cost_question) == (launches + 1, "closed", None)
+
+
+def test_a_new_plan_closes_the_question(qtbot: QtBot, dialog: StartDialog, area: CloudArea) -> None:
+    """A plan made while the question is open (a job deleted elsewhere) closes it; nothing is started."""
+    _asked(qtbot, dialog)
+    launches = len(_sent(area, LAUNCH))
+    area.models.start.plan_again()
+    QApplication.processEvents()
+    shown = (dialog.cost_question, area.models.start.form.cost_question, len(_sent(area, LAUNCH)))
+    assert shown == (None, None, launches)
+    assert area.models.start.phase == "ready"
