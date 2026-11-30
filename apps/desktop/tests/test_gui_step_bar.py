@@ -107,7 +107,7 @@ def test_the_step_bar_spans_the_window_at_its_bottom(qtbot: QtBot, window: MainW
     tracks = [_in(track, step_bar) for track in header.findChildren(StepTrack)]
     # The tracks reach both ends of the bar; the steps share it by need (equal while every title fits one).
     assert (tracks[0].left(), tracks[-1].right()) == (0, step_bar.width() - 1)
-    _assert_shared_by_need(header)
+    _wait_shared_by_need(qtbot, header)
     # At the window's opening size every title shows whole (the current one bold).
     _wait_whole(qtbot, header.findChildren(StepTitle))
 
@@ -125,21 +125,35 @@ def _title_of(column: QWidget) -> StepTitle:
     return title
 
 
-def _assert_shared_by_need(header: StepHeader) -> None:
-    """Assert that each step has the width its title asks for, and the steps given more share it equally.
+def _share_mismatch(header: StepHeader) -> str:
+    """Describe the steps' widths unless each step has the width its title asks for and those given more share equally.
 
     So the steps are equal while every title fits an equal share; a step with a longer title is
-    as wide as it asks, and no step given more is narrower than one at its need.
+    as wide as it asks, and no step given more is narrower than one at its need. Returns "" when
+    the widths are so.
     """
-    columns = _columns(header)
-    widths = [column.width() for column in columns]
-    wanted = [column.sizeHint().width() for column in columns]
+    widths = [column.width() for column in _columns(header)]
+    wanted = [column.sizeHint().width() for column in _columns(header)]
     raised = [width for width, need in zip(widths, wanted, strict=True) if width > need]
-    assert all(width >= need for width, need in zip(widths, wanted, strict=True)), (widths, wanted)
-    if raised:
-        level = min(raised)
-        assert max(raised) - level <= TRACK_SLACK, (widths, wanted)
-        assert all(width >= level - TRACK_SLACK for width in widths), (widths, wanted)
+    level = min(raised, default=0)
+    least = [max(need, level - TRACK_SLACK) for need in wanted]
+    even = max(raised, default=level) - level <= TRACK_SLACK
+    if even and all(width >= low for width, low in zip(widths, least, strict=True)):
+        return ""
+    return f"widths {widths}, wanted {wanted}"
+
+
+def _wait_shared_by_need(qtbot: QtBot, header: StepHeader) -> None:
+    """Wait until the steps share the header by need (`_share_mismatch`); fail naming the widths and what the steps ask.
+
+    A title that changed (a check mark, a bold font) asks for its new width at once, but Qt lays
+    the steps out again only two posted layout requests later (the step's, then the header's), so
+    until the event loop has run them the steps keep the widths of the titles before.
+    """
+    try:
+        qtbot.waitUntil(lambda: not _share_mismatch(header), timeout=WAIT_MS)
+    except exceptions.TimeoutError:
+        pytest.fail(f"The steps do not share the header by need: {_share_mismatch(header)}")
 
 
 def _placed(header: StepHeader, width: int) -> bool:
@@ -272,7 +286,7 @@ def test_a_wide_header_shows_whole_titles(qtbot: QtBot, held_header: StepHeader,
     header.resize(width, header.sizeHint().height())
     wait_for(qtbot, lambda: _placed(header, width))
     _wait_whole(qtbot, header.findChildren(StepTitle))
-    _assert_shared_by_need(header)
+    _wait_shared_by_need(qtbot, header)
 
 
 def test_a_narrower_header_cuts_the_longest(qtbot: QtBot) -> None:
