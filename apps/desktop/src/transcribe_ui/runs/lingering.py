@@ -26,7 +26,7 @@ from transcribe_ui.runs.errors import runpod_call
 from transcribe_ui.runs.payloads import RunPayload
 from transcribe_ui.runs.pods import queued_pod_active
 from transcribe_ui.runs.records import has_uncollected, open_runs
-from transcribe_ui.runs.settling import Listed
+from transcribe_ui.runs.settling import Listed, RefreshLists
 from transcribe_ui.state.store import LocalState
 
 logger = logging.getLogger(__name__)
@@ -48,25 +48,26 @@ def straggler_listed(name: str, payload: RunPayload, listed: Listed, pods: PodsA
     return any(queued_pod_active(entry, by_id, pods, now) for entry in other_entries)
 
 
-def read_lists(state: LocalState, pods: PodsApi) -> Listed | None:
+def read_lists(state: LocalState, pods: PodsApi) -> RefreshLists:
     """Read the Runpod lists once, when a run is open or a final run's objects wait for collection.
 
-    None means: no lists, so nothing is collected this time. Collection is housekeeping: with no
-    open run, a failed read is logged and the refresh goes on without it.
+    Without lists nothing is collected this time. Collection is housekeeping: with no open run, a
+    failed read is logged and marked (`failed`, so the leases do not read them again), and the
+    refresh goes on without it.
 
     Raises:
         DomainError: The lists could not be read while a run is open (nothing was changed).
     """
     if open_runs(state):
-        return runpod_call(lambda: Listed.read(pods))
+        return RefreshLists(runpod_call(lambda: Listed.read(pods)))
     if not has_uncollected(state):
-        return None
+        return RefreshLists()
     try:
-        return Listed.read(pods)
+        return RefreshLists(Listed.read(pods))
     except RunpodApiError as error:
         failure = api_failure(error).code
     logger.warning("The Runpod lists could not be read (%s); run objects are collected later", failure)
-    return None
+    return RefreshLists(failed=True)
 
 
 def straggler_check(listed: Listed, pods: PodsApi, now: datetime) -> StragglerCheck:

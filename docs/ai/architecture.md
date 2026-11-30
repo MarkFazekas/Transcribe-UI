@@ -2835,7 +2835,8 @@ database):
      download killed after its last outcome). This step also reads the live leases
      (`runs/*/launch.json`, with the bound and finality of §3.9 "Run scope"), judges them by the
      Runpod lists as the launch's activity check does (`may_still_run`; the lists step 1 read,
-     or, when it read none, read here once while a live lease is in R2) and stores those whose
+     or, when it read none, read here once while a live lease is in R2, but not again after
+     step 1's own read failed: `RefreshLists.failed`) and stores those whose
      run may still be live in `known_leases`, for `waits_for_current_run` (§3.9 "Run scope"), and
      the response says whether results are still awaited (`awaiting_results`).
   4. Every final run not yet collected (`objects_collected`; `cancelled` and `launch_failed`
@@ -3227,7 +3228,12 @@ Q28, Q35, A21 and A22.
     pod request never created a pod, or the pod is gone), so it neither makes a `ready` batch
     wait nor blocks Start for hours. A more recent lease whose run is not listed yet is stored
     with its `until` cut to the end of that settle time; the next refresh judges it again (a
-    listed pod restores its full `until`). Fail closed: without a Runpod key, or when the lists
+    listed pod restores its full `until`). Accepted: the cut `until` stays until that next
+    refresh, so a computer that does not refresh (CLI only) may drop the label while the other
+    computer's pod is not listed yet; the launch still refuses then (it judges the lease anew,
+    and a recent one counts). While no run is open and nothing waits for collection, any live lease makes each
+    refresh read the lists, an orphan one too until its deadline (two GETs; such a lease is
+    rare). Fail closed: without a Runpod key, or when the lists
     or a deployed queued pod's lookup fail (logged; the refresh goes on), every live lease is
     stored as read; an R2 failure fails the refresh and leaves the stored leases as they were.
     The R2 lease objects are not changed. The per-batch lease check (cleanup, withdrawals)

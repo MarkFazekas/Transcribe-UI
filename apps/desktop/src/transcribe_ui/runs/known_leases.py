@@ -4,9 +4,10 @@ The leases are judged as the launch's activity check judges them (`runs/leases.p
 `may_still_run`), by the run ids of the live Runpod entries (`runs/pods.py`): a lease older than
 the settle time whose run has no live entry is not stored, and a recent one whose run is not
 listed yet counts only until its settle time ends (the next refresh judges it again). The lists
-the refresh already read are used; with none read (no open run), they are read here while a live
-lease is in R2. Fail closed: without a Runpod key, or when the lists or a lookup fail (logged,
-not raised), every live lease is stored as read.
+the refresh already read are used; with none read (no open run, nothing to collect), they are
+read here while a live lease is in R2, but not again after the refresh's own read failed. Fail
+closed: without a Runpod key, or when the lists or a lookup fail (logged, not raised), every live
+lease is stored as read.
 """
 
 import logging
@@ -19,7 +20,7 @@ from transcribe_ui.runpod.client import RunpodClient
 from transcribe_ui.runpod.errors import RunpodApiError
 from transcribe_ui.runs.leases import LAUNCH_SETTLE, live_leases, may_still_run
 from transcribe_ui.runs.pods import listed_sources
-from transcribe_ui.runs.settling import Listed
+from transcribe_ui.runs.settling import Listed, RefreshLists
 from transcribe_ui.state.classes import LiveLease
 from transcribe_ui.state.leases import replace_known_leases
 from transcribe_ui.storage.r2 import ObjectStore
@@ -34,11 +35,11 @@ def remember_leases(
     context: RequestContext,
     store: ObjectStore,
     client: RunpodClient | None,
-    listed: Listed | None,
+    lists: RefreshLists,
 ) -> None:
     """Read the live leases, then store those whose run may still be live (`waits_for_current_run`).
 
-    `client` is None without a Runpod key; `listed` holds the lists the refresh read, if any. R2 and
+    `client` is None without a Runpod key; `lists` holds the lists the refresh read, if any. R2 and
     Runpod are read outside the transaction.
 
     Raises:
@@ -46,7 +47,7 @@ def remember_leases(
     """
     now = context.ports.clock.now()
     leases = live_leases(store, now)
-    in_lists = None if client is None else _lease_lists(client, listed, leases, now)
+    in_lists = None if client is None else _lease_lists(client, lists, leases, now)
     kept = leases if in_lists is None else _judged(leases, in_lists, now)
     with context.ports.state.session() as session:
         replace_known_leases(session, kept)
@@ -54,19 +55,23 @@ def remember_leases(
 
 def _lease_lists(
     client: RunpodClient,
-    listed: Listed | None,
+    lists: RefreshLists,
     leases: tuple[LiveLease, ...],
     now: datetime,
 ) -> RunIds | None:
     """Return the run ids of the live Runpod entries; None when unknown (every lease counts).
 
-    Nothing is read without leases; lists that cannot be read are logged.
+    Nothing is read without leases, nor after the refresh's own read failed (logged there); lists
+    that cannot be read here are logged.
     """
-    if not leases:
+    # Any live lease reads the lists when the refresh read none: an orphan lease too (its pod
+    # request never created a pod, so it is never stored), on every refresh until its deadline.
+    # Accepted: the lists are two GETs, and such a lease is rare.
+    if not leases or lists.failed:
         return None
     pods = client.pods
     try:
-        found = Listed.read(pods) if listed is None else listed
+        found = Listed.read(pods) if lists.listed is None else lists.listed
         sources = listed_sources(found, pods, now)
     except RunpodApiError as error:
         failure = api_failure(error).code
