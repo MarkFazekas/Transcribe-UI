@@ -3,6 +3,7 @@
 The deadline is the first `RUNNING` sighting + `MAX_RUNTIME_S` + `DESKTOP_DEADLINE_MARGIN_S`,
 capped by the pod name deadline. The stop is verified like `cancel_worker`'s: a pod known only
 from its queued pod that reads 404 right after its deploy may be lag, so the run stays followed.
+A lookup by id that fails does not keep the run from its deadline stop.
 """
 
 from datetime import timedelta
@@ -11,9 +12,9 @@ from functools import partial
 import httpx
 import pytest
 
-from support.launch import launch_run, pods_of, queued_of, run_row, set_up_cloud
-from support.monitor import refreshed_run
-from support.runpod_api import Record
+from support.launch import launch_run, pods_of, queued_of, run_row, send, set_up_cloud
+from support.monitor import REFRESH, refreshed_run
+from support.runpod_api import Failure, Record
 from support.runs import RunsWorld, seed_ready
 from transcribe_ui.runs.constants import DEPLOY_SETTLE_S, ERROR_STOP_UNVERIFIED, WAIT_MIN_S
 
@@ -21,6 +22,8 @@ from transcribe_ui.runs.constants import DEPLOY_SETTLE_S, ERROR_STOP_UNVERIFIED,
 TWO_HOURS_S = 7200
 # A second.
 SECOND = timedelta(seconds=1)
+# A refusal no rule retries: the lookup it answers fails at once.
+REFUSED = 400
 
 
 @pytest.fixture
@@ -77,3 +80,18 @@ def test_unseen_pod_missing_not_gone(world: RunsWorld) -> None:
     world.cloud.clock.advance(timedelta(seconds=DEPLOY_SETTLE_S))
     ended = refreshed_run(world, run_id)
     assert (ended.run.status, ended.end_reason) == ("failed", "pod_gone")
+
+
+def test_failed_lookup_still_stops_at_the_deadline(world: RunsWorld) -> None:
+    """The pod's lookup by id fails at the deadline: the run is stopped and fails all the same; the error is raised."""
+    run_id = launch_run(world).run_id
+    deadline = refreshed_run(world, run_id).deadline
+    pod_id = pods_of(world)[0][0]
+    records = world.cloud.api.pods.records
+    records[pod_id].listed_from = deadline + SECOND
+    world.cloud.api.fail("GET", f"/v2/pods/{pod_id}", Failure(status=REFUSED))
+    world.cloud.clock.moment = deadline
+    response = send(world, REFRESH)
+    assert response.status == "error", response
+    status, payload = run_row(world, run_id)
+    assert (status, payload.end_reason, world.cloud.api.pods.find(pod_id)) == ("failed", "deadline", None)

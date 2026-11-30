@@ -9,6 +9,7 @@ run is over or claimed by another pod writes nothing.
 import logging
 from contextlib import closing
 
+from transcribe_worker.engine.host import EngineStartError
 from transcribe_worker.pipeline.audio import log_disk_usage
 from transcribe_worker.pipeline.backup import Backup
 from transcribe_worker.pipeline.claim import claim_run, has_usable_pod_id
@@ -84,6 +85,9 @@ def _work(pod: PodStart, planned: RunPlan | Exception) -> int | None:
             return None
         try:
             process_plan(run, planned, prefetcher)
+        except EngineStartError as error:
+            # `failed_ending` logs it, sanitized (no traceback: it may name a secret).
+            pod.ending = failed_ending(run, error)
         except Exception as error:
             logger.exception("the run failed")
             pod.ending = failed_ending(run, error)

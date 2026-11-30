@@ -30,25 +30,39 @@ REDACTED: Final = "[redacted]"
 # mangle the text without hiding anything worth hiding.
 REDACT_MIN_CHARS: Final = 8
 # A URL's user information (`user:password@`, up to the authority's last "@", so a password with
-# a raw "@" goes whole; a raw "/", "?" or "#" in the password (an RFC 3986
-# violation by the sender) ends the match early, so it is not matched; the scheme is
-# bounded to 32 characters; group 1: the scheme and "://", kept); it is replaced.
+# a raw "@" goes whole; group 1: the scheme and "://", kept); it is replaced. Accepted gaps: a
+# password with a raw "/", "?" or "#" (an RFC 3986 violation by the sender) is not matched, nor is
+# a URL whose scheme is longer than 32 characters (the bound keeps the pattern linear).
 URL_CREDENTIALS_PATTERN: Final = r"(\b[A-Za-z][A-Za-z0-9+.-]{0,31}://)[^\s/?#'\"]+@"
-# A URL with a query string (group 1: the URL without it); the query is dropped.
-URL_QUERY_PATTERN: Final = r"(\b[A-Za-z][A-Za-z0-9+.-]{0,31}://[^\s?#'\"]*)\?[^\s#'\"]*"
+# A URL and its query string, if any (group 1: the URL without it, kept); the query is dropped. The
+# query is optional, so a URL without one is matched (unchanged) and read once, not again from
+# each "://" in it.
+URL_QUERY_PATTERN: Final = r"(\b[A-Za-z][A-Za-z0-9+.-]{0,31}://[^\s?#'\"]*+)(?:\?[^\s#'\"]*)?"
 # An Authorization header or field and its value, with or without a scheme (group 1 kept).
 AUTHORIZATION_PATTERN: Final = r"(?i)(\bauthorization[\"']?\s*[:=]\s*[\"']?)(?:(?:bearer|basic)\s+)?[^\s,;'\"]+"
 # A bearer token anywhere else (group 1 kept).
 BEARER_PATTERN: Final = r"(?i)(\bbearer\s+)[A-Za-z0-9._~+/=-]+"
 # A key-like name (`api_key`, `access_key_id`, `secret`, `token`, `password`, an S3 query signature, ...).
-KEY_NAME_PATTERN: Final = r"[\w-]*(?:key|secret|token|password|passwd|signature|credential)[\w-]*"
+# It is a run of word characters and "-" holding such a word, matched whole; the atomic group and
+# the possessive rest keep it linear (no other split of the run is tried once one fails).
+KEY_NAME_PATTERN: Final = r"(?>[\w-]*?(?:key|secret|token|password|passwd|signature|credential))[\w-]*+"
+# Where a key-like name may start: not inside a run of word characters and "-" (one start per
+# run, so a long run is read once, not once per "-" in it).
+KEY_NAME_START: Final = r"(?<![\w-])"
 # A key-like name assigned with "=" and its value, quoted or bare (group 1 kept).
-KEY_ASSIGNMENT_PATTERN: Final = rf"(?i)(\b{KEY_NAME_PATTERN}\s*=\s*)(?:\"[^\"]*\"|'[^']*'|[^\s,;&]+)"
+KEY_ASSIGNMENT_PATTERN: Final = rf"(?i)({KEY_NAME_START}{KEY_NAME_PATTERN}\s*=\s*)(?:\"[^\"]*\"|'[^']*'|[^\s,;&]+)"
 # A quoted key-like name with ":" (JSON, the text of a Python dictionary) and its value (group 1 kept).
 KEY_FIELD_PATTERN: Final = rf"(?i)([\"']{KEY_NAME_PATTERN}[\"']\s*:\s*)(?:\"[^\"]*\"|'[^']*'|[^\s,;}}]+)"
 # A header-like key name joined by "-" or "_" (`X-Api-Key:`, `aws_secret_access_key:`) and its
-# value (group 1 kept); a bare `KeyError:` is no such name.
-KEY_HEADER_PATTERN: Final = rf"(?i)(\b\w+[_-]{KEY_NAME_PATTERN}\s*:\s*)\S+"
+# value (group 1 kept); a bare `KeyError:` is no such name. The key-like word follows the run's
+# first "-" or "_" (after its leading dashes and a word character), found without backtracking.
+KEY_HEADER_PATTERN: Final = rf"(?i)({KEY_NAME_START}-*+\w[^\W_]*+[_-]{KEY_NAME_PATTERN}\s*:\s*)\S+"
+# The text the patterns read is cut to this many times the sanitized text's limit first, so their
+# cost stays bounded by the limit whatever the input (a guard: each pattern is linear on its own);
+# the secret values are replaced in the whole text before the cut. Accepted gap: a URL or key
+# value the cut splits is not matched, which shows only when the patterns removed more than three
+# quarters of the cut text (the result keeps its first `limit` characters).
+SANITIZE_SPAN_FACTOR: Final = 4
 # Marks a shortened text: the end of a cut message, the start of a cut file name.
 ELLIPSIS: Final = "\N{HORIZONTAL ELLIPSIS}"
 # GPU probe built in the engine process ("module:callable"): NVML, read through ctypes.

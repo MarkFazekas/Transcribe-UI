@@ -22,7 +22,7 @@ from transcribe_contracts.constants import (
 from transcribe_contracts.diagnostic import GpuDiagnostic
 from transcribe_worker.engine.classes import GpuFacts, StartFailure
 from transcribe_worker.engine.failure import Versions, exception_types
-from transcribe_worker.engine.host import EngineStartError
+from transcribe_worker.engine.host import EngineStartError, describe
 from transcribe_worker.engine.sanitize import bounded, sanitized
 from transcribe_worker.pipeline.constants import IMAGE_CUDA_VARIABLE
 from transcribe_worker.pipeline.pod import HostFacts
@@ -49,14 +49,21 @@ def secret_values(config: "WorkerConfig") -> tuple[str, ...]:
     return tuple(secret.get_secret_value() for secret in config.redacted_values)
 
 
+def start_error_text(config: "WorkerConfig", failure: EngineStartError) -> str:
+    """Return a failed engine start as 'Type: message', sanitized (for the run's error and the logs)."""
+    return sanitized(describe(failure), secret_values(config))
+
+
 def diagnose(config: "WorkerConfig", ports: "WorkerPorts", failure: EngineStartError) -> GpuDiagnostic | None:
     """Return the diagnostic of this pod's failed engine start, or None (logged) when it cannot be built."""
     context = DiagnosticContext(config.pod_id, ports.host, ports.now, secret_values(config))
     try:
         return gpu_diagnostic(failure, ports.engine.gpu, context)
-    except Exception:
-        logger.exception("could not build the GPU diagnostic")
-        return None
+    except Exception as error:  # noqa: BLE001 - logged below; the failed run's status must still be written
+        problem = error
+    # Its sanitized text only: a traceback (a validation error's input values) may name a secret.
+    logger.error("could not build the GPU diagnostic: %s", sanitized(describe(problem), context.secrets))
+    return None
 
 
 def gpu_diagnostic(error: EngineStartError, gpu: GpuFacts | None, context: DiagnosticContext) -> GpuDiagnostic:

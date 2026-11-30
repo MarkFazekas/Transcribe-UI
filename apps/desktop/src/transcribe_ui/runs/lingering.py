@@ -7,9 +7,12 @@ it is live by the run-activity check's rules (`runs/pods.py`): a pod in any stat
 looked up by id when the list does not show it, until its name deadline).
 
 The run's own recorded ids are left out (its pod; its queued pod, or a multi-queue run's queued
-pods that can no longer deploy: read ended, or deployed): the lists were read before this refresh may have stopped them. Collection is housekeeping: with no open run, lists that cannot be read only put
-it off (logged), and a failed lookup counts as a straggler for that run; only open runs make a
-Runpod failure fail `refresh_status`.
+pods that can no longer deploy: read ended, or deployed): this refresh may have stopped them
+after the lists were read. A multi-queue run's queued pod that deployed counts by its pod instead
+(`queue_records.pod_may_live`): live while listed live, or, while the list does not show it yet,
+until its deploy settled. Collection is housekeeping: with no open run, lists that cannot be read
+only put it off (logged), and a failed lookup counts as a straggler for that run; only open runs
+make a Runpod failure fail `refresh_status`.
 """
 
 import logging
@@ -17,7 +20,6 @@ from datetime import datetime
 from functools import partial
 
 from transcribe_ui.runpod.access import api_failure
-from transcribe_ui.runpod.constants import POD_TERMINATED
 from transcribe_ui.runpod.errors import RunpodApiError
 from transcribe_ui.runpod.pods import PodsApi
 from transcribe_ui.runs.cloud import CloudAccess
@@ -25,6 +27,7 @@ from transcribe_ui.runs.collect import StragglerCheck, collect_run_objects
 from transcribe_ui.runs.errors import runpod_call
 from transcribe_ui.runs.payloads import QueuedPodRecord, RunPayload
 from transcribe_ui.runs.pods import queued_pod_active
+from transcribe_ui.runs.queue_records import run_pod_may_live
 from transcribe_ui.runs.records import has_uncollected, open_runs
 from transcribe_ui.runs.settling import Listed, RefreshLists
 from transcribe_ui.state.store import LocalState
@@ -38,15 +41,15 @@ def straggler_listed(name: str, payload: RunPayload, listed: Listed, pods: PodsA
     Raises:
         RunpodApiError: The lookup of a deployed queued pod's pod failed.
     """
-    named = [pod for pod in listed.pods if pod.name == name]
-    others = [pod for pod in named if pod.pod_id != payload.pod_id]
-    if any(pod.status != POD_TERMINATED for pod in others):
+    own = frozenset(() if payload.pod_id is None else (payload.pod_id,))
+    # A live pod under its name, or a pod one of its queued pods deployed that may live.
+    if run_pod_may_live(payload, listed.pods, (name, own), now):
         return True
     by_id = {pod.pod_id: pod for pod in listed.pods}
     queued = [entry for entry in listed.queued if entry.name == name]
     # A single run's queued pod was verified stopped by the run's end. Of a multi-queue run's, only
-    # one that may still deploy counts: not read ended and without a pod (a pod it deployed is
-    # listed under the run's name, checked above); its end stops the rest best effort only.
+    # one that may still deploy counts here: not read ended and without a pod (one that deployed
+    # counts by its pod, above); its end stops the rest best effort only.
     ended: set[str | None] = {entry.queued_pod_id for entry in payload.queued_pods if _done(entry)}
     if not payload.multi_queue:
         ended.add(payload.queued_pod_id)

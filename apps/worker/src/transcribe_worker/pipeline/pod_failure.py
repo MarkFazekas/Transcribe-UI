@@ -3,7 +3,8 @@
 The pod never claimed the run, so it writes only its own two objects: `failed-<pod_id>.log` (its
 log so far) and then `failed-<pod_id>.json` (`PodFailure`: the reason and the sanitized GPU
 diagnostic). Both are conditional puts, so a restarted container never overwrites them, and the
-report goes last, so a reader that finds it finds the log too. Nothing here fails the pod's end:
+report goes last, so a reader that finds it finds the log too (unless the log's put failed: the
+report is still written). Nothing here fails the pod's end:
 a write that fails is only logged, the run's other queued pods may still claim the run, and the
 desktop ends the run once nothing of it may still run or wait.
 """
@@ -22,11 +23,11 @@ from transcribe_contracts.constants import (
     STAGE_UNKNOWN,
 )
 from transcribe_contracts.diagnostic import GpuDiagnostic
-from transcribe_worker.engine.host import EngineStartError, describe
-from transcribe_worker.engine.sanitize import bounded, sanitized
+from transcribe_worker.engine.host import EngineStartError
+from transcribe_worker.engine.sanitize import bounded
 from transcribe_worker.pipeline.config import WorkerConfig
 from transcribe_worker.pipeline.constants import JSON_CONTENT_TYPE, LOG_CONTENT_TYPE, LOG_FILE_NAME
-from transcribe_worker.pipeline.diagnostic import diagnose, secret_values
+from transcribe_worker.pipeline.diagnostic import diagnose, start_error_text
 from transcribe_worker.pipeline.ports import WorkerPorts
 from transcribe_worker.pipeline.storage import ObjectStore
 
@@ -34,14 +35,18 @@ logger = logging.getLogger(__name__)
 
 
 def pod_failure(config: WorkerConfig, ports: WorkerPorts, failure: EngineStartError) -> PodFailure:
-    """Return this pod's report of its failed engine start (built when it failed, so the diagnostic's time is then)."""
+    """Log the failed engine start and return this pod's report of it (built then, so the diagnostic's time is then).
+
+    The log has the sanitized text only, no traceback: it or a chained cause may name a secret.
+    """
+    logger.error("the engine could not start: %s", start_error_text(config, failure))
     diagnostic = _diagnostic(config, ports, failure)
     reason = _reason(failure)
     return PodFailure(run_id=config.run_id, pod_id=config.pod_id, reason=reason, diagnostic=diagnostic)
 
 
 def write_pod_failure(config: WorkerConfig, store: ObjectStore, report: PodFailure) -> None:
-    """Write this pod's `failed-<pod_id>` log, then its report; a failure to write is only logged."""
+    """Write this pod's `failed-<pod_id>` log, then its report (also after a failed log); failures are only logged."""
     run_id = report.run_id
     pod_id = report.pod_id
     # Logged first, so the copied log ends with it.
@@ -55,6 +60,9 @@ def write_pod_failure(config: WorkerConfig, store: ObjectStore, report: PodFailu
     try:
         if log_file.exists():
             store.write_new(claim_layout.pod_failure_log_key(run_id, pod_id), log_file.read_bytes(), LOG_CONTENT_TYPE)
+    except Exception:
+        logger.exception("could not write the log of failed pod %s", pod_id)
+    try:
         store.write_new(
             claim_layout.pod_failure_key(run_id, pod_id), report.model_dump_json().encode(), JSON_CONTENT_TYPE
         )
@@ -78,5 +86,5 @@ def _diagnostic(config: WorkerConfig, ports: WorkerPorts, failure: EngineStartEr
         at=ports.now(),
         stage=STAGE_UNKNOWN,
         contracts_version=SCHEMA_VERSION,
-        error=sanitized(describe(failure), secret_values(config)),
+        error=start_error_text(config, failure),
     )

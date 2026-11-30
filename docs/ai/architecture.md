@@ -2978,9 +2978,12 @@ database):
   as its `stop_error`, §3.9 "Roles"); R2 is opened on first use (`runs/cloud.py` `LazyStore`),
   so missing or rejected R2 credentials never block a deadline stop. In order:
   1. Every run that is not final is followed; the Runpod lists are read once, only when such a
-     run exists or a final run waits for collection. With an open run a failed read or lookup
+     run exists or a final run waits for collection. With an open run a failed read of the lists
      fails the request with nothing more changed (re-send); with none, a failed read is logged
-     and only collection (step 4) is put off, so results do not stall.
+     and only collection (step 4) is put off, so results do not stall. A lookup by id that
+     fails leaves its run as recorded for this refresh (nothing else decided for it) but still
+     stopped at its deadline, and the other runs are followed; the error fails the request
+     once every run was handled, like an R2 failure.
      A `launching` run is resolved by its name (`resolve_launching`). A run without a pod id
      follows its queued pod: a pod listed under the run's name is adopted as seen; else the
      queued pod (listed, else read by id) decides like the settling rule (`QUEUED`: `queued`; a
@@ -3134,7 +3137,9 @@ database):
      (`runs/lingering.py`: another id than the run's own pod and its queued pod, whose end
      was verified by the run's end; of a multi-queue run's queued pods only those read ended or
      that deployed their pod are left out: its end stops the rest best effort, so one still
-     waiting is a straggler until it ends; live by the activity check's rules:
+     waiting is a straggler until it ends, and one that deployed counts by its pod
+     (`queue_records.pod_may_live`: listed live, or not listed yet until its deploy settled);
+     live by the activity check's rules:
      a pod not `TERMINATED`, a queued pod `queued_pod_active` keeps; a failed lookup counts as
      a straggler for that run, logged, and the request goes on). `reconcile_cloud` (for every straggler it lists), `terminate_pod` and
      `cancel_queued_pod` mark a final, collected run uncollected (`records.reopen_collection`),

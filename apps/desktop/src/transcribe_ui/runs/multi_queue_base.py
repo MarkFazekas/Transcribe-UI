@@ -57,7 +57,7 @@ class MultiQueueRefresh:
         return follow_pod(self.state, self.pods, run, self.listed, self.now())
 
     def record_failed(self, run_id: str) -> DomainError | None:
-        """List the run's failed GPU reports and record the new ones; return the R2 error that kept them from being read.
+        """List the run's failed GPU reports and record the new ones; return the R2 error that kept them unread.
 
         Raises:
             CancelledError: The request was cancelled.

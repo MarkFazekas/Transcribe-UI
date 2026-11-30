@@ -19,11 +19,15 @@ keep waiting. One refresh of such a run, in order:
    - none: the run waits (`runs/multi_queue_unclaimed.py`) and ends `failed` once no pod of it
      may still live or deploy.
 3. The deadline last: the name deadline until a claimant is recorded, then the claimant's.
+
+A Runpod read by id that fails (of a queued pod or a pod) leaves the rest undecided for this
+refresh: only the deadline applies, and the error is raised once every run was handled.
 """
 
 import logging
 
 from transcribe_contracts.claims import RunClaim
+from transcribe_ui.api.errors import CancelledError, DomainError
 from transcribe_ui.api.ports import RequestContext
 from transcribe_ui.runs.claims import read_claim_once
 from transcribe_ui.runs.constants import FINAL_RUN_STATUSES, PER_POD_RESET
@@ -32,7 +36,13 @@ from transcribe_ui.runs.following import sighting
 from transcribe_ui.runs.losing import stop_leftovers
 from transcribe_ui.runs.multi_queue_base import Cloud, MultiQueueRefresh, deadline_checked, undecided
 from transcribe_ui.runs.multi_queue_unclaimed import follow_unclaimed
-from transcribe_ui.runs.queue_records import is_run_pod, merged_by_name, refreshed_records, with_pods_seen
+from transcribe_ui.runs.queue_records import (
+    is_run_pod,
+    merged_by_name,
+    refreshed_records,
+    with_deploy_times,
+    with_pods_seen,
+)
 from transcribe_ui.runs.records import read_run, update_run
 from transcribe_ui.runs.refreshed import Refreshed, read_report
 from transcribe_ui.runs.settling import resolve_launching
@@ -45,9 +55,11 @@ def refresh_multi_queue(context: RequestContext, cloud: Cloud, run_id: str) -> R
 
     `cloud`: the pods API, R2 and the Runpod lists read once for this refresh.
 
+    A Runpod read by id that fails (what was recorded before it stays), R2 failures and a failed
+    deadline stop are returned in `Refreshed.failure`, after the deadline was checked.
+
     Raises:
-        DomainError: A Runpod read by id failed (what was recorded before stays). R2 failures and
-            a failed deadline stop are returned in `Refreshed.failure` instead.
+        CancelledError: The request was cancelled.
     """
     pods, store, listed = cloud
     refresh = MultiQueueRefresh(context, pods, store, listed)
@@ -56,6 +68,20 @@ def refresh_multi_queue(context: RequestContext, cloud: Cloud, run_id: str) -> R
         run = resolve_launching(refresh.state, run_id, refresh.listed, refresh.now())
     if run.status in FINAL_RUN_STATUSES or run.status == "launching":
         return Refreshed(run_id, None)
+    try:
+        return _refresh_open(refresh, run_id)
+    except CancelledError:
+        raise
+    except DomainError as error:
+        return undecided(refresh, run_id, error)
+
+
+def _refresh_open(refresh: MultiQueueRefresh, run_id: str) -> Refreshed:
+    """Follow an open run: its reads, its failed GPUs, its claim and claimant.
+
+    Raises:
+        DomainError: A Runpod read by id failed (what was recorded before stays).
+    """
     _record_reads(refresh, run_id)
     # A failed listing (logged) only puts the recording of failed pods off to the next refresh.
     refresh.record_failed(run_id)
@@ -85,6 +111,7 @@ def _record_reads(refresh: MultiQueueRefresh, run_id: str) -> None:
     records = refreshed_records(refresh.pods, payload, queued, now)
     records = merged_by_name(records, queued, refresh.name(run_id))
     records = with_pods_seen(records, (pod.pod_id for pod in refresh.listed.pods))
+    records = with_deploy_times(records, now)
     changes: dict[str, object] = {"queued_pods": records}
     if payload.queued_pod_id is None and records:
         changes["queued_pod_id"] = records[0].queued_pod_id

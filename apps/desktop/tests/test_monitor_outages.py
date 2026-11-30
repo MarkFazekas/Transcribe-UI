@@ -84,6 +84,25 @@ def test_runpod_failure_during_the_deadline_stop(world: RunsWorld, method: str) 
     )
 
 
+def test_failed_lookup_of_one_run_stops_another(world: RunsWorld) -> None:
+    """One run's pod lookup fails; the other, past its deadline, is still stopped; then that one error."""
+    late_run = _launched_until_deadline(world)
+    late_pod = pods_of(world)[0][0]
+    other_pod = _seed_second_run(world, late_run)
+    records = world.cloud.api.pods.records
+    records[other_pod].listed_from = world.now() + timedelta(days=1)
+    world.cloud.api.fail("GET", f"{PODS}/{other_pod}", *OUTAGE)
+    refused = send(world, REFRESH)
+    late_status, late = run_row(world, late_run)
+    assert (error_code(refused), late_status, late.end_reason, run_row(world, RUN_ID)[0]) == (
+        ERROR_CLOUD_UNREACHABLE,
+        "failed",
+        "deadline",
+        "running",
+    )
+    assert (world.cloud.api.pods.find(late_pod), other_pod in records) == (None, True)
+
+
 def _seed_second_run(world: RunsWorld, like: str) -> str:
     """Record a second running run (`RUN_ID`, followed before `like`) with a pod of its own; return the pod id."""
     name = app_pod_name(RUN_ID, world.now())

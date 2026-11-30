@@ -2,9 +2,10 @@
 
 A pod whose engine could not start on its GPU (a model load or GPU self-test failure) writes a
 diagnostic: before any claim into its own `failed-<pod_id>.json` (recorded in the payload's
-`failed_pods`, `runs/failed_reports.py`), or into a `failed` status of the run. The collection (`runs/collect.py`) renders each diagnostic of the run's
-payload, once per pod id, into `<log dir>/gpu-report-<run_id>-<pod_id>.txt` when that file is
-missing, so the user can send it as feedback:
+`failed_pods`, `runs/failed_reports.py`), or into a `failed` status of the run. The collection
+(`runs/collect.py`) renders each diagnostic of the run's payload, once per pod id, into
+`<log dir>/gpu-report-<run_id>-<pod_id>.txt` when that file is missing, so the user can send it
+as feedback:
 
 - only for a pod id of letters and digits only (matched whole; it goes into a file name), else
   the skip is logged;

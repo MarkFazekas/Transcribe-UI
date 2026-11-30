@@ -10,7 +10,8 @@ import pytest
 
 from support.batches import FIRST_BATCH_ID
 from support.launch import reconcile, send, set_up_cloud
-from support.multi_queue import MultiQueueRun, queued_status
+from support.multi_queue import GAP, MultiQueueRun, queued_status
+from support.runpod_api import Failure
 from support.runs import RunsWorld, seed_ready
 from transcribe_ui.runpod.constants import QUEUED_POD_CANCELLED, QUEUED_POD_QUEUED
 from transcribe_ui.runs.errors import RunActiveError
@@ -19,6 +20,8 @@ from transcribe_ui.runs.leases import refuse_if_leased
 
 # The other queued pods cancelled.
 BOTH_CANCELLED = (QUEUED_POD_CANCELLED, QUEUED_POD_CANCELLED)
+# A refusal no rule retries: the read it answers fails at once.
+REFUSED = 400
 # The first queued pod cancelled, the others still waiting.
 FIRST_CANCELLED = (QUEUED_POD_CANCELLED, QUEUED_POD_QUEUED, QUEUED_POD_QUEUED)
 
@@ -55,6 +58,19 @@ def test_deadline_stops_all_of_the_run(run: MultiQueueRun) -> None:
     run.later(run.payload().name_deadline - run.world.now())
     assert (run.status(), run.payload().end_reason, run.pods()) == ("failed", "deadline", [])
     assert QUEUED_POD_QUEUED not in run.others()
+
+
+def test_failed_queued_read_meets_the_deadline(run: MultiQueueRun) -> None:
+    """A queued pod the list does not show and whose read by id fails: the deadline stops the run all the same."""
+    fake = run.world.cloud.api
+    deadline = run.payload().name_deadline
+    fake.queued_pods.records[run.queued[0]].listed_from = deadline + GAP
+    run.fail_queued_reads(0, Failure(status=REFUSED))
+    run.wait(deadline - run.world.now())
+    response = send(run.world, "refresh_status")
+    assert response.status == "error", response
+    assert (run.status(), run.payload().end_reason) == ("failed", "deadline")
+    assert QUEUED_POD_QUEUED not in (queued_status(run.world, each) for each in run.queued)
 
 
 def test_cancelling_one_queued_pod_keeps_the_run(run: MultiQueueRun) -> None:

@@ -71,6 +71,8 @@ FINISHED = "finished"
 WRITE_NEW = "write_new"
 SPEECH = b"FAKE:say Hello world."
 FAKE_SECRET = "test-secret-value"  # noqa: S105 - a fake credential for the moto bucket
+# The body of a backed-up job result that is not valid JSON.
+INVALID_JSON = b"{not json"
 ENGINE_START_TIMEOUT_S = 60.0
 NO_HOST = pod.HostFacts(started=0)
 CLAIM_KEY = claim_layout.run_claim_key(RUN_ID)
@@ -336,7 +338,7 @@ def write_invalid_backup(config: WorkerConfig) -> Path:
     """Put a backup of the job whose result JSON is invalid; return the JSON's path."""
     backed_up = config.backup_dir.joinpath(*RESULT_KEY.split("/"))
     backed_up.parent.mkdir(parents=True)
-    backed_up.write_bytes(b"{not json")
+    backed_up.write_bytes(INVALID_JSON)
     backed_up.with_suffix(".srt").write_bytes(b"")
     return backed_up
 
@@ -360,7 +362,9 @@ def test_nothing_is_written_before_the_claim(bucket: S3ObjectStore, config: Work
     assert run(store, config) == EXIT_OK
 
     assert store.mutations()[0] == (WRITE_NEW, CLAIM_KEY)
-    assert not backed_up.exists() or reading.read_job_result(RESULT_KEY, backed_up.read_bytes()).run_id == RUN_ID
+    held = backed_up.read_bytes() if backed_up.exists() else None
+    assert held != INVALID_JSON
+    assert held is None or reading.read_job_result(RESULT_KEY, held).run_id == RUN_ID
 
 
 def _another_pods_claim(store: ScriptedStore, config: WorkerConfig) -> WorkerConfig:
@@ -631,6 +635,22 @@ def test_a_report_that_cannot_be_written_is_logged(
     assert snapshot(bucket).keys & {CLAIM_KEY, STATUS_KEY, FAILURE_KEY} == frozenset()
 
 
+def test_a_failed_log_put_keeps_the_report(
+    bucket: S3ObjectStore, config: WorkerConfig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """R2 refuses the pod's log: logged, and the report is still written."""
+    fail_engine(monkeypatch, config, SELF_TEST_FLAG)
+    (config.work_dir / LOG_FILE_NAME).write_text('{"message": "the log so far"}\n', encoding="utf-8")
+    store = ScriptedStore(bucket, failing_new={FAILURE_LOG_KEY})
+
+    with caplog.at_level(logging.INFO):
+        assert run(store, config) == EXIT_FAILED
+
+    assert f"could not write the log of failed pod {POD_ID}" in caplog.text
+    assert snapshot(bucket).failure is not None
+    assert bucket.read(FAILURE_LOG_KEY) is None
+
+
 def test_another_pod_claims_after_a_failed_one(
     bucket: S3ObjectStore, config: WorkerConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -757,11 +777,17 @@ def _leaky_restart(engine: engine_host.EngineProcess) -> None:
 
 @pytest.mark.parametrize("claimed", [False, True], ids=["before-the-claim", "after-the-claim"])
 def test_a_failed_start_hides_the_secrets(
-    bucket: S3ObjectStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, claimed: bool
+    bucket: S3ObjectStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    claimed: bool,
 ) -> None:
-    """With the real child configuration, an engine failure naming every secret leaves none in R2.
+    """With the real child configuration, an engine failure naming every secret leaves none in R2 or the log.
 
-    Before the claim it is the pod's report; after it (a restart), the run's failed status.
+    Before the claim it is the pod's report; after it (a restart), the run's failed status. The
+    log is copied to R2 too (the pod's `failed-<pod_id>.log`, the run's log).
     """
     env = {
         "TRANSCRIBE_RUN_ID": RUN_ID,
@@ -782,9 +808,11 @@ def test_a_failed_start_hides_the_secrets(
     leaky = _leaky_restart if claimed else _leaky_start
     monkeypatch.setattr(engine_host.EngineProcess, "start", leaky)
 
-    assert run(bucket, WorkerConfig.from_env(env, START)) == EXIT_FAILED
+    with caplog.at_level(logging.INFO):
+        assert run(bucket, WorkerConfig.from_env(env, START)) == EXIT_FAILED
 
     key = STATUS_KEY if claimed else FAILURE_KEY
     shown = (bucket.read(key) or b"").decode()
-    assert [secret for secret in (R2_KEY_ID, R2_SECRET, POD_KEY, "sig=") if secret in shown] == []
+    for text in (shown, caplog.text):
+        assert [secret for secret in (R2_KEY_ID, R2_SECRET, POD_KEY, "sig=") if secret in text] == []
     assert f'"stage":"{STAGE_UNKNOWN}"' in shown

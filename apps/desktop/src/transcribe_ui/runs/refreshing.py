@@ -7,7 +7,9 @@ cannot be read, the run stays as it is (fail closed). A run past its deadline ge
 stopped, verified, and fails (`runs/ending.py`) even when R2 cannot be read, so an R2 outage or
 missing R2 credentials never keep a billing pod alive; the R2 error is then raised after every
 run was handled, and so is a deadline stop whose Runpod call failed (recorded as the run's
-`stop_error`; the next refresh tries again). The Runpod lists are read once per refresh
+`stop_error`; the next refresh tries again). A Runpod lookup by id that fails leaves the run as
+recorded, stopped at its deadline all the same, and is raised the same way, so it never keeps
+the runs after it from their deadline. The Runpod lists are read once per refresh
 (`runs/monitor.py`).
 """
 
@@ -45,9 +47,9 @@ def refresh_runs(context: RequestContext, pods: PodsApi, store: LazyStore, liste
     `listed` is None only when no run was open when the caller looked.
 
     Raises:
-        DomainError: The Runpod lists or a lookup could not be read; the runs followed before
-            stay recorded. R2 failures and a failed deadline stop are returned in
-            `Refreshed.failure` instead (the stop's error code also in `stop_error`).
+        DomainError: The Runpod lists could not be read (nothing was followed). A failed lookup
+            by id, R2 failures and a failed deadline stop are returned in `Refreshed.failure`
+            instead (the stop's error code also in `stop_error`).
     """
     before = open_runs(context.ports.state)
     if not before:
@@ -93,19 +95,29 @@ def refresh_open_runs(context: RequestContext, pods: PodsApi, store: LazyStore, 
 
 def _refresh_run(context: RequestContext, pods: PodsApi, store: LazyStore, run_id: str, listed: Listed) -> Refreshed:
     state = context.ports.state
-    clock = context.ports.clock
     if read_payload(state, run_id).multi_queue:
         return refresh_multi_queue(context, (pods, store, listed), run_id)
-    followed = follow_run(state, pods, run_id, listed, clock.now())
-    status = followed.run.status
-    if status in FINAL_RUN_STATUSES or status == "launching":
+    followed = follow_run(state, pods, run_id, listed, context.ports.clock.now())
+    if followed.failure is not None:
+        return _not_followed(context, pods, followed)
+    return _refresh_followed(context, pods, store, followed, listed)
+
+
+def _refresh_followed(
+    context: RequestContext, pods: PodsApi, store: LazyStore, followed: Followed, listed: Listed
+) -> Refreshed:
+    """Read the followed run's report; end it when its pod is gone, stop it past its deadline."""
+    state = context.ports.state
+    now = context.ports.clock.now()
+    run_id = followed.run.run_id
+    if followed.run.status in FINAL_RUN_STATUSES or followed.run.status == "launching":
         return Refreshed(run_id, None)
-    past_deadline = clock.now() >= desktop_deadline(read_payload(state, run_id))
+    past_deadline = now >= desktop_deadline(read_payload(state, run_id))
     worker, failure = read_report(store, run_id)
     read = failure is None
-    if followed.gone and not _follow_other_pod(state, followed, listed, clock.now()):
+    if followed.gone and not _follow_other_pod(state, followed, listed, now):
         if read:
-            failure = end_gone_pod_run(store, state, (run_id, worker), clock.now())
+            failure = end_gone_pod_run(store, state, (run_id, worker), now)
         return Refreshed(run_id, worker, failure=failure, read=read)
     # Kept open (another pod under its name, or its queued pod) or still running: stopped at the
     # deadline all the same, which also cancels its queued pod again.
@@ -113,6 +125,17 @@ def _refresh_run(context: RequestContext, pods: PodsApi, store: LazyStore, run_i
         return Refreshed(run_id, worker, failure=failure, read=read)
     stop_error, stop_failure = stop_past_deadline(context, pods, run_id, worker)
     return Refreshed(run_id, worker, stop_error, stop_failure or failure, read=read)
+
+
+def _not_followed(context: RequestContext, pods: PodsApi, followed: Followed) -> Refreshed:
+    """Return the refresh of a run whose lookup by id failed: as recorded, stopped past its deadline."""
+    run_id = followed.run.run_id
+    error = followed.failure
+    payload = read_payload(context.ports.state, run_id)
+    if context.ports.clock.now() < desktop_deadline(payload):
+        return Refreshed(run_id, None, failure=error)
+    stop_error, stop_failure = stop_past_deadline(context, pods, run_id, None)
+    return Refreshed(run_id, None, stop_error, stop_failure or error)
 
 
 def _follow_other_pod(state: LocalState, followed: Followed, listed: Listed, now: datetime) -> bool:
