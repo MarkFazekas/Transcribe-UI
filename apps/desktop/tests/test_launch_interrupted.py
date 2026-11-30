@@ -24,6 +24,7 @@ from support.launch_steps import (
 )
 from support.runs import RunsWorld, seed_ready
 from transcribe_ui.api.constants import ERROR_CANCELLED, ERROR_INTERNAL
+from transcribe_ui.runpod.constants import HTTP_TOO_MANY_REQUESTS
 from transcribe_ui.runs import creating
 from transcribe_ui.runs.constants import LAUNCH_LOOKUP_GAP_S, LAUNCH_SETTLE_S
 
@@ -58,7 +59,8 @@ def test_cancel_during_a_rate_limit_wait(ready: RunsWorld) -> None:
     response = ready.leg.backend.execute_json(document, cancel=CancelWhen(lambda: posts(ready) >= TWO_POSTS))
     ran = outcome(ready, response)
     assert (ran.code, len(ran.steps), ran.status) == (ERROR_CANCELLED, TWO_POSTS, LAUNCH_FAILED)
-    assert [gpu for gpu, _status, _queued in ran.kept] == [A4500, A5000]
+    # The cancelled step keeps the 429 it was waiting out.
+    assert ran.kept == [(A4500, REFUSED, False), (A5000, HTTP_TOO_MANY_REQUESTS, False)]
     assert ready.cloud.api.pods.live() == []
 
 

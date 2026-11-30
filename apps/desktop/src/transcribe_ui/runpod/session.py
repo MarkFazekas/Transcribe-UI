@@ -26,7 +26,7 @@ from transcribe_ui.runpod.constants import (
 from transcribe_ui.runpod.errors import RunpodApiError
 from transcribe_ui.runpod.parsing import parse_body
 from transcribe_ui.runpod.retry import Retry, judge_failure, judge_response
-from transcribe_ui.runpod.timing import BeforeAttempt, Timing
+from transcribe_ui.runpod.timing import BeforeAttempt, OnRetry, Timing, ignore_retry
 from transcribe_ui.runpod.wire import Paged
 
 logger = logging.getLogger(__name__)
@@ -93,11 +93,13 @@ class RunpodHttp:
         call: Call,
         before_attempt: BeforeAttempt | None = None,
         rebuild: Callable[[], Call] | None = None,
+        on_retry: OnRetry = ignore_retry,
     ) -> httpx.Response | None:
         """Carry out a call with the retry policy; return the response, or None on an allowed 404.
 
         `before_attempt`, if given, runs right before each attempt is sent (after the cancel check);
-        `rebuild`, if given, then gives the call that attempt sends (a body that depends on the time).
+        `rebuild`, if given, then gives the call that attempt sends (a body that depends on the time);
+        `on_retry` gets the status of each refusal that is retried, before its wait.
 
         Raises:
             AmbiguousCreateError: A create may have taken effect.
@@ -115,6 +117,7 @@ class RunpodHttp:
             outcome = self._attempt(call, attempt)
             if not isinstance(outcome, Retry):
                 return outcome
+            on_retry(outcome.status)
             delay_s = min(outcome.delay_s, self._timing.wait_max_s)
             logger.warning(
                 "%s: %s (attempt %d of %d); retrying in %.1f s",
@@ -132,10 +135,11 @@ class RunpodHttp:
         call: Call,
         before_attempt: BeforeAttempt | None = None,
         rebuild: Callable[[], Call] | None = None,
+        on_retry: OnRetry = ignore_retry,
     ) -> httpx.Response:
         """Like `send`, but a 404 is an error too."""
         rebuilt = None if rebuild is None else _Required(rebuild)
-        response = self.send(replace(call, missing_ok=False), before_attempt, rebuilt)
+        response = self.send(replace(call, missing_ok=False), before_attempt, rebuilt, on_retry)
         if response is None:  # `send` returns None only for `missing_ok`; kept for the type.
             msg = f"{call.label}: HTTP {HTTP_NOT_FOUND}"
             raise RunpodApiError(msg, status=HTTP_NOT_FOUND, scope=call.scope)

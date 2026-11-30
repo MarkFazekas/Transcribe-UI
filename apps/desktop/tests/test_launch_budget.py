@@ -17,8 +17,10 @@ from support.launch_steps import (
     FORBIDDEN,
     LAUNCH_FAILED,
     RATE_LIMITED_CREATE,
+    REFUSAL,
     AdvanceAt,
     FullWaits,
+    Ran,
     TimedAttempts,
     launched,
     outcome,
@@ -26,6 +28,7 @@ from support.launch_steps import (
 )
 from support.runpod_api import Failure
 from support.runs import RunsWorld, seed_ready
+from transcribe_ui.i18n.texts import code_text
 from transcribe_ui.runpod.constants import (
     CONNECT_TIMEOUT_S,
     ERROR_RUNPOD_KEY_SCOPE,
@@ -57,6 +60,11 @@ PLAN_WINDOW_S = 1580
 NOON = datetime.fromisoformat("2026-11-30T12:00:00+00:00")
 # A second.
 SECOND = timedelta(seconds=1)
+# The attempts of a queued step with the shortest wait whose last one went without `queue`: sent
+# at 0, 100, 200 and 300 s (each attempt takes 40 s and each 429 wait 60 s; 300 s of wait).
+LATE_ATTEMPTS = ((A4500, True), (A4500, True), (A4500, True), (A4500, False))
+# Rate limits on the queued step until its fourth attempt, the first without `queue`.
+UNTIL_THE_LATE_ATTEMPT = RATE_LIMITED_CREATE[: len(LATE_ATTEMPTS) - 1]
 # The option of the unit tests (its figures do not matter there).
 OPTION = GpuOption.model_validate(
     {
@@ -194,3 +202,31 @@ def test_late_queued_attempt_drops_the_queue(ready: RunsWorld) -> None:
     # The wait is 300 s; each attempt takes 40 s and each wait 60 s: sent at 0, 100, 200, 300 and 400 s.
     assert ran.steps == [(A4500, True), (A4500, True), (A4500, True), (A4500, False), (A4500, False)]
     assert (ran.response.outcome, ran.kept) == ("pod", [(A4500, HTTP_CREATED, False)])
+
+
+def _late_attempt(ready: RunsWorld, answer: Failure) -> Ran:
+    """Launch on the cheapest with the shortest wait; the queued step's fourth attempt (without `queue`) gets `answer`."""
+    ready.cloud.settings.on_request = TimedAttempts(ready)
+    ready.cloud.sleeps.on_wait = FullWaits(ready)
+    return launched(ready, (), *UNTIL_THE_LATE_ATTEMPT, answer, wait_s=WAIT_MIN_S)
+
+
+def test_late_ambiguous_attempt_is_kept_without_queue(ready: RunsWorld) -> None:
+    """A lost answer on a late attempt without `queue`: the step is kept with no status and no `queue`, the pod adopted."""
+    ran = _late_attempt(ready, Failure(lost_response=True))
+    assert isinstance(ran.response, LaunchWorkerResponse)
+    assert (ran.response.outcome, ran.response.adopted, tuple(ran.steps)) == ("pod", True, LATE_ATTEMPTS)
+    assert ran.kept == [(A4500, None, False)]
+
+
+def test_late_refused_attempt_is_launch_refused(ready: RunsWorld) -> None:
+    """A 400 on a late attempt without `queue` (no free machine) ends the run `launch_refused`, said so in its text."""
+    ran = _late_attempt(ready, REFUSAL)
+    assert (ran.code, ran.details["http_status"], ran.status, tuple(ran.steps)) == (
+        ERROR_LAUNCH_REFUSED,
+        REFUSAL.status,
+        LAUNCH_FAILED,
+        LATE_ATTEMPTS,
+    )
+    assert ran.kept == [(A4500, REFUSAL.status, False)]
+    assert "none was free" in code_text("error", ERROR_LAUNCH_REFUSED, ran.details)

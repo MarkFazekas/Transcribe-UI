@@ -21,11 +21,18 @@ type Stopped = Callable[[], bool]
 type Wait = Callable[[float, Stopped], None]
 # Runs right before each attempt of a call is sent (a caller records the time).
 type BeforeAttempt = Callable[[], None]
+# Runs before each retry wait of a call, with the HTTP status that asked for the retry (None: a
+# failure without an answer); a caller keeps the refusal of an attempt that is not sent again.
+type OnRetry = Callable[[int | None], None]
 
 
 def utc_now() -> datetime:
     """Return the current UTC time."""
     return datetime.now(UTC)
+
+
+def ignore_retry(_status: int | None) -> None:
+    """Take no note of a retried refusal (a caller that keeps none)."""
 
 
 def never_stopped() -> bool:
