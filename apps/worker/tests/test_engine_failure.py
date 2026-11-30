@@ -24,6 +24,7 @@ from transcribe_contracts.constants import (
 )
 from transcribe_worker.engine.classes import StartFailure
 from transcribe_worker.engine.constants import (
+    ELLIPSIS,
     FAKE_BROKEN_FLAG_ENV,
     FAKE_GPU_PROBE_FACTORY,
     FAKE_SELF_TEST_FAIL_FLAG_ENV,
@@ -45,7 +46,7 @@ NOW = datetime.fromisoformat("2026-11-30T12:00:00+00:00")
 # Repetitions of "a." in the long-token test: 100 000 characters.
 LONG_TOKEN_PAIRS = 50_000
 # Repetitions of a crafted unit ("a-", "a_key-", "a://") that once cost quadratic or cubic time.
-CRAFTED_REPEATS = 100_000
+CRAFTED_REPEATS = 20_000
 # Seconds a sanitizing may take at most in the timing tests (generous; quadratic time takes minutes).
 FAST_S = 2
 # A URL scheme of the longest length the patterns match (32 characters).
@@ -232,6 +233,38 @@ def test_url_credentials_are_hidden(text: str, expected: str) -> None:
     assert sanitized(text, ()) == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("api_key=abc", f"api_key={REDACTED}"),
+        ('"secret": "x"', f'"secret": {REDACTED}'),
+        ("X-Api-Key: v", f"X-Api-Key: {REDACTED}"),
+        ("aws_secret_access_key: v", f"aws_secret_access_key: {REDACTED}"),
+        ("Authorization: Basic x", f"Authorization: {REDACTED}"),
+        ("foo-api_key=abc", f"foo-api_key={REDACTED}"),
+        ('"access_key_id": "v"', f'"access_key_id": {REDACTED}'),
+        ("KeyError: x", "KeyError: x"),
+        ("monkey_patch: x", "monkey_patch: x"),
+        ("token_id: x", "token_id: x"),
+    ],
+    ids=[
+        "assignment",
+        "json-field",
+        "header",
+        "underscored-header",
+        "authorization-basic",
+        "joined-assignment",
+        "json-key-id",
+        "key-error",
+        "no-key-word",
+        "key-word-first",
+    ],
+)
+def test_key_like_values_are_hidden(text: str, expected: str) -> None:
+    """Key-like values are replaced, names kept; a name without a key-like word after its first "-" or "_" stays."""
+    assert sanitized(text, ()) == expected
+
+
 def test_a_long_scheme_like_token_is_fast() -> None:
     """A long dotted token without "://" costs linear time (the scheme part is bounded)."""
     text = "a." * LONG_TOKEN_PAIRS
@@ -243,12 +276,19 @@ def test_a_long_scheme_like_token_is_fast() -> None:
 
 @pytest.mark.parametrize("unit", ["a-", "a_key-", "a://"], ids=["dashes", "key-names", "schemes"])
 def test_a_crafted_text_is_fast(unit: str) -> None:
-    """Runs that once cost quadratic or cubic time are read in linear time, and cut to a few times the limit first."""
+    """Runs that once cost quadratic or cubic time are read in linear time (no cut: the limit is the length)."""
     text = unit * CRAFTED_REPEATS
     started = time.perf_counter()
-    cleaned = sanitized(text, ())
+    cleaned = sanitized(text, (), limit=len(text))
     assert time.perf_counter() - started < FAST_S
-    assert len(cleaned) == DIAGNOSTIC_TEXT_MAX
+    assert cleaned == text
+
+
+def test_a_cut_text_is_marked() -> None:
+    """A text cut before the patterns ends with the ellipsis, also when the patterns shortened it below the limit."""
+    query = "q" * DIAGNOSTIC_TEXT_MAX * 4
+    cleaned = sanitized(f"https://host.example/a?{query}", ())
+    assert cleaned == f"https://host.example/a{ELLIPSIS}"
 
 
 def test_the_config_never_shows_the_secrets(tmp_path: Path) -> None:

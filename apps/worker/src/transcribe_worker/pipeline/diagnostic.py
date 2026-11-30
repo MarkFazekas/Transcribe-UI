@@ -59,9 +59,11 @@ def diagnose(config: "WorkerConfig", ports: "WorkerPorts", failure: EngineStartE
     context = DiagnosticContext(config.pod_id, ports.host, ports.now, secret_values(config))
     try:
         return gpu_diagnostic(failure, ports.engine.gpu, context)
-    except Exception:
-        logger.exception("could not build the GPU diagnostic")
-        return None
+    except Exception as error:  # noqa: BLE001 - logged below; the failed run's status must still be written
+        problem = error
+    # Its sanitized text only: a traceback (a validation error's input values) may name a secret.
+    logger.error("could not build the GPU diagnostic: %s", sanitized(describe(problem), context.secrets))
+    return None
 
 
 def gpu_diagnostic(error: EngineStartError, gpu: GpuFacts | None, context: DiagnosticContext) -> GpuDiagnostic:

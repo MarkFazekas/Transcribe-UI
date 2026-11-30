@@ -40,7 +40,9 @@ def sanitized(text: str, secrets: Iterable[str], limit: int = DIAGNOSTIC_TEXT_MA
     """Return the text without secrets, URL credentials and queries, key-like values; at most `limit` characters."""
     for secret in hidden_values(secrets):
         text = text.replace(secret, REDACTED)
-    text = text[: limit * SANITIZE_SPAN_FACTOR]
+    span = limit * SANITIZE_SPAN_FACTOR
+    cut = len(text) > span
+    text = text[:span]
     text = re.sub(URL_CREDENTIALS_PATTERN, rf"\1{REDACTED}@", text)
     text = re.sub(URL_QUERY_PATTERN, r"\1", text)
     # Each key-like pattern keeps its group 1 (the name and separator) and replaces the value.
@@ -52,6 +54,9 @@ def sanitized(text: str, secrets: Iterable[str], limit: int = DIAGNOSTIC_TEXT_MA
         KEY_HEADER_PATTERN,
     ):
         text = re.sub(key_like, rf"\1{REDACTED}", text)
+    if cut and len(text) <= limit:
+        # Shortened below the limit by the patterns: still marked as cut.
+        return f"{text[: limit - len(ELLIPSIS)]}{ELLIPSIS}"
     return bounded(text, limit)
 
 
