@@ -4074,18 +4074,25 @@ next step are in `docs/ai/status.md`.
 - **M8.11** (part of M8, `plans/m8.md`; **(built)**): worker pod start-up: the image is
   published with zstd layers and without the duplicate Hungarian alignment weights (§5.1).
   The architect's next Runpod run verifies it.
-- **M9** (planned in `plans/s3-compat.md`; requirements "Architecture and code quality", S3
-  compatibility): storage on S3-compatible services beyond Cloudflare R2 (B2, AWS S3 and
-  others), with R2 kept as the default. Today only R2 is built and tested: both sides sign
-  with the region `auto`, and the worker's result marker needs `If-None-Match: *`. Comes before
-  MCP. Open questions A30-A34.
-- **Several GPU types on Secure Cloud** (planned in `plans/secure-gpus.md`; waits on A35
-  and A37): candidate GPU types (RTX A5000, and RTX A4500 once the GPU memory gate passes),
+- **M9** (deferred, not to be built now, architect 2026-11-30; planned in
+  `plans/s3-compat.md`; requirements "Architecture and code quality", S3 compatibility):
+  storage on S3-compatible services beyond Cloudflare R2 (B2, AWS S3 and others), with R2 kept
+  as the default. Today only R2 is built and tested: both sides sign with the region `auto`,
+  and the worker's result marker needs `If-None-Match: *`. Comes before MCP. Open questions
+  A30-A34, deferred.
+- **Several GPU types on Secure Cloud** (planned in `plans/secure-gpus.md`; A35, A37): seven
+  candidate GPU types on Secure Cloud (RTX A4500, RTX A5000, RTX A4000, RTX 4000 Ada, RTX 3090,
+  RTX PRO 4500 Blackwell, RTX 4090; speed factors from `docs/gpus.md`), all selectable at once,
   chosen with checkboxes in the start dialog (cheapest per 100 h of audio first and always
-  checked), one create per checked candidate and then the queue, per-GPU estimates, and the
-  worker's GPU memory log.
-- **Community Cloud support** (planned in `plans/community-cloud.md`; waits on A38): Community
-  candidates after the Secure ones, without the backup volume and the queue, as an opt-in
-  setting; it first needs a pod without a long-lived bucket-wide R2 key.
+  checked), a confirmation when a checked GPU costs more than 30% above the cheapest per 100 h,
+  one create per checked candidate and then the queue, per-GPU estimates, and a pricing log in
+  the worker and the desktop (first).
+- **GPUs from the catalog** (future, after the above; `plans/secure-gpus.md` §11): every Secure
+  GPU type read from Runpod's catalog and listed in the start dialog with its availability,
+  instead of the seven fixed candidates.
+- **Community Cloud support** (deferred, not built: Secure Cloud only, A38; planned in
+  `plans/community-cloud.md`): Community candidates after the Secure ones, without the backup
+  volume and the queue, as an opt-in setting; it first needs a pod without a long-lived
+  bucket-wide R2 key.
 - **Out of scope**: MCP (only on the architect's explicit request; after M9); the requests
   would be reused.

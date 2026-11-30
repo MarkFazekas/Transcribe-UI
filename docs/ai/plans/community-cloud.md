@@ -1,5 +1,10 @@
 # Plan: Community Cloud support
 
+**Deferred, not built.** The architect decided on Secure Cloud only (A38,
+`docs/human/requirements.md` "Cloud GPU types and Community Cloud", 2026-11-30). This plan is
+kept for a later decision. Its examples use the RTX A5000 and A4500; the Secure candidates are
+the seven of `plans/secure-gpus.md` §2.
+
 One of the architect's three plans (`docs/human/requirements.md` "Cloud GPU types and Community
 Cloud"; the others are general S3 compatibility and `plans/secure-gpus.md`). Today every pod is
 created on Secure Cloud (`runs/constants.py` `POD_CLOUD`) with the backup Global Volume mounted
@@ -11,8 +16,7 @@ The design it builds on: `architecture.md` §3.7 (launch, cloud setup, backup vo
 §12 (storage, cloud tiers) and `plans/secure-gpus.md` (the ordered candidate sequence this plan
 extends).
 
-Open question: A38 (`questions-for-architect.md`). Nothing in this plan starts anything on
-Runpod.
+Nothing in this plan starts anything on Runpod.
 
 ## 1. What differs on Community Cloud
 
@@ -129,13 +133,13 @@ Runpod.
 - **C4 Verification** (an approved run): that a Community create with `mounts.global` is
   refused, and a full run on a Community pod.
 
-Order: C0 first; C1 and C2 in parallel after `plans/secure-gpus.md` A2; then C3; then C4.
+Order: C0 first; C1 and C2 in parallel after `plans/secure-gpus.md` A3; then C3; then C4.
 
 ## 7. Recommendation
 
-- Not now (A38). The saving is small in absolute terms. Until C0 exists, Community Cloud would
-  put a read-write key to the whole bucket on third-party hosts, and it gives up the backup and
-  the unattended wait.
+- Not now (the architect chose Secure Cloud only, A38). The saving is small in absolute terms.
+  Until C0 exists, Community Cloud would put a read-write key to the whole bucket on
+  third-party hosts, and it gives up the backup and the unattended wait.
 - Build it when both hold:
   - the pod holds no long-lived bucket-wide key (C0);
   - the Secure candidates (`plans/secure-gpus.md`) still leave long waits, seen in the runs'

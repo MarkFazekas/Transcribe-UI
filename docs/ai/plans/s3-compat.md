@@ -1,5 +1,8 @@
 # M9 plan: general S3-compatible storage
 
+**Deferred, not to be built now** (architect, 2026-11-30: requirements "Architecture and code
+quality"; A30-A34 stay open and deferred).
+
 Milestone M9 of `architecture.md` §10: the app works with S3-compatible object storage in
 general, not only Cloudflare R2. It serves `docs/human/requirements.md` "Architecture and code
 quality" (S3 compatibility, 2026-11-29; "General S3 compatibility should be designed",

@@ -359,6 +359,8 @@ After the first long run (run `01M8JAJHZPJ0EQJKZT9C1CCH30`, 2026-11-29) *(archit
   kompatibilitás S3 általános kompatibilitás?" Translation: "OK, then Backblaze B2
   compatibility, general S3 compatibility?" Then, original: "S3 általános kompatibilitás legyen
   letervezve." Translation: "General S3 compatibility should be designed."
+- Deferred *(architect, 2026-11-30, on A29-A34)*: "A29-34: Most nem foglalkozunk vele, S3-at
+  se csináljuk meg." = "A29–34: we are not dealing with them now; we don't build S3 either."
 - Tests for both the backend and the deployed app: few unit tests, mostly regression and flow
   tests.
 - Managed with uv, as one workspace (`packages/contracts`, `apps/desktop`, `apps/worker`);
@@ -636,6 +638,34 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
   checkboxes; the cheapest should be at the top and always selected, and next to each it should
   say how much transcribing 100 hours of audio costs on average, and the estimated total cost
   too."
+
+*(architect, 2026-11-30, answering A35 and A38)*
+
+- The list the answer refers to ("the list above"): Claude's chat list of Secure Cloud prices
+  from the catalog of 2026-11-30, ordered by the estimated cost per 100 h of audio (price ×
+  (7 min start-up + 180 min / speed factor); speed factor relative to the RTX A5000, measured
+  only on the A5000, the others estimated, the RTX PRO 4500's very uncertain). Its top 7:
+  1. RTX A5000, 24 GB, $0.27/h, 1.0 (measured), about $0.84;
+  2. RTX A4500, 20 GB, $0.25/h, about 0.85, about $0.91;
+  3. RTX 4000 Ada, 20 GB, $0.28/h, about 0.75, about $1.15;
+  4. RTX A4000, 16 GB, $0.25/h, about 0.65, about $1.18;
+  5. RTX PRO 4500 (Blackwell), 32 GB, $0.72/h, about 1.7, about $1.35;
+  6. RTX 4090, 24 GB, $0.89/h, about 2.1, about $1.38;
+  7. RTX 3090, 24 GB, $0.50/h, about 1.1, about $1.42.
+- "Secure cloud legyen, a fenti listában szereplő top 6 kerüljön be az app-ba, később
+  followup, hogy apiról lekérje az összeset és dinamikusan listázza elérhetőséggel együtt, 30%
+  feletti költség többletű kijelölésnél kérdezzen vissza. Logba gyűjtsünk információt ami
+  alapján pontosítani tudjuk az árazást." = "It should be Secure Cloud; the top 6 of the list
+  above should go into the app; later a follow-up so that it fetches all of them from the API
+  and lists them dynamically together with availability; when a selection has more than 30%
+  extra cost, it should ask back. Let's collect information in the log on the basis of which
+  we can refine the pricing."
+- "A top 7 kerüljön be akkor ne a top 6" = "Then the top 7 should go in, not the top 6."
+
+*(architect, 2026-11-30, answering A37)*
+
+- "A37 4GB Vram-ot használt munka közben. Nem figyelted? Mind azonnal választható." = "A37: it
+  used 4 GB of VRAM during the work. Didn't you watch it? All are selectable immediately."
 
 ## Name
 
