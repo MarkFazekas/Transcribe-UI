@@ -22,7 +22,8 @@ Each step's answer:
   found is adopted; otherwise the run stays `launching` for `refresh_status` and `reconcile_cloud`
   to resolve (`runs/settling.py`);
 - a cancel before a step's attempt (the client checks the token before every attempt) ends the
-  run `launch_failed`: only refusals came before, so nothing exists.
+  run `launch_failed`: only refusals came before, so nothing exists. A step cancelled during the
+  client's retries is kept with the refusal it retried last (a 429).
 
 The budget starts just before the lease write: no step starts more than
 `LAUNCH_SEQUENCE_BUDGET_S` after it, no immediate step more than `IMMEDIATE_STEPS_BUDGET_S`. A step
@@ -96,9 +97,10 @@ def _request_step(launching: Launching, run: NewRun, walk: LaunchWalk, step: Ste
     option = walk.option(step)
     planned = LaunchStep.plan(run.run_id, walk.attempts, option, queued=step.last)
     body = StepBody(launching, run, walk, step, planned)
-    sent = _send(launching, body, partial(_record_sending, launching, planned))
+    sent = _send(launching, body, planned)
     now = launching.clock.now()
-    status = answer_status(sent)
+    # A cancel during the client's retries keeps the refusal it retried last (None before any attempt).
+    status = planned.retried_status if isinstance(sent, CancelledError) else answer_status(sent)
     walk.attempts = planned.attempts(status)
     recorded: dict[str, object] = {"launch_attempts": walk.attempts}
     if planned.sent:
@@ -189,9 +191,11 @@ class StepBody:
         return create_body(self.run, self.launching.setup, option, queued=queued)
 
 
-def _send(launching: Launching, body: BodyOf, before_attempt: Callable[[], None]) -> Sent:
+def _send(launching: Launching, body: BodyOf, step: LaunchStep) -> Sent:
+    """Send the step's request (the client retries a 429 or a failed connection); return its outcome."""
+    before_attempt = partial(_record_sending, launching, step)
     try:
-        return launching.pods.create(body, before_attempt)
+        return launching.pods.create(body, before_attempt, step.retrying)
     except (RunpodApiError, CancelledError) as error:
         return error
 

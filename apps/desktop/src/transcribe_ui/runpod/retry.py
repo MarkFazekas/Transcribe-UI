@@ -40,6 +40,8 @@ class Retry:
 
     delay_s: float
     reason: str
+    # The HTTP status that asked for it (None: a failure without an answer).
+    status: int | None = None
 
 
 def backoff(attempt: int) -> float:
@@ -113,12 +115,12 @@ def judge_response(
         return None
     reason = f"HTTP {status}"
     if status == HTTP_TOO_MANY_REQUESTS and not last:
-        return Retry(retry_after(response, attempt, now), reason)
+        return Retry(retry_after(response, attempt, now), reason, status)
     server_error = status >= HTTP_SERVER_ERROR
     if call.creates and (server_error or status < HTTP_CLIENT_ERROR):
         msg = f"{call.label}: {reason}; it may have taken effect"
         raise AmbiguousCreateError(msg, status=status, scope=call.scope)
     if server_error and not last:
-        return Retry(backoff(attempt), reason)
+        return Retry(backoff(attempt), reason, status)
     msg = f"{call.label}: {reason}"
     raise RunpodApiError(msg, status=status, scope=call.scope)

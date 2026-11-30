@@ -94,7 +94,7 @@ def test_unknown_ids_are_dropped_without_database(tmp_path: Path) -> None:
 
 
 def test_speed_factor_of_the_run(ready: RunsWorld) -> None:
-    """The pod's GPU, else the step that created the pod or queued pod, else the first checked, else 1."""
+    """The pod's GPU, else the step that created (or may have created) the pod or queued pod, else the first checked, else 1."""
     run = ok_as(launch_on(ready, (A5000,)), LaunchWorkerResponse).run
     payload = run_row(ready, run.run_id)[1]
     gpus = GPU_CANDIDATES
@@ -112,6 +112,11 @@ def test_speed_factor_of_the_run(ready: RunsWorld) -> None:
     )
     unread = payload.model_copy(update={"gpu_type_id": None, "launch_attempts": (created,)})
     assert unread.speed_factor(gpus) == SPEEDS[A5000]
+    # The cheapest refused access, the answer of the queued A5000 lost: the lookup adopted its pod.
+    forbidden = created.model_copy(update={"gpu_type_id": A4500, "http_status": 403, "queued": False})
+    lost = created.model_copy(update={"http_status": None})
+    adopted = unread.model_copy(update={"launch_attempts": (forbidden, lost), "gpu_candidates": (A4500, A5000)})
+    assert adopted.speed_factor(gpus) == SPEEDS[A5000]
     first = unread.model_copy(update={"launch_attempts": (), "gpu_candidates": (A4000, A4500)})
     assert first.speed_factor(gpus) == SPEEDS[A4000]
     older = first.model_copy(update={"gpu_candidates": ()})

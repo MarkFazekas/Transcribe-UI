@@ -2079,6 +2079,14 @@ msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
 msgid ""
+"Runpod did not create the cloud machine: none was free, or Runpod did not"
+" accept the request. Nothing was started; try again later."
+msgstr ""
+"A Runpod nem hozta létre a felhőgépet: nem volt szabad gép, vagy a Runpod"
+" nem fogadta el a kérést. Semmi sem indult el; próbálja újra később."
+
+#: src/transcribe_ui/i18n/error_texts.py
+msgid ""
 "Runpod did not create the cloud machine; nothing was started. Check the "
 "Runpod account, then try again."
 msgstr ""

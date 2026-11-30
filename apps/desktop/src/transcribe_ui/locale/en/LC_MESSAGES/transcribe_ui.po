@@ -1959,6 +1959,12 @@ msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
 msgid ""
+"Runpod did not create the cloud machine: none was free, or Runpod did not"
+" accept the request. Nothing was started; try again later."
+msgstr ""
+
+#: src/transcribe_ui/i18n/error_texts.py
+msgid ""
 "Runpod did not create the cloud machine; nothing was started. Check the "
 "Runpod account, then try again."
 msgstr ""
