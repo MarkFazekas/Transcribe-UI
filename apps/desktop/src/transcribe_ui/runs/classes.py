@@ -25,6 +25,8 @@ type RunpodKind = Literal["pod", "queued_pod"]
 type UnreadableReason = Literal["not_a_manifest", "unsupported_schema", "invalid"]
 # Where the price per hour of the estimate comes from: the Runpod catalog, or the built-in fallback.
 type PriceSource = Literal["catalog", "fallback"]
+# Where a GPU's speed factor comes from: the app's own runs, the article of Runpod, or derived from similar GPUs.
+type SpeedSource = Literal["measured", "article", "derived"]
 # Id of a Runpod pod or queued pod as the requests accept it.
 type RunpodId = Annotated[str, StringConstraints(pattern=RUNPOD_ID_PATTERN)]
 # Why a run ended (`refresh_status`): its pod went away after the worker reported `finished` or

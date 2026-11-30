@@ -20,6 +20,7 @@ from transcribe_ui.runs.constants import (
     LAUNCH_SETTLE_S,
 )
 from transcribe_ui.runs.errors import LaunchUnresolvedError, runpod_call
+from transcribe_ui.runs.pricing import switched_pod
 from transcribe_ui.runs.records import PayloadChanges, load_run, payload_of, read_run, update_run
 from transcribe_ui.runs.responses import RunInfo
 from transcribe_ui.state.models import RunStatus
@@ -70,8 +71,21 @@ def queue_pod(listed: Listed, queued_pod_id: str | None, excluding: frozenset[st
 
 
 def deployed_pod_changes(entry: QueuedPod) -> dict[str, object]:
-    """Return the payload fields that make a run follow the pod its queued pod names (not seen yet)."""
-    return {"pod_id": entry.pod_id, "pod_seen": False, "pod_deployed_at": entry.resolved_at}
+    """Return the payload fields that make a run follow the pod its queued pod names (not seen yet).
+
+    The machine's facts recorded for an earlier pod are dropped (`runs/pricing.py` `switched_pod`).
+    """
+    followed = {"pod_id": entry.pod_id, "pod_seen": False, "pod_deployed_at": entry.resolved_at}
+    return {**followed, **switched_pod(None)}
+
+
+def other_pod_changes(pod: Pod) -> dict[str, object]:
+    """Return the payload fields that make a run follow another live pod under its name (seen now).
+
+    The machine's facts are that pod's, none of the earlier one's (`runs/pricing.py` `switched_pod`).
+    """
+    followed = {"pod_id": pod.pod_id, "pod_seen": True, "pod_status": pod.status}
+    return {**followed, **switched_pod(pod)}
 
 
 def queue_waiting(listed: Listed, queued_pod_id: str | None) -> bool:

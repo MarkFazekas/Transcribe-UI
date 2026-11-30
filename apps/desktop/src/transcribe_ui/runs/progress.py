@@ -157,6 +157,7 @@ def _progress(
         elapsed_s=elapsed,
         price_per_hour_usd=price,
         cost_so_far_usd=cost_usd(elapsed, price),
+        gpu_name=payload.gpu_name(),
         refreshed_at=payload.refreshed_at,
         elapsed_until=None if elapsed is None else until,
         ended_at=payload.ended_at,

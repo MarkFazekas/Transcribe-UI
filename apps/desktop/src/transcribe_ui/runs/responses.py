@@ -192,6 +192,9 @@ class RunProgress(FrozenModel):
     elapsed_s: NonNegativeFloat | None
     price_per_hour_usd: NonNegativeFloat | None
     cost_so_far_usd: NonNegativeFloat | None
+    # The display name of the GPU the run's pod got (the GPU type id when the app has no name for
+    # it); None until a pod read carried it.
+    gpu_name: str | None = None
     # When `refresh_status` last followed the run (None before the first refresh).
     refreshed_at: AwareDatetime | None = None
     # What elapsed time and cost are measured to: `ended_at`, else `refreshed_at`.

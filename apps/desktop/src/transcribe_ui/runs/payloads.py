@@ -1,10 +1,19 @@
 """Pydantic payload of the `runs` rows (the JSON column of `state/models.py`)."""
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, NonNegativeFloat, NonNegativeInt, PositiveInt
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    NonNegativeFloat,
+    NonNegativeInt,
+    PositiveFloat,
+    PositiveInt,
+)
 
 from transcribe_contracts.classes import RunStatus as WorkerStatus
 from transcribe_ui.api.base import FrozenModel
 from transcribe_ui.runs.classes import CostEstimate, EndReason, ProgressFraction
+from transcribe_ui.runs.constants import GPU_NAME, GPU_TYPE_ID
 from transcribe_ui.runs.stopping import KnownPod
 
 
@@ -37,6 +46,29 @@ class StoredWorkerReport(BaseModel):
     done_jobs: int = 0
     total_jobs: int = 0
     error: str | None = None
+
+
+class LaunchAttempt(BaseModel):
+    """One pod request of the launch, as the pricing log keeps it (plans/secure-gpus.md §8).
+
+    Plain stored fields, unknown keys ignored, so a later change of the launch does not make
+    stored runs unreadable.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    # The GPU type the request asked for (Runpod catalog id).
+    gpu_type_id: str
+    # The price per hour the plan used for it (USD) and where that price came from (`PriceSource`;
+    # a plain text here, so a source a later version adds never makes a stored run unreadable).
+    price_per_hour_usd: NonNegativeFloat
+    price_source: str
+    # The speed factor the plan used for it (relative to the A5000) and where it came from
+    # (`SpeedSource`, kept as a plain text for the same reason).
+    speed_factor: PositiveFloat
+    speed_source: str
+    # The HTTP status Runpod answered (None without an answer: a timeout, a lost connection or a cancel).
+    http_status: int | None = None
 
 
 class RunPayload(FrozenModel):
@@ -95,6 +127,24 @@ class RunPayload(FrozenModel):
     # The pod's price (USD per hour) and status as last read.
     price_per_hour_usd: NonNegativeFloat | None = None
     pod_status: str | None = None
+    # What the pod reads tell about the machine (plans/secure-gpus.md §8), each from the first
+    # read of the run's pod that carries it: the GPU type (`gpu.id`), the host's CUDA version,
+    # the data center and the price Runpod bills (`cost`, USD per hour). None until a read
+    # carried it; cleared when the run follows another pod.
+    gpu_type_id: str | None = None
+    cuda_version: str | None = None
+    data_center_id: str | None = None
+    pod_price_per_hour_usd: NonNegativeFloat | None = None
+    # Reads by id (`GET /pods/{id}`) for the host facts the `RUNNING` list item lacked, at most
+    # `POD_FACT_READS_MAX` (each read counts, failed or not).
+    pod_fact_reads: NonNegativeInt = 0
+    # The refresh before the one that first read the pod `RUNNING` (None: that was the first): the
+    # pod started running between the two, so it bounds how approximate `first_running_at` is.
+    refreshed_before_running_at: AwareDatetime | None = None
+    # Whether the run's pricing summary was logged (once per run, at its collection).
+    pricing_logged: bool = False
+    # The launch's pod requests, in order, with the price and speed the plan used for each.
+    launch_attempts: tuple[LaunchAttempt, ...] = ()
     # When `refresh_status` (or the deadline stop) saw the run end, and why.
     ended_at: AwareDatetime | None = None
     end_reason: EndReason | None = None
@@ -121,6 +171,12 @@ class RunPayload(FrozenModel):
     estimated_finish_at: AwareDatetime | None = None
     # The remaining time follows the worker's measured pace; False: the typical pace before the first result.
     remaining_measured: bool = False
+
+    def gpu_name(self) -> str | None:
+        """Return the display name of the GPU the pod reports (its type id when the app has no name for it)."""
+        if self.gpu_type_id == GPU_TYPE_ID:
+            return GPU_NAME
+        return self.gpu_type_id
 
     def known_pod(self) -> KnownPod | None:
         """Return the run's pod with what is known of its sightings (None without a pod id).

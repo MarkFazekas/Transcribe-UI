@@ -2627,7 +2627,12 @@ database):
   expired or failed, the run then `cancelled` or `failed`); otherwise, and when that lookup
   fails or is cancelled, the answer is a success with `outcome` `unconfirmed` and the run stays
   `launching`. `sending_at` is written before each attempt of the POST and `posted_at` after it
-  ended, so a crash during the request leaves a time no earlier than the last send.
+  ended, so a crash during the request leaves a time no earlier than the last send. A request
+  that was sent is kept in the payload's `launch_attempts` (the GPU type, the plan's price and
+  its source, the speed factor and its source, Runpod's HTTP status) in the same write as its
+  outcome (the pod or queued-pod id, or the end), so nothing between the answer and that write
+  can lose a pod; it is then logged as a `launch step:` line. A pod answer records the
+  machine's facts it carries ("Pricing log" below).
 - **Resolving a `launching` run** (`runs/settling.py` `resolve_launching`; used by
   `reconcile_cloud`, `cancel_worker`, `refresh_status` and the launch's own lookup): a pod in
   the pod list with the run's name (a live one before a terminated one) is
@@ -2778,8 +2783,13 @@ database):
      `LAUNCH_LOOKUP_GAP_S` apart (the first recorded in `first_empty_lookup_at`, which a later
      sighting of the queued pod clears), as for a `launching` run. A run with a pod id follows that pod (listed, else read by
      id): a read is a sighting (`pod_seen`) and records the status, the price (`cost`, USD/h),
-     the creation time (`createdAt`, else now) and the first `RUNNING` read
-     (`first_running_at`). The pod is gone when it reads `TERMINATED`, or is missing (404) and
+     the creation time (`createdAt`, else now), the first `RUNNING` read
+     (`first_running_at`, with the refresh before it, `refreshed_before_running_at`) and the
+     machine's facts not recorded yet ("Pricing log" below). A list item may lack the host's
+     facts, so a `running` run whose `RUNNING` listed pod lacks the GPU type, the CUDA version
+     or the data center, with none recorded, reads the pod by id, at most `POD_FACT_READS_MAX`
+     (3) times (`pod_fact_reads`; each read counts, failed, 404 or not; a failed read is
+     logged and never fails the refresh). The pod is gone when it reads `TERMINATED`, or is missing (404) and
      `KnownPod.gone_when_missing` holds (seen, or `DEPLOY_SETTLE_S` after its deploy: the queued
      pod's `resolvedAt`, else `pod_recorded_at`, which `update_run` sets when the run first
      records a pod id); a missing pod never seen stays followed. `EXITED` and `ERROR` pods still exist and are followed until
@@ -2840,6 +2850,9 @@ database):
      run are removed before the next write; these removals are best effort (logged), so a
      handle another program holds never blocks a collection. A log collected again goes to `worker-<run_id>-<n>.log` with the next free n from
      2, and a log already kept with the same bytes (a retried collection) is not written again.
+     After the log, a run that had a pod logs its `pricing summary:` line ("Pricing log"
+     below), once: `pricing_logged` is recorded before anything is deleted, so neither a
+     retried collection nor a straggler's later one logs it again.
      An R2 or file error is logged and retried at the next refresh, without failing the
      request. A straggler pod or queued pod carrying the run's name may still write these
      objects, so collection waits while one is live in the lists read in step 1
@@ -2872,6 +2885,8 @@ database):
   `refreshed_at`, never the moment of the request; at its price; a display estimate), with
   `pod_created_at` and `price_per_hour_usd`, so a frontend counts a run that is not final on to
   its own clock by the same rule (`runs/elapsed.py` `elapsed_at`; the GUI each second, M8.8),
+  `gpu_name` (the display name of the GPU type the pod reports, the type id when the app has no
+  name for it; None until a pod read carried it),
   `ended_at`, `end_reason`, `stop_error`, the kept `worker_log` path, three progress fields
   below, and once final `downloadable_batches`: its covered batches of this computer whose
   subtitles can be downloaded now, `plan_download` allowed and `subtitles_ready`, by the batch
@@ -2884,6 +2899,46 @@ database):
   `cancel_queued_pod` when they end a local run, record `ended_at` and the end reason
   (`cancelled`, or the worker's own end) too, so its time and cost stop at the stop; every final
   run has `ended_at` and an end reason.
+- **Pricing log** (`runs/pricing.py`, `pricing_summary.py`; plans/secure-gpus.md §8): what
+  refines the prices, the speed factors and the start-up figure, in the desktop log (INFO) and
+  the run payload; log only, it changes nothing a run does. The lines are `key=value` pairs (a
+  value with white space, a quote, `=` or a backslash quoted; an unknown one `unknown`) and hold
+  no secret (a pod's `env` is never parsed).
+  - The machine's facts: the pod parser reads `gpu.id`, `cudaVersion`, `dataCenterId` and
+    `cost` (each lenient: a value of another shape reads as missing, so it never fails a list).
+    The payload records `gpu_type_id`, `cuda_version`, `data_center_id` and
+    `pod_price_per_hour_usd` (the price Runpod bills, USD/h), each from the first pod read that
+    carries it: a create's `201` answer, a list item, or a read by id (`GET /v2/pods/{id}`
+    carries them, `research/runpod.md` §12; whether the list items do is not verified). Every
+    later read fills the ones still missing, and never overwrites one ("Monitoring" step 1). A
+    run that follows another pod under its name (a straggler, a queued pod's later pod) drops the
+    old pod's facts and starts over (`settling.other_pod_changes`, `deployed_pod_changes`).
+  - Each pod request of the launch that was sent (a cancel before any attempt keeps and logs
+    none): one `launch step:` line with the `run_id`, `step` (from 1),
+    `gpu` (the type id), the `price` the plan used and its `price_source`, the `speed_factor`
+    and its `speed_source` (relative to the RTX A5000; `measured`, `article` or `derived`), the
+    cost of 100 h of audio there (`per_100h_usd`: price × (`EXPECTED_STARTUP_S` + 100 h ×
+    `EXPECTED_REAL_TIME_FACTOR` / speed factor)) and the `http_status` (`201` for a pod, `202`
+    for a queued pod, a refusal's or ambiguous failure's own, `unknown` without an answer). The
+    payload keeps the same per request in `launch_attempts` (its sources as plain texts, so a
+    source a later version adds never makes a stored run unreadable). Today the launch sends one
+    request for the one GPU type.
+  - When a run that had a pod is collected ("Monitoring" step 4; with or without a worker log),
+    one `pricing summary:` line, once per run (`pricing_logged`): `run_id`, `gpu`, `dc`,
+    `cuda`, `plan_price` and `price_source` (of the launch step whose GPU the pod reports, else
+    the last; the estimate's for a run launched before the steps were kept), `pod_price`,
+    `startup_approx_s` (`pod_created_at` → `first_running_at`, the first refresh that read
+    `RUNNING`, so approximate), `refresh_gap_s` (by how much: from the later of the pod's
+    creation and the refresh before that read, to the read), `pod_s` (created → ended),
+    `cost_usd` (`pod_s` at the pod's price, 4 decimals), `jobs` and `audio_s` (the run's jobs
+    with an `ok` or `no_speech` result that this database knows; the audio not weighted),
+    `unknown_batches` (covered batches of another computer, whose results are not known here),
+    `wall_pace` (that audio over first running → end, so start-up and gaps included; `unknown`
+    with `unknown_batches`), `speed_factor` (the plan's) and `worker_log` (the kept file;
+    `unknown` when the worker wrote none). A run without a pod logs none. Building it is best
+    effort: a failure is logged as a warning and never fails the collection. The worker logs its
+    own `pricing summary:` line with the same `run_id` (§5.3), so a grep over the log folder
+    joins a run's two sides.
 - **Run list** (`runs/listing.py`; request `list_runs`, field `limit` 1-1000, default 20; DB
   only: no lock, no Runpod or R2 call): the latest runs, newest first, as the same stored
   `RunProgress`, so the cloud page shows the last run's outcome, end reason, worker report and

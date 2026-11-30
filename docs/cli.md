@@ -1524,8 +1524,9 @@ read).
   follows the typical pace, a rough estimate, and `remaining_measured` is `false`; afterwards it
   follows the worker's measured pace). The elapsed time (`elapsed_s`) and the cost so far (`cost_so_far_usd`)
   count from the machine's creation (`pod_created_at`) at its `price_per_hour_usd` up to
-  `elapsed_until`: the run's end, else this refresh. The response is a snapshot: it does not count
-  on afterwards (the window counts a run that is not final on each second from `pod_created_at`
+  `elapsed_until`: the run's end, else this refresh. `gpu_name` is the GPU the machine got (its
+  display name, such as `RTX A5000`; `null` until Runpod reported it). The response is a
+  snapshot: it does not count on afterwards (the window counts a run that is not final on each second from `pod_created_at`
   by the same rule; a script can do the same). A final run shows nothing live: `pod_status` is
   `null`, the worker has no `current` job, and a worker that had not reported its end shows the
   state `stopped`; `downloadable_batches` lists the run's jobs whose subtitles can be
@@ -1556,6 +1557,7 @@ read).
       "elapsed_s": 1260.0,
       "price_per_hour_usd": 0.27,
       "cost_so_far_usd": 0.09,
+      "gpu_name": "RTX A5000",
       "elapsed_until": "2026-11-28T12:21:00Z",
       "ended_at": "2026-11-28T12:21:00Z",
       "end_reason": "worker_finished",

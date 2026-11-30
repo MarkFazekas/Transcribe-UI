@@ -107,7 +107,9 @@ def test_cancel_before_pod_request_is_launch_failed(ready: RunsWorld) -> None:
     """Cancelled once the run is recorded: no POST is sent and the run is `launch_failed`."""
     code = _launch_with(ready, CancelWhen(lambda: bool(run_ids(ready))))
     assert (code, posts(ready), run_status(ready, run_ids(ready)[0])) == (ERROR_CANCELLED, 0, "launch_failed")
-    assert run_row(ready, run_ids(ready)[0])[1].end_reason == "launch_failed"
+    payload = run_row(ready, run_ids(ready)[0])[1]
+    # Nothing was sent: no launch step is kept (nor logged).
+    assert (payload.end_reason, payload.launch_attempts) == ("launch_failed", ())
 
 
 def test_cancel_during_the_lookup_stays_unconfirmed(ready: RunsWorld) -> None:

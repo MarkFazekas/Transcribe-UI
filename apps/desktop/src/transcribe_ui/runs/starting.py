@@ -57,9 +57,9 @@ def start_run(context: RequestContext, starting: Starting, run: NewRun, body: Cr
         concurrent = concurrent_leases(starting.store, run_id, ports.clock.now())
     except StorageError:
         # An ambiguous failure may have stored the lease: the run's ending deletes it (`runs/lease_release.py`).
-        end_launch_failed(ports.state, run_id, ports.clock.now(), posted=False)
+        end_launch_failed(ports.state, run_id, ports.clock.now())
         raise
     if concurrent:
-        end_launch_failed(ports.state, run_id, ports.clock.now(), posted=False)
+        end_launch_failed(ports.state, run_id, ports.clock.now())
         raise RunActiveError(lease_sources(concurrent))
     return request_pod(ports.state, starting.pods, run, body, ports.clock)

@@ -36,6 +36,7 @@
         "elapsed_s": 1260.0,
         "price_per_hour_usd": 0.27,
         "cost_so_far_usd": 0.09,
+        "gpu_name": "RTX A5000",
         "refreshed_at": "2026-11-27T12:21:00Z",
         "elapsed_until": "2026-11-27T12:21:00Z",
         "ended_at": "2026-11-27T12:21:00Z",

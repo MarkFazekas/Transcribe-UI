@@ -54,6 +54,8 @@ CURSOR_PARAMETER: Final = "cursor"
 # Query parameter of the page size.
 LIMIT_PARAMETER: Final = "limit"
 
+# HTTP status: a create answered with the pod it made.
+HTTP_CREATED: Final = 201
 # HTTP status: a create with `queue` answered with a queued pod (no capacity yet).
 HTTP_ACCEPTED: Final = 202
 # HTTP status: not found (a single object: it does not exist or is gone).
