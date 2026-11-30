@@ -2168,12 +2168,13 @@ download requests below wire it to the batches):
   and a reserved device name (`CON`, `PRN`, `AUX`, `NUL`, `COM0`-`COM9`, `LPT0`-`LPT9`, the
   superscript-digit forms, `CONIN$`, `CONOUT$`; also with an extension) gets `_` after its base
   (`CON_.hu.srt`). Name length is counted as the file system does: UTF-8 bytes on POSIX, UTF-16
-  units on Windows. The limits leave room for the tail `.<token>.tmp` (`TEMP_TAIL_LENGTH`, 11
-  ASCII characters) of the temp file the subtitle is first written to (`run_download`): a name
-  over 255 with it is `name_too_long`; on Windows a temp file path over 259
+  units on Windows. A name over 255 is `name_too_long`; on Windows a target path over 259
   UTF-16 units (MAX_PATH) or a target folder path over 247 (the 248 that folder creation
   allows, minus the NUL) is `path_too_long`, since long paths may fail on a system without
-  long-path support. These name errors are reported for every job, whatever its outcome.
+  long-path support. The limits count only the target: the temp file the subtitle is first
+  written to (`~<token>.tmp`, `TEMP_NAME_LENGTH` 11 ASCII characters, below) fits whenever the
+  folder does (247 + 1 + 11 = 259). These name errors are reported for every job, whatever its
+  outcome.
 - Outcomes: `pending` → `not_finished` (requirements "Subtitle download options"), `failed` → `skip_failed`, `empty` →
   `skip_empty` unless `include_empty`; next to the media a missing original folder gives
   `skip_folder_missing` for that file while the others are placed (requirements "Subtitle download options"); an
@@ -2247,10 +2248,11 @@ database):
   out with the outcome as carried out, the failures, and counts the files written, the skips and
   the jobs not finished; progress: one `download` event per job with its target.
 - **Writing a file** (`writer.py`). The bytes go to a new temp file next to the target,
-  `<name>.<token>.tmp` with 6 random hex characters, opened with `O_CREAT | O_EXCL` plus
+  `~<token>.tmp` with 6 random lowercase hex characters (a short fixed-length name, so a target
+  that fits MAX_PATH never fails on its temp file's path), opened with `O_CREAT | O_EXCL` plus
   `O_NOFOLLOW` (POSIX) and `O_BINARY` (Windows), so a planted link or hard link at that name is
-  never written through (the job fails instead) and two downloads of one target never share a
-  temp file; it is flushed to disk. A new file is moved without replacing anything: a hard link
+  never written through (the job fails instead) and two downloads never share a temp file; it is
+  flushed to disk. A new file is moved without replacing anything: a hard link
   plus removing the temp file on POSIX, `os.rename` on Windows; a target created in between makes
   the move fail and the job `skip_existing`. On a file system without hard links the target is
   checked and replaced (a target created in that moment is replaced: accepted). An overwrite uses
@@ -2261,8 +2263,9 @@ database):
 - **Interruptions.** A cancel, a failure or a kill keeps the outcomes recorded so far. Sending the
   request again plans anew: files placed before are existing targets (skipped unless overwriting,
   so their jobs get their outcome then). A temp file a hard kill left behind is removed by the
-  next write of the same target once it is 10 minutes old (`STALE_TEMP_S`; a younger one may be
-  another download's).
+  next write into the same folder once it is 10 minutes old (`STALE_TEMP_S`; a younger one may be
+  another download's): names matching `~` + 6 lowercase hex + `.tmp` (case-sensitively, also on
+  Windows), and the target's `<name>.<token>.tmp` that earlier versions wrote.
 - **Custom plan files.** `import_custom_plan` opens `plan_path` without waiting (`O_NONBLOCK`) and
   reads it only when it is a regular file (else `custom_plan_unreadable`, reason `not_a_file`: a
   FIFO would block under the batch lock), at most 32 MiB (reason `too_large`); a leading UTF-8

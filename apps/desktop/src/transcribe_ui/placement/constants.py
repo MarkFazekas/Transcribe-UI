@@ -25,13 +25,16 @@ WINDOWS_MAX_PATH_LENGTH: Final = 259
 # Longest folder path Windows creates (UTF-16 code units): 248 (MAX_PATH minus an 8.3 name)
 # minus the final NUL.
 WINDOWS_MAX_FOLDER_LENGTH: Final = 247
-# Suffix of the temp file a subtitle is written to before it is moved into place (`run_download`).
+# Prefix of the temp file a subtitle is written to before it is moved into place (`~<token>.tmp`).
+TEMP_PREFIX: Final = "~"
+# Suffix of that temp file (`run_download`).
 TEMP_SUFFIX: Final = ".tmp"
-# Hex characters of the random token that makes each temp file's name unique (`<name>.<token>.tmp`).
+# Lowercase hex characters of the random token that makes each temp file's name unique.
 TEMP_TOKEN_LENGTH: Final = 6
-# Characters a temp file adds to its target's name (`.<token>.tmp`, ASCII); name and path limits
-# keep room for them.
-TEMP_TAIL_LENGTH: Final = 1 + TEMP_TOKEN_LENGTH + len(TEMP_SUFFIX)
+# Length of a temp file's name (ASCII); a folder that fits WINDOWS_MAX_FOLDER_LENGTH fits it too.
+TEMP_NAME_LENGTH: Final = len(TEMP_PREFIX) + TEMP_TOKEN_LENGTH + len(TEMP_SUFFIX)
+# Glob of the temp files in a folder (matched case-sensitively, so only names this app makes).
+TEMP_GLOB: Final = f"{TEMP_PREFIX}{'[0-9a-f]' * TEMP_TOKEN_LENGTH}{TEMP_SUFFIX}"
 # Open flag of binary mode where the OS has one (Windows), else nothing.
 OPEN_BINARY: Final[int] = getattr(os, "O_BINARY", 0)
 # Open flag that refuses to follow a link at the path, where the OS has one (POSIX), else nothing.

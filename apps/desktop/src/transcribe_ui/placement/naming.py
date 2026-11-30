@@ -155,11 +155,14 @@ class TargetNames:
         return len(name.encode("utf-8", "surrogateescape"))
 
     def path_too_long(self, path: str) -> bool:
-        """Return whether Windows cannot write the file: its temp file's path over MAX_PATH, or its folder too long to create."""
+        """Return whether Windows cannot write the file: its path over MAX_PATH, or its folder too long to create.
+
+        The temp file it is first written to (`~<token>.tmp`) fits whenever the folder does.
+        """
         if not self.windows:
             return False
         folder = str(self.pure(path).parent)
-        too_long = self.length(path) + constants.TEMP_TAIL_LENGTH > constants.WINDOWS_MAX_PATH_LENGTH
+        too_long = self.length(path) > constants.WINDOWS_MAX_PATH_LENGTH
         return too_long or self.length(folder) > constants.WINDOWS_MAX_FOLDER_LENGTH
 
     def forbidden(self, character: str) -> bool:

@@ -144,11 +144,13 @@ def test_kill_between_temp_file_and_replace(world: RunsWorld, monkeypatch: pytes
         send(leg, request(RUN_DOWNLOAD, placement=MIRROR))
     monkeypatch.undo()
     assert (recorded(leg), (leg.root / FILM_TARGET).exists(), temp_files(leg.root)) == ([], False, [])
-    # A hard kill skips the cleanup and leaves the partial temp file behind; once stale it is removed.
-    leftover = leg.root / f"{FILM_TARGET}.0a1b2c.tmp"
-    leftover.write_bytes(b"partial")
+    # A hard kill skips the cleanup and leaves the partial temp file behind; once stale it is removed,
+    # as is one named the way earlier versions named it.
+    target = leg.root / FILM_TARGET
     stale = time.time() - STALE_TEMP_S - 1
-    os.utime(leftover, (stale, stale))
+    for leftover in (target.with_name("~0a1b2c.tmp"), target.with_name(f"{target.name}.0a1b2c.tmp")):
+        leftover.write_bytes(b"partial")
+        os.utime(leftover, (stale, stale))
     assert _mirror(leg) == expected_outcomes(podcast="place")
     assert ((leg.root / FILM_TARGET).read_bytes(), temp_files(leg.root)) == (SUBTITLE, [])
 

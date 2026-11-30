@@ -1,10 +1,11 @@
 """Writing files into place through a temp file in the target's folder (architecture §3.5).
 
 An interrupted write never leaves a partial target. The bytes go to a new temp file next to the
-target, `<name>.<token>.tmp` with a random token (the planner's name and path limits keep room for
-the tail), created exclusively and without following links, so a planted link or hard link at that
-name is never written through, and two downloads of one target never share a temp file. The file
-is flushed to disk and then moved:
+target, `~<token>.tmp` with a random token: a short fixed-length name, so its path fits Windows
+MAX_PATH whenever the target's folder fits its own limit, and the planner's limits count only the
+target. It is created exclusively and without following links, so a planted link or hard link at
+that name is never written through, and two downloads never share a temp file. The file is flushed
+to disk and then moved:
 
 - a new file without replacing anything: a hard link plus removing the temp file on POSIX,
   `os.rename` on Windows; an existing target makes the move fail, and the file is skipped as
@@ -14,11 +15,12 @@ is flushed to disk and then moved:
 
 On Windows a move refused for a sharing violation (an antivirus or an indexer holding the file) is
 retried for about 2 s. The folder is synced after the move on POSIX. A failed write removes its
-temp file; temp files of the target that a killed download left behind are removed once they are
-`STALE_TEMP_S` old.
+temp file; temp files in the target's folder that a killed download left behind (also the
+`<name>.<token>.tmp` of earlier versions) are removed once they are `STALE_TEMP_S` old.
 """
 
 import glob
+import itertools
 import os
 import secrets
 import stat
@@ -30,7 +32,15 @@ from functools import partial
 from pathlib import Path
 
 from transcribe_ui.placement.classes import PlacementOutcome
-from transcribe_ui.placement.constants import STALE_TEMP_S, TEMP_FLAGS, TEMP_MODE, TEMP_SUFFIX, TEMP_TOKEN_LENGTH
+from transcribe_ui.placement.constants import (
+    STALE_TEMP_S,
+    TEMP_FLAGS,
+    TEMP_GLOB,
+    TEMP_MODE,
+    TEMP_PREFIX,
+    TEMP_SUFFIX,
+    TEMP_TOKEN_LENGTH,
+)
 from transcribe_ui.state.files import sync_folder, with_sharing_retries
 
 
@@ -94,7 +104,7 @@ def _token() -> str:
 
 
 def _temp_path(target: Path) -> Path:
-    return target.with_name(f"{target.name}.{_token()}{TEMP_SUFFIX}")
+    return target.with_name(f"{TEMP_PREFIX}{_token()}{TEMP_SUFFIX}")
 
 
 def _staged(target: Path, body: bytes) -> Path:
@@ -163,8 +173,11 @@ def _exists(target: Path) -> bool:
 
 def _remove_stale_temps(target: Path) -> None:
     cutoff = time.time() - STALE_TEMP_S
-    pattern = f"{glob.escape(target.name)}.*{TEMP_SUFFIX}"
-    for leftover in target.parent.glob(pattern):
+    # Earlier versions named a temp file `<name>.<token>.tmp`.
+    earlier_pattern = f"{glob.escape(target.name)}.*{TEMP_SUFFIX}"
+    earlier = target.parent.glob(earlier_pattern)
+    current = target.parent.glob(TEMP_GLOB, case_sensitive=True)
+    for leftover in itertools.chain(current, earlier):
         with suppress(OSError):
             found = leftover.lstat()
             if stat.S_ISREG(found.st_mode) and found.st_mtime < cutoff:

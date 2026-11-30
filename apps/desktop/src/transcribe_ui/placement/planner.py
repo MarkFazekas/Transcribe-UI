@@ -35,7 +35,6 @@ from transcribe_ui.placement.constants import (
     ERROR_TARGET_UNREADABLE,
     FLAT_STRATEGIES,
     MAX_NAME_LENGTH,
-    TEMP_TAIL_LENGTH,
     WRITING_OUTCOMES,
 )
 from transcribe_ui.placement.drafts import Draft, Source, closest_levels, resolve_collisions, source_of
@@ -104,7 +103,7 @@ def target_outcome(
 
 
 def name_errors(target: str | None, job: PlacementJob, names: TargetNames) -> list[PlanError]:
-    """Return the problems of a target's name and path (its temp file's included), whatever the job's outcome.
+    """Return the problems of a target's name and path, whatever the job's outcome.
 
     Names are fixed per job (requirements "Subtitle download options"), so a name that cannot be written now cannot be written later either.
     """
@@ -112,8 +111,8 @@ def name_errors(target: str | None, job: PlacementJob, names: TargetNames) -> li
         return []
     errors: list[PlanError] = []
     name = names.pure(target).name
-    if names.length(name) + TEMP_TAIL_LENGTH > MAX_NAME_LENGTH:
-        message = f"the name {name!r} (with its temp file's tail while it is written) is longer than {MAX_NAME_LENGTH}"
+    if names.length(name) > MAX_NAME_LENGTH:
+        message = f"the name {name!r} is longer than {MAX_NAME_LENGTH}"
         limits: Details = {"name": name, "max_length": MAX_NAME_LENGTH}
         errors.append(job_error(ERROR_NAME_TOO_LONG, message, job, limits))
     if names.path_too_long(target):
