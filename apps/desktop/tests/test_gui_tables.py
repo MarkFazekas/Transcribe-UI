@@ -26,8 +26,6 @@ from support.tables import TABLE_HEIGHT, job_table, path
 from transcribe_ui.gui.constants import TABLE_MAX_ROWS
 from transcribe_ui.gui.download.widgets import stacked
 from transcribe_ui.gui.jobs.constants import FILE_COLUMN, PATH_COLUMN
-from transcribe_ui.gui.review.status import UploadView
-from transcribe_ui.gui.review.widgets import UploadBox
 from transcribe_ui.gui.tables import (
     NO_WRAP,
     ElidingDelegate,
@@ -37,6 +35,7 @@ from transcribe_ui.gui.tables import (
     row_table,
     size_columns,
 )
+from transcribe_ui.gui.upload.view import ProgressLine
 
 # A column of the job page that is not elided in the middle (the language).
 LANGUAGE_COLUMN = 2
@@ -47,7 +46,7 @@ LONG_NAME = "a very long name of a lecture recorded in the spring term" * 4
 # A mouse move with no button or modifier held.
 NO_BUTTONS = (Qt.MouseButton.NoButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
 # The current file's line of an upload, and its share sent.
-PART = "Current file: 5.2 MB of 10.5 MB sent"
+PART = "Uploading: 5.2 MB of 10.5 MB"
 HALF = 50
 
 
@@ -183,44 +182,29 @@ def test_an_empty_table_is_one_line_high(qtbot: QtBot) -> None:
     assert table.verticalScrollBar().maximum() > 0
 
 
-def _upload(*, running: bool, sending: bool) -> UploadView:
-    return UploadView(
-        state="Running",
-        running=running,
-        files="Files uploaded: 1 of 3",
-        part=PART if sending else "",
-        percent=HALF if sending else None,
-        can_cancel=running,
-        can_resume=not running,
-        resume_enabled=True,
-        blocked="",
-        error=None,
-    )
-
-
-def _upload_box(qtbot: QtBot) -> tuple[QWidget, UploadBox]:
-    """Return a shown window holding an upload box (both, so the window lives as long as the test)."""
+def _progress_line(qtbot: QtBot) -> tuple[QWidget, ProgressLine]:
+    """Return a shown window holding a progress line (both, so the window lives as long as the test)."""
     holder = QWidget()
     qtbot.addWidget(holder)
-    box = UploadBox((lambda: None, lambda: None, lambda: None), holder)
-    QVBoxLayout(holder).addWidget(box)
+    line = ProgressLine(holder)
+    QVBoxLayout(holder).addWidget(line)
     holder.show()
     qtbot.waitExposed(holder)
-    return holder, box
+    return holder, line
 
 
-def test_the_upload_box_keeps_its_height(qtbot: QtBot) -> None:
-    """While the upload runs, the current file's line and bar keep their space between two files."""
-    holder, box = _upload_box(qtbot)
-    box.show_upload(_upload(running=True, sending=True))
+def test_the_upload_lines_keep_their_height(qtbot: QtBot) -> None:
+    """While the upload runs, a phase line and its bar keep their space between two phases (step 3, T7)."""
+    holder, line = _progress_line(qtbot)
+    line.show_line(PART, (HALF, 2 * HALF), running=True)
     QApplication.processEvents()
-    sending = box.sizeHint().height()
-    box.show_upload(_upload(running=True, sending=False))
+    sending = holder.sizeHint().height()
+    line.show_line("", None, running=True)
     QApplication.processEvents()
-    assert (box.current.isHidden(), box.sizeHint().height(), holder.isVisible()) == (True, sending, True)
-    box.show_upload(_upload(running=False, sending=False))
+    assert (line.isHidden(), holder.sizeHint().height()) == (True, sending)
+    line.show_line("", None, running=False)
     QApplication.processEvents()
-    assert box.sizeHint().height() < sending
+    assert holder.sizeHint().height() < sending
 
 
 def _table_then_button(qtbot: QtBot) -> tuple[QWidget, RowTable, QPushButton]:

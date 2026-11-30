@@ -267,7 +267,7 @@ def test_a_file_that_needs_attention_is_listed(leg: Leg) -> None:
         (EPISODE, (), "The file is gone or cannot be read; restore it, or remove it from the job."),
     ]
     state = buttons(area.model)
-    assert (state.upload_shown, state.upload_enabled) == (True, False)
+    assert (state.upload_ready, state.upload_enabled) == (False, False)
     assert state.hint.startswith("Choose for the files that need attention")
     assert review_status(area.model) == "4 files in review; 1 needs attention."
 

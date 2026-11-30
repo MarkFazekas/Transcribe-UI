@@ -13,7 +13,6 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDialog,
     QDialogButtonBox,
     QFormLayout,
     QPushButton,
@@ -22,13 +21,13 @@ from PySide6.QtWidgets import (
 )
 
 from transcribe_ui.gui.accent import PrimaryButton
-from transcribe_ui.gui.cloud.constants import PLAN_ACTION_COLUMN, PLAN_STRETCH_COLUMN, TRANSCRIPTION_STAGE
+from transcribe_ui.gui.cloud.constants import PLAN_ACTION_COLUMN, PLAN_STRETCH_COLUMN
 from transcribe_ui.gui.cloud.plan_display import PlanBatchRow, PlanView
 from transcribe_ui.gui.cloud.sections import CheckBanner, OnFix
 from transcribe_ui.gui.cloud.start import StartModel
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.feedback import Fix
-from transcribe_ui.gui.steps.view import StepHeader
+from transcribe_ui.gui.fitting import FittedDialog
 from transcribe_ui.gui.tables import fill_table, keep_columns_shown, row_table, size_columns
 from transcribe_ui.i18n.catalog import tr
 
@@ -180,8 +179,11 @@ class StartOptions(QWidget):
         self._model.plan_again(test_mode=checked)
 
 
-class StartDialog(QDialog):
-    """Start transcription: what the cloud machine would do, for how much, and how long it may wait."""
+class StartDialog(FittedDialog):
+    """Start transcription: what the cloud machine would do, for how much, and how long it may wait.
+
+    As large as the plan asks (whole job names), within the screen (T12).
+    """
 
     def __init__(
         self,
@@ -230,8 +232,6 @@ class StartDialog(QDialog):
     def _build(self) -> None:
         self.setWindowTitle(tr("Start transcription"))
         layout = QVBoxLayout(self)
-        steps = StepHeader(self)
-        steps.show_stage(TRANSCRIPTION_STAGE)
         intro = wrapped_label(
             tr("One cloud machine transcribes every job that is uploaded and waiting, then stops itself."),
             self,
@@ -240,8 +240,6 @@ class StartDialog(QDialog):
         for widget in (intro, *notes, self.plan, self.options, self.error):
             layout.addWidget(widget)
         layout.addWidget(self._buttons())
-        # The step header at the bottom, across the full width of the dialog (as the window's step bar).
-        layout.addWidget(steps)
         self.model.subscribe(self.refresh)
         self.refresh()
 

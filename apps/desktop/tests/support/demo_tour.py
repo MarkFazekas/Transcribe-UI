@@ -133,20 +133,20 @@ def create_confirmed(qtbot: QtBot, window: MainWindow, page: NewJobPage) -> None
 
 
 def reviewed(qtbot: QtBot, window: MainWindow) -> ReviewPage:
-    """The job page's Continue to review; return the review page once it checked the files."""
+    """Step 1's Continue to review; return step 2, the check, once it checked the files."""
     job_button(qtbot, window, FIRST_BATCH_ID, "continue_review").click()
-    jobs = jobs_page(window)
-    wait(qtbot, lambda: isinstance(jobs.currentWidget(), ReviewPage))
-    review = jobs.currentWidget()
+    page = jobs_page(window).page_view
+    review = page.pages["check"]
     assert isinstance(review, ReviewPage)
-    settle(qtbot, window, review.action_row.upload_button.isEnabled)
+    wait(qtbot, lambda: page.stack.currentWidget() is review)
+    settle(qtbot, window, review.action_row.primary_button.isEnabled)
     return review
 
 
 def upload(qtbot: QtBot, window: MainWindow, review: ReviewPage) -> None:
-    """Upload; once it finished, Dismiss its row of the activity panel."""
+    """Start upload (step 3); once it finished (step 4 shows), Dismiss its row of the activity panel."""
     before = entries(window)
-    review.action_row.upload_button.click()
+    review.action_row.primary_button.click()
     finished_after(qtbot, window, before, "run_upload")
     panel = window.findChild(ActivityPanel)
     assert isinstance(panel, ActivityPanel)

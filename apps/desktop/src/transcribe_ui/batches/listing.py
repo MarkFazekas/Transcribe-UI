@@ -41,7 +41,7 @@ def _counts_query(listed: Listing) -> CountsQuery:
     waiting = case((phase != ITEM_REVIEWED, 1), else_=0)
     reviewing = case((phase.in_(ITEM_REVIEW_PHASES), 1), else_=0)
     unresolved = case((phase == ITEM_IN_REVIEW, 1), else_=0)
-    sums = (func.sum(waiting), func.sum(reviewing), func.sum(unresolved))
+    sums = [func.sum(counted) for counted in (waiting, reviewing, unresolved)]
     columns = select(ItemRow.batch_id, func.count(), *sums)
     joined = columns.join(BatchRow).where(*listed)
     return cast("CountsQuery", joined.group_by(ItemRow.batch_id))

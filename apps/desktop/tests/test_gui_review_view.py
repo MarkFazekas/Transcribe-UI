@@ -76,10 +76,9 @@ def _jobs(window: MainWindow) -> JobsPage:
 
 
 def _review(window: MainWindow) -> ReviewPage:
-    pages = [_jobs(window).widget(index) for index in range(_jobs(window).count())]
-    found = [page for page in pages if isinstance(page, ReviewPage)]
-    assert len(found) == 1
-    return found[0]
+    page = _jobs(window).page_view.pages["check"]
+    assert isinstance(page, ReviewPage)
+    return page
 
 
 def _subtitles(page: ReviewPage) -> ReviewTable:
@@ -124,13 +123,15 @@ def _edit(table: ReviewTable, row: int) -> QComboBox:
 
 
 def test_review_opens_the_page_on_the_jobs_page(qtbot: QtBot, window: MainWindow) -> None:
-    """`open_review` shows the page on the Jobs page at step 2, with the job's files checked."""
+    """`open_review` shows the job page at step 2, the check, with the job's files checked."""
     page = _opened(qtbot, window)
     assert window.pages.current_page() == PAGE_JOBS
-    assert _jobs(window).currentWidget() is page
+    job_page = _jobs(window).page_view
+    assert (_jobs(window).currentWidget(), job_page.stack.currentWidget()) == (job_page, page)
     assert _names(_subtitles(page)) == [(FILM, EN), (FILM, HU), (SILENT, HU)]
-    assert [step.state for step in page.header.steps.steps] == ["done", "current", "upcoming", "upcoming"]
-    wait_for(qtbot, page.action_row.upload_button.isEnabled)
+    states = [step.state for step in job_page.steps.steps]
+    assert states == ["done", "current", "upcoming", "upcoming", "upcoming"]
+    wait_for(qtbot, page.action_row.primary_button.isEnabled)
     assert not window.statusBar().currentMessage()
 
 
@@ -158,7 +159,7 @@ def test_a_choice_waits_for_apply(qtbot: QtBot, window: MainWindow) -> None:
     _choose_in_cell(qtbot, page, EXTRACT_ENGLISH)
     actions = page.action_row
     wait_for(qtbot, actions.apply_button.isEnabled)
-    enabled = (actions.upload_button.isEnabled(), actions.hint.text(), _defaults(page))
+    enabled = (actions.primary_button.isEnabled(), actions.hint.text(), _defaults(page))
     assert enabled == (False, "Apply or discard your changes before changing the filters or uploading.", [])
     actions.apply_button.click()
     wait_for(qtbot, lambda: not actions.apply_button.isVisible())
@@ -213,12 +214,12 @@ def test_the_filters_narrow_the_tables(qtbot: QtBot, window: MainWindow, leg: Le
 
 
 def test_a_hidden_page_sends_nothing(qtbot: QtBot, window: MainWindow, runner: RecordingRunner) -> None:
-    """Back to the job hides the page: a change of its job sends no review until it is shown again."""
+    """Back (to step 1) hides the page: a change of its job sends no review until it is shown again."""
     page = _opened(qtbot, window)
     wait_for(qtbot, lambda: not window.busy())
-    page.header.back_button.click()
+    page.action_row.back_button.click()
     jobs = _jobs(window)
-    wait_for(qtbot, lambda: jobs.currentWidget() is jobs.page_view)
+    wait_for(qtbot, lambda: jobs.page_view.stack.currentWidget() is jobs.page_view.details)
     wait_for(qtbot, lambda: not window.busy())
     reviews = sum(request.action == "review_batch" for request in runner.requests)
     window.context.signals.batches_changed.emit((FIRST_BATCH_ID,))
@@ -384,13 +385,15 @@ def test_upload_drops_a_queued_review(qtbot: QtBot, leg: Leg, tmp_path: Path) ->
     with released(runner):
         window = settled_window(qtbot, runner, tmp_path)
         page = _queued_review(qtbot, window, runner)
-        wait_for(qtbot, page.action_row.upload_button.isEnabled)
-        page.action_row.upload_button.click()
+        wait_for(qtbot, page.action_row.primary_button.isEnabled)
+        page.action_row.primary_button.click()
         waiting = page.model.loader.loaded.state
         reviewing = page.model.sender.reviewing()
     assert (waiting, reviewing) == ("waiting_upload", False)
-    # HeldUploads also held the page's own upload; released, it answers as stopped, and its end
-    # loads the review again.
+    # Start upload moved on to step 3. HeldUploads also held the page's own upload; released, it
+    # answers as stopped; back at the check, the review loads again.
+    wait_for(qtbot, lambda: not window.busy())
+    window.context.signals.open_step.emit(FIRST_BATCH_ID, "check")
     wait_for(qtbot, lambda: page.model.loader.loaded.state == "shown")
     wait_for(qtbot, lambda: not window.busy())
     status = page.model.uploads.status(FIRST_BATCH_ID)
@@ -404,8 +407,8 @@ def test_a_commit_of_the_shown_choice_says_nothing(qtbot: QtBot, leg: Leg, tmp_p
     with released(runner):
         window = settled_window(qtbot, runner, tmp_path)
         page = _opened(qtbot, window)
-        wait_for(qtbot, page.action_row.upload_button.isEnabled)
-        page.action_row.upload_button.click()
+        wait_for(qtbot, page.action_row.primary_button.isEnabled)
+        page.action_row.primary_button.click()
         wait_for(qtbot, lambda: not page.model.editable())
         rows = _rows_of(page)
         shown = rows.row(0)

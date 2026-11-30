@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 
 from transcribe_ui.gui.accent import DestructiveButton
 from transcribe_ui.gui.feedback import ConfirmationView, Details, ErrorView, Fix
+from transcribe_ui.gui.fitting import FittedDialog
 from transcribe_ui.gui.tables import fill_table, row_table, size_columns
 from transcribe_ui.i18n.catalog import tr
 
@@ -106,7 +107,7 @@ def accept_buttons(dialog: QDialog, accept_text: str) -> tuple[QDialogButtonBox,
     return buttons, accept_button
 
 
-class ErrorDialog(QDialog):
+class ErrorDialog(FittedDialog):
     """The message, a collapsed "Details" section (code, details, "Open log folder"), and the fix."""
 
     def __init__(self, view: ErrorView, log_dir: Path, on_fix: FixHandler, parent: QWidget | None = None) -> None:
@@ -151,7 +152,7 @@ class ErrorDialog(QDialog):
         on_fix(fix)
 
 
-class ConfirmationDialog(QDialog):
+class ConfirmationDialog(FittedDialog):
     """The message and details of every confirmation; Confirm accepts, Cancel rejects."""
 
     def __init__(self, view: ConfirmationView, parent: QWidget | None = None) -> None:
@@ -167,7 +168,7 @@ class ConfirmationDialog(QDialog):
         layout.addWidget(buttons)
 
 
-class DestructiveConfirmation(QDialog):
+class DestructiveConfirmation(FittedDialog):
     """A confirmation of what cannot be undone: the message, Cancel (the default) and a red action button."""
 
     def __init__(self, view: ConfirmationView, action_text: str, parent: QWidget | None = None) -> None:

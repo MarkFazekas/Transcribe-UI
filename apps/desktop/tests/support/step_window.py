@@ -26,7 +26,7 @@ from transcribe_ui.gui.shell import MainWindow
 from transcribe_ui.gui.steps.view import StepHeader
 from transcribe_ui.state.models import BatchRow
 
-# A job at step 3 (Transcription): two steps done, one current, one upcoming; its review shows Next.
+# A job at step 4 (Transcription): three steps done, one current, one upcoming.
 READY = "ready"
 # The available area of the screen the main window must fit (main session for the architect, plan m8
 # M8.12): 1280 by 720 less the taskbar of Windows 11 (48 px at 100 % scale), in pixels.
@@ -79,32 +79,37 @@ def jobs_of(window: MainWindow) -> JobsPage:
 
 
 def open_scenario_job(qtbot: QtBot, window: MainWindow, name: str) -> JobsPage:
-    """Open the page of the scenario's job (`support.actions.SCENARIOS`) once it is loaded; return the Jobs page."""
+    """Open the page of the scenario's job (`support.actions.SCENARIOS`) at its current step once it is loaded.
+
+    Return the Jobs page.
+    """
     jobs = jobs_of(window)
     batch_id = scenario_batch_id(name)
     window.context.signals.open_job.emit(batch_id)
-    model = jobs.page_view.model
-    wait_for(qtbot, lambda: model.batch_id == batch_id and model.header is not None)
+    page = jobs.page_view
+    model = page.model
+    wait_for(
+        qtbot, lambda: model.batch_id == batch_id and model.header is not None and page.navigator.requested is None
+    )
     return jobs
 
 
 def step_pages(qtbot: QtBot, window: MainWindow) -> list[tuple[QWidget, StepHeader]]:
-    """Return New job, the job page and the review page of the `READY` job, each with its step header."""
+    """Return New job, the job page and the check of the `READY` job, each with the step header it shows."""
     new_job = window.pages.page(PAGE_NEW_JOB)
     assert isinstance(new_job, NewJobPage)
     jobs = open_scenario_job(qtbot, window, READY)
-    window.context.signals.open_review.emit(scenario_batch_id(READY))
-    review = jobs.currentWidget()
+    review = jobs.page_view.pages["check"]
     assert isinstance(review, ReviewPage)
-    return [(new_job, new_job.header.steps), (jobs.page_view, jobs.page_view.steps), (review, review.header.steps)]
+    return [(new_job, new_job.header.steps), (jobs.page_view, jobs.page_view.steps), (review, jobs.page_view.steps)]
 
 
 def show_step_page(qtbot: QtBot, window: MainWindow, page: QWidget) -> None:
     """Show one of `step_pages` and wait until it is shown and its loads have answered."""
     if page is jobs_of(window).page_view:
-        window.context.signals.open_job.emit(scenario_batch_id(READY))
+        window.context.signals.open_step.emit(scenario_batch_id(READY), "transcription")
     elif isinstance(page, ReviewPage):
-        window.context.signals.open_review.emit(scenario_batch_id(READY))
+        window.context.signals.open_step.emit(scenario_batch_id(READY), "check")
     else:
         window.pages.show_page(PAGE_NEW_JOB)
     wait_for(qtbot, lambda: page.isVisible() and not window.busy())

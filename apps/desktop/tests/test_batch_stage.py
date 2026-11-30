@@ -108,14 +108,14 @@ def test_every_phase_has_a_stage() -> None:
     assert set(PHASE_STAGES) == set(get_args(BatchPhase.__value__))
 
 
-def _facts(phase: str, items: ItemCounts | None = None) -> BatchFacts:
+def _facts(phase: str, counts: ItemCounts | None = None) -> BatchFacts:
     return BatchFacts(
         phase=phase,
         audio_deleted=False,
         hidden=False,
         adopted=False,
         cleanup_pending=None,
-        item_counts=ItemCounts(total=1) if items is None else items,
+        item_counts=ItemCounts(total=1) if counts is None else counts,
         job_counts=JobCounts(pending_results=1, flagged=0, extract=0),
         copying_retry=False,
     )
@@ -127,10 +127,10 @@ def test_an_upload_is_at_the_upload_step() -> None:
     assert (batch_stage(unfinished), batch_labels(unfinished)) == (UPLOAD, (UNFINISHED,))
 
 
-def test_files_back_in_review_bring_the_upload_back_to_the_check() -> None:
+def test_files_back_in_review_mean_the_check() -> None:
     """An upload that sent a file back to review (it is `reviewing` again) is at the check step."""
-    items = ItemCounts(total=2, not_reviewed=2, in_review=1, unresolved=1)
-    assert batch_stage(_facts("uploading", items)) == CHECK
+    back = ItemCounts(total=2, not_reviewed=2, in_review=1, unresolved=1)
+    assert batch_stage(_facts("uploading", back)) == CHECK
     waiting = ItemCounts(total=2, not_reviewed=1, in_review=1)
     assert batch_stage(_facts("uploading", waiting)) == UPLOAD
 

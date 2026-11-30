@@ -1,17 +1,20 @@
 """Puts the Jobs page into the window: registration, navigation, `batches_changed`, the start-up load."""
 
 from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING
 
 from transcribe_ui.gui.constants import PAGE_JOBS
 from transcribe_ui.gui.feedback import ConfirmationView, ErrorView
 from transcribe_ui.gui.jobs.commands import JobCommands
+from transcribe_ui.gui.jobs.navigator import JobNavigator, JobWindow
 from transcribe_ui.gui.jobs.view import JobsPage
 from transcribe_ui.gui.jobs.viewmodel import JobPageModel, JobsListModel
 from transcribe_ui.gui.signals import StartupSlot
 from transcribe_ui.gui.texts import page_title
 
 if TYPE_CHECKING:
+    from transcribe_ui.gui.context import GuiContext
     from transcribe_ui.gui.shell import MainWindow
 
 
@@ -35,6 +38,10 @@ class WindowOutlet:
         self._window.show_error(view, retry)
 
 
+def _run_active(context: "GuiContext") -> bool:
+    return context.run_active()
+
+
 def install_jobs(window: "MainWindow") -> JobsPage:
     """Register the Jobs page, connect its navigation and `batches_changed`, and add the start-up load."""
     context = window.context
@@ -42,11 +49,17 @@ def install_jobs(window: "MainWindow") -> JobsPage:
     commands = JobCommands(context.executor, outlet)
     list_model = JobsListModel(context.executor, commands, outlet)
     page_model = JobPageModel(context.executor, commands, outlet)
-    page = JobsPage(list_model, page_model, commands.rename, window)
+    # The cloud area sets `run_active` later: asked at each use.
+    job_window = JobWindow(run_active=partial(_run_active, context))
+    navigator = JobNavigator(page_model, outlet, job_window)
+    page = JobsPage(list_model, page_model, navigator, commands.rename, window)
+    commands.on_deleted = page.close_job
     window.pages.add_page(PAGE_JOBS, page_title(PAGE_JOBS), page, needs_database=True)
     signals = context.signals
     signals.open_job.connect(page.open_job)
+    signals.open_step.connect(page.open_step)
     signals.open_jobs.connect(page.show_list)
+    signals.runs_changed.connect(navigator.refresh)
     signals.batches_changed.connect(list_model.on_batches_changed)
     signals.batches_changed.connect(page_model.on_batches_changed)
     context.hooks.register(StartupSlot.BATCHES, list_model.reload)

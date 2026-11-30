@@ -10,20 +10,16 @@ type ReviewState = Literal["queued", "checking", "stopped", "waiting_upload", "s
 # need attention.
 type ReviewTab = Literal["subtitles", "tracks", "attention"]
 
+# Key of Apply choices on the check's action row.
+APPLY_KEY: Final = "apply"
+# Key of Discard changes on the check's action row.
+DISCARD_KEY: Final = "discard"
+# Key of Remove ticked files from the job on the check's action row.
+REMOVE_KEY: Final = "remove"
 # Channel key of the page's `get_batch` loads (the latest wins).
 DETAIL_KEY: Final = "review_detail"
-# The step of the step header the review page shows.
-REVIEW_STEP: Final = "review_upload"
-# The job's stage after the upload, whose next step is on the Cloud page.
-TRANSCRIPTION_STAGE: Final = "transcription"
-# The job's stages past the transcription, whose next step is on the job page (Download).
-LATER_STAGES: Final = frozenset(("download", "done"))
 # The review tables in the order of their tabs.
 TABS: Final[tuple[ReviewTab, ...]] = ("subtitles", "tracks", "attention")
-# Signal that opens a job page (`batch_id`).
-OPEN_JOB_SIGNAL: Final = "open_job"
-# Signal that opens the Cloud page (start transcription).
-OPEN_CLOUD_SIGNAL: Final = "open_cloud"
 # Allowed action (`BatchSummary.actions`) of the upload.
 UPLOAD_ACTION: Final = "run_upload"
 # Allowed action of choosing in the review (`resolve_review`).
@@ -38,6 +34,18 @@ ITEMS_IN_REVIEW_OUTCOME: Final = "items_in_review"
 ITEM_STAGE: Final = "upload_item"
 # Stage of the progress event the upload sends after each part of an object.
 BYTES_STAGE: Final = "upload_bytes"
+# Stage of the progress event the upload sends when a file starts.
+FILE_STAGE: Final = "upload_file"
+# Stage of the progress event the upload sends before a file's audio is converted (no total yet).
+CONVERT_STAGE: Final = "convert_audio"
+# Stage of the progress event the upload sends before an embedded subtitle is extracted.
+EXTRACT_STAGE: Final = "extract_subtitle"
+# Stage of the progress event the upload sends before the audio of a retry is copied in the cloud.
+COPY_STAGE: Final = "copy_audio"
+# The stages of a file's phases, the bytes sent included: the latest one is the file's phase.
+PHASE_STAGES: Final = frozenset((CONVERT_STAGE, EXTRACT_STAGE, COPY_STAGE, BYTES_STAGE))
+# Key the tracker keeps a file's latest phase event under (not a stage).
+PHASE_KEY: Final = "phase"
 # Subtitle stream kind that can be extracted as text (the others are transcribed only).
 TEXT_SUBTITLE: Final = "text"
 # Media kind uploaded as it is, without a track choice.

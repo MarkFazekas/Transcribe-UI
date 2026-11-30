@@ -37,7 +37,7 @@ from transcribe_ui.api.ports import Ports
 from transcribe_ui.batches.payloads import JobPayload, RetryJob, StoredChecks, StoredRepeat
 from transcribe_ui.gui.jobs.constants import JobButtonKey
 from transcribe_ui.gui.jobs.display import advice_summary, clock_text, created_text
-from transcribe_ui.gui.steps.viewmodel import step_views
+from transcribe_ui.gui.steps.flow import stage_flow
 from transcribe_ui.i18n.catalog import activate
 from transcribe_ui.i18n.texts import code_text
 from transcribe_ui.state.models import JobRow
@@ -95,7 +95,11 @@ QT_FREE_MODULES = (
     "transcribe_ui.gui.jobs.viewmodel",
     "transcribe_ui.gui.steps.colours",
     "transcribe_ui.gui.steps.constants",
-    "transcribe_ui.gui.steps.viewmodel",
+    "transcribe_ui.gui.steps.flow",
+    "transcribe_ui.gui.steps.primaries",
+    "transcribe_ui.gui.jobs.navigator",
+    "transcribe_ui.gui.upload.constants",
+    "transcribe_ui.gui.upload.display",
 )
 
 
@@ -413,14 +417,12 @@ def test_the_texts_follow_the_language(area: JobsArea) -> None:
 
 def test_the_step_header_follows_the_stage() -> None:
     """Steps before the job's stage are done, its stage is current; `done` is past every step."""
-    states = [step.state for step in step_views("transcription")]
-    assert states == [DONE, DONE, "current", "upcoming"]
-    assert [step.state for step in step_views(DONE)] == [DONE, DONE, DONE, DONE]
-    first = step_views(None)
-    assert (first[0].state, first[0].shown, first[0].title) == ("current", True, "Files")
-    back = step_views("download", "review_upload")
-    assert [step.shown for step in back] == [False, True, False, False]
-    assert [step.number for step in back] == [1, 2, 3, 4]
+    states = [step.state for step in stage_flow("transcription").steps]
+    assert states == [DONE, DONE, DONE, "current", "upcoming"]
+    assert {step.state for step in stage_flow(DONE).steps} == {DONE}
+    first = stage_flow(None).steps
+    assert (first[0].state, first[0].title) == ("current", "Files")
+    assert [step.number for step in first] == [1, 2, 3, 4, 5]
 
 
 @pytest.mark.parametrize("golden", sorted(GOLDEN_DIR.glob("gui_jobs_*.json")), ids=lambda path: path.stem)

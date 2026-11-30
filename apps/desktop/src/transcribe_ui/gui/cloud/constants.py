@@ -2,7 +2,6 @@
 
 from typing import Final, Literal
 
-from transcribe_ui.batches.responses import BatchStage
 from transcribe_ui.runpod.constants import ERROR_CLOUD_UNREACHABLE
 from transcribe_ui.state.constants import ERROR_RUNS_BUSY, ERROR_STATE_BUSY
 
@@ -47,8 +46,6 @@ DELETE_UNKNOWN_SIGNAL: Final = "delete_unknown_batch"
 OPEN_MACHINES_SIGNAL: Final = "open_cloud_machines"
 # Separates a status bar link's target from its argument (`job:<batch id>`).
 LINK_SEPARATOR: Final = ":"
-# The stage the step header of the start dialog shows (step 3 of a job).
-TRANSCRIPTION_STAGE: Final[BatchStage] = "transcription"
 # Separator of the status bar's items.
 STATUS_SEPARATOR: Final = " · "
 # Scale of the progress bar (the fraction times this).

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QTableWidget, QTableWidgetItem
+from PySide6.QtWidgets import QPushButton, QTableWidget, QTableWidgetItem
 from pytestqt.qtbot import QtBot
 
 from support.actions import COPYING_RETRY, RETRIED_SOURCE, SCENARIOS, scenario_batch_id
@@ -26,6 +26,7 @@ from transcribe_ui.gui.dialogs import ConfirmationDialog
 from transcribe_ui.gui.jobs.view import JobsPage
 from transcribe_ui.gui.review.view import ReviewPage
 from transcribe_ui.gui.shell import MainWindow
+from transcribe_ui.gui.steps.flow import job_flow
 from transcribe_ui.gui.steps.view import StepHeader
 
 # The jobs list's column of the job's id (after Created and Name).
@@ -116,54 +117,66 @@ def test_the_selection_follows_its_job_across_reloads(qtbot: QtBot, window: Main
     assert not view.button_row.buttons
 
 
-def test_review_opens_the_review_page(qtbot: QtBot, window: MainWindow) -> None:
-    """Review emits its signal, which the review page handles: it shows on the Jobs page."""
+def test_a_job_in_review_opens_at_its_check(qtbot: QtBot, window: MainWindow) -> None:
+    """A job in review opens at step 2; Back shows step 1, whose primary Next goes to the check again."""
     jobs = _open(qtbot, window, "reviewing_open")
-    buttons = jobs.page_view.button_row.buttons
-    assert list(buttons) == ["delete", "review"]
-    with qtbot.waitSignal(window.context.signals.open_review) as emitted:
-        buttons["review"].click()
-    assert emitted.args == [scenario_batch_id("reviewing_open")]
-    assert isinstance(jobs.currentWidget(), ReviewPage)
+    view = jobs.page_view
+    wait_for(qtbot, lambda: isinstance(view.stack.currentWidget(), ReviewPage))
+    row = view.action_bar
+    # A file still needs attention: Start upload waits, and the row says why.
+    assert (row.primary_button.text(), row.primary_button.isEnabled()) == ("Start upload", False)
+    row.back_button.click()
+    wait_for(qtbot, lambda: view.stack.currentWidget() is view.details)
+    files = view.action_bar
+    assert (list(files.secondary.buttons), list(files.destructive.buttons)) == ([], ["delete"])
+    assert (files.back_button.isVisible(), files.primary_button.text()) == (False, "Next")
+    files.primary_button.click()
+    wait_for(qtbot, lambda: isinstance(view.stack.currentWidget(), ReviewPage))
     assert window.statusBar().currentMessage() != "Not available yet."
 
 
 def test_the_next_step_button_stands_out(qtbot: QtBot, window: MainWindow) -> None:
-    """The job's next step (Review here) is the page's next-step button; Delete stays a plain button."""
-    jobs = _open(qtbot, window, "reviewing_open")
-    buttons = jobs.page_view.button_row.buttons
-    kinds = {key: isinstance(button, PrimaryButton) for key, button in buttons.items()}
-    assert kinds == {"delete": False, "review": True}
+    """A composing job's step 1: Edit selection, Delete apart, and Continue to review as the one primary."""
+    jobs = _open(qtbot, window, "composing")
+    row = jobs.page_view.action_bar
+    assert (list(row.secondary.buttons), list(row.destructive.buttons)) == (["edit_selection"], ["delete"])
+    kinds = [isinstance(button, PrimaryButton) for button in row.findChildren(QPushButton) if button.isVisible()]
+    assert kinds.count(True) == 1
+    assert (row.primary_button.text(), row.primary_button.isEnabled()) == ("Continue to review", True)
 
 
 def test_clearing_the_last_tick_disables_retry(qtbot: QtBot, window: MainWindow) -> None:
     """The failed job's tick box starts ticked; clearing it disables Retry without rebuilding the table."""
     jobs = _open(qtbot, window, "transcribed_flagged")
     view = jobs.page_view
-    table = view.table
+    table = view.details.table
     tick = _cell(table, 1, 0)
     checkable = _cell(table, 0, 0).flags() & Qt.ItemFlag.ItemIsUserCheckable
     assert (tick.checkState(), checkable) == (Qt.CheckState.Checked, Qt.ItemFlag.NoItemFlags)
-    retry = view.button_row.buttons["retry"]
+    retry = view.action_bar.secondary.buttons["retry"]
     assert retry.isEnabled()
     tick.setCheckState(Qt.CheckState.Unchecked)
-    retry = view.button_row.buttons["retry"]
+    retry = view.action_bar.secondary.buttons["retry"]
     assert (retry.isEnabled(), _cell(table, 1, 0) is tick) == (False, True)
-    assert [step.state for step in view.steps.steps] == ["done", "done", "done", "current"]
+    assert [step.state for step in view.steps.steps] == ["done", "done", "done", "done", "current"]
 
 
 def test_an_equal_reload_keeps_the_table_and_the_ticks(qtbot: QtBot, window: MainWindow) -> None:
     """A reload that returns the same rows neither rebuilds the table nor brings a cleared tick back."""
     jobs = _open(qtbot, window, "transcribed_flagged")
     view = jobs.page_view
-    tick = _cell(view.table, 1, 0)
+    tick = _cell(view.details.table, 1, 0)
     tick.setCheckState(Qt.CheckState.Unchecked)
-    retry = view.button_row.buttons["retry"]
+    retry = view.action_bar.secondary.buttons["retry"]
     loads: list[bool] = []
     view.model.subscribe(lambda: loads.append(True))
     view.model.reload()
     wait_for(qtbot, lambda: bool(loads))
-    kept = (_cell(view.table, 1, 0) is tick, tick.checkState(), view.button_row.buttons["retry"] is retry)
+    kept = (
+        _cell(view.details.table, 1, 0) is tick,
+        tick.checkState(),
+        view.action_bar.secondary.buttons["retry"] is retry,
+    )
     assert kept == (True, Qt.CheckState.Unchecked, True)
     assert not retry.isEnabled()
 
@@ -184,8 +197,8 @@ def test_an_equal_reload_keeps_the_list_buttons(qtbot: QtBot, window: MainWindow
 def test_delete_asks_and_returns_to_the_list(qtbot: QtBot, window: MainWindow) -> None:
     """Delete opens the backend's confirmation; Confirm deletes the job and shows the list without it."""
     jobs = _open(qtbot, window, "composing")
-    buttons = jobs.page_view.button_row.buttons
-    buttons["delete"].click()
+    destructive = jobs.page_view.action_bar.destructive
+    destructive.buttons["delete"].click()
     wait_for(qtbot, lambda: isinstance(window.dialog, ConfirmationDialog))
     dialog = window.dialog
     assert isinstance(dialog, ConfirmationDialog)
@@ -213,23 +226,26 @@ def test_a_load_error_shows_in_the_page_with_retry(qtbot: QtBot, window: MainWin
     wait_for(qtbot, lambda: len(list_model.rows) == SHOWN)
 
 
-def test_the_step_header_navigation(qtbot: QtBot) -> None:
-    """Back and Next show only when the page connects them, and call what it gave."""
-    header = StepHeader()
+def test_the_step_titles_open_their_steps(qtbot: QtBot) -> None:
+    """A title whose step can be opened is enabled and asks for its step; the others are disabled with a reason."""
+    asked: list[str] = []
+    header = StepHeader(open_step=asked.append)
     qtbot.addWidget(header)
     header.show()
-    assert (header.back_button.isVisible(), header.next_button.isVisible()) == (False, False)
-    pressed: list[str] = []
-    header.set_navigation(lambda: pressed.append("back"), lambda: pressed.append("next"))
-    header.back_button.click()
-    header.next_button.click()
-    assert pressed == ["back", "next"]
     header.show_stage("done")
-    assert [label.text() for label in header.step_labels] == [
+    assert [label.title() for label in header.step_labels] == [
         "✓ 1. Files",
-        "✓ 2. Review & upload",
-        "✓ 3. Transcription",
-        "✓ 4. Download",
+        "✓ 2. Check",
+        "✓ 3. Extract audio and upload",
+        "✓ 4. Transcription",
+        "✓ 5. Download",
     ]
-    header.show_stage("review_upload")
-    assert [label.font().bold() for label in header.step_labels] == [False, True, False, False]
+    header.show_stage("check")
+    assert [label.font().bold() for label in header.step_labels] == [False, True, False, False, False]
+    header.show_flow(job_flow(None), "files")
+    titles = header.titles
+    assert [title.isEnabled() for title in header.step_labels] == [True, False, False, False, False]
+    assert titles["check"].toolTip().endswith("Available after Continue to review.")
+    titles["files"].click()
+    titles["check"].click()
+    assert asked == ["files"]

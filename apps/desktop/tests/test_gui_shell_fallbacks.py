@@ -28,7 +28,11 @@ def test_unhandled_actions_say_not_available(
     monkeypatch.setattr("transcribe_ui.gui.shell.install_areas", _no_areas)
     window = window_over(qtbot, GatedRunner((UPLOAD,)), tmp_path)
     signal = getattr(window.context.signals, signal_name)
-    arguments = (BATCH, "audio") if signal_name in {"retry_jobs", "clean_up"} else (BATCH,)
+    arguments: tuple[object, ...] = (BATCH,)
+    if signal_name in {"retry_jobs", "clean_up"}:
+        arguments = (BATCH, "audio")
+    elif signal_name == "start_transcription":
+        arguments = ()
     signal.emit(*arguments)
     assert window.statusBar().currentMessage() == "Not available yet."
     window.statusBar().clearMessage()

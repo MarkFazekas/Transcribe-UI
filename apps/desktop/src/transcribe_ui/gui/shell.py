@@ -160,6 +160,7 @@ def _connect_navigation(window: MainWindow) -> None:
     signals = window.context.signals
     pages = window.pages
     signals.open_job.connect(lambda _batch_id: pages.show_page(constants.PAGE_JOBS))
+    signals.open_step.connect(lambda _batch_id, _step: pages.show_page(constants.PAGE_JOBS))
     signals.open_jobs.connect(partial(pages.show_page, constants.PAGE_JOBS))
     signals.open_new_job.connect(partial(pages.show_page, constants.PAGE_NEW_JOB))
     signals.open_cloud.connect(partial(pages.show_page, constants.PAGE_CLOUD))

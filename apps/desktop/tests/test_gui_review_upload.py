@@ -38,9 +38,11 @@ from support.upload import (
 )
 from transcribe_ui.api.classes import ProgressEvent
 from transcribe_ui.gui.constants import PAGE_JOBS
+from transcribe_ui.gui.jobs.job_page import JobPageView
 from transcribe_ui.gui.jobs.view import JobsPage
 from transcribe_ui.gui.review.view import ReviewPage
 from transcribe_ui.gui.shell import MainWindow
+from transcribe_ui.gui.upload.view import UploadPage
 from transcribe_ui.storage.r2 import R2ObjectStore
 from transcribe_ui.upload.constants import UPLOAD_BYTES_STAGE, UPLOAD_ITEM_STAGE
 
@@ -82,31 +84,53 @@ def _runner(world: RunsWorld, pause_at: Callable[[ProgressEvent], bool]) -> Paus
     return PausingRunner(world.leg.backend, pause_at)
 
 
-def _review_page(qtbot: QtBot, window: MainWindow) -> ReviewPage:
-    """Open the first batch's review and wait until its upload can start."""
-    window.context.signals.open_review.emit(FIRST_BATCH_ID)
+def _job_page(window: MainWindow) -> JobPageView:
     jobs = window.pages.page(PAGE_JOBS)
     assert isinstance(jobs, JobsPage)
-    page = jobs.currentWidget()
+    return jobs.page_view
+
+
+def _review_page(qtbot: QtBot, window: MainWindow) -> ReviewPage:
+    """Open the first batch's check (step 2) and wait until its upload can start."""
+    window.context.signals.open_review.emit(FIRST_BATCH_ID)
+    job_page = _job_page(window)
+    page = job_page.pages["check"]
     assert isinstance(page, ReviewPage)
-    wait_for(qtbot, page.action_row.upload_button.isEnabled)
+    wait_for(qtbot, lambda: job_page.stack.currentWidget() is page)
+    wait_for(qtbot, page.action_row.primary_button.isEnabled)
     return page
+
+
+def _upload_page(qtbot: QtBot, window: MainWindow) -> UploadPage:
+    """Return step 3 once the job page shows it."""
+    job_page = _job_page(window)
+    page = job_page.pages["upload"]
+    assert isinstance(page, UploadPage)
+    wait_for(qtbot, lambda: job_page.stack.currentWidget() is page)
+    return page
+
+
+def _shown_step(window: MainWindow) -> str:
+    return _job_page(window).navigator.shown
 
 
 def _uploads(runner: PausingRunner) -> list[str]:
     return [request.model_dump_json() for request in runner.requests if request.action == "run_upload"]
 
 
-def _stop_between_parts(qtbot: QtBot, page: ReviewPage, runner: PausingRunner) -> None:
-    """Upload until the podcast's first part is sent, show its progress, then Cancel."""
-    page.action_row.upload_button.click()
+def _stop_between_parts(qtbot: QtBot, window: MainWindow, page: ReviewPage, runner: PausingRunner) -> UploadPage:
+    """Start upload (step 3 shows) until the podcast's first part is sent, show its file and phase, then Stop."""
+    page.action_row.primary_button.click()
+    upload = _upload_page(qtbot, window)
     wait_for(qtbot, runner.paused.is_set)
-    box = page.upload_box
-    wait_for(qtbot, lambda: "Current file: 5.2 MB of 10.5 MB sent" in box.current.line.text())
-    assert box.current.progress_bar.isVisible()
-    box.cancel_button.click()
+    wait_for(qtbot, lambda: upload.phase_line.label.text() == "Uploading: 5.2 MB of 10.5 MB")
+    assert upload.file_line.label.text().startswith("File ")
+    assert (upload.phase_line.progress.isVisible(), upload.action_bar.primary_button.isVisible()) == (True, False)
+    stop = upload.action_bar.secondary.buttons["stop"]
+    stop.click()
     runner.resume()
-    wait_for(qtbot, box.resume_button.isVisible)
+    wait_for(qtbot, upload.action_bar.primary_button.isVisible)
+    return upload
 
 
 def _bucket(world: RunsWorld) -> tuple[list[int], int, str, bool]:
@@ -118,45 +142,44 @@ def _bucket(world: RunsWorld) -> tuple[list[int], int, str, bool]:
 
 
 def test_upload_cancelled_between_parts_resumes(qtbot: QtBot, world: RunsWorld, tmp_path: Path) -> None:
-    """Cancel after the podcast's first part: shown stopped; Resume sends the same request and finishes."""
+    """Stop after the podcast's first part: shown stopped; Resume sends the same request, finishes, and moves on to step 4."""
     runner = _runner(world, _first_part)
-    page = _review_page(qtbot, settled_window(qtbot, runner, tmp_path))
-    _stop_between_parts(qtbot, page, runner)
-    box = page.upload_box
-    stopped = (box.state.text(), phase_of(world), open_uploads(BUCKET))
-    assert stopped == ("Upload: Stopped; continue any time.", "uploading", 0)
-    # The stop reloads the job's review; Resume waits until the job is free again.
-    wait_for(qtbot, box.resume_button.isEnabled)
-    box.resume_button.click()
-    wait_for(qtbot, lambda: box.state.text() == "Upload: Upload complete: the job is ready for transcription.")
+    window = settled_window(qtbot, runner, tmp_path)
+    page = _review_page(qtbot, window)
+    upload = _stop_between_parts(qtbot, window, page, runner)
+    stopped = (upload.state.text(), phase_of(world), open_uploads(BUCKET))
+    assert stopped == ("Stopped; continue any time.", "uploading", 0)
+    resume = upload.action_bar.primary_button
+    wait_for(qtbot, resume.isEnabled)
+    assert resume.text() == "Resume upload"
+    resume.click()
+    wait_for(qtbot, lambda: _shown_step(window) == "transcription")
     first, second = _uploads(runner)
     assert (first == second, _bucket(world)) == (True, ([LARGE_SIZE], 0, "ready", True))
 
 
-def _sent_back(qtbot: QtBot, page: ReviewPage) -> None:
-    """Wait until the upload reports the film back in review and the page lists it again."""
-    box = page.upload_box
-    wait_for(qtbot, lambda: "back in review" in box.state.text())
-    assert FILM in box.state.text()
+def _sent_back(qtbot: QtBot, window: MainWindow, page: ReviewPage) -> None:
+    """Wait until the upload sends the film back: the job page moves back to the check, which lists it again."""
+    wait_for(qtbot, lambda: _job_page(window).stack.currentWidget() is page)
     tracks = page.tabs.tables["tracks"].rows
     wait_for(qtbot, lambda: [tracks.row(row).shape.file_name for row in range(tracks.rowCount())] == [FILM, FILM])
     wait_for(qtbot, lambda: page.controls.status.text() == "1 file in review; every one is ready to upload.")
 
 
 def test_a_changed_file_goes_back_to_review(qtbot: QtBot, world: RunsWorld, tmp_path: Path) -> None:
-    """A file edited after its check is sent back to review; the page shows it, and Resume upload finishes."""
+    """A file edited after its check goes back to review: step 2 shows it again, and Resume upload finishes (step 4)."""
     window = settled_window(qtbot, _runner(world, _never), tmp_path)
     page = _review_page(qtbot, window)
     change_source(world.leg.root, FILM)
-    page.action_row.upload_button.click()
-    _sent_back(qtbot, page)
+    page.action_row.primary_button.click()
+    _sent_back(qtbot, window, page)
     assert window.statusBar().currentMessage() == f"Job {FIRST_BATCH_ID}: 1 file is back in review."
-    upload = page.action_row.upload_button
+    upload = page.action_row.primary_button
     wait_for(qtbot, upload.isEnabled)
     assert upload.text() == "Resume upload"
     upload.click()
     wait_for(qtbot, lambda: phase_of(world) == "ready")
-    wait_for(qtbot, lambda: page.controls.status.text() == "No file of this job waits for review.")
+    wait_for(qtbot, lambda: _shown_step(window) == "transcription")
 
 
 def _stop_and_close(qtbot: QtBot, window: MainWindow, runner: PausingRunner) -> None:
@@ -170,21 +193,19 @@ def _stop_and_close(qtbot: QtBot, window: MainWindow, runner: PausingRunner) -> 
 
 
 def _resume_on_the_job_page(qtbot: QtBot, window: MainWindow) -> None:
-    """Start the window like the app, open the job and press its Resume upload."""
+    """Start the window like the app, open the job (at step 3, its upload) and press its Resume upload."""
     window.context.hooks.run()
     window.context.signals.open_job.emit(FIRST_BATCH_ID)
-    jobs = window.pages.page(PAGE_JOBS)
-    assert isinstance(jobs, JobsPage)
-    row = jobs.page_view.button_row
-    wait_for(qtbot, lambda: "upload" in row.buttons and row.buttons["upload"].text() == "Resume upload")
-    row.buttons["upload"].click()
+    resume = _upload_page(qtbot, window).action_bar.primary_button
+    wait_for(qtbot, lambda: resume.isVisible() and resume.isEnabled() and resume.text() == "Resume upload")
+    resume.click()
 
 
 def test_close_during_the_upload_resumes(qtbot: QtBot, world: RunsWorld, tmp_path: Path) -> None:
-    """Stop and close during the upload (Q30): what was uploaded stays; Resume upload on the job page finishes."""
+    """Stop and close during the upload (Q30): what was uploaded stays; Resume upload on step 3 finishes."""
     runner = _runner(world, _first_file)
     window = window_over(qtbot, runner, tmp_path)
-    _review_page(qtbot, window).action_row.upload_button.click()
+    _review_page(qtbot, window).action_row.primary_button.click()
     wait_for(qtbot, runner.paused.is_set)
     _stop_and_close(qtbot, window, runner)
     kept = recorded_keys(world)

@@ -138,17 +138,18 @@ def _new_job(qtbot: QtBot, flow: GuiFlow, monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def _review_and_upload(qtbot: QtBot, window: MainWindow) -> None:
-    """The job page: Continue to review; the review page checks the files; Upload."""
+    """Step 1: Continue to review; step 2 checks the files; Start upload; step 3 uploads and moves on to step 4."""
     job_button(qtbot, window, FIRST_BATCH_ID, "continue_review").click()
-    jobs = jobs_page(window)
-    wait(qtbot, lambda: isinstance(jobs.currentWidget(), ReviewPage))
-    review = jobs.currentWidget()
+    page = jobs_page(window).page_view
+    review = page.pages["check"]
     assert isinstance(review, ReviewPage)
-    upload = review.action_row.upload_button
+    wait(qtbot, lambda: page.stack.currentWidget() is review)
+    upload = review.action_row.primary_button
     settle(qtbot, window, upload.isEnabled)
     before = entries(window)
     upload.click()
     finished_after(qtbot, window, before, "run_upload")
+    wait(qtbot, lambda: page.navigator.shown == "transcription")
 
 
 def _start(qtbot: QtBot, window: MainWindow) -> None:
