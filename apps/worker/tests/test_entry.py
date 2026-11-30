@@ -583,10 +583,11 @@ def test_entry_process_terminates_the_pod(fake_runpod: tuple[FakeRunpod, str], t
 class EmptyBucketHandler(BaseHTTPRequestHandler):
     """An S3 endpoint holding nothing: every GET answers 404 `NoSuchKey` (so a run's lease is missing).
 
-    Any write (PUT, DELETE, POST) is recorded in `writes` and answered 500.
+    Any write (PUT, DELETE, POST) is recorded in `writes` (each server's subclass sets its own list)
+    and answered 500.
     """
 
-    writes: ClassVar[list[str]] = []
+    writes: ClassVar[list[str]]
 
     def do_GET(self) -> None:
         """Answer 404 `NoSuchKey`."""

@@ -17,6 +17,7 @@ import pytest
 
 from transcribe_contracts.constants import (
     DIAGNOSTIC_FRAMES_MAX,
+    DIAGNOSTIC_TEXT_MAX,
     STAGE_MODEL_LOAD,
     STAGE_SELF_TEST_DECODE,
     STAGE_SELF_TEST_TORCH,
@@ -43,6 +44,12 @@ MISSING_FACTORY = "transcribe_worker.engine.no_such_engine:Engine"
 NOW = datetime.fromisoformat("2026-11-30T12:00:00+00:00")
 # Repetitions of "a." in the long-token test: 100 000 characters.
 LONG_TOKEN_PAIRS = 50_000
+# Repetitions of a crafted unit ("a-", "a_key-", "a://") that once cost quadratic or cubic time.
+CRAFTED_REPEATS = 100_000
+# Seconds a sanitizing may take at most in the timing tests (generous; quadratic time takes minutes).
+FAST_S = 2
+# A URL scheme of the longest length the patterns match (32 characters).
+LONGEST_SCHEME = "abcdefghijklmnopqrstuvwxyz+.-012"
 # Fake secrets of the test environment: an R2 key pair and a pod key, all long enough to be hidden.
 R2_KEY_ID = "r2-key-id-0123456789abcdef"
 R2_SECRET = "r2-secret-ABCDEFGHIJKLMNOP"  # noqa: S105 - a fake credential
@@ -215,8 +222,10 @@ def test_short_or_missing_secrets_change_nothing(tmp_path: Path) -> None:
         ("s3://key:p@ss@bucket/k?sig=abc", f"s3://{REDACTED}@bucket/k"),
         ("https://token@host.example", f"https://{REDACTED}@host.example"),
         ("https://host.example/a@b and mail@example.org", "https://host.example/a@b and mail@example.org"),
+        ("git+ssh://user:pw@host.example/repo", f"git+ssh://{REDACTED}@host.example/repo"),
+        (f"{LONGEST_SCHEME}://user:pw@host.example", f"{LONGEST_SCHEME}://{REDACTED}@host.example"),
     ],
-    ids=["user-password", "at-in-password", "user-only", "no-userinfo"],
+    ids=["user-password", "at-in-password", "user-only", "no-userinfo", "git-ssh", "longest-scheme"],
 )
 def test_url_credentials_are_hidden(text: str, expected: str) -> None:
     """A URL's user information (up to the authority's last "@") is replaced; the scheme and host stay."""
@@ -226,10 +235,20 @@ def test_url_credentials_are_hidden(text: str, expected: str) -> None:
 def test_a_long_scheme_like_token_is_fast() -> None:
     """A long dotted token without "://" costs linear time (the scheme part is bounded)."""
     text = "a." * LONG_TOKEN_PAIRS
-    started = time.monotonic()
+    started = time.perf_counter()
     cleaned = sanitized(text, (), limit=len(text))
-    assert time.monotonic() - started < 2  # noqa: PLR2004  # generous bound; quadratic time takes minutes
+    assert time.perf_counter() - started < FAST_S
     assert cleaned == text
+
+
+@pytest.mark.parametrize("unit", ["a-", "a_key-", "a://"], ids=["dashes", "key-names", "schemes"])
+def test_a_crafted_text_is_fast(unit: str) -> None:
+    """Runs that once cost quadratic or cubic time are read in linear time, and cut to a few times the limit first."""
+    text = unit * CRAFTED_REPEATS
+    started = time.perf_counter()
+    cleaned = sanitized(text, ())
+    assert time.perf_counter() - started < FAST_S
+    assert len(cleaned) == DIAGNOSTIC_TEXT_MAX
 
 
 def test_the_config_never_shows_the_secrets(tmp_path: Path) -> None:
