@@ -18,6 +18,7 @@ from transcribe_ui.batches.phases import load_batch, require_phase
 from transcribe_ui.batches.records import StoredItem, StoredJob, stored_items, summary_of
 from transcribe_ui.batches.responses import BatchSummary
 from transcribe_ui.discovery.rules import PathRules
+from transcribe_ui.long_paths.classes import LongPathState
 from transcribe_ui.placement.classes import PlacementJob, SubtitleState
 from transcribe_ui.placement.constants import CLEANED_PHASE, DOWNLOAD_PHASES, EXTRACT_KIND, TRANSCRIBE_SUBTITLES
 from transcribe_ui.placement.naming import TargetNames
@@ -58,9 +59,9 @@ class DownloadSource:
         """Return the planner's input: every job, items in selection order, jobs by language."""
         return [each.job for each in self.jobs]
 
-    def names(self, rules: PathRules) -> TargetNames:
-        """Return the target's names (its `rules`) with the sources split in the batch's own path flavour."""
-        return TargetNames(rules, self.path_flavor)
+    def names(self, rules: PathRules, long_paths: LongPathState) -> TargetNames:
+        """Return the target's names (its `rules`, this computer's long-path state), the sources split in the batch's flavour."""
+        return TargetNames(rules, self.path_flavor, long_paths)
 
     def by_key(self) -> dict[JobKey, DownloadJob]:
         """Return the jobs by item and language."""

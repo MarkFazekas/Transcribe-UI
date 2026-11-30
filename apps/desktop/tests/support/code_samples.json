@@ -126,6 +126,9 @@
     "custom_plan_unwritable": {
       "reason": "PermissionError"
     },
+    "long_paths_failed": {
+      "reason": "exit_code_5"
+    },
     "cloud_unreachable": {
       "cause": "HTTP 503"
     },

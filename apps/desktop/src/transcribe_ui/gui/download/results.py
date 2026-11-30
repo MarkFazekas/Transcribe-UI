@@ -12,6 +12,7 @@ from transcribe_ui.gui.download.constants import (
     PLAN_MIDDLE_COLUMNS,
 )
 from transcribe_ui.gui.download.display import FailureRow, PlanRow
+from transcribe_ui.gui.download.long_paths import LongPathsData
 from transcribe_ui.gui.download.state import PlanData, RunData
 from transcribe_ui.gui.download.viewmodel import DownloadModel
 from transcribe_ui.gui.download.widgets import show_text, stacked
@@ -52,15 +53,44 @@ def _errors_text(errors: tuple[str, ...]) -> str:
     return "\n".join((tr("Nothing can be downloaded until these are fixed:"), *errors))
 
 
-class PlanPanel(QWidget):
-    """What is missing, the error of a load (with Retry), the plan's errors, its summary and its table."""
+class LongPathsRow(QWidget):
+    """The note on Windows' long paths, with "Enable long paths" while they are off; hidden without a note."""
 
-    def __init__(self, model: DownloadModel, parent: QWidget) -> None:
-        """Bind to `model`; Retry loads again."""
+    def __init__(self, on_enable: Callable[[], object], parent: QWidget) -> None:
+        """Hidden until a note is shown; the button calls `on_enable`."""
+        super().__init__(parent)
+        self._on_enable = on_enable
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.note = wrapped_label("", self)
+        layout.addWidget(self.note, 1)
+        self.enable_button = QPushButton(tr("Enable long paths"), self)
+        self.enable_button.clicked.connect(self._enable)
+        layout.addWidget(self.enable_button)
+        self.setVisible(False)
+
+    def show_long_paths(self, shown: LongPathsData) -> None:
+        """Show the note and the button that apply."""
+        self.note.setText(shown.note)
+        self.enable_button.setVisible(shown.can_enable)
+        self.enable_button.setEnabled(not shown.enabling)
+        self.setVisible(bool(shown.note))
+
+    def _enable(self) -> None:
+        # Called without the button's `checked` argument.
+        self._on_enable()
+
+
+class PlanPanel(QWidget):
+    """What is missing, the error of a load (with Retry), the plan's errors (and long paths), its summary and table."""
+
+    def __init__(self, model: DownloadModel, on_enable_long_paths: Callable[[], object], parent: QWidget) -> None:
+        """Bind to `model`; Retry loads again, "Enable long paths" calls `on_enable_long_paths`."""
         super().__init__(parent)
         self.hint = wrapped_label("", self)
         self.banner = ErrorBanner(model.reload, self)
         self.errors = wrapped_label("", self)
+        self.long_paths = LongPathsRow(on_enable_long_paths, self)
         self._loading = QLabel(self)
         self.summary = wrapped_label("", self)
         self.table = row_table(_plan_columns(), self, stretch=PLAN_FOLDER_COLUMN, middle=PLAN_MIDDLE_COLUMNS)
@@ -68,6 +98,7 @@ class PlanPanel(QWidget):
             self.hint,
             self.banner,
             self.errors,
+            self.long_paths,
             self._loading,
             self.summary,
             self.table,
@@ -77,7 +108,7 @@ class PlanPanel(QWidget):
         self._rows: tuple[PlanRow, ...] | None = None
 
     def show_plan(self, shown: PlanData) -> None:
-        """Show the plan part of the page."""
+        """Show the plan part of the page (the note on long paths is shown by `long_paths`)."""
         show_text(self.hint, shown.hint)
         self.banner.show_error(shown.error)
         show_text(self.errors, _errors_text(shown.errors))

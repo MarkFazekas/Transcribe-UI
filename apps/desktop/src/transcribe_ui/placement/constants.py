@@ -25,6 +25,20 @@ WINDOWS_MAX_PATH_LENGTH: Final = 259
 # Longest folder path Windows creates (UTF-16 code units): 248 (MAX_PATH minus an 8.3 name)
 # minus the final NUL.
 WINDOWS_MAX_FOLDER_LENGTH: Final = 247
+# Detail of a `path_too_long` plan error: this computer's long-path state (what lifts the limit).
+LONG_PATHS_DETAIL: Final = "long_paths"
+# Message of `path_too_long` (English, after the file's name and language).
+PATH_TOO_LONG_MESSAGE: Final = "the target path is longer than Windows allows"
+# Its message by this computer's long-path state, where the state says what lifts the limit.
+PATH_TOO_LONG_MESSAGES: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "disabled": (
+            f"{PATH_TOO_LONG_MESSAGE}; send the enable_long_paths request to enable long paths (needs "
+            "administrator rights), then restart the app"
+        ),
+        "needs_restart": f"{PATH_TOO_LONG_MESSAGE}; long paths are enabled in Windows: restart the app to use them",
+    },
+)
 # Prefix of the temp file a subtitle is written to before it is moved into place (`~<token>.tmp`).
 TEMP_PREFIX: Final = "~"
 # Suffix of that temp file.

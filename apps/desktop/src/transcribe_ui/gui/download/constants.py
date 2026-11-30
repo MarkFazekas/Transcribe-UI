@@ -38,6 +38,8 @@ FIRST_BATCH_KEY: Final = "first_batch"
 PLAN_KEY: Final = "plan"
 # Channel key of the custom plan export.
 EXPORT_KEY: Final = "export"
+# Channel key of the request that switches Windows' long paths on.
+LONG_PATHS_KEY: Final = "long_paths"
 # First part of the activity key of a batch's download (`run_download` or the custom plan's import).
 ACTIVITY_KEY: Final = "download"
 # Channel key of the list of the cloud's jobs (other computers' jobs).

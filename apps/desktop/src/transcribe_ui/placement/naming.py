@@ -14,6 +14,7 @@ from pydantic import JsonValue
 
 from transcribe_contracts.classes import PathFlavor
 from transcribe_ui.discovery.rules import PathRules
+from transcribe_ui.long_paths.classes import LongPathState
 from transcribe_ui.placement import constants
 
 # Rule keys of a path, part by part: equal keys are the same path.
@@ -75,6 +76,11 @@ def source_pure(names: "TargetNames", path: str) -> PurePath:
     return PureWindowsPath(path) if sources_flavor(names) == "windows" else PurePosixPath(path)
 
 
+def path_too_long_message(long_paths: LongPathState) -> str:
+    """Return the message of `path_too_long`: in a long-path state that can lift the limit, also how."""
+    return constants.PATH_TOO_LONG_MESSAGES.get(long_paths, constants.PATH_TOO_LONG_MESSAGE)
+
+
 def _reserved(name: str) -> bool:
     # Windows reserves a device name also with an extension and with spaces before the dot.
     base = name.split(".", 1)[0].rstrip(" ")
@@ -122,10 +128,12 @@ class TargetNames:
 
     Source paths and the scan root are split in the batch's own path flavour (`source_flavor`:
     the OS that scanned it, another computer's for an adopted batch); None means the target's.
+    `long_paths` is this computer's long-path state: only `enabled` lifts Windows' MAX_PATH limits.
     """
 
     rules: PathRules
     source_flavor: PathFlavor | None = None
+    long_paths: LongPathState = "not_applicable"
 
     @property
     def windows(self) -> bool:
@@ -157,9 +165,10 @@ class TargetNames:
     def path_too_long(self, path: str) -> bool:
         """Return whether Windows cannot write the file: its path over MAX_PATH, or its folder too long to create.
 
-        The temp file it is first written to (`~<token>.tmp`) fits whenever the folder does.
+        The temp file it is first written to (`~<token>.tmp`) fits whenever the folder does. A
+        process that can use long paths (`enabled`) has no such limit.
         """
-        if not self.windows:
+        if not self.windows or self.long_paths == "enabled":
             return False
         folder = str(self.pure(path).parent)
         too_long = self.length(path) > constants.WINDOWS_MAX_PATH_LENGTH

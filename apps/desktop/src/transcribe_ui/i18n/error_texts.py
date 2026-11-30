@@ -223,6 +223,8 @@ def _cloud_errors() -> CodeTable:
         "download_plan_invalid": tr("The placement plan has errors; fix them and try again."),
         "custom_plan_unreadable": tr("The custom plan file cannot be read ({reason})."),
         "custom_plan_unwritable": tr("The custom plan file cannot be written ({reason})."),
+        "long_paths_declined": tr("Long paths were not enabled: the administrator prompt was declined."),
+        "long_paths_failed": tr("Long paths could not be enabled ({reason})."),
         "audio_deleted": tr(
             "The job's audio was deleted from the cloud, so it cannot be retried; create a new job instead.",
         ),
