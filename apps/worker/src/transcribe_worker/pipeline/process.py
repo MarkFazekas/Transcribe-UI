@@ -5,8 +5,9 @@ mode the user chose to be `careful`, never as an automatic re-run (architecture 
 """
 
 import logging
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -38,11 +39,29 @@ class Engine(Protocol):
 
 
 @dataclass
+class OutsidePhases:
+    """Seconds one job spent around the engine (log only); build and upload are filled in as they happen."""
+
+    wait_s: float
+    build_s: float = 0
+    upload_s: float = 0
+
+    @contextmanager
+    def uploading(self, monotonic: Callable[[], float]) -> Iterator[None]:
+        """Time the upload in the block; its seconds are kept also when it raises."""
+        started = monotonic()
+        try:
+            yield
+        finally:
+            self.upload_s = monotonic() - started
+
+
+@dataclass
 class PhaseTotals:
     """Where a run's time went, summed over its jobs (log only; the runner logs it at the end).
 
     The engine phases cover the jobs whose engine step returned; wait, build and upload every
-    job that was not left for the next run.
+    job taken from the prefetcher (a job left for the next run counts its wait only).
     """
 
     jobs: int = 0
@@ -74,14 +93,28 @@ class PhaseTotals:
         self.align_s += phases.align_s
         self.aligned_segments += phases.aligned_segments
 
-    def add_around(self, key: str, waits: tuple[float, float, float]) -> None:
+    @contextmanager
+    def around(self, key: str, wait_s: float) -> Iterator[OutsidePhases]:
+        """Yield the phases around the engine of one job, logged and added when the block ends (also on an error)."""
+        phases = OutsidePhases(wait_s)
+        try:
+            yield phases
+        finally:
+            self.add_around(key, phases)
+
+    def add_around(self, key: str, phases: OutsidePhases) -> None:
         """Log and add the phases around the engine of one job: prefetch wait, subtitle build, upload."""
-        wait_s, build_s, upload_s = waits
-        logger.info("job %s other phases: wait %.1f s, build %.1f s, upload %.1f s", key, wait_s, build_s, upload_s)
+        logger.info(
+            "job %s other phases: wait %.1f s, build %.1f s, upload %.1f s",
+            key,
+            phases.wait_s,
+            phases.build_s,
+            phases.upload_s,
+        )
         self.jobs += 1
-        self.wait_s += wait_s
-        self.build_s += build_s
-        self.upload_s += upload_s
+        self.wait_s += phases.wait_s
+        self.build_s += phases.build_s
+        self.upload_s += phases.upload_s
 
     def log(self) -> None:
         """Log the sums (nothing when no job ran)."""
@@ -109,6 +142,8 @@ class JobContext:
     run_id: str
     engine: Engine
     now: Callable[[], datetime]
+    # Monotonic seconds, for phase times (the wall clock `now` can jump).
+    monotonic: Callable[[], float]
     min_timeout_s: float
     totals: PhaseTotals
 
@@ -119,8 +154,19 @@ class JobOutput:
 
     job_result: JobResult
     srt: bytes
-    # Seconds spent building the subtitle and checks (log only; 0 for a failed job).
+    # Seconds spent building the subtitle and checks (log only; 0 when the job failed before that).
     build_s: float = 0
+
+
+@dataclass
+class _Building:
+    """When the subtitle build began (monotonic seconds), so a build that fails still reports its time."""
+
+    started: float | None = None
+
+    def spent(self, monotonic: Callable[[], float]) -> float:
+        """Return the seconds since the build began (0 when it never began)."""
+        return 0 if self.started is None else monotonic() - self.started
 
 
 @dataclass(frozen=True)
@@ -144,6 +190,7 @@ def transcribe_job(context: JobContext, planned: PlannedJob, wav: Path | None, p
         problem: Why preparing the audio failed (set exactly when `wav` is None).
     """
     started_at = context.now()
+    building = _Building()
     job = planned.job
     logger.info(
         "job %s: language %r (forced, no detection), %s mode, %.0f s of audio",
@@ -153,14 +200,16 @@ def transcribe_job(context: JobContext, planned: PlannedJob, wav: Path | None, p
         planned.audio.duration_s,
     )
     try:
-        success, srt = _transcribe_to_srt(context, planned, wav, problem)
+        success, srt = _transcribe_to_srt(context, planned, wav, problem, building)
     except EngineStartError:
         raise
     except Exception as error:
         logger.warning("job %s failed", planned.json_key, exc_info=True)
         output = _output(context, planned, started_at, _error_text(error))
+        output = replace(output, build_s=building.spent(context.monotonic))
     else:
         output = _output(context, planned, started_at, success, srt)
+        output = replace(output, build_s=success.build_s)
     _log_done(output.job_result, planned.json_key)
     return output
 
@@ -170,18 +219,19 @@ def _transcribe_to_srt(
     planned: PlannedJob,
     wav: Path | None,
     problem: str | None,
+    building: _Building,
 ) -> tuple[_Success, bytes]:
     if wav is None:
         raise EngineError(problem or "audio could not be prepared")
     transcript = _run(context, planned, wav)
     if transcript.phases is not None:
         context.totals.add_engine(planned.json_key, transcript.phases)
-    transcribed_at = context.now()
+    building.started = context.monotonic()
     cues = build_cues(clean(transcript))
     srt = srt_format.to_srt(cues)
     checks = _checks(transcript, planned.json_key)
     cue_count = len(cues)
-    build_s = (context.now() - transcribed_at).total_seconds()
+    build_s = context.monotonic() - building.started
     return _Success(checks, transcript.aligned, cue_count, build_s), srt.encode()
 
 
@@ -234,8 +284,7 @@ def _output(
         engine=context.engine.settings(careful=planned.job.mode == "careful"),
         checks=checks,
     )
-    build_s = 0 if isinstance(outcome, str) else outcome.build_s
-    return JobOutput(job_result=job_result, srt=srt, build_s=build_s)
+    return JobOutput(job_result=job_result, srt=srt)
 
 
 def _log_done(job_result: JobResult, key: str) -> None:
