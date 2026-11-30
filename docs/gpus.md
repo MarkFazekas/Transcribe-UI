@@ -18,12 +18,12 @@ RTX 4090.
 
 - The app orders the seven GPUs by what 100 hours of audio cost on each ([below](#cost-per-100-h-of-audio)),
   with the current Runpod prices it reads before every start. The cheapest is always used.
-- You can allow others too: on the command line with `gpu_types` in
-  [`plan_launch`](cli.md#plan_launch) and [`launch_worker`](cli.md#launch_worker); the start
-  window's GPU choice comes in a later version (until then the window uses the cheapest).
+- You can allow others too: tick them in the start window (it remembers them for the next
+  start), or on the command line with `gpu_types` in [`plan_launch`](cli.md#plan_launch) and
+  [`launch_worker`](cli.md#launch_worker).
 - A start tries each allowed GPU from the top of the list and takes the first one that is free.
-  If none is, Runpod waits for the cheapest, for as long as the wait you chose. A dearer GPU is
-  only used when the ones above it are not free.
+  If none is, it waits for all the allowed GPUs, for as long as the wait you chose, and takes
+  the first that frees up and passes its GPU self-test, which may be a dearer one.
 - If an allowed GPU costs more than 30% above the cheapest per 100 hours of audio, the start
   asks first, every time (`launch_gpu_cost`). With today's prices that is the RTX 3090, the RTX
   PRO 4500 and the RTX 4090; the RTX 4000 Ada is just below the line.

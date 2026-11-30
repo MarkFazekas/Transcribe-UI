@@ -513,6 +513,15 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     Qt's style and a padded one (with the frame inside 1280x720 less a 48 px taskbar) and that
     `show_on_screen` fits the window into such a screen, and writes the measured sizes and the
     screen's room to its output.
+  - Stacked pages (requirements F50; `gui/stacks.py` `PageStack`): the Jobs page and the job
+    page's step stack ask only for the room of the page they show. Qt's `QStackedWidget` asks
+    for the largest of all its pages, the hidden ones too, and a scroll area takes a page's
+    height for its width as its least height, so step 4's table scrolled inside a page that
+    scrolled as well (sized for step 5's download page). A hidden page's size policy is
+    `Ignored`, the stack's height for a width is the shown page's, and a hidden step page
+    answers no height for a width (`StepPage.heightForWidth`). At the least size, steps 1 to 4
+    need no page scroll bar: the job's table takes the height that is left
+    (`test_gui_page_fit.py`).
   - The navigation (`gui/navigation/`; M8.12, M8.14; requirements Q37 b, T3, D7): below the
     Jobs entry, every unfinished job (a phase before `downloaded` and `cleaned`, not hidden) is
     an entry by its name, in the list's order (newest first), indented by the style's tree
@@ -813,9 +822,10 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     the selection and a create in flight for it. Scans run on the scan pool and previews on the
     short pool, so New job works while uploads fill the long pool.
 - **Cloud** (`gui/cloud/`; Qt-free `constants.py`, `ports.py` (the `Timer` and clock ports,
-  the outlet, the run panel's links), `display.py`, `clock.py`, `plan_display.py`, `commands.py`, `runs.py`, `poll.py`,
-  `run_actions.py`, `machines.py`, `start_form.py`, `start.py`, `status.py`, `area.py`; Qt
-  `startup.py`, `timers.py`, `run_panel.py`, `download_step.py`, `sections.py`, `start_view.py`, `status_view.py`,
+  the outlet, the run panel's links), `display.py`, `clock.py`, `plan_display.py`, `gpu_display.py`, `commands.py`,
+  `runs.py`, `poll.py`, `run_actions.py`, `machines.py`, `start_form.py`, `start_planning.py`, `start.py`,
+  `status.py`, `area.py`; Qt `startup.py`, `timers.py`, `run_panel.py`, `download_step.py`, `sections.py`,
+  `plan_section.py`, `start_options.py`, `start_view.py`, `status_view.py`,
   `view.py`, `outlet.py`, `install.py`). The Cloud page shows the check and key banners above
   one of its sections (M8.15, requirements T11, Q43): the current run (Cloud's own navigation
   entry), Earlier runs, Other computers' jobs (the download area's) and Cloud machines (entries
@@ -836,7 +846,12 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     once when the run turns final with an `ended_at` before the last tick, while the history
     shows the stored ones), the deadline, the last check's time,
     the outcome, the worker's error and a deadline stop's `stop_error`; a kept worker log opens
-    with the system's viewer. A final run shows nothing live (the backend leaves out its pod
+    with the system's viewer. The GPUs (plans/secure-gpus.md §5a, §7): the GPU the machine got
+    with its price per hour ("RTX A5000, 0.27 USD per hour"; `gpu_name`,
+    `price_per_hour_usd`), while waiting on several GPU types the stage reads "Waiting for a
+    machine: queued on 3 GPU types (…)" (`queued_gpu_names`, `i18n/queued_texts.py`), and one
+    line per GPU that failed before any machine took the run ("RTX PRO 4500 failed its GPU
+    self-test."; `failed_gpus`). A final run shows nothing live (the backend leaves out its pod
     status and current job, and a worker that had not reported its end shows "Stopped before its
     end"). When it lists `downloadable_batches`, **Download subtitles...** (`download_step.py`,
     the next step; Start transcription is plain meanwhile) opens the job's step 5, its download
@@ -906,18 +921,40 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     the shown run is not final. Closing the window never stops a run: the shell reads
     `GuiContext.run_active` (the run list's) when asked, so the close question adds its cloud
     note.
-  - The start dialog (`start.py`, `start_view.py`; no step header, D13; as large as its plan
-    asks, `gui/fitting.py`): Start transcription... on the Cloud page and step 4's primary
-    (`start_transcription`) open it; opening it
-    plans (`plan_launch`, latest wins); it shows the transcriptions, jobs, audio length, cost
-    range with the price per hour (and the fallback price's note), the time limit, one row per
-    job (this computer's or another computer's; the latter with "Delete from cloud", which only
-    emits `delete_unknown_batch`; `plan_invalidated` plans again while it is open), and the
-    objects the machine skips. The wait for a machine offers the usual waits within the plan's
-    `WaitBounds` (default selected); test mode is under "Advanced" and plans again (its
-    fingerprint differs). Start sends `launch_worker` with the plan's fingerprint; a changed
-    plan comes back as `needs_confirmation`, whose plan (details) the dialog shows with "The
-    work changed since you saw it" and whose `set_to` the next Start confirms. Errors
+  - The start dialog (`start_planning.py`, `start.py`, `start_view.py`, `plan_section.py`,
+    `start_options.py`; no step header, D13; as large as its plan asks, `gui/fitting.py`):
+    Start transcription... on the Cloud page and step 4's primary (`start_transcription`) open
+    it; opening it reads the GPUs checked at the last start (`get_recent_gpus`; a failed read
+    is logged and plans with the cheapest only), then plans with them (`plan_launch`; both on
+    one latest-wins channel); it shows the transcriptions, jobs, audio length, the cost range
+    across the checked GPUs ("Estimated cost with the checked GPUs: …"; the fallback price's
+    note once), the time limit, one row per job (this computer's or another computer's; the
+    latter with "Delete from cloud", which only emits `delete_unknown_batch`;
+    `plan_invalidated` plans again while it is open), and the objects the machine skips.
+  - The start dialog's GPUs (plans/secure-gpus.md §7, part A4; display data Qt-free in
+    `gpu_display.py`): a grid with one row per `gpu_options` entry in the plan's order (the
+    cheapest per 100 h of audio first): a box with the GPU's name (its accessible name too),
+    its memory, its price per hour, "100 h of audio ≈ …" with the speed's mark (none for
+    `measured`, "*" for `article`, "(rough)" for `derived`) and "These jobs: … to …" (the
+    option's `cost`). Below the grid, a line for each mark shown, then "Ordered by the cost of
+    100 h of audio; the cheapest is always used." and "The machine starts on the first free GPU
+    from the top; if none is free, it waits for all the checked GPUs and takes the first that
+    frees up.". The `required` row (the cheapest) is checked and disabled ("The cheapest GPU is
+    always used."). A box's click plans again with the checked ids in the plan's order
+    (`gpu_types`); the grid is rebuilt only when the GPUs or the required one change, so a
+    click keeps its box. The boxes, the wait and test mode are disabled while launching.
+  - The wait for a machine is a spin box of whole hours within the plan's `WaitBounds` (1 to
+    24; the default 1 h; architect, 2026-11-30; the backend keeps seconds); test mode is under
+    "Advanced" and plans again (its fingerprint differs). Start sends `launch_worker` with the
+    wait, test mode, the checked GPUs (the cheapest included), `remember` and the plan's
+    fingerprint; a changed plan comes back as `needs_confirmation`, whose plan (details) the
+    dialog shows with "The work or the GPUs changed since you saw it" and whose `set_to` the
+    next Start confirms. A `needs_confirmation` whose only confirmation is the cost question
+    (`launch_gpu_cost`, a checked GPU more than 30% above the cheapest) opens a question box
+    over the dialog with its text: "Start anyway" sends the same launch again with
+    `confirm_gpu_cost` (its `set_to`), "Back" (the default, also Escape and closing the dialog)
+    starts nothing and keeps the dialog. Nothing remembers the answer; the next Start asks
+    again. Errors
     (`cleanup_pending` with "Open the job", `run_active`, cloud errors) show in the dialog with
     their fix and Retry, which sends the failed request again (the plan or the launch); a fix
     that opens a page closes the dialog first. Start is disabled while the plan has nothing to
@@ -943,8 +980,11 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     `attention` shows a banner with "Show cloud machines" (`open_cloud("machines")`; not shown
     over the machines themselves) and a status bar link; a failed check shows the page's banner
     with Retry.
-  - Earlier runs (the run history, its own section): the listed runs with start, run id, stage, outcome, elapsed time and cost (to
-    the end, else the last check), test mode and the kept worker log.
+  - Earlier runs (the run history, its own section): the listed runs with start, run id, stage, outcome (with
+    a line per GPU that failed), elapsed time and cost (to the end, else the last check), test mode, and the
+    row's buttons in one action cell: **Worker log** (the kept worker log) and **GPU report** (Q49: the
+    run's kept GPU reports, `gpu_reports`, each opened with the system's viewer). The action column shows
+    while a listed run has either.
   - Status bar line (`status.py`, `status_view.py`; a permanent widget of the window's status
     bar): the run that is not final (stage and countdown; to the Cloud page), a machine needing
     attention (to the cloud machines), a failed cloud check (of the machines, or of the runs
@@ -4567,8 +4607,9 @@ next step are in `docs/ai/status.md`.
   and the desktop (first). Parts A1 (worker pricing log), A2 (desktop pricing log), A3 (the
   candidates, the launch sequence and the cost question, backend and CLI) and A3b (queue on
   every checked GPU, the claim after the self-test, the failed pods' reports and the GPU
-  report; worker, backend and CLI) are built; A4 (the start dialog's GPU section, the failed
-  GPU lines and the GPU report button) is next.
+  report; worker, backend and CLI) are built; A4 GUI **(built)**: the start dialog's GPU
+  section and cost question, the wait in whole hours, the run panel's GPU lines and the GPU
+  report button (§3.1 "Cloud"). A5 (the measured pace per GPU) follows each GPU's first run.
 - **GPUs from the catalog** (future, after the above; `plans/secure-gpus.md` §11): every Secure
   GPU type read from Runpod's catalog and listed in the start dialog with its availability,
   instead of the seven fixed candidates.

@@ -209,6 +209,12 @@ Naming and conflicts:
   of day.
 - Maximum wait for a machine (A19, architect decision): the wait is 5 min to 24 h, with a 1 h
   default. `MAX_RUNTIME_S` is at most 24 h. The worst case is under 50 h, about 13 USD.
+- The start dialog's wait (build af7243d, the "Várakozás szabad felhőgépre legfeljebb" list of
+  5 p to 24 ó; architect, 2026-11-30): "Itt a várakozási időnél óraszám egy ilyen felfele lefelé
+  nyilas input mező legyen" = "Here, for the waiting time, the number of hours should be an
+  input field with up/down arrows like this." *(accepted default)*: a spin box in whole hours,
+  1 to 24, step 1, starting at the default wait (1 h); the backend keeps the wait in seconds
+  (5 min to 24 h, A19), and the command line still accepts any value within them.
 - Before starting, the app shows the total audio length and an estimated cost range and asks
   for confirmation. No separate spending limit in the app; the cloud account's own spending
   limit applies *(accepted proposal)*.
@@ -463,6 +469,14 @@ From the first app-flow test on Windows, build 0.1.0+20261128.f58c463 *(architec
   screen."
 - On these and the other findings of the test run: "When the run has finished, solve what we
   discussed."
+
+From the test of build 0.1.0+20261130.153405.af7243d on Windows *(architect, 2026-11-30)*:
+
+- F50, the job's step "4. Átírás" (the file table scrolls inside while the page has a scroll
+  bar of its own, with the transfers strip and the step bar below): "Majd ezt írjuk fel, hogy
+  oda indokolatlan a görgetős rész, mert olyan magasnak kéne lennie a listának, hogy az alatta
+  lévő rész kiférjen." = "Let's note this: the scrolling part there is unjustified, because the
+  list should be as tall as fits so that the part below it fits."
 
 ## Navigation and the job's steps
 

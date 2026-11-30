@@ -16,8 +16,27 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+#: src/transcribe_ui/gui/cloud/start_options.py
+msgid " h"
+msgstr ""
+
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+msgid ""
+"(rough) Speed estimated from similar GPUs, a rough estimate; it decides "
+"this GPU's place in the order."
+msgstr ""
+
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+msgid "* Speed from Runpod's measurements, not yet measured by this app."
+msgstr ""
+
 #: src/transcribe_ui/i18n/launch_texts.py
 msgid ", the "
+msgstr ""
+
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+#, python-brace-format
+msgid "100 h of audio ≈ {cost}"
 msgstr ""
 
 #: src/transcribe_ui/i18n/credential_texts.py
@@ -158,7 +177,7 @@ msgid ""
 "the Runpod API key."
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/start_options.py
 msgid "Advanced"
 msgstr ""
 
@@ -265,7 +284,7 @@ msgstr ""
 msgid "Assamese"
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/plan_section.py
 #: src/transcribe_ui/gui/download/others_table.py
 #: src/transcribe_ui/gui/selection/display.py
 msgid "Audio"
@@ -316,7 +335,9 @@ msgstr ""
 msgid "Azerbaijani"
 msgstr ""
 
-#: src/transcribe_ui/gui/action_bar.py src/transcribe_ui/gui/settings/wizard.py
+#: src/transcribe_ui/gui/action_bar.py
+#: src/transcribe_ui/gui/cloud/start_options.py
+#: src/transcribe_ui/gui/settings/wizard.py
 msgid "Back"
 msgstr ""
 
@@ -730,7 +751,7 @@ msgstr ""
 msgid "Delete everything of job {job} from the cloud?"
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/plan_section.py
 msgid "Delete from cloud"
 msgstr ""
 
@@ -908,7 +929,7 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cloud/plan_display.py
 #, python-brace-format
-msgid "Estimated cost: {low} to {high} ({price} per hour)."
+msgid "Estimated cost with the checked GPUs: {low} to {high}."
 msgstr ""
 
 #: src/transcribe_ui/i18n/language_names.py
@@ -965,6 +986,10 @@ msgstr ""
 msgid "Failed"
 msgstr ""
 
+#: src/transcribe_ui/gui/cloud/run_panel.py
+msgid "Failed GPUs"
+msgstr ""
+
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Faroese"
 msgstr ""
@@ -992,7 +1017,7 @@ msgstr ""
 msgid "File {number} of {total}: {name}"
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/plan_section.py
 #: src/transcribe_ui/gui/download/others_table.py
 #: src/transcribe_ui/gui/jobs/list_view.py
 #: src/transcribe_ui/i18n/state_texts.py
@@ -1096,13 +1121,25 @@ msgstr[1] ""
 msgid "French"
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/plan_section.py
 msgid "From"
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/account_texts.py
 #, python-brace-format
 msgid "From the environment variable {variable}"
+msgstr ""
+
+#: src/transcribe_ui/gui/cloud/run_panel.py
+msgid "GPU"
+msgstr ""
+
+#: src/transcribe_ui/gui/cloud/sections.py
+msgid "GPU report"
+msgstr ""
+
+#: src/transcribe_ui/gui/cloud/start_options.py
+msgid "GPUs"
 msgstr ""
 
 #: src/transcribe_ui/i18n/language_names.py
@@ -1220,8 +1257,8 @@ msgstr ""
 msgid "Javanese"
 msgstr ""
 
+#: src/transcribe_ui/gui/cloud/plan_section.py
 #: src/transcribe_ui/gui/cloud/run_panel.py
-#: src/transcribe_ui/gui/cloud/start_view.py
 #: src/transcribe_ui/gui/download/others_table.py
 #: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Job"
@@ -1581,7 +1618,7 @@ msgstr ""
 msgid "Nothing is selected."
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/plan_section.py
 msgid "Nothing is waiting for transcription: upload a job first."
 msgstr ""
 
@@ -1658,6 +1695,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cloud/run_panel.py
 msgid "Open the worker log"
+msgstr ""
+
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+msgid "Ordered by the cost of 100 h of audio; the cheapest is always used."
 msgstr ""
 
 #: src/transcribe_ui/gui/texts.py
@@ -2238,6 +2279,11 @@ msgstr[1] ""
 msgid "Start a new job instead"
 msgstr ""
 
+#: src/transcribe_ui/gui/cloud/start_options.py
+msgid "Start anyway"
+msgstr ""
+
+#: src/transcribe_ui/gui/cloud/start_options.py
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid "Start transcription"
 msgstr ""
@@ -2475,7 +2521,7 @@ msgstr ""
 msgid "Test mode"
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/start_options.py
 msgid "Test mode: a 2-hour limit, and the machine stays on until then for SSH"
 msgstr ""
 
@@ -2569,6 +2615,10 @@ msgstr ""
 msgid "The bundled program"
 msgstr ""
 
+#: src/transcribe_ui/gui/cloud/start_options.py
+msgid "The cheapest GPU is always used."
+msgstr ""
+
 #: src/transcribe_ui/gui/download/panels.py
 msgid "The closest folders:"
 msgstr ""
@@ -2637,7 +2687,7 @@ msgstr ""
 msgid "The cloud machine reported an error."
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/plan_section.py
 msgid "The cloud machine skips these objects:"
 msgstr ""
 
@@ -2955,6 +3005,12 @@ msgid ""
 "which may be a dearer one. Start anyway?"
 msgstr ""
 
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+msgid ""
+"The machine starts on the first free GPU from the top; if none is free, "
+"it waits for all the checked GPUs and takes the first that frees up."
+msgstr ""
+
 #: src/transcribe_ui/i18n/code_texts.py
 msgid ""
 "The media file's extension was added to tell apart files of the same "
@@ -3100,8 +3156,8 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid ""
-"The work changed since you saw it. Check the new plan, then press Start "
-"again."
+"The work or the GPUs changed since you saw it. Check the new plan, then "
+"press Start again."
 msgstr ""
 
 #: src/transcribe_ui/i18n/launch_texts.py
@@ -3135,6 +3191,11 @@ msgstr ""
 
 #: src/transcribe_ui/gui/download/panels.py
 msgid "These folder levels, counted from the scanned folder:"
+msgstr ""
+
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+#, python-brace-format
+msgid "These jobs: {low} to {high}"
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/about_view.py
@@ -3310,7 +3371,7 @@ msgstr ""
 msgid "Transcription in the cloud"
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/plan_section.py
 #: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Transcriptions"
 msgstr ""
@@ -3447,7 +3508,7 @@ msgstr ""
 msgid "Vietnamese"
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/start_options.py
 msgid "Wait for a free cloud machine at most"
 msgstr ""
 
@@ -3561,8 +3622,8 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cloud/start.py
 msgid ""
-"Your earlier Start started nothing, as the work changed; check the plan "
-"here."
+"Your earlier Start started nothing, as the work or the GPUs changed; "
+"check the plan here."
 msgstr ""
 
 #: src/transcribe_ui/gui/review/viewmodel.py
@@ -3749,6 +3810,16 @@ msgstr ""
 #: src/transcribe_ui/gui/cloud/display.py
 #, python-brace-format
 msgid "{amount} USD"
+msgstr ""
+
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+#, python-brace-format
+msgid "{cost} (rough)"
+msgstr ""
+
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+#, python-brace-format
+msgid "{cost}*"
 msgstr ""
 
 #: src/transcribe_ui/gui/review/options.py
@@ -4015,6 +4086,11 @@ msgstr ""
 msgid "{gpu} failed its GPU self-test."
 msgstr ""
 
+#: src/transcribe_ui/gui/cloud/display.py
+#, python-brace-format
+msgid "{gpu}, {price} per hour"
+msgstr ""
+
 #: src/transcribe_ui/i18n/formats.py
 #, python-brace-format
 msgid "{hours} h {minutes} min"
@@ -4075,6 +4151,11 @@ msgstr ""
 msgid "{name} ({code})"
 msgstr ""
 
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+#, python-brace-format
+msgid "{price}/h"
+msgstr ""
+
 #: src/transcribe_ui/gui/cloud/plan_display.py
 #, python-brace-format
 msgid "{role}, past its time limit"
@@ -4095,6 +4176,7 @@ msgstr ""
 msgid "{size} B"
 msgstr ""
 
+#: src/transcribe_ui/gui/cloud/gpu_display.py
 #: src/transcribe_ui/gui/selection/display.py
 #, python-brace-format
 msgid "{size} GB"

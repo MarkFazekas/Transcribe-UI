@@ -25,8 +25,8 @@ COUNTDOWN_TICK_MS: Final = 1000
 CLOCK_FIELDS: Final = ("remaining", "elapsed", "cost")
 # Runs the history shows (`list_runs`' default).
 RUN_HISTORY_LIMIT: Final = 20
-# The waits for a machine the start dialog offers, in seconds; only those within the bounds the backend gives show.
-WAIT_CHOICES_S: Final = (300, 900, 1800, 3600, 7200, 14400, 28800, 43200, 86400)
+# The step of the wait for a machine in the start dialog, in seconds: whole hours (architect, 2026-11-30).
+WAIT_STEP_S: Final = 3600
 # Error codes of a check that are shown as "retrying" (the next check tries again), never as an error dialog.
 RETRYING_CODES: Final = frozenset((ERROR_RUNS_BUSY, ERROR_STATE_BUSY, ERROR_CLOUD_UNREACHABLE))
 # Details key of the launch confirmation that holds the current plan.
@@ -67,7 +67,7 @@ MACHINE_STRETCH_COLUMN: Final = 1
 MACHINE_ACTION_COLUMN: Final = 5
 # Column of the run history that takes the width the others leave (the outcome).
 HISTORY_STRETCH_COLUMN: Final = 3
-# Column of the run history with a run's worker log button.
+# Column of the run history with a run's buttons (its worker log, its GPU report).
 HISTORY_ACTION_COLUMN: Final = 7
 # Column of the jobs table of the start dialog that takes the width the others leave (the job).
 PLAN_STRETCH_COLUMN: Final = 0

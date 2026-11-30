@@ -161,8 +161,35 @@ class MachinesSection(QGroupBox):
         self.model.check()
 
 
+def _open_log(row: HistoryRow, *_qt_arguments: object) -> None:
+    if row.worker_log is not None:
+        open_file(row.worker_log)
+
+
+def _open_reports(row: HistoryRow, *_qt_arguments: object) -> None:
+    for report in row.gpu_reports:
+        open_file(report)
+
+
+def history_buttons(row: HistoryRow, parent: QWidget) -> QWidget:
+    """Return a run's action cell: Worker log and GPU report (Q49), each only when the run kept that file."""
+    cell = QWidget(parent)
+    layout = QHBoxLayout(cell)
+    layout.setContentsMargins(0, 0, 0, 0)
+    if row.worker_log is not None:
+        log_button = QPushButton(tr("Worker log"), cell)
+        log_button.clicked.connect(partial(_open_log, row))
+        layout.addWidget(log_button)
+    if row.gpu_reports:
+        # Every report of the run (one per GPU that failed; mostly one).
+        report_button = QPushButton(tr("GPU report"), cell)
+        report_button.clicked.connect(partial(_open_reports, row))
+        layout.addWidget(report_button)
+    return cell
+
+
 class HistorySection(QGroupBox):
-    """The latest runs: when, outcome, elapsed time and cost (to the end, else the last check), the worker log."""
+    """The latest runs: when, outcome, elapsed time and cost (to the end, else the last check), the kept files."""
 
     def __init__(self, runs: RunList, parent: QWidget | None = None) -> None:
         """Bind to `runs`."""
@@ -171,7 +198,7 @@ class HistorySection(QGroupBox):
         layout = QVBoxLayout(self)
         self.table = row_table(_history_columns(), self, stretch=HISTORY_STRETCH_COLUMN, fit=True)
         self.table.show_empty_text(tr("No run yet."))
-        # No run has a kept log yet: no button column.
+        # No run has a kept file yet: no button column.
         self.table.hideColumn(HISTORY_ACTION_COLUMN)
         layout.addWidget(self.table)
         self.rows: tuple[HistoryRow, ...] = ()
@@ -186,13 +213,11 @@ class HistorySection(QGroupBox):
         self.rows = rows
         fill_table(self.table, [_history_cells(row) for row in rows])
         for index, row in enumerate(rows):
-            if row.worker_log is not None:
-                button = QPushButton(tr("Worker log"), self.table)
-                button.clicked.connect(partial(open_file, row.worker_log))
-                self.table.setCellWidget(index, HISTORY_ACTION_COLUMN, button)
-        # The column of the buttons shows only while a run has a kept log (no empty column).
-        logs = [shown.worker_log for shown in rows if shown.worker_log is not None]
-        self.table.setColumnHidden(HISTORY_ACTION_COLUMN, not logs)
+            if row.has_buttons:
+                self.table.setCellWidget(index, HISTORY_ACTION_COLUMN, history_buttons(row, self.table))
+        # The column of the buttons shows only while a run has a kept file (no empty column).
+        buttons = [shown for shown in rows if shown.has_buttons]
+        self.table.setColumnHidden(HISTORY_ACTION_COLUMN, not buttons)
         size_columns(self.table)
 
 
