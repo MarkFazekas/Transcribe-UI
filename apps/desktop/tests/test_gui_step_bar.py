@@ -15,12 +15,13 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QRect
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QStyle, QWidget
+from PySide6.QtWidgets import QStyle, QStyleFactory, QWidget
+from pytestqt import exceptions
 from pytestqt.qtbot import QtBot
 
 from support.actions import scenario_batch_id
 from support.flow_window import navigate
-from support.gated import wait_for
+from support.gated import WAIT_MS, wait_for
 from support.step_window import READY, SMALL_SCREEN_ROOM, open_scenario_job, resize_window, scenario_window
 from transcribe_ui.api.classes import AppearanceChoice, AppearanceSetting
 from transcribe_ui.gui.application import use_appearance
@@ -90,6 +91,8 @@ def test_the_step_bar_spans_the_window_at_its_bottom(qtbot: QtBot, window: MainW
     # Equal shares; the tracks reach both ends of the bar.
     reach = (tracks[0].left(), tracks[-1].right())
     assert (max(widths) - min(widths) <= TRACK_SLACK, reach) == (True, (0, step_bar.width() - 1))
+    # At the window's opening size every title shows whole (the current one bold).
+    _wait_whole(qtbot, header.findChildren(StepTitle))
 
 
 def _shown(qtbot: QtBot, window: MainWindow, key: str) -> tuple[StepHeader | None, int]:
@@ -152,22 +155,60 @@ def test_a_narrow_header_cuts_its_titles(qtbot: QtBot) -> None:
     assert [title.toolTip() for title in titles] == [title.title() for title in titles]
 
 
-def test_a_wide_header_shows_whole_titles(qtbot: QtBot) -> None:
-    """Wide enough for its titles, the header shows them whole: no tooltip repeats a title.
+def _cut(titles: list[StepTitle]) -> list[str]:
+    """Describe each title shown cut: its full and shown text, the font, its text's width and the room it has."""
+    found = []
+    for title in titles:
+        if title.text() != title.title() or title.toolTip():
+            font = title.font()
+            advance = title.fontMetrics().horizontalAdvance(title.title())
+            found.append(
+                f"{title.title()!r} shown as {title.text()!r} (tooltip {title.toolTip()!r}): "
+                f"text {advance} px, room {title.text_room()} px of {title.width()} px, "
+                f"style {title.style().name()}, font {font.family()} {font.pointSizeF()} pt",
+            )
+    return found
 
-    The titles get their width from the header's layout after it was resized (a posted layout
-    request, later on Windows), so the test waits for each title's final width first.
-    """
+
+def _wait_whole(qtbot: QtBot, titles: list[StepTitle]) -> None:
+    """Wait until every title shows whole; fail naming each cut title with its measures (for other platforms' logs)."""
+    try:
+        qtbot.waitUntil(lambda: not _cut(titles), timeout=WAIT_MS)
+    except exceptions.TimeoutError:
+        cut = "; ".join(_cut(titles))
+        pytest.fail(f"Titles cut although the header is wide enough: {cut}")
+
+
+def _styled_header(qtbot: QtBot, style_name: str) -> StepHeader:
+    """Return a step header whose widgets all use the style `style_name` (the header owns the style)."""
     header = StepHeader()
     qtbot.addWidget(header)
+    style = QStyleFactory.create(style_name)
+    style.setParent(header)
+    header.setStyle(style)
+    for widget in header.findChildren(QWidget):
+        widget.setStyle(style)
+    return header
+
+
+@pytest.mark.parametrize("style_name", QStyleFactory.keys())
+@pytest.mark.parametrize("width", [size[0] for size in SIZES])
+def test_a_wide_header_shows_whole_titles(qtbot: QtBot, style_name: str, width: int) -> None:
+    """Wide enough for its titles, the header shows them whole, in every style the platform has.
+
+    The widths are the window's at its opening size on the small screen and a wide one (in the
+    window the header is a little narrower, by the window's margins: the step bar's test checks
+    there). The titles get their width from the header's layout after it was resized (a posted
+    layout request, later on Windows), so the test waits for each title's final width first.
+    """
+    header = _styled_header(qtbot, style_name)
     header.show_stage("check")
     header.show()
-    header.resize(SIZES[1][0], header.sizeHint().height())
+    header.resize(width, header.sizeHint().height())
     titles = header.findChildren(StepTitle)
-    share = SIZES[1][0] // len(STEPS) - TRACK_SLACK * len(STEPS)
-    wait_for(qtbot, lambda: header.width() == SIZES[1][0] and all(title.width() >= share // 2 for title in titles))
-    wait_for(qtbot, lambda: not [title for title in titles if title.toolTip()])
-    assert [title.text() for title in titles] == [title.title() for title in titles]
+    share = width // len(STEPS) - TRACK_SLACK * len(STEPS)
+    wait_for(qtbot, lambda: header.width() == width and all(title.width() >= share // 2 for title in titles))
+    _wait_whole(qtbot, titles)
     assert len(titles) == len(STEPS)
 
 

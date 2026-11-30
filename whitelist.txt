@@ -4,6 +4,7 @@ a19
 a5000
 a6
 actionlint
+activateitemonsingleclick
 addfile
 appauthor
 appname
@@ -55,6 +56,7 @@ cuda
 dark1
 datas
 dbapi
+defaultframewidth
 defs
 delenv
 deletable
@@ -171,6 +173,7 @@ islower
 isprintable
 isreg
 isspace
+itemview
 itemviewitem
 itemviewitemtext
 iterdir
@@ -292,7 +295,6 @@ pretrained
 prog
 pthreads
 pushbutton
-pushbuttoncontents
 pyannote
 pydantic
 pyinstaller

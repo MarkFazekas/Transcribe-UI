@@ -20,10 +20,10 @@ class ElidingLabel(QLabel):
 
     @override
     def setText(self, text: str) -> None:
-        """Show `text`; its full text is the tooltip."""
+        """Show `text`; its full text is the tooltip (none while it is empty)."""
         super().setText(text)
         # As plain text: a path with markup in it shows as it is.
-        self.setToolTip(GuiQt.convertFromPlainText(text))
+        self.setToolTip(GuiQt.convertFromPlainText(text) if text else "")
 
     @override
     def minimumSizeHint(self) -> QSize:

@@ -2,6 +2,8 @@
 
 from typing import Final, Literal
 
+from transcribe_ui.batches.responses import BatchStage
+
 # Where a step stands for a job: before the job's stage, the job's stage, or after it.
 type StepState = Literal["done", "current", "upcoming"]
 # A step of the guided flow, by its `BatchStage` code (the stage `done` is past all of them).
@@ -31,6 +33,8 @@ UPLOAD_STEP: Final[StepKey] = "upload"
 TRANSCRIPTION_STEP: Final[StepKey] = "transcription"
 # The step of the download: a finished job lands there.
 DOWNLOAD_STEP: Final[StepKey] = "download"
+# The stage past every step: a finished job.
+DONE_STAGE: Final[BatchStage] = "done"
 # Batch phase of an upload that started (the primary of step 2 then resumes it).
 UPLOADING_PHASE: Final = "uploading"
 # Batch phases of a finished job: the sidebar lists the others (requirements Q37).

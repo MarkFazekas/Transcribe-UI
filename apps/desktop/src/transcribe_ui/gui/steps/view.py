@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QStyle,
     QStyleOptionButton,
+    QStylePainter,
     QVBoxLayout,
     QWidget,
 )
@@ -85,12 +86,32 @@ class StepTrack(QWidget):
         painter.end()
 
 
+def _button_margin(button: QWidget) -> int:
+    """Return the style's margin between a button's frame and its text, in pixels."""
+    return button.style().pixelMetric(QStyle.PixelMetric.PM_ButtonMargin, None, button)
+
+
+def _text_inset(button: QWidget) -> int:
+    """Return how far a step's text keeps from each side: the style's frame, never more than its button margin."""
+    frame = button.style().pixelMetric(QStyle.PixelMetric.PM_DefaultFrameWidth, None, button)
+    return max(min(frame, _button_margin(button)), 0)
+
+
+def _asked_width(button: QWidget, text: str) -> int:
+    """Return the width a step's title asks for to show `text` whole: the text and its button margins."""
+    return 2 * _button_margin(button) + button.fontMetrics().horizontalAdvance(text)
+
+
 class StepTitle(QPushButton):
     """A step's title, a flat button that opens its step; cut at its end with "…" while too narrow.
 
     It never makes the header (and so the window) wider than its share: its least width is
     `TITLE_LEAST_TEXT`. Its tooltip is the full title while it is cut, and why the step cannot be
-    opened while it is disabled. The style paints it (focus frame and hover as any button).
+    opened while it is disabled. The style paints the button without its text (focus frame and
+    hover as any flat button); the title paints its text itself, centred in its width less the
+    style's frame on each side. Its size hint asks for the style's button margin on each side
+    besides the text, at least that frame, so a title as wide as it asks is never cut, whatever
+    margins a style would put around a button's text.
     """
 
     def __init__(self, parent: QWidget) -> None:
@@ -129,19 +150,21 @@ class StepTitle(QPushButton):
         self.setAccessibleName(text)
         self._fit()
 
+    def text_room(self) -> int:
+        """Return the width the title's text has: the button's width less its frame on each side."""
+        return max(self.width() - 2 * _text_inset(self), 0)
+
     @override
     def sizeHint(self) -> QSize:
         """Return the size of the full title."""
-        hint = super().sizeHint()
-        width = self._padding() + self.fontMetrics().horizontalAdvance(self._title)
-        return QSize(width, hint.height())
+        height = super().sizeHint().height()
+        return QSize(_asked_width(self, self._title), height)
 
     @override
     def minimumSizeHint(self) -> QSize:
         """Return the least size: the width of `TITLE_LEAST_TEXT`, the full height."""
-        hint = super().minimumSizeHint()
-        width = self._padding() + self.fontMetrics().horizontalAdvance(TITLE_LEAST_TEXT)
-        return QSize(width, hint.height())
+        height = super().minimumSizeHint().height()
+        return QSize(_asked_width(self, TITLE_LEAST_TEXT), height)
 
     @override
     def resizeEvent(self, event: QResizeEvent) -> None:
@@ -149,19 +172,30 @@ class StepTitle(QPushButton):
         super().resizeEvent(event)
         self._fit()
 
-    def _padding(self) -> int:
-        """Return the width the button's frame takes besides its text."""
-        return 2 * self.style().pixelMetric(QStyle.PixelMetric.PM_ButtonMargin, None, self)
-
-    def _fit(self) -> None:
-        # The room the style gives the text (its own margins, whatever the platform's style).
+    @override
+    def paintEvent(self, event: QPaintEvent) -> None:
+        """Paint the flat button without text (the style's hover, press and focus), then the shown text in its room."""
         option = QStyleOptionButton()
         self.initStyleOption(option)
-        text_area = self.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, option, self)
-        room = max(text_area.width(), 0)
-        shown = self.fontMetrics().elidedText(self._title, Qt.TextElideMode.ElideRight, room)
-        self.setText(shown)
-        cut = shown != self._title
+        option.text = ""
+        painter = QStylePainter(self)
+        painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
+        inset = _text_inset(self)
+        room = self.rect().adjusted(inset, 0, -inset, 0)
+        role = QPalette.ColorRole.ButtonText
+        text = (option.palette, self.isEnabled(), self.text(), role)
+        painter.drawItemText(room, Qt.AlignmentFlag.AlignCenter, *text)
+        painter.end()
+
+    def _fit(self) -> None:
+        # Cut only when the whole title is wider than its room (the measure of `sizeHint`).
+        room = self.text_room()
+        metrics = self.fontMetrics()
+        title = self._title
+        cut = metrics.horizontalAdvance(title) > room
+        if cut:
+            title = metrics.elidedText(title, Qt.TextElideMode.ElideRight, room)
+        self.setText(title)
         tooltip = self._title if cut else ""
         if self._hint:
             tooltip = f"{self._title}: {self._hint}" if cut else self._hint

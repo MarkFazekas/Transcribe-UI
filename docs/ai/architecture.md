@@ -515,8 +515,14 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     that cannot be opened is disabled (no Tab or click reaches it), its tooltip the step and why.
     The entries stay while other pages show (D7), so a job's step is one click away from
     anywhere. A click or Enter on a job opens it at its current step (and so expands it), on a
-    step opens that step (`sub_entry_chosen`, once, emits `open_step`); the arrow keys only move
-    the highlight (and show its page), so a keyboard pass opens no job and starts no check; the
+    step opens that step (`sub_entry_chosen`, once, emits `open_step`; a double click, or a style
+    that activates on a single click, still chooses once: the click chooses, the activation of
+    the same mouse gesture does not again); the arrow keys only move
+    the highlight (and show its page), so a keyboard pass opens no job and starts no check. A
+    highlight moved and not chosen yet stays where it is when the entries are shown again (a
+    run's poll, a job's load), so Enter opens the entry the user sees; it goes back to the
+    selected entry once the list loses focus to another widget (not when the window is
+    deactivated or a popup opens). The
     list's own changes (`select_page`, `show_sub_entries`) choose nothing, and only the user's moves
     count for the cleanup handlers (`moved_by_user`). Choosing Jobs itself (a click or Enter,
     `page_entry_chosen`; on macOS Cmd+O activates) shows the list and keeps the open job open.
@@ -529,8 +535,11 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   1 Files, 2 Check, 3 Extract audio and upload, 4 Transcription, 5 Download (T9), rendered from
   the job flow (steps before the current one done with a check mark, the current one bold, the
   step the page shows underlined; `done` is past every step; no job yet is step 1). Each title
-  is a flat button (`StepTitle`, painted by the style, so focus and hover look native) that opens
-  its step while the flow says it can be opened, else disabled with the reason as tooltip; it
+  is a flat button (`StepTitle`; the style paints the button without its text, so focus and
+  hover look native, and the title paints its text itself in the room it measures, so a title
+  as wide as its size hint is never cut, whatever margins a style puts around a button's text)
+  that opens its step while the flow says it can be opened, else disabled with the reason as
+  tooltip; it
   has no Back or Next of its own (Q44: they are the step page's action row). A step that cannot
   be opened also says why to screen readers (its accessible description). The job page shows
   it for every step; New job shows step 1 (its titles open nothing and read as text: not
@@ -1111,7 +1120,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   the start dialog and the set-up wizard grow to their content's size hint on showing and after
   each layout change, within 90 % of the screen's available area and never below their least
   size, until the user resizes them by hand (a size the window system answers within
-  `FIT_ANSWER_S` of an ask is its clamp, not the user's); so they never ask the window system for a size
+  `FIT_ANSWER_S` of an ask, no larger than the one asked in either side and within the screen,
+  is its clamp, not the user's; the clock is injected); so they never ask the window system for a size
   below their minimum (Windows corrected that with `setGeometry` warnings).
 - **Errors and confirmations**: one error dialog for every code (the catalog text of the code,
   the backend's message only for a code without an entry; collapsed Details with

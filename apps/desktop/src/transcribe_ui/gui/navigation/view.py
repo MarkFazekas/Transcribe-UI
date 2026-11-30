@@ -11,8 +11,8 @@ name of its own).
 from dataclasses import dataclass
 from typing import override
 
-from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QSize, Qt, Signal
-from PySide6.QtGui import QPainter
+from PySide6.QtCore import QEvent, QModelIndex, QPersistentModelIndex, QSize, Qt, Signal
+from PySide6.QtGui import QFocusEvent, QPainter
 from PySide6.QtGui import Qt as GuiQt
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -94,14 +94,17 @@ class SubEntry:
 type SubEntries = tuple[SubEntry, ...]
 
 
-class NavigationList(QListWidget):
+class NavigationList(QListWidget):  # noqa: WPS214 -- the entries' lookups, the choices and Qt's event handlers of one list
     """The pages' entries in order; below a page's entry, indented entries of what it shows (`show_sub_entries`).
 
     Choosing a page's own entry (a click, or Enter, the platform's activation) while entries
     below it are shown emits `page_entry_chosen`. Choosing an entry below a page (a click, or Enter)
-    emits `sub_entry_chosen` with its target, once; the arrow keys only move the highlight (and
-    show the page it belongs to). The list's own
-    changes (`select_page`, `show_sub_entries`) emit nothing.
+    emits `sub_entry_chosen` with its target, once per click (also where the style activates on a
+    single click, and on a double click); the arrow keys only move the highlight (and show the
+    page it belongs to). A highlight the user moved and did not choose stays while the entries
+    are shown again (a refresh), until the user chooses or the list loses focus to another
+    widget; then it goes back to the selected entry. The list's own changes (`select_page`,
+    `show_sub_entries`) emit nothing.
     """
 
     # The user chose the page's own entry (its key) while entries below it are shown.
@@ -125,8 +128,12 @@ class NavigationList(QListWidget):
         self._selected: dict[str, Target | None] = {}
         # Set while the list changes its own current entry: nothing is chosen then.
         self._quiet = False
+        # The user moved the highlight and has not chosen since: a refresh leaves it where it is.
+        self._pending = False
+        # Set while a mouse release or double click is handled: its `clicked` chooses, not `activated`.
+        self._in_mouse = False
         self.clicked.connect(self._chosen)
-        self.activated.connect(self._chosen)
+        self.activated.connect(self._activated)
         self.currentRowChanged.connect(self._moved)
 
     def add_page(self, key: str, title: str) -> None:
@@ -162,6 +169,7 @@ class NavigationList(QListWidget):
 
     def select_page(self, key: str) -> None:
         """Select the page `key`: the entry below it chosen for it (`show_sub_entries`), else its own entry."""
+        self._pending = False
         target = self._selected.get(key)
         row = None if target is None else self.sub_row(key, target)
         self._quiet = True
@@ -172,10 +180,13 @@ class NavigationList(QListWidget):
         """Show `entries` below the page `key`; `selected` is the one selected while the page is (None: its own).
 
         The rows are rebuilt only when the entries changed. While the page is selected, the
-        selection moves to `selected` (or to the page's own entry).
+        selection moves to `selected` (or to the page's own entry), unless the user moved the
+        highlight within the page's entries and has not chosen yet: it stays on that entry while
+        the entry is still shown.
         """
         current = self.currentRow()
         page_selected = current >= 0 and self.key_at(current) == key
+        highlighted = self.target_at(current) if page_selected else None
         self._selected[key] = selected
         if entries != self._sub_entries.get(key, ()):
             self._quiet = True
@@ -185,15 +196,58 @@ class NavigationList(QListWidget):
             _put(self, key, (old_count, entries))
             self._sub_entries[key] = entries
             self._quiet = False
-        if page_selected:
+        if not page_selected:
+            return
+        held = _row_of(self, key, highlighted) if self._pending else None
+        if held is None:
             self.select_page(key)
+            return
+        self._quiet = True
+        self.setCurrentRow(held)
+        self._quiet = False
+
+    @override
+    def viewportEvent(self, event: QEvent) -> bool:
+        """Handle the viewport's event; a click's `clicked` chooses, its `activated` does not choose again.
+
+        A release emits `clicked` (and `activated` too where the style activates on a single click);
+        a double click emits `activated` after its first click chose already.
+        """
+        mouse = event.type() in {QEvent.Type.MouseButtonRelease, QEvent.Type.MouseButtonDblClick}
+        # An event sent while the click is handled (the viewport resized as entries are rebuilt) keeps it.
+        outer = self._in_mouse
+        self._in_mouse = outer or mouse
+        try:
+            return super().viewportEvent(event)
+        finally:
+            self._in_mouse = outer
+
+    @override
+    def focusOutEvent(self, event: QFocusEvent) -> None:
+        """Put a highlight the user moved and did not choose back on the selected entry (focus went elsewhere).
+
+        The window losing its activation or a popup opening keeps the highlight: the user comes back to it.
+        """
+        super().focusOutEvent(event)
+        kept = {Qt.FocusReason.ActiveWindowFocusReason, Qt.FocusReason.PopupFocusReason}
+        row = self.currentRow()
+        if self._pending and event.reason() not in kept and row >= 0:
+            self.select_page(self.key_at(row))
 
     def _moved(self, row: int) -> None:
         if self._quiet or row < 0:
             return
+        self._pending = True
         self.moved_by_user.emit()
 
+    def _activated(self, index: QModelIndex | QPersistentModelIndex) -> None:
+        # A click chose already (`clicked`): a style that activates on a single click, or a double
+        # click, would choose the same entry a second time (a job's check would run twice).
+        if not self._in_mouse:
+            self._chosen(index)
+
     def _chosen(self, index: QModelIndex | QPersistentModelIndex) -> None:
+        self._pending = False
         row = index.row()
         if row < 0:
             return
@@ -204,6 +258,13 @@ class NavigationList(QListWidget):
         key = self.key_at(row)
         if self._sub_entries.get(key):
             self.page_entry_chosen.emit(key)
+
+
+def _row_of(navigation: "NavigationList", key: str, target: Target | None) -> int | None:
+    """Return the row of the page's own entry (None `target`) or of its entry leading to `target`."""
+    if target is None:
+        return navigation.page_row(key)
+    return navigation.sub_row(key, target)
 
 
 def _put(navigation: "NavigationList", key: str, change: tuple[int, SubEntries]) -> None:

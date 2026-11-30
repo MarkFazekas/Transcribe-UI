@@ -105,6 +105,8 @@ DEFAULT_POOL: Final[PoolName] = SHORT_POOL
 
 # Least time between two repaints of a view that shows progress events, in milliseconds.
 PROGRESS_REPAINT_MS: Final = 100
+# Object name of that repaint timer (`gui/repaint.py`), so tests can wait until it has repainted.
+REPAINT_TIMER_NAME: Final = "repaint_timer"
 # Seconds after a dialog asked for a size within which a different size is the window system's
 # answer (a clamp), not a resize by the user (`gui/fitting.py`).
 FIT_ANSWER_S: Final = 1.0

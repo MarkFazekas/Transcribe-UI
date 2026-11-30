@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtTest import QAbstractItemModelTester, QTest
 from PySide6.QtWidgets import QComboBox, QPushButton, QStyle, QStyleOptionComboBox
 from pytestqt.qtbot import QtBot
@@ -27,7 +27,7 @@ from support.review import large_review, review_area, review_leg
 from support.selection import HeldUploads
 from support.selection_window import ChangedSpans, released, settled_window
 from transcribe_ui.batches.responses import BatchDetail, BatchReview
-from transcribe_ui.gui.constants import LONG_POOL_THREADS, PAGE_JOBS, PROGRESS_REPAINT_MS
+from transcribe_ui.gui.constants import LONG_POOL_THREADS, PAGE_JOBS, REPAINT_TIMER_NAME
 from transcribe_ui.gui.dialogs import ConfirmationDialog
 from transcribe_ui.gui.jobs.view import JobsPage
 from transcribe_ui.gui.review import index as index_module
@@ -441,7 +441,9 @@ def test_a_stopped_check_keeps_the_upload_waiting(qtbot: QtBot, leg: Leg, tmp_pa
         wait_for(qtbot, lambda: not upload.isEnabled())
         page.controls.stop_button.click()
         wait_for(qtbot, lambda: page.model.loader.loaded.state == "stopped")
-        qtbot.wait(PROGRESS_REPAINT_MS * 2)
+        repaint = page.findChild(QTimer, REPAINT_TIMER_NAME)
+        assert isinstance(repaint, QTimer)
+        wait_for(qtbot, lambda: not repaint.isActive())
         assert not upload.isEnabled()
     page.controls.check_button.click()
     wait_for(qtbot, upload.isEnabled)

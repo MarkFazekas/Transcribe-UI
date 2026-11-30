@@ -12,13 +12,14 @@ from collections.abc import Iterator
 from contextlib import ExitStack
 from pathlib import Path
 from types import MappingProxyType
+from typing import override
 
 import pytest
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtGui import Qt as GuiQt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QListWidget, QStyle
+from PySide6.QtWidgets import QListWidget, QProxyStyle, QStyle, QStyleHintReturn, QStyleOption, QWidget
 from pytestqt.qtbot import QtBot
 
 from support.actions import SCENARIOS, scenario_batch_id
@@ -211,6 +212,92 @@ def test_the_arrow_keys_only_move_enter_opens(qtbot: QtBot, window: MainWindow) 
     assert (navigation.target_at(navigation.currentRow()), page.model.batch_id) == ((second, ""), None)
     QTest.keyClick(navigation, Qt.Key.Key_Return)
     wait_for(qtbot, lambda: page.model.batch_id == second)
+
+
+def test_a_refresh_keeps_the_moved_highlight(qtbot: QtBot, window: MainWindow) -> None:
+    """A run's poll refreshes the entries while the user moved the highlight: Enter opens the highlighted entry."""
+    jobs = _open_by_click(qtbot, window, READY)
+    navigation = window.pages.navigation
+    navigation.setFocus()
+    QTest.keyClick(navigation, Qt.Key.Key_Up)
+    upload = _row(window, READY, "upload")
+    assert navigation.currentRow() == upload
+    window.context.signals.runs_changed.emit()
+    wait_for(qtbot, lambda: not window.busy())
+    assert (navigation.currentRow(), jobs.page_view.navigator.shown) == (upload, "transcription")
+    QTest.keyClick(navigation, Qt.Key.Key_Return)
+    wait_for(qtbot, lambda: jobs.page_view.navigator.shown == "upload")
+    assert navigation.currentRow() == _row(window, READY, "upload")
+
+
+def test_leaving_the_list_puts_the_highlight_back(qtbot: QtBot, window: MainWindow) -> None:
+    """Arrowed off the shown step, Tab leaves the list: the shown step is highlighted again, nothing opened."""
+    jobs = _open_by_click(qtbot, window, READY)
+    navigation = window.pages.navigation
+    window.activateWindow()
+    navigation.setFocus()
+    wait_for(qtbot, navigation.hasFocus)
+    QTest.keyClick(navigation, Qt.Key.Key_Up)
+    assert navigation.currentRow() == _row(window, READY, "upload")
+    QTest.keyClick(navigation, Qt.Key.Key_Tab)
+    wait_for(qtbot, lambda: not navigation.hasFocus())
+    assert (navigation.currentRow(), jobs.page_view.navigator.shown) == (
+        _row(window, READY, "transcription"),
+        "transcription",
+    )
+
+
+class _ActivatesOnSingleClick(QProxyStyle):
+    """A style whose item views activate an entry on a single click (as KDE's may)."""
+
+    @override
+    def styleHint(
+        self,
+        hint: QStyle.StyleHint,
+        option: QStyleOption | None = None,
+        widget: QWidget | None = None,
+        return_data: QStyleHintReturn | None = None,
+    ) -> int:
+        """Activate on a single click; else the base style's answer."""
+        if hint == QStyle.StyleHint.SH_ItemView_ActivateItemOnSingleClick:
+            return 1
+        return super().styleHint(hint, option, widget, return_data)
+
+
+def _opened(window: MainWindow) -> list[tuple[str, str]]:
+    """Record every `open_step` the window's bus carries from now on."""
+    opened: list[tuple[str, str]] = []
+    window.context.signals.open_step.connect(lambda batch_id, step: opened.append((batch_id, step)))
+    return opened
+
+
+def test_a_double_click_opens_a_job_once(qtbot: QtBot, window: MainWindow) -> None:
+    """A double click on a job's entry opens it once (its click; the double click's activation does not again)."""
+    opened = _opened(window)
+    navigation = window.pages.navigation
+    box = navigation.visualRect(navigation.model().index(_row(window, REVIEWING), 0))
+    viewport, left, centre = navigation.viewport(), Qt.MouseButton.LeftButton, box.center()
+    # As the platform delivers it: the first click; the second press, as a double click too; its release.
+    QTest.mouseClick(viewport, left, pos=centre)
+    QTest.mousePress(viewport, left, pos=centre)
+    QTest.mouseDClick(viewport, left, pos=centre)
+    QTest.mouseRelease(viewport, left, pos=centre)
+    wait_for(qtbot, lambda: not window.busy())
+    assert opened == [(scenario_batch_id(REVIEWING), "")]
+
+
+def test_a_click_activating_style_opens_once(qtbot: QtBot, window: MainWindow) -> None:
+    """Where the style activates on a single click, a click on the open job's entry opens it once; Enter once."""
+    _open_by_click(qtbot, window, REVIEWING)
+    navigation = window.pages.navigation
+    style = _ActivatesOnSingleClick(navigation.style().name())
+    navigation.setStyle(style)
+    opened = _opened(window)
+    _click(qtbot, window, _row(window, REVIEWING))
+    assert opened == [(scenario_batch_id(REVIEWING), "")]
+    navigation.setCurrentRow(_row(window, REVIEWING, FILES))
+    QTest.keyClick(navigation, Qt.Key.Key_Return)
+    assert opened[1:] == [(scenario_batch_id(REVIEWING), FILES)]
 
 
 def _plain(text: str) -> str:
