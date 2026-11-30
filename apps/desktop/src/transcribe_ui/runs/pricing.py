@@ -5,10 +5,13 @@ changes what a run does (architecture §3.7 "Pricing log"):
 
 - the machine's facts from the pod reads (`pod_facts`): the GPU type, the host's CUDA version,
   the data center and the price Runpod bills, each recorded in the run payload by the first read
-  that carries it; a list item may lack them, so a running run reads its pod by id once
-  (`read_pod_facts`, called by `runs/following.py`);
-- one `launch step:` line per pod request of the launch (`record_attempt`), kept in the payload's
-  `launch_attempts` too, with the price and speed factor the plan used and the answer's status;
+  of its pod that carries it; a list item may lack them, so a running run whose `RUNNING` listed
+  pod lacks one reads it by id, at most `POD_FACT_READS_MAX` times (`facts_missing`,
+  `read_pod_facts`, called by `runs/following.py`); a run that switches to another pod starts
+  over (`switched_pod`);
+- one `launch step:` line per pod request of the launch that was sent (`LaunchStep`), kept in the
+  payload's `launch_attempts` too (in the same write as the request's outcome), with the price
+  and speed factor the plan used and the answer's status;
 - the run's `pricing summary:` line (`runs/pricing_summary.py`).
 
 The lines are `key=value` pairs (logfmt): a value with white space, a quote, `=` or a backslash
@@ -18,30 +21,30 @@ is quoted, an unknown one is `unknown`. They hold no secret (a pod's `env` is ne
 
 import json
 import logging
-from datetime import datetime
+from dataclasses import dataclass
 
 from transcribe_ui.runpod.access import api_failure
-from transcribe_ui.runpod.constants import HTTP_ACCEPTED, HTTP_CREATED
+from transcribe_ui.runpod.constants import HTTP_ACCEPTED, HTTP_CREATED, POD_RUNNING
 from transcribe_ui.runpod.errors import RunpodApiError
 from transcribe_ui.runpod.pods import PodsApi
 from transcribe_ui.runpod.wire import Pod, QueuedPod
-from transcribe_ui.runs.classes import CostEstimate
 from transcribe_ui.runs.constants import (
     COMPARISON_AUDIO_S,
     COMPARISON_COST_DECIMALS,
     EXPECTED_REAL_TIME_FACTOR,
     EXPECTED_STARTUP_S,
+    FACT_FIELDS,
     GPU_SPEED_FACTOR,
     GPU_SPEED_SOURCE,
     GPU_TYPE_ID,
+    HOST_FACT_FIELDS,
     LAUNCH_STEP_PREFIX,
+    POD_FACT_READS_MAX,
     PRICING_QUOTED_CHARS,
     PRICING_UNKNOWN,
     SECONDS_PER_HOUR,
 )
 from transcribe_ui.runs.payloads import LaunchAttempt, RunPayload
-from transcribe_ui.runs.records import read_payload, update_run
-from transcribe_ui.state.store import LocalState
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +52,47 @@ logger = logging.getLogger(__name__)
 type Figure = str | int | float | None
 # The key and value pairs of a log line, in order.
 type Pairs = list[tuple[str, Figure]]
+
+
+@dataclass
+class LaunchStep:
+    """A pod request of the launch, planned before it is sent; kept and logged only once an attempt was sent."""
+
+    run_id: str
+    # The steps kept before this one.
+    earlier: tuple[LaunchAttempt, ...]
+    # This step, without its answer's status.
+    planned: LaunchAttempt
+    # Whether an attempt of the request was sent (set just before each attempt).
+    sent: bool = False
+
+    @classmethod
+    def plan(cls, run_id: str, payload: RunPayload) -> "LaunchStep":
+        """Return the next step of the run: the worker's GPU at the plan's price."""
+        estimate = payload.estimate
+        planned = LaunchAttempt(
+            gpu_type_id=GPU_TYPE_ID,
+            price_per_hour_usd=estimate.price_per_hour_usd,
+            price_source=estimate.price_source,
+            speed_factor=GPU_SPEED_FACTOR,
+            speed_source=GPU_SPEED_SOURCE,
+        )
+        return cls(run_id, payload.launch_attempts, planned)
+
+    def attempts(self, http_status: int | None) -> tuple[LaunchAttempt, ...]:
+        """Return the run's `launch_attempts` with this step answered so (without it when nothing was sent)."""
+        if not self.sent:
+            return self.earlier
+        return (*self.earlier, self._answered(http_status))
+
+    def log(self, http_status: int | None) -> None:
+        """Log this step's line (nothing when nothing was sent); called after its outcome was recorded."""
+        if self.sent:
+            step = len(self.earlier) + 1
+            _log_launch_step(self.run_id, step, self._answered(http_status))
+
+    def _answered(self, http_status: int | None) -> LaunchAttempt:
+        return self.planned.model_copy(update={"http_status": http_status})
 
 
 def pod_facts(payload: RunPayload | None, pod: Pod) -> dict[str, object]:
@@ -67,20 +111,41 @@ def pod_facts(payload: RunPayload | None, pod: Pod) -> dict[str, object]:
     return {field: read[field] for field in unrecorded if read[field] is not None}
 
 
-def read_pod_facts(pods: PodsApi, listed: Pod) -> tuple[Pod, bool]:
-    """Read the listed pod by id for the facts its list item lacks; return the pod to record and whether it was read.
+def facts_missing(payload: RunPayload, listed: Pod) -> bool:
+    """Return whether a read by id may still give a host fact that neither the run nor its `RUNNING` list item has.
 
-    A failed read is logged and the listed pod is recorded (the next refresh tries again); a pod
-    the read does not find (404) is recorded as listed.
+    Only a `RUNNING` pod has its host's facts, and the reads are capped (`POD_FACT_READS_MAX`),
+    so a pod whose reads never carry them, or a failing read, costs a few requests, not one per refresh.
+    """
+    if listed.status != POD_RUNNING or payload.pod_fact_reads >= POD_FACT_READS_MAX:
+        return False
+    recorded = payload.model_dump(include=set(HOST_FACT_FIELDS))
+    known = {**recorded, **pod_facts(None, listed)}
+    return any(known.get(field) is None for field in HOST_FACT_FIELDS)
+
+
+def read_pod_facts(pods: PodsApi, listed: Pod) -> Pod:
+    """Read the listed pod by id for the facts its list item lacks; return the pod to record.
+
+    A failed read is logged and the listed pod is recorded; a pod the read does not find (404) is
+    recorded as listed too. Either way the read counts towards `POD_FACT_READS_MAX`.
     """
     try:
         found = pods.get_pod(listed.pod_id)
     except RunpodApiError as error:
         failure = api_failure(error).code
     else:
-        return found or listed, True
-    logger.warning("Reading pod %s by id failed (%s); its GPU is recorded later", listed.pod_id, failure)
-    return listed, False
+        return found or listed
+    logger.warning("Reading pod %s by id failed (%s); its GPU may be recorded later", listed.pod_id, failure)
+    return listed
+
+
+def switched_pod(pod: Pod | None) -> dict[str, object]:
+    """Return the payload fields of a run that follows another pod now: that pod's facts (if read), none of the old one's."""
+    cleared: dict[str, object] = dict.fromkeys(FACT_FIELDS)
+    if pod is None:
+        return {**cleared, "pod_fact_reads": 0}
+    return {**cleared, "pod_fact_reads": 0, **pod_facts(None, pod)}
 
 
 def answer_status(sent: object) -> int | None:
@@ -95,23 +160,6 @@ def answer_status(sent: object) -> int | None:
     if isinstance(sent, RunpodApiError):
         return sent.status
     return None
-
-
-def record_attempt(
-    state: LocalState, run_id: str, estimate: CostEstimate, http_status: int | None, now: datetime
-) -> None:
-    """Keep a pod request of the launch (the worker's GPU at the plan's price) in `launch_attempts`, and log it."""
-    attempt = LaunchAttempt(
-        gpu_type_id=GPU_TYPE_ID,
-        price_per_hour_usd=estimate.price_per_hour_usd,
-        price_source=estimate.price_source,
-        speed_factor=GPU_SPEED_FACTOR,
-        speed_source=GPU_SPEED_SOURCE,
-        http_status=http_status,
-    )
-    attempts = (*read_payload(state, run_id).launch_attempts, attempt)
-    update_run(state, run_id, now, changes={"launch_attempts": attempts})
-    _log_launch_step(run_id, len(attempts), attempt)
 
 
 def comparison_cost_usd(price: float, speed_factor: float) -> float:

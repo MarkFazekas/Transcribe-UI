@@ -4,9 +4,9 @@ Once a run is final (its pod is gone, or it never had one), `refresh_status` kee
 last `status.json` in the run row (if the run's end did not already), writes `worker.log` to the
 user log dir (`runs/worker_logs.py`: whole, never over a log kept before), then deletes every
 object under `runs/<run_id>/` and marks the run collected (last). A failure is logged and leaves
-the run uncollected: the next refresh tries again. When the run's first log
-(`worker-<run_id>.log`) is kept, the run's pricing summary is logged (`runs/pricing_summary.py`), so once
-per run: a retried collection keeps no log again, a straggler's log goes under another name.
+the run uncollected: the next refresh tries again. After the log, a run that had a pod logs its
+pricing summary (`runs/pricing_summary.py`) once (`pricing_logged`, kept before anything is
+deleted, so neither a retried collection nor a straggler's later one logs it again).
 
 Only the run's worker writes these objects, and it is gone by then; but a straggler pod or queued
 pod carrying the run's name may still write them. Collection therefore waits while one is live
@@ -26,7 +26,7 @@ from transcribe_ui.runs.payloads import RunPayload
 from transcribe_ui.runs.pricing_summary import log_pricing_summary
 from transcribe_ui.runs.records import read_payload, uncollected_runs, update_run
 from transcribe_ui.runs.worker import read_worker, stored_report
-from transcribe_ui.runs.worker_logs import keep_log, worker_log_path
+from transcribe_ui.runs.worker_logs import keep_log
 from transcribe_ui.state.store import LocalState
 from transcribe_ui.storage.errors import StorageError
 from transcribe_ui.storage.r2 import ObjectStore
@@ -91,9 +91,8 @@ def _collect(state: LocalState, store: ObjectStore, run_id: str, now: datetime) 
             update_run(state, run_id, now, changes=changes)
     log = store.read(run_log_key(run_id))
     if log is not None:
-        first = worker_log_path(state.paths.log_dir, run_id)
-        if keep_log(state.paths.log_dir, run_id, log) == first:
-            log_pricing_summary(state, run_id, first)
+        keep_log(state.paths.log_dir, run_id, log)
+    log_pricing_summary(state, run_id, now)
     for found in store.list_objects(f"{RUNS_PREFIX}{run_id}/"):
         store.delete(found.key)
     update_run(state, run_id, now, changes={"objects_collected": True})

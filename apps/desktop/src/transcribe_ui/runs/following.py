@@ -9,9 +9,9 @@ pod deployed just before would be listed, and after two empty lookups at least
 `LAUNCH_LOOKUP_GAP_S` apart: `stopping.vanish_verdict`). A run with a pod id follows that pod
 (listed, else read by id): a read records the sighting, its status and price, the first
 `RUNNING` read (the desktop deadline counts from it) and the machine's facts it carries that are
-not recorded yet (`runs/pricing.py`). A list item may lack the GPU type, so a `running` run whose
-listed pod lacks it, with none recorded, reads the pod by id once (a failed read is logged and
-tried again at the next refresh). The pod is gone when it reads
+not recorded yet (`runs/pricing.py`). A list item may lack the host's facts, so a `running` run
+whose `RUNNING` listed pod lacks one that is not recorded either reads the pod by id, at most
+`POD_FACT_READS_MAX` times (a failed read is logged, never fails the refresh). The pod is gone when it reads
 `TERMINATED`, or is missing after it was seen or after its deploy settled (`KnownPod`; without
 `resolvedAt`, after the run recorded it); a missing pod that was never seen may be list lag and is
 followed.
@@ -26,7 +26,7 @@ from transcribe_ui.runpod.wire import Pod
 from transcribe_ui.runs.constants import FINAL_RUN_STATUSES
 from transcribe_ui.runs.errors import runpod_call
 from transcribe_ui.runs.payloads import RunPayload
-from transcribe_ui.runs.pricing import pod_facts, read_pod_facts
+from transcribe_ui.runs.pricing import facts_missing, pod_facts, read_pod_facts
 from transcribe_ui.runs.records import PayloadChanges, read_payload, read_run, update_run
 from transcribe_ui.runs.responses import RunInfo
 from transcribe_ui.runs.settling import Adoption, Listed, find_by_name, resolve_launching
@@ -123,24 +123,19 @@ def _follow_pod(state: LocalState, pods: PodsApi, run: RunInfo, listed: Listed, 
         return Followed(run)
     pod_id = known.pod_id
     pod = _listed_pod(listed, pod_id)
-    read_by_id = pod is None
+    running = run.status == "running"
+    fact_read = running and pod is not None and facts_missing(payload, pod)
     if pod is None:
         pod = runpod_call(lambda: pods.get_pod(pod_id))
-    elif _lacks_facts(run, payload, pod):
-        pod, read_by_id = read_pod_facts(pods, pod)
+    elif fact_read:
+        pod = read_pod_facts(pods, pod)
     if pod is None:
         return Followed(run, gone=known.gone_when_missing(now))
     changes = _sighting(payload, pod, now)
-    if read_by_id:
-        changes["pod_read_by_id"] = True
+    if fact_read:
+        changes["pod_fact_reads"] = payload.pod_fact_reads + 1
     followed = update_run(state, run.run_id, now, changes=changes)
     return Followed(followed, pod, gone=pod.status == POD_TERMINATED)
-
-
-def _lacks_facts(run: RunInfo, payload: RunPayload, listed: Pod) -> bool:
-    """Return whether a running run's listed pod lacks the GPU type, none is recorded and the pod was never read by id."""
-    recorded = payload.gpu_type_id is not None or payload.pod_read_by_id
-    return run.status == "running" and listed.gpu_type_id is None and not recorded
 
 
 def _listed_pod(listed: Listed, pod_id: str) -> Pod | None:
@@ -149,12 +144,16 @@ def _listed_pod(listed: Listed, pod_id: str) -> Pod | None:
 
 
 def _sighting(payload: RunPayload, pod: Pod, now: datetime) -> dict[str, object]:
-    """Return what a pod read records: the sighting, the status and price, the first `RUNNING` read, new facts."""
+    """Return what a pod read records: the sighting, the status and price, the first `RUNNING` read, new facts.
+
+    With the first `RUNNING` read it records the refresh before it, which bounds when the pod
+    started running.
+    """
     changes: dict[str, object] = {"pod_seen": True, "pod_status": pod.status, **pod_facts(payload, pod)}
     if pod.cost is not None and pod.cost >= 0:
         changes["price_per_hour_usd"] = pod.cost
     if payload.pod_created_at is None:
         changes["pod_created_at"] = pod.created_at or now
     if pod.status == POD_RUNNING and payload.first_running_at is None:
-        changes["first_running_at"] = now
+        changes.update(first_running_at=now, refreshed_before_running_at=payload.refreshed_at)
     return changes

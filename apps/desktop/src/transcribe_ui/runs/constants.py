@@ -248,3 +248,12 @@ PRICING_PREFIX: Final = "pricing summary:"
 PRICING_QUOTED_CHARS: Final = frozenset('"=\\')
 # Value of an unknown figure in those lines.
 PRICING_UNKNOWN: Final = "unknown"
+# The run payload's fields of the machine's facts (the price Runpod bills included).
+FACT_FIELDS: Final = ("gpu_type_id", "cuda_version", "data_center_id", "pod_price_per_hour_usd")
+# Those only a read of the running pod gives for sure (the host's; the answer to a create or a list item may lack them).
+HOST_FACT_FIELDS: Final = ("gpu_type_id", "cuda_version", "data_center_id")
+# Reads by id of a running run's pod for the host facts its list item lacks, at most (each read,
+# failed or not, counts: a pod whose reads never carry them costs a few requests, not one per refresh).
+POD_FACT_READS_MAX: Final = 3
+# Decimals of the cost in the pricing summary (finer than the cost so far shown, for refining prices).
+SUMMARY_COST_DECIMALS: Final = 4

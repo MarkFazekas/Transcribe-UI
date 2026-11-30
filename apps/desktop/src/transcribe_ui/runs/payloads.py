@@ -12,7 +12,7 @@ from pydantic import (
 
 from transcribe_contracts.classes import RunStatus as WorkerStatus
 from transcribe_ui.api.base import FrozenModel
-from transcribe_ui.runs.classes import CostEstimate, EndReason, PriceSource, ProgressFraction, SpeedSource
+from transcribe_ui.runs.classes import CostEstimate, EndReason, ProgressFraction
 from transcribe_ui.runs.constants import GPU_NAME, GPU_TYPE_ID
 from transcribe_ui.runs.stopping import KnownPod
 
@@ -59,12 +59,14 @@ class LaunchAttempt(BaseModel):
 
     # The GPU type the request asked for (Runpod catalog id).
     gpu_type_id: str
-    # The price per hour the plan used for it (USD) and where that price came from.
+    # The price per hour the plan used for it (USD) and where that price came from (`PriceSource`;
+    # a plain text here, so a source a later version adds never makes a stored run unreadable).
     price_per_hour_usd: NonNegativeFloat
-    price_source: PriceSource
-    # The speed factor the plan used for it (relative to the A5000) and where it came from.
+    price_source: str
+    # The speed factor the plan used for it (relative to the A5000) and where it came from
+    # (`SpeedSource`, kept as a plain text for the same reason).
     speed_factor: PositiveFloat
-    speed_source: SpeedSource
+    speed_source: str
     # The HTTP status Runpod answered (None without an answer: a timeout, a lost connection or a cancel).
     http_status: int | None = None
 
@@ -126,15 +128,21 @@ class RunPayload(FrozenModel):
     price_per_hour_usd: NonNegativeFloat | None = None
     pod_status: str | None = None
     # What the pod reads tell about the machine (plans/secure-gpus.md §8), each from the first
-    # read that carries it: the GPU type (`gpu.id`), the host's CUDA version, the data center and
-    # the price Runpod bills (`cost`, USD per hour). None until a read carried it.
+    # read of the run's pod that carries it: the GPU type (`gpu.id`), the host's CUDA version,
+    # the data center and the price Runpod bills (`cost`, USD per hour). None until a read
+    # carried it; cleared when the run follows another pod.
     gpu_type_id: str | None = None
     cuda_version: str | None = None
     data_center_id: str | None = None
     pod_price_per_hour_usd: NonNegativeFloat | None = None
-    # Whether the pod was read by id (`GET /pods/{id}`): a list item may lack those facts, so a
-    # running run whose listed pod lacks `gpu.id` reads it by id once.
-    pod_read_by_id: bool = False
+    # Reads by id (`GET /pods/{id}`) for the host facts the `RUNNING` list item lacked, at most
+    # `POD_FACT_READS_MAX` (each read counts, failed or not).
+    pod_fact_reads: NonNegativeInt = 0
+    # The refresh before the one that first read the pod `RUNNING` (None: that was the first): the
+    # pod started running between the two, so it bounds how approximate `first_running_at` is.
+    refreshed_before_running_at: AwareDatetime | None = None
+    # Whether the run's pricing summary was logged (once per run, at its collection).
+    pricing_logged: bool = False
     # The launch's pod requests, in order, with the price and speed the plan used for each.
     launch_attempts: tuple[LaunchAttempt, ...] = ()
     # When `refresh_status` (or the deadline stop) saw the run end, and why.

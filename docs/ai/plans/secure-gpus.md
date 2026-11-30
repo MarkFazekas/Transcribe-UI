@@ -535,9 +535,11 @@ What the run records:
     `PROVISIONING` pod and may lack them, and a queued pod has no pod id until it deploys.
   - So each field is filled by the first read that has it and stays missing until then: every
     later pod read fills the fields still missing (`runs/following.py` `_sighting`, the same
-    backfill as `pod_created_at` and `first_running_at`). When the listed pod of a `running`
-    run lacks `gpu.id` and none is recorded yet, `_follow_pod` makes one `GET /v2/pods/{id}`
-    for it (once per run, not on every refresh).
+    backfill as `pod_created_at` and `first_running_at`). When the `RUNNING` listed pod of a
+    `running` run lacks `gpu.id`, `cudaVersion` or `dataCenterId` and the run has not recorded
+    it, `_follow_pod` reads the pod by id (`GET /v2/pods/{id}`), at most `POD_FACT_READS_MAX`
+    (3) times per run (each read counts, failed or not), not on every refresh. A run that
+    follows another pod drops the old pod's facts.
   - The first approved run after A2 records in `research/runpod.md` whether the list items
     carry the fields.
 - The new payload fields are optional, so a run stored by an older version still loads.
@@ -579,26 +581,33 @@ The desktop (part A2; its human-readable log, architecture §3.8, and the run pa
 
 - At launch, one line per step: the GPU id, the price the plan used and its source (`catalog`
   or `fallback`), the speed factor and its `speed_source`, the cost per 100 h, and the HTTP
-  status. The payload's `launch_attempts` keeps the same per step (GPU, price, source, status).
+  status. The payload's `launch_attempts` keeps the same per step (GPU, price, source, speed
+  factor and source, status), written with the step's outcome (pod id, queued-pod id or end) in
+  one write; a step not sent (a cancel before it) is neither kept nor logged.
 - From the pod reads (§7 "What the run records"): `gpu_type_id`, `cuda_version`,
   `data_center_id` and Runpod's own price, the pod's `cost` (USD/h; v1 called it
   `costPerHr`), as `pod_price_per_hour_usd`. The pod parser reads `gpu.id`, `cudaVersion`,
   `dataCenterId` and `cost`.
 - The run's timeline is in the payload already: the pod's `created_at`, `first_running_at`,
   `ended_at`.
-- When the run is collected (its worker log written), one line, `pricing summary:` with
-  `key=value` fields: `run_id`, `gpu`, `dc`, `cuda`, `plan_price` and `price_source`,
-  `pod_price`, `startup_approx_s` (`pod_created_at` → `first_running_at`, the first refresh
-  that saw `RUNNING`, so approximate; the worker line's `engine_ready_s` gives the exact part
-  after the container started, the image pull before it is only in Runpod's system log),
-  `pod_s` (created → ended), `cost_usd` (`pod_s` × the pod's price, the cost-so-far rule),
-  `jobs` and `audio_s` (the run's jobs that got a result), `wall_pace`
-  (audio over the time from first running to the end, so including start-up and gaps; the
-  worker line's per-mode pace is the engine's), `speed_factor` (the one the plan used) and
-  `worker_log` (the kept file).
-- It is logged once per run, when its first worker log is collected; a later straggler's log
-  (`worker-<run_id>-2.log`, `runs/constants.py` `WORKER_LOG_EXTRA_NAME`) logs no second
-  summary. A run without a pod (launch failed) logs none.
+- When the run is collected (after its worker log was kept, if it wrote one), one line,
+  `pricing summary:` with `key=value` fields: `run_id`, `gpu`, `dc`, `cuda`, `plan_price` and
+  `price_source`, `pod_price`, `startup_approx_s` (`pod_created_at` → `first_running_at`, the
+  first refresh that saw `RUNNING`, so approximate; the worker line's `engine_ready_s` gives
+  the exact part after the container started, the image pull before it is only in Runpod's
+  system log), `refresh_gap_s` (how approximate: the time from the refresh before that one, or
+  the creation if later), `pod_s` (created → ended), `cost_usd` (`pod_s` × the pod's price, 4
+  decimals), `jobs` and `audio_s` (the run's jobs with an `ok` or `no_speech` result that this
+  database knows), `unknown_batches` (covered batches of another computer), `wall_pace` (audio
+  over the time from first running to the end, so including start-up and gaps; `unknown` when
+  `unknown_batches` is above 0; the worker line's per-mode pace is the engine's),
+  `speed_factor` (the one the plan used) and `worker_log` (the kept file, `unknown` without
+  one).
+- It is logged once per run that had a pod (`pricing_logged`), also when its worker wrote no log
+  (a run killed early, failed or stopped at the deadline); neither a retried collection nor a
+  straggler's later log (`worker-<run_id>-2.log`) logs a second summary. A run without a pod
+  (launch failed) logs none. It is best effort: a failure is logged and never fails the
+  collection.
 - Both lines carry the `run_id`, so `grep "pricing summary"` over the log folder joins a run's
   two sides. The measured pace against the A5000's gives a GPU's speed factor (A5).
 
@@ -654,8 +663,9 @@ its estimate (A5).
   - The pod parser reads `gpu.id`, `cudaVersion`, `dataCenterId` and `cost`.
   - The payload: `gpu_type_id`, `cuda_version`, `data_center_id`, `pod_price_per_hour_usd`,
     all optional, each filled by the first pod read that carries it and backfilled on every
-    later read (`runs/following.py` `_sighting`), with one `GET /v2/pods/{id}` when the list
-    item lacks `gpu.id` (§7 "What the run records").
+    later read (`runs/following.py` `_sighting`), with up to three `GET /v2/pods/{id}` while the
+    `RUNNING` list item lacks one of the host's facts (§7 "What the run records").
+  - The per-step lines and `launch_attempts` of §8 (one step until A3).
   - The `pricing summary:` line at collection, once per run (§8).
   - `RunProgress.gpu_name` (the display name of the recorded type; the A5000's until A3 adds
     the others), shown by the CLI.

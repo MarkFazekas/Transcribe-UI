@@ -153,11 +153,11 @@ class FakeSettings:
     on_request: Callable[[httpx.Request], None] | None = None
     # The scopes the key has (a request needing another one answers 403); None: every scope.
     scopes: frozenset[str] | None = None
-    # False: the items of the pod list lack the machine's fields (`POD_FACT_FIELDS`); a read by
-    # id carries them.
-    pod_facts_listed: bool = True
-    # False: the answer to a create (`201`) lacks them.
-    pod_facts_created: bool = True
+    # The machine's fields (`POD_FACT_FIELDS`) the items of the pod list carry; a read by id
+    # carries every one.
+    listed_pod_facts: tuple[str, ...] = POD_FACT_FIELDS
+    # The ones the answer to a create (`201`) carries.
+    created_pod_facts: tuple[str, ...] = POD_FACT_FIELDS
 
 
 @dataclass(frozen=True)
@@ -263,12 +263,11 @@ class Pods(Collection):
         return self.insert({**body, "startedAt": None, "mounts": {}, **_machine(FAKE_GPU_ID)})
 
     def page(self, query: httpx.QueryParams) -> httpx.Response:
-        """Return one page of the list; its items lack the machine's fields unless `pod_facts_listed`."""
+        """Return one page of the list; its items carry only the machine's fields in `listed_pod_facts`."""
         response = super().page(query)
-        if self.api.settings.pod_facts_listed:
-            return response
+        kept = self.api.settings.listed_pod_facts
         served = json.loads(response.content)
-        served[self.list_key] = [_without_machine(pod) for pod in served[self.list_key]]
+        served[self.list_key] = [_with_machine_fields(pod, kept) for pod in served[self.list_key]]
         return httpx.Response(response.status_code, json=served)
 
     def create(self, body: Json) -> httpx.Response:
@@ -277,7 +276,7 @@ class Pods(Collection):
         settings = self.api.settings
         if settings.capacity:
             pod = self.start(body)
-            answered = pod if settings.pod_facts_created else _without_machine(pod)
+            answered = _with_machine_fields(pod, settings.created_pod_facts)
             return httpx.Response(httpx.codes.CREATED, json=answered)
         if "queue" not in body:
             return problem(HTTP_CLIENT_ERROR, "There are no instances currently available")
@@ -359,9 +358,10 @@ def _machine(gpu_id: str) -> Json:
     return {"gpu": {ID: gpu_id, "count": 1}, "cudaVersion": FAKE_CUDA_VERSION, "dataCenterId": FAKE_DATA_CENTER}
 
 
-def _without_machine(pod: Json) -> Json:
-    """Return the pod without the machine's fields (a list item or a create's answer that lacks them)."""
-    return {field: served for field, served in pod.items() if field not in POD_FACT_FIELDS}
+def _with_machine_fields(pod: Json, kept: tuple[str, ...]) -> Json:
+    """Return the pod with only these of the machine's fields (a list item or a create's answer that lacks some)."""
+    dropped = frozenset(POD_FACT_FIELDS) - frozenset(kept)
+    return {field: served for field, served in pod.items() if field not in dropped}
 
 
 def _queued_body(body: Json, status: str) -> Json:
