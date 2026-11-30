@@ -202,7 +202,8 @@ class LeaseRow(Base):
     run_id: Mapped[str] = mapped_column(String, primary_key=True)
     # The listed batch ids; None for a lease that cannot be read (it lists every batch).
     batch_ids: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
-    # The moment it stops counting (its deadline, capped at its write time + the longest span).
+    # The moment it stops counting (its deadline, capped at its write time + the longest span, or
+    # at its settle time's end while no live Runpod entry of its run was listed).
     until: Mapped[datetime] = mapped_column(UtcDateTime)
 
 

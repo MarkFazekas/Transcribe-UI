@@ -9,7 +9,9 @@ or stopped being written (a dead worker: the heartbeat rule of `runs/heartbeats.
 Every lease is bounded by its R2 `LastModified` + `LEASE_MAX_SPAN_S` (the longest a run can last):
 a readable deadline is capped at that bound, an unreadable lease inside it counts and lists every
 batch, and an older lease never counts, so nothing blocks for ever. Reading fails closed: an R2
-error is raised, never "no lease".
+error is raised, never "no lease". The launch and the stored run scope (`runs/known_leases.py`)
+also drop a lease older than the settle time whose run has no live Runpod entry (`may_still_run`):
+its pod request never created a pod, or the pod is gone.
 """
 
 from datetime import datetime, timedelta
@@ -31,8 +33,6 @@ from transcribe_ui.runs.constants import (
 from transcribe_ui.runs.errors import RunActiveError
 from transcribe_ui.runs.heartbeats import recently_written
 from transcribe_ui.state.classes import LiveLease
-from transcribe_ui.state.leases import replace_known_leases
-from transcribe_ui.state.store import LocalState
 from transcribe_ui.storage.r2 import ObjectInfo, ObjectStore
 
 # How long after its R2 write a lease can count at most.
@@ -71,17 +71,6 @@ def live_leases(store: ObjectStore, now: datetime) -> tuple[LiveLease, ...]:
     listed = [found for found in store.list_objects(RUNS_PREFIX) if run_id_from_lease_key(found.key)]
     leases = [_live(store, found, now) for found in listed]
     return tuple(lease for lease in leases if lease is not None)
-
-
-def remember_leases(state: LocalState, store: ObjectStore, now: datetime) -> None:
-    """Read the live leases, then store them (`waits_for_current_run`; R2 is read outside the transaction).
-
-    Raises:
-        StorageError: R2 could not be read (the stored leases stay as they were).
-    """
-    leases = live_leases(store, now)
-    with state.session() as session:
-        replace_known_leases(session, leases)
 
 
 def lease_sources(leases: tuple[LiveLease, ...]) -> list[ActivitySource]:

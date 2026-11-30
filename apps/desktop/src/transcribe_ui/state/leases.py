@@ -1,9 +1,10 @@
 """The run leases the last `refresh_status` read, kept in the database (architecture §3.9 "Run scope").
 
-`refresh_status` reads the live leases from R2 and then replaces the table `known_leases` in one
-transaction, so a batch summary built by any request, the GUI's or a fresh CLI process's, can tell
-which `ready` batches wait for the current run (`waits_for_current_run`) without reading R2. The
-rows are as of the last refresh.
+`refresh_status` reads the live leases from R2, keeps those whose run may still be live by the
+Runpod lists (`runs/known_leases.py`), and then replaces the table `known_leases` in
+one transaction, so a batch summary built by any request, the GUI's or a fresh CLI process's, can
+tell which `ready` batches wait for the current run (`waits_for_current_run`) without reading R2.
+The rows are as of the last refresh.
 """
 
 from collections.abc import Iterable

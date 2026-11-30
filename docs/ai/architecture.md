@@ -2902,9 +2902,11 @@ database):
      already has a placement outcome or failed (downloaded in full while `ready`); the response
      shows the phase. Then the rule is applied to every `transcribed` batch whose lock is free (a
      download killed after its last outcome). This step also reads the live leases
-     (`runs/*/launch.json`, with the bound and finality of §3.9 "Run scope") and keeps them in
-     memory with the refresh time, for `waits_for_current_run`, and the response says whether
-     results are still awaited (`awaiting_results`).
+     (`runs/*/launch.json`, with the bound and finality of §3.9 "Run scope"), judges them by the
+     Runpod lists as the launch's activity check does (`may_still_run`; the lists step 1 read,
+     or, when it read none, read here once while a live lease is in R2) and stores those whose
+     run may still be live in `known_leases`, for `waits_for_current_run` (§3.9 "Run scope"), and
+     the response says whether results are still awaited (`awaiting_results`).
   4. Every final run not yet collected (`objects_collected`; `cancelled` and `launch_failed`
      runs too, whose pod is verified gone or never existed) keeps its last status in the
      payload (if its end did not; written before anything is deleted), writes `worker.log` to
@@ -3233,7 +3235,8 @@ Q28, Q35, A21 and A22.
     the withdrawal of a leftover manifest use the per-batch lease check ("Run scope" below).
   - `refresh_status` opens the Runpod client only when a key is set (`runpod_key_set`).
     Without one, steps 1 and 2 are skipped and each local run left open records
-    `credentials_missing` as its `stop_error`; step 3 runs (results and the live leases);
+    `credentials_missing` as its `stop_error`; step 3 runs (results and the live leases, every
+    one counted: no Runpod lists judge them);
     collection (step 4) is put off, as when the Runpod lists cannot be read.
 - **Run scope** (A21, decided: option 2; replaces the held manifests and the activity check
   before publishing).
@@ -3281,7 +3284,7 @@ Q28, Q35, A21 and A22.
   - `waits_for_current_run` (batch label, "uploaded, waits for the current run", requirements
     Q27): on a `ready` batch while a live run is known and none lists it
     (`batches/run_scope.py`). Known: the local runs that are not final (their covered batch
-    ids) and the live leases `refresh_status` step 3 last read, stored in the table
+    ids) and the live leases `refresh_status` step 3 last read and kept, stored in the table
     `known_leases` (`state/leases.py`; replaced as a whole by each refresh, after R2 was read;
     leases past their `until` by the injected clock, and leases of runs that are final here
     since, are left out), so no list request reads R2 and
@@ -3289,6 +3292,18 @@ Q28, Q35, A21 and A22.
     rather than derived from local state alone, since only R2 knows other computers' runs. An unreadable lease lists every batch, so it makes no
     batch wait. The label is as of the last refresh; the poll keeps it current while results
     are awaited.
+  - Known leases agree with the launch (`runs/known_leases.py`): the refresh keeps
+    only the leases `may_still_run` keeps, judged by the run ids of the live Runpod entries
+    (`runs/pods.py` `listed_sources`, the activity check's rules). A lease written more than
+    `LAUNCH_SETTLE_S` + `HEARTBEAT_MARGIN_S` ago whose run has no live entry is not stored (its
+    pod request never created a pod, or the pod is gone), so it neither makes a `ready` batch
+    wait nor blocks Start for hours. A more recent lease whose run is not listed yet is stored
+    with its `until` cut to the end of that settle time; the next refresh judges it again (a
+    listed pod restores its full `until`). Fail closed: without a Runpod key, or when the lists
+    or a deployed queued pod's lookup fail (logged; the refresh goes on), every live lease is
+    stored as read; an R2 failure fails the refresh and leaves the stored leases as they were.
+    The R2 lease objects are not changed. The per-batch lease check (cleanup, withdrawals)
+    stays R2-only and still counts such a lease until its end.
   - Activity: `cleanup_cloud` and the withdrawal of a leftover manifest (§3.3) use only the
     per-batch lease check (`runs/leases.py` `refuse_if_leased`: a live lease that lists the
     batch gives `run_active` with the lease as its sign; no Runpod lists), so they work on every
