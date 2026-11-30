@@ -2703,8 +2703,9 @@ database):
   write access, refused on every step, gets the key code). When the budget was spent before the
   first step (a slow lease write or listing), nothing was sent and the answer is
   `launch_too_slow` (the run `launch_failed`, no `posted_at`). A cancel before a step's attempt
-  makes the run `launch_failed` when only refusals came before (keeping the steps sent), and
-  leaves it `queued` after a 202; a step cancelled during the client's retries is kept with the
+  makes the run `launch_failed` when only refusals came before (keeping the steps sent); after a
+  202 the answer is `queued` (outcome `queued`, the queued pods made wait: a cancelled request can
+  send nothing more, so it cannot cancel them); a step cancelled during the client's retries is kept with the
   last refusal it retried (`PodsApi.create`'s `on_retry`: a 429; a failed connection retried
   after it does not replace it). A 2xx
   whose `status` is not one of the v2 statuses of its kind (pod statuses for 201, queued-pod
@@ -2828,10 +2829,11 @@ database):
   A multi-queue run (`handoff`, plans/secure-gpus.md §5a) is stopped as a whole and never
   re-pointed (it follows its claimant only): `cancel_worker` and the deadline stop
   (`halting.stop_run`, `_stop_handoff_run`) terminate the pod it follows (verified), then stop
-  everything else of it (`runs/losing.py` `stop_rest`): every recorded queued pod not read
+  everything else of it (`runs/losing.py` `stop_rest`): the queued pods listed under its name
+  are recorded first (a create whose answer was lost), then every recorded queued pod not read
   ended is cancelled and read again (`cancel_losing_queue`: `CANCELLED`, `EXPIRED` or `FAILED`
-  end it; a 404 ends it once `queue_settled_from` passed, from `expiresAt` or the cancel's
-  acknowledgement kept on the entry; still `QUEUED`, or deployed without its pod's id, gives
+  end it; a 404 ends it by the settle rule from the earliest of `expiresAt`, the cancel's
+  acknowledgement and its first 404, kept on the entry; still `QUEUED`, or deployed without its pod's id, gives
   `stop_unverified`), the pod it deployed is terminated (`KnownPod` rules, seen once the pod
   list showed it) unless it is the pod kept, and every other live pod listed under the run's
   name is terminated (`stop_named_pods`). Only the run's own: its recorded queued pods and the
@@ -2921,9 +2923,10 @@ database):
      instead (`refreshing._refresh_run` dispatches it), in this order:
      - The pod reads: every recorded queued pod not ended as the list (else a read by id)
        shows it, with its status, the pod it deployed (`podId`, `resolvedAt`) and whether the
-       pod list showed that pod (`pod_seen`); one Runpod no longer knows (404) counts as ended
-       once `queue_settled_from` passed (a pod it deployed would be listed under the name by
-       then); every queued pod listed under the run's name is adopted into `queued_pods`; the
+       pod list showed that pod (`pod_seen`); one Runpod no longer knows (404) ends by the settle rule (`queue_records.vanished_entry`, `vanish_verdict`: two empty reads)
+       from the earliest of `expiresAt`, the cancel's acknowledgement and its first 404 (it
+       deploys nothing after that; another actor may have removed it), kept on the entry and
+       cleared by a read that shows it again; every queued pod listed under the run's name is adopted into `queued_pods`; the
        losers seen are recorded ("Pricing log").
      - The claim step (`runs/claims.py` `read_claim`, one `GET` of `runs/<run_id>/claim.json`)
        comes after the pod reads: a release deletes the claim before its pod ends, so a claim
@@ -2946,7 +2949,9 @@ database):
        everything else of the run is stopped (`stop_rest`, as `cancel_worker` does above, the
        claimant kept), whenever something of it is left; a stop that does not show is only
        logged and tried again at the next refresh. Before that nothing of the run is stopped.
-       Gone (`KnownPod` rules) before it was settled while a recorded queued pod still waits:
+       Gone (`KnownPod` rules) before it was settled while a successor may still claim (a
+       recorded queued pod still waits, or another pod of the run that did not release it may
+       still live: one deployed while the claimant held the claim and still starting):
        the desktop releases the run (`claims.release_dead_claimant`, reason `died`): the
        release report `released-<pod_id>.json` (the claim as read, and the claimant's last
        `status.json` marked `failed` with "the machine stopped before it was ready", no current
@@ -2974,7 +2979,9 @@ database):
        one it follows, else a live pod listed under its name, else the pod a queued pod
        deployed while it is not listed `TERMINATED` and not gone by the `KnownPod` rules), never
        a pod that released it, and is never ended by a pod being gone while a recorded queued
-       pod still waits (it goes back to `queued`). Only when nothing of it is left does it end:
+       pod still waits (it goes back to `queued`). Only when nothing of it is left (no queued
+       pod waits and no pod of it may still live, a pod that released it included: test mode
+       keeps it, or its terminate failed) does it end:
        after a release `failed` (`worker_failed`, also when its queued pods then expire) with
        the last release's status as its worker's report (`final_status`; the last by claim
        time, then pod id: claims follow one another, so never a reader's clock); else as today
@@ -3284,7 +3291,13 @@ directories, the settings store, the locks and the lazily opened database.
   `careful_by_choice` (M8.9: adds `result_checks` to job payloads as null, and `careful` (false)
   and `careful_paths` (empty) to stored selections, §3.3 "Careful advice", "Composition") and
   `batch_name` (M8.13: adds the nullable column `batches.name`, null for every stored batch: its
-  default name, §3.3 "Names"). The data dir also holds
+  default name, §3.3 "Names") and `secure_gpus_payload` (plans/secure-gpus.md: adds to run
+  payloads the machine facts and pricing log keys, the checked GPUs and a multi-queue run's
+  records: `gpu_type_id`, `cuda_version`, `data_center_id`, `pod_price_per_hour_usd` and
+  `refreshed_before_running_at` as null, `pod_fact_reads` 0, `pricing_logged` and `handoff`
+  false, `launch_attempts`, `gpu_candidates`, `queued_pods`, `released`, `losers` and
+  `gpu_reports` empty, `claimed_pod_id`, `claimed_gpu` and `claimed_at` null; stored launch steps
+  keep their shape, read tolerantly). The data dir also holds
   the file `installation_id` (§3.9 "Downloading twice"). Every change
   is a new revision, including any change of a stored payload's shape (a field added, removed,
   renamed or retyped, a literal value dropped; the payload models forbid unknown fields, so an

@@ -81,8 +81,8 @@ def request_pod(launching: Launching, run: NewRun, checked: Checked, started_at:
         LaunchTooSlowError: The budget was spent before the first request (the run is `launch_failed`).
         DomainError: The key was rejected, lacks a scope, or Runpod could not be reached before
             anything was sent (the run is `launch_failed`).
-        CancelledError: Cancelled before a request was sent (the run is `launch_failed`, or
-            `queued` on the queued pods made before).
+        CancelledError: Cancelled before a request was sent and before any queued pod was made
+            (the run is `launch_failed`; after a `202` the answer is `queued` instead).
     """
     walk = LaunchWalk(run.run_id, started_at)
     launched = _round_one(launching, run, walk, checked)
@@ -128,10 +128,9 @@ def _request_step(launching: Launching, run: NewRun, walk: LaunchWalk, step: Ste
     Raises:
         CancelledError, DomainError: The step ended the launch without a pod (see `request_pod`).
     """
-    attempts = walk.attempts
-    planned = LaunchStep.plan(run.run_id, attempts, step.option, queued=step.queued)
-    body = StepBody(launching, run, walk, step, planned)
-    sent = _send(launching, body)
+    option = step.option
+    planned = LaunchStep.plan(run.run_id, walk.attempts, option, queued=step.queued)
+    sent = _send(launching, StepBody(launching, run, walk, step, planned))
     now = launching.clock.now()
     # A cancel during the client's retries keeps the last refusal it retried (None before any attempt).
     status = planned.retried_status if isinstance(sent, CancelledError) else answer_status(sent)
@@ -141,9 +140,8 @@ def _request_step(launching: Launching, run: NewRun, walk: LaunchWalk, step: Ste
     if planned.sent:
         recorded["posted_at"] = now
     if isinstance(sent, CancelledError):
-        _cancelled(launching.state, walk, now, recorded)
-        planned.log(status)
-        raise sent
+        logged = (planned, status)
+        return _cancelled(launching.state, walk, (now, recorded), sent, logged)
     if isinstance(sent, RunpodApiError) and not isinstance(sent, AmbiguousCreateError):
         ended = _refused(launching.state, Refusal(step, sent, now), walk, recorded)
         planned.log(status)
@@ -161,15 +159,33 @@ def _request_step(launching: Launching, run: NewRun, walk: LaunchWalk, step: Ste
     return launched
 
 
-def _cancelled(state: LocalState, walk: LaunchWalk, now: datetime, recorded: PayloadChanges) -> None:
-    """Record a step cancelled before its next attempt: the run stays `queued` on the queued pods made, else it ends.
+def _cancelled(
+    state: LocalState,
+    walk: LaunchWalk,
+    answered: tuple[datetime, PayloadChanges],
+    cancel: CancelledError,
+    logged: tuple[LaunchStep, int | None],
+) -> Launched:
+    """Record (then log, `logged`: the step and its status) a step cancelled before its next attempt; return the launch when the run waits on queued pods.
 
-    Before a queued pod only refusals (a 429 or a failed connection on this step) came: nothing exists.
+    After a `202` the launch partly succeeded: those queued pods exist and wait (a cancelled request
+    can send nothing more, so it cannot cancel them), so the run is `queued` on them and the answer
+    says so; the user stops it like any other run. Before a queued pod only refusals (a 429 or a
+    failed connection on this step) came: nothing exists, the run ends `launch_failed` and the
+    cancel is raised.
+
+    Raises:
+        CancelledError: Nothing was created.
     """
+    now, recorded = answered
+    planned, status = logged
     if walk.queued_pods:
-        update_run(state, walk.run_id, now, changes=recorded)
-        return
+        waiting = update_run(state, walk.run_id, now, changes=recorded)
+        planned.log(status)
+        return Launched("queued", adopted=False, run=waiting)
     end_launch_failed(state, walk.run_id, now, recorded)
+    planned.log(status)
+    raise cancel
 
 
 def _refused(state: LocalState, refusal: Refusal, walk: LaunchWalk, recorded: PayloadChanges) -> DomainError | None:

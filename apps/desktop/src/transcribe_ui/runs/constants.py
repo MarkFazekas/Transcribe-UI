@@ -370,15 +370,17 @@ LOSER_STARTUP_S: Final = 300
 GPU_REPORT_NAME: Final = "gpu-report-{run_id}-{pod_id}.txt"
 # Prefix of the temp file a GPU report is written to before it is published.
 GPU_REPORT_TEMP_PREFIX: Final = ".gpu-report-{run_id}-"
-# A pod id that may go into a local file name (letters and digits only; matched whole).
-REPORT_POD_ID_PATTERN: Final = r"[A-Za-z0-9]+"
+# A pod id that may go into a local file name: letters and digits only, at most 64 (as a claim's;
+# matched whole), so a file name never grows too long for the file system.
+REPORT_POD_ID_PATTERN: Final = r"[A-Za-z0-9]{1,64}"
 # Prefix of the app log's line that points to a kept GPU report.
 GPU_REPORT_POINTER: Final = "gpu report:"
 # What a GPU without a known name is called in the logs and reports.
 UNKNOWN_GPU_TEXT: Final = "an unknown GPU"
 # Unicode categories stripped from the worker-supplied texts of a GPU report: control characters
-# (`Cc`, line breaks included) and format characters (`Cf`: the bidi controls and other invisible ones).
-STRIPPED_CATEGORIES: Final = frozenset(("Cc", "Cf"))
+# (`Cc`, line breaks included), format characters (`Cf`: the bidi controls and other invisible ones)
+# and the Unicode line and paragraph separators.
+STRIPPED_CATEGORIES: Final = frozenset(("Cc", "Cf", "Zl", "Zp"))
 # Stage prefix of a diagnostic from a GPU self-test step (its reason is then `self_test`).
 SELF_TEST_STAGE_PREFIX: Final = "self_test"
 # Reason of a single pod's GPU report whose self-test failed.

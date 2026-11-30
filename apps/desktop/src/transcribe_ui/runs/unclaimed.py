@@ -9,13 +9,12 @@ goes back to `queued`. Only when nothing of it is left does it end: after a rele
 release's status (by claim time) as its worker's report; else as today.
 """
 
-from transcribe_ui.runpod.constants import POD_TERMINATED
 from transcribe_ui.runs.constants import PER_POD_RESET
 from transcribe_ui.runs.ending import end_changes, end_run
 from transcribe_ui.runs.following import sighting
 from transcribe_ui.runs.handoff_base import HandoffRefresh, undecided
-from transcribe_ui.runs.payloads import QueuedPodRecord, RunPayload
-from transcribe_ui.runs.queue_records import known_pod, waiting
+from transcribe_ui.runs.payloads import RunPayload
+from transcribe_ui.runs.queue_records import pod_may_live, run_pod_may_live, waiting
 from transcribe_ui.runs.records import update_run
 from transcribe_ui.runs.refreshed import Refreshed, read_report
 from transcribe_ui.runs.released import last_release, unfollow
@@ -33,12 +32,18 @@ def follow_unclaimed(refresh: HandoffRefresh, run_id: str) -> Refreshed:
         # The claim was released (by its worker) since the last refresh.
         failure = refresh.record_releases(run_id)
         if failure is not None:
-            return Refreshed(run_id, None, failure=failure)
+            return undecided(refresh, run_id, failure)
         unfollow(refresh.state, run_id, refresh.now())
     if _follow_any(refresh, run_id):
         return undecided(refresh, run_id)
-    if waiting(refresh.payload(run_id).queued_pods):
+    payload = refresh.payload(run_id)
+    if waiting(payload.queued_pods):
         update_run(refresh.state, run_id, refresh.now(), "queued")
+        return undecided(refresh, run_id)
+    # A released pod is never followed, but while it may live (test mode keeps it, or its
+    # terminate failed) the run stays open: it may still bill. Its deadline stops it.
+    of_run = (refresh.name(run_id), frozenset[str]())
+    if run_pod_may_live(payload, refresh.listed.pods, of_run, refresh.now()):
         return undecided(refresh, run_id)
     return _end_unclaimed(refresh, run_id)
 
@@ -65,7 +70,8 @@ def _follow_any(refresh: HandoffRefresh, run_id: str) -> bool:
         changes.update(sighting(switched, other, now))
         update_run(refresh.state, run_id, now, "running", changes)
         return True
-    deployed = [entry for entry in payload.queued_pods if _may_live(refresh, entry, gone)]
+    listed = refresh.listed.pods
+    deployed = [entry for entry in payload.queued_pods if pod_may_live(entry, listed, gone, now)]
     if not deployed:
         return False
     first = deployed[0]
@@ -79,26 +85,13 @@ def _gone(refresh: HandoffRefresh, run_id: str) -> bool:
     return refresh.follow(run_id).gone
 
 
-def _may_live(refresh: HandoffRefresh, entry: QueuedPodRecord, gone: set[str]) -> bool:
-    """Return whether the pod a queued pod deployed may still live (not listed yet counts until its deploy settled)."""
-    pod_id = entry.pod_id
-    if pod_id is None or entry.ended or pod_id in gone:
-        return False
-    listed = [pod.status for pod in refresh.listed.pods if pod.pod_id == pod_id]
-    if listed:
-        return listed[0] != POD_TERMINATED
-    known = known_pod(entry)
-    return known is not None and not known.gone_when_missing(refresh.now())
-
-
 def _end_unclaimed(refresh: HandoffRefresh, run_id: str) -> Refreshed:
     """End a run with nothing of it left: after a release `failed` with the last release's report, else as today."""
     worker, failure = read_report(refresh.store, run_id)
+    if failure is None:
+        failure = refresh.record_releases(run_id)
     if failure is not None:
-        return Refreshed(run_id, None, failure=failure)
-    failure = refresh.record_releases(run_id)
-    if failure is not None:
-        return Refreshed(run_id, worker, failure=failure, read=True)
+        return undecided(refresh, run_id, failure)
     payload = refresh.payload(run_id)
     now = refresh.now()
     last = last_release(payload)

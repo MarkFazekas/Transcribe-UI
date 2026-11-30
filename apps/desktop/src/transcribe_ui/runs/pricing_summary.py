@@ -27,13 +27,18 @@ logger = logging.getLogger(__name__)
 
 
 def log_pricing_summary(state: LocalState, run_id: str, now: datetime) -> None:
-    """Log the run's pricing summary once (none for a run without a pod), then record that it was logged.
+    """Log the run's pricing summary once (none for a run that never had a pod), then record that it was logged.
+
+    A multi-queue run released by its claimant follows no pod at its end (`pod_id` cleared), yet
+    had pods: its releases and losers are logged all the same.
 
     Best effort: a failure to build it is logged and the collection goes on (the summary is then
     not tried again).
     """
     payload = read_payload(state, run_id)
-    if payload.pod_id is None or payload.pricing_logged:
+    others = bool(payload.released) or bool(payload.losers)
+    had_pod = payload.pod_recorded_at is not None or others
+    if payload.pricing_logged or not had_pod:
         return
     try:
         line = _summary(state, run_id, payload)

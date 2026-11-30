@@ -89,6 +89,9 @@ def _report(status: WorkerStatus, gpu: str | None, reason: str) -> GpuReport | N
     diagnostic = status.diagnostic
     if diagnostic is None:
         return None
+    if diagnostic.pod_id != status.pod_id:
+        logger.warning("No GPU report for pod %r: its diagnostic names another pod", status.pod_id)
+        return None
     return GpuReport(status.pod_id, clean(gpu or UNKNOWN_GPU_TEXT), reason, diagnostic)
 
 

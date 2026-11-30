@@ -22,7 +22,7 @@ from transcribe_ui.state.database import sqlite_engine
 
 # The revision before `shared_bucket`, and the newest one (`batch_name`, M8.13), which the upgrade reaches.
 PREVIOUS_REVISION = "609bed4e68d4"
-HEAD_REVISION = "a3f9c2e17b64"
+HEAD_REVISION = "afec76dacd76"
 
 
 def _downgrade(world: RunsWorld) -> None:

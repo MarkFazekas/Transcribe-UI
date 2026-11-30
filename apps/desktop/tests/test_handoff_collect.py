@@ -44,7 +44,7 @@ DASHED_POD = "pod-worker"
 # The run id a report is rendered for.
 RENDERED_RUN = "01M8EE0VG08BW9FC8PBW4Q3DY4"
 # A worker-supplied error with a bidi override, a line break and a terminal escape.
-TRICKY_ERROR = "evil\u202etxt.exe\nnext line\x1b[31m"
+TRICKY_ERROR = "evil\u202etxt.exe\nnext line\x1b[31m\u2028end"
 
 
 @pytest.fixture
@@ -205,7 +205,7 @@ def test_render_strips_control_and_bidi_characters() -> None:
     text = render(RENDERED_RUN, report)
     assert "\u202e" not in text
     assert "\x1b" not in text
-    assert "Error: evil txt.exe next line [31m" in text
+    assert "Error: evil txt.exe next line [31m end" in text
     assert render(RENDERED_RUN, report) == text
 
 

@@ -21,9 +21,9 @@ from transcribe_ui.runpod.pods import PodsApi
 from transcribe_ui.runs.constants import QUEUED_POD_KIND
 from transcribe_ui.runs.errors import StopUnverifiedError, runpod_call
 from transcribe_ui.runs.payloads import QueuedPodRecord
-from transcribe_ui.runs.queue_records import known_pod, read_entry, with_entry
+from transcribe_ui.runs.queue_records import known_pod, merged_by_name, read_entry, vanished_entry, with_entry
 from transcribe_ui.runs.records import read_payload, read_run, update_run
-from transcribe_ui.runs.stopping import PodIds, queue_settled_from, stop_named_pods, stop_pod
+from transcribe_ui.runs.stopping import PodIds, stop_named_pods, stop_pod
 from transcribe_ui.state.store import LocalState
 
 logger = logging.getLogger(__name__)
@@ -76,9 +76,10 @@ def _cancel_losing(pods: PodsApi, losing: LosingQueue, clock: Clock, on_update: 
         on_update(entry)
     found = runpod_call(lambda: pods.get_queued_pod(queued_pod_id))
     if found is None:
-        settled_from = queue_settled_from(losing.expires_at, entry.cancel_acknowledged_at)
-        if settled_from is not None and clock.now() >= settled_from:
-            return entry.model_copy(update={"ended": True})
+        entry = vanished_entry(entry, losing.expires_at, clock.now())
+        if entry.ended:
+            return entry
+        on_update(entry)
         raise StopUnverifiedError(QUEUED_POD_KIND, queued_pod_id)
     entry = read_entry(entry, found)
     if entry.pod_id is None and not entry.ended:
@@ -93,9 +94,10 @@ def stop_rest(state: LocalState, pods: PodsApi, run_id: str, clock: Clock, keep:
         StopUnverifiedError: A stop was sent but does not show yet.
         DomainError: A Runpod call failed.
     """
-    errors = _cancel_queues(state, pods, run_id, clock, keep)
-    skip = frozenset(() if keep is None else (keep,))
     name = read_run(state, run_id).pod_name
+    errors = _adopt_named_queues(state, pods, run_id, clock)
+    errors.extend(_cancel_queues(state, pods, run_id, clock, keep))
+    skip = frozenset(() if keep is None else (keep,))
     stopped: PodIds = ()
     try:
         stopped = stop_named_pods(pods, name, skip, clock, None)
@@ -108,6 +110,24 @@ def stop_rest(state: LocalState, pods: PodsApi, run_id: str, clock: Clock, keep:
     if errors:
         raise errors[0]
     return stopped
+
+
+def _adopt_named_queues(state: LocalState, pods: PodsApi, run_id: str, clock: Clock) -> list[DomainError]:
+    """Record every queued pod listed under the run's name (one whose create answer was lost), so it is stopped too.
+
+    Returns the error that kept the list from being read (the recorded ones are stopped anyway).
+    """
+    try:
+        listed = runpod_call(pods.list_queued_pods)
+    except CancelledError:
+        raise
+    except DomainError as error:
+        return [error]
+    payload = read_payload(state, run_id)
+    records = merged_by_name(payload.queued_pods, listed, read_run(state, run_id).pod_name)
+    if records != payload.queued_pods:
+        update_run(state, run_id, clock.now(), changes={"queued_pods": records})
+    return []
 
 
 def _cancel_queues(state: LocalState, pods: PodsApi, run_id: str, clock: Clock, keep: Keep) -> list[DomainError]:

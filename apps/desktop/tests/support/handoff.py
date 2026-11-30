@@ -14,7 +14,7 @@ import pytest
 
 from support.launch import ORDERED, launch_on, ok_as, pods_of, run_row
 from support.monitor import end_pod, refresh, refreshed_run, run_objects
-from support.runpod_api import Json
+from support.runpod_api import Failure, FakeSettings, Json
 from support.runs import JSON_TYPE, RunsWorld
 from transcribe_contracts.claim_layout import released_log_key, released_report_key, run_claim_key
 from transcribe_contracts.claims import RunClaim, RunRelease
@@ -292,6 +292,41 @@ class HandoffRun:  # noqa: WPS214 -- one method per step the tests take on a run
     def released_log(self, pod_id: str | None = None) -> bytes | None:
         """Return the released log of the pod (the claimant by default) as stored."""
         return self.world.store.read(released_log_key(self.run_id, pod_id or self.first))
+
+    def forget(self, *indexes: int) -> None:
+        """Let Runpod forget the run's queued pods of these indexes (another actor removed them): they read 404."""
+        fake = self.world.cloud.api
+        records = fake.queued_pods.records
+        for index in indexes:
+            records.pop(self.queued[index])
+
+    def mark_queued(self, index: int, status: str) -> None:
+        """Set the fake's status of the run's queued pod of this index (as another actor's call left it)."""
+        api = self.world.cloud.api
+        fake = api.queued_pods.find(self.queued[index])
+        assert fake is not None
+        fake["status"] = status
+
+    def mark_pod(self, pod_id: str, status: str) -> None:
+        """Set the fake's status of the pod (it stays listed)."""
+        fake = self.fake_pod(pod_id)
+        assert fake is not None
+        fake["status"] = status
+
+    def fail_queued_reads(self, index: int, *failures: Failure) -> None:
+        """Apply these failures, one each, to the next reads by id of the run's queued pod of this index."""
+        path = f"/v2/queued-pods/{self.queued[index]}"
+        self.world.cloud.api.fail("GET", path, *failures)
+
+    def settings(self) -> FakeSettings:
+        """Return the fake Runpod API's behaviour (tests change it between requests)."""
+        return self.world.cloud.settings
+
+    def kept_claim_and_report(self, pod_id: str | None = None) -> tuple[bool, bool]:
+        """Return whether the run's claim, and the release report of the pod (the claimant by default), are stored."""
+        keys = self.run_keys()
+        report = released_report_key(self.run_id, pod_id or self.first)
+        return run_claim_key(self.run_id) in keys, report in keys
 
 
 @dataclass

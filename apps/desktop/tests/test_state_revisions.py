@@ -5,7 +5,8 @@ opening it upgrades it, adding the new keys, and the app reads it: the batch has
 the run no stored report and no refresh time (`composition_and_run_report`), a job that failed
 with the desktop's own texts gets their codes (`result_error_code`), and the run has no progress
 and the jobs no result run or times (`run_progress`), nor transcript checks (`careful_by_choice`);
-the batch has no name of its own and shows its default one (`batch_name`).
+the batch has no name of its own and shows its default one (`batch_name`); the run has no
+machine facts, launch steps, checked GPUs or multi-queue records (`secure_gpus_payload`).
 """
 
 import json
@@ -31,7 +32,7 @@ INITIAL_REVISION = "5d0c3b1e7a42"
 # The revision before `careful_by_choice` (M8.9), whose app stored a batch's selection without its modes.
 SHARED_BUCKET_REVISION = "8e5b2d7c1f40"
 # The newest revision.
-NEW_REVISION = "a3f9c2e17b64"
+NEW_REVISION = "afec76dacd76"
 # The default name of the old batch: the date of its id and its scan folder (`/media`).
 OLD_BATCH_NAME = "20261127_media"
 BATCH_ID = "batch_20261127_120000"
@@ -98,6 +99,29 @@ PROGRESS_KEYS = MappingProxyType(
         "progress_fraction": None,
         "remaining_estimate_s": None,
         "estimated_finish_at": None,
+    },
+)
+# The run payload keys of the revision `secure_gpus_payload` (the Secure GPUs work, plans/secure-gpus.md),
+# added with the values the app reads for them.
+SECURE_GPU_KEYS: Mapping[str, object] = MappingProxyType(
+    {
+        "gpu_type_id": None,
+        "cuda_version": None,
+        "data_center_id": None,
+        "pod_price_per_hour_usd": None,
+        "pod_fact_reads": 0,
+        "refreshed_before_running_at": None,
+        "pricing_logged": False,
+        "launch_attempts": [],
+        "gpu_candidates": [],
+        "handoff": False,
+        "queued_pods": [],
+        "claimed_pod_id": None,
+        "claimed_gpu": None,
+        "claimed_at": None,
+        "released": [],
+        "losers": [],
+        "gpu_reports": [],
     },
 )
 # The job payload keys of the revision `run_progress`, added as null.
@@ -191,7 +215,7 @@ def test_old_payloads_get_the_new_keys(upgraded: tuple[Backend, Path]) -> None:
     added = {"worker": None, "stop_error": None, "refreshed_at": None, "cancel_acknowledged_at": None}
     # M6.13 (`shared_bucket`): the covered batches known at the launch.
     added["known_batch_ids"] = None
-    assert run == {**OLD_RUN_PAYLOAD, **added, **PROGRESS_KEYS}
+    assert run == {**OLD_RUN_PAYLOAD, **added, **PROGRESS_KEYS, **SECURE_GPU_KEYS}
 
 
 def test_upgraded_rows_read_as_before(upgraded: tuple[Backend, Path]) -> None:

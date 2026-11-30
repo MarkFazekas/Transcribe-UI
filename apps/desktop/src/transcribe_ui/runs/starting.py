@@ -51,7 +51,8 @@ def start_run(context: RequestContext, starting: Starting, run: NewRun, checked:
         LaunchTooSlowError: The budget was spent before the first request (the run is `launch_failed`).
         DomainError: The key was rejected, lacks a scope, or Runpod could not be reached before
             anything was sent (the run is `launch_failed`).
-        CancelledError: Cancelled before the request was sent (the run is `launch_failed`).
+        CancelledError: Cancelled before a request was sent and before any queued pod was made (the
+            run is `launch_failed`; a cancel after a `202` answers `queued`: the queued pods made wait).
     """
     ports = context.ports
     payload = run.payload

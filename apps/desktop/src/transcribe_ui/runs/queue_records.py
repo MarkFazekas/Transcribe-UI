@@ -9,19 +9,22 @@ after that it has ended. The list of every refresh is read once; an entry the li
 is read by id.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import NamedTuple
 
+from transcribe_ui.runpod.constants import POD_TERMINATED
 from transcribe_ui.runpod.pods import PodsApi
 from transcribe_ui.runpod.wire import Pod, QueuedPod
 from transcribe_ui.runs.constants import IGNORED_QUEUED_POD_STATUSES
 from transcribe_ui.runs.errors import runpod_call
 from transcribe_ui.runs.payloads import QueuedPodRecord, RunPayload
 from transcribe_ui.runs.records import read_payload, update_run
-from transcribe_ui.runs.stopping import KnownPod, queue_settled_from
+from transcribe_ui.runs.stopping import KnownPod, queue_settled_from, vanish_verdict
 from transcribe_ui.state.store import LocalState
 
+# A run's pod name and the pods that do not count (released, or stopped).
+type OfRun = tuple[str, Collection[str]]
 # The queued pods of a run as recorded.
 type Records = tuple[QueuedPodRecord, ...]
 
@@ -31,6 +34,8 @@ def read_entry(entry: QueuedPodRecord, found: QueuedPod) -> QueuedPodRecord:
     pod_id = found.pod_id
     ended = pod_id is None and found.status in IGNORED_QUEUED_POD_STATUSES
     changes: dict[str, object] = {"status": found.status, "ended": entry.ended or ended}
+    # Shown again: an earlier 404 was lag or a glitch.
+    changes.update(first_missing_at=None, first_empty_lookup_at=None)
     if pod_id is not None:
         deployed_at = found.resolved_at or entry.deployed_at
         changes.update({"pod_id": pod_id, "deployed_at": deployed_at})
@@ -81,11 +86,27 @@ def _refreshed(
     found = listed or runpod_call(lambda: pods.get_queued_pod(queued_pod_id))
     if found is not None:
         return read_entry(entry, found)
-    settled_from = queue_settled_from(payload.queue_expires_at, entry.cancel_acknowledged_at)
-    if settled_from is not None and now >= settled_from:
-        # Gone, and a pod it deployed before would be listed by now (the caller looks by the run's name).
-        return entry.model_copy(update={"ended": True})
-    return entry
+    return vanished_entry(entry, payload.queue_expires_at, now)
+
+
+def vanished_entry(entry: QueuedPodRecord, expires_at: datetime, now: datetime) -> QueuedPodRecord:
+    """Return the entry after a read found it unknown to Runpod (404).
+
+    It deploys nothing after its queue's `expiresAt`, an acknowledged cancel, or the first 404
+    (another actor, the claimant's own cancel say, may have removed it), so a pod it deployed
+    before the earliest of them is listed `DEPLOY_SETTLE_S` later (the caller looks by the run's
+    name). It ends only then, after two empty reads at least `LAUNCH_LOOKUP_GAP_S` apart
+    (`vanish_verdict`: one may be lag or a glitch).
+    """
+    missing_at = entry.first_missing_at or now
+    settled_from = queue_settled_from(min(expires_at, missing_at), entry.cancel_acknowledged_at)
+    verdict = vanish_verdict(settled_from, entry.first_empty_lookup_at, now)
+    changes: dict[str, object] = {"first_missing_at": missing_at}
+    if verdict == "record":
+        changes["first_empty_lookup_at"] = now
+    elif verdict == "gone":
+        changes["ended"] = True
+    return entry.model_copy(update=changes)
 
 
 def waiting(records: Iterable[QueuedPodRecord]) -> tuple[QueuedPodRecord, ...]:
@@ -173,3 +194,31 @@ def record_queued(
     if payload.pod_id is None and sent.pod_id is not None:
         changes.update({"pod_id": sent.pod_id, "pod_deployed_at": sent.resolved_at})
     update_run(state, run_id, now, "queued", changes)
+
+
+def pod_may_live(entry: QueuedPodRecord, listed: Iterable[Pod], gone: Collection[str], now: datetime) -> bool:
+    """Return whether the pod a queued pod deployed may still live (not listed yet counts until its deploy settled).
+
+    `listed`: the pod list as read; `gone`: pods that do not count (released, or stopped).
+    """
+    pod_id = entry.pod_id
+    if pod_id is None or entry.ended or pod_id in gone:
+        return False
+    statuses = [pod.status for pod in listed if pod.pod_id == pod_id]
+    if statuses:
+        return statuses[0] != POD_TERMINATED
+    known = known_pod(entry)
+    return known is not None and not known.gone_when_missing(now)
+
+
+def run_pod_may_live(payload: RunPayload, listed: Sequence[Pod], of_run: OfRun, now: datetime) -> bool:
+    """Return whether a pod of the run may still live (and bill): listed live under its name, or a queued pod's.
+
+    `of_run`: the run's pod name and the pods that do not count (`gone`).
+    """
+    name, gone = of_run
+    named = [pod for pod in listed if pod.name == name]
+    counted = [pod for pod in named if pod.pod_id not in gone]
+    if any(pod.status != POD_TERMINATED for pod in counted):
+        return True
+    return any(pod_may_live(entry, listed, gone, now) for entry in payload.queued_pods)

@@ -766,7 +766,7 @@ console. Needs all five credentials and a Runpod key with write permission.
     {"kind": "global_volume", "name": "transcribe-ui-backups", "object_id": "gsb_7919", "outcome": "created", "duplicates_removed": 0},
     {"kind": "secret", "name": "transcribe_ui_r2_endpoint_url", "object_id": "sec7919", "outcome": "created", "duplicates_removed": 0},
     "… 3 more secrets",
-    {"kind": "template", "name": "transcribe-ui-worker-schema-1", "object_id": "tpl7919", "outcome": "created", "duplicates_removed": 0}
+    {"kind": "template", "name": "transcribe-ui-worker-schema-1-claim", "object_id": "tpl7919", "outcome": "created", "duplicates_removed": 0}
   ]
 }
 ```
@@ -790,7 +790,7 @@ database). It needs the Runpod API key.
   "status": "ok",
   "action": "cloud_setup_status",
   "ready": false,
-  "worker_image": "markfazekasgh/transcribe-ui-worker:schema-1",
+  "worker_image": "markfazekasgh/transcribe-ui-worker:schema-1-claim",
   "cloud_objects": [
     {"kind": "global_volume", "name": "transcribe-ui-backups", "state": "missing", "object_id": null, "outdated_fields": []},
     "… 5 more"

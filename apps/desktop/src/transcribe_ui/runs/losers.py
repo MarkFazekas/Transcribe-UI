@@ -25,9 +25,14 @@ from transcribe_ui.state.store import LocalState
 logger = logging.getLogger(__name__)
 
 
-def note_losers(state: LocalState, run_id: str, listed: Listed, now: datetime) -> None:
-    """Record the losers of the run the lists show, and the end of each recorded one seen ended (logged once)."""
+def note_losers(state: LocalState, run_id: str, listed: Listed, now: datetime, claimant: str | None) -> None:
+    """Record the losers of the run the lists show, and the end of each recorded one seen ended (logged once).
+
+    `claimant`: the pod the run's claim names now (None without one), never a loser.
+    """
     payload = read_payload(state, run_id)
+    if claimant is not None:
+        payload = payload.model_copy(update={"claimed_pod_id": claimant})
     shown = _shown_losers(payload, listed, read_run(state, run_id).pod_name)
     known = {loser.pod_id: loser for loser in payload.losers}
     for pod_id, pod in shown.items():
@@ -76,9 +81,10 @@ def _seen(earlier: LoserRecord | None, pod: Pod, now: datetime) -> LoserRecord:
         changes["gpu_type_id"] = pod.gpu_type_id
     if loser.price_per_hour_usd is None:
         changes["price_per_hour_usd"] = price
-    if pod.status == POD_TERMINATED:
-        changes["ended_at"] = loser.ended_at or now
-    return loser.model_copy(update=changes) if changes else loser
+    # Listed live again after one list did not show it (a glitch): its end was not seen after all.
+    ended = pod.status == POD_TERMINATED
+    changes["ended_at"] = (loser.ended_at or now) if ended else None
+    return loser.model_copy(update=changes)
 
 
 def losers_of(payload: RunPayload) -> tuple[LoserRecord, ...]:

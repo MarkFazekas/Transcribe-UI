@@ -3212,7 +3212,7 @@ msgstr ""
 #: src/transcribe_ui/i18n/handoff_texts.py
 #, python-brace-format
 msgid "The machine on {gpu} stopped before it was ready"
-msgstr "a(z) {gpu} gépe leállt, mielőtt elkészült volna"
+msgstr "{gpu}: a gép leállt, mielőtt készen állt volna"
 
 #: src/transcribe_ui/i18n/launch_texts.py
 msgid ""

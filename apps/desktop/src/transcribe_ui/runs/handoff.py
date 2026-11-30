@@ -58,13 +58,16 @@ def refresh_handoff(context: RequestContext, cloud: tuple[PodsApi, LazyStore, Li
     found, failure = _read_claim(refresh, run_id)
     if failure is not None or not found.readable:
         return undecided(refresh, run_id, failure)
+    # After the claim read, so the claimant is never taken for a loser.
+    claimant = None if found.claim is None else found.claim.pod_id
+    note_losers(refresh.state, run_id, refresh.listed, refresh.now(), claimant)
     if found.claim is None:
         return follow_unclaimed(refresh, run_id)
     return follow_claimant(refresh, run_id, found.claim)
 
 
 def _record_reads(refresh: HandoffRefresh, run_id: str) -> None:
-    """Record the queued pods as read now (the recorded ones, and any other listed under the run's name), and the losers seen.
+    """Record the queued pods as read now (the recorded ones, and any other listed under the run's name).
 
     Raises:
         DomainError: A read by id failed.
@@ -79,7 +82,6 @@ def _record_reads(refresh: HandoffRefresh, run_id: str) -> None:
     if payload.queued_pod_id is None and records:
         changes["queued_pod_id"] = records[0].queued_pod_id
     update_run(refresh.state, run_id, now, changes=changes)
-    note_losers(refresh.state, run_id, refresh.listed, now)
 
 
 def _read_claim(refresh: HandoffRefresh, run_id: str) -> tuple[ClaimRead, DomainError | None]:

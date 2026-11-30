@@ -118,6 +118,11 @@ class QueuedPodRecord(StoredRecord):
     ended: bool = False
     # When a cancel of it was first acknowledged (the settle anchor of a vanished queued pod).
     cancel_acknowledged_at: AwareDatetime | None = None
+    # When a read first found it unknown to Runpod (404): it deploys nothing after that, so it
+    # settles from then too; and the first empty read after the settle time (the rule needs two).
+    # Both are cleared by a read that shows it again.
+    first_missing_at: AwareDatetime | None = None
+    first_empty_lookup_at: AwareDatetime | None = None
 
 
 class ReleasedRecord(StoredRecord):

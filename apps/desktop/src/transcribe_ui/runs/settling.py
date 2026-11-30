@@ -214,10 +214,14 @@ def _adopt_every_queued(
     """
     run_id, name, payload = run
     records = merged_by_name(payload.queued_pods, listed.queued, name)
-    changes: dict[str, object] = {**found.changes(), "first_empty_lookup_at": None, "queued_pods": records}
+    # A pod the run recorded already (a queued pod that named one at once) is never dropped for
+    # a queued pod found without one; the refresh decides about that pod.
+    keeps_pod = found.pod_id is None and payload.pod_id is not None
+    adopted = {} if keeps_pod else found.changes()
+    changes: dict[str, object] = {**adopted, "first_empty_lookup_at": None, "queued_pods": records}
     first = [entry.queued_pod_id for entry in records[:1]]
     changes["queued_pod_id"] = payload.queued_pod_id or next(iter(first), None)
-    status = found.status
+    status = "running" if keeps_pod else found.status
     if status in FINAL_RUN_STATUSES and waiting(records):
         status = "queued"
     elif status in FINAL_RUN_STATUSES:

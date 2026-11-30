@@ -500,9 +500,12 @@ and two actors.
 - **By the desktop**, when the claimant died before it was settled and could not release
   itself (the child killed by its timeout or a signal, out of memory, a lost host, or the
   skipped release above): the claimant is verified gone (the `KnownPod` rules), its
-  `status.json` is missing or neither final nor `engine_ready`, and a recorded queued pod still
-  waits. A gone pod cannot write, so the desktop can do steps 1 to 3 safely. A claimant that
-  wrote a final `failed` decided not to release (a run-wide failure): the run ends.
+  `status.json` is missing or neither final nor `engine_ready`, and a successor may still
+  claim: a recorded queued pod still waits, or another pod of the run (not the claimant, not
+  one that released the run) may still live, one that deployed while the claimant held the
+  claim and is still starting, so the release lets it take over instead of losing it. A gone
+  pod cannot write, so the desktop can do steps 1 to 3 safely. A claimant that wrote a final
+  `failed` decided not to release (a run-wide failure): the run ends.
 - With the app closed, only the worker's release can happen; a claimant that dies then leaves
   the run without a worker until the app's next refresh releases it (if a queued pod still
   waits) or ends it. A released run whose queued pods all ended without a claimant keeps its
@@ -601,7 +604,10 @@ and two actors.
   `straggler_stops._follow_other_named`): stopping one queued pod or a loser removes it; the run
   stays open while another recorded queued pod waits or a live pod carries its name. Stopping
   the claimant before it is settled makes it a gone claimant: the desktop's release applies.
-  `cancel_worker` stops the whole run.
+  Stopping one queued pod never looks pods up by the run's name after the cancel (that would
+  find the claimant); a queued pod gone after it counts as cancelled by the settle rule, kept on
+  its entry. `cancel_worker` stops the whole run, also the queued pods listed under its name that
+  it has not recorded (a create whose answer was lost).
 - Unchanged, because every pod and queued pod carries the run's name:
   - the activity check (`check_activity`): Start stays refused while any of them waits, and
     the refusal names the run;
@@ -1618,9 +1624,16 @@ its estimate (A5).
       (`refreshing._refresh_run` dispatches a multi-queue run there);
     - each `queued_pods` entry also keeps its last status, `ended`, `pod_seen` and its
       cancel's acknowledgement;
-    - a recorded queued pod Runpod no longer knows (404) counts as ended once
-      `queue_settled_from` passed (no per-entry two-lookup rule: a pod it deployed would be
-      listed under the name by then);
+    - a recorded queued pod Runpod no longer knows (404) ends by the settle rule
+      (`vanish_verdict`, two empty reads) from the earliest of its queue's `expiresAt`, its
+      cancel's acknowledgement and its first 404 (it deploys nothing after that; another actor,
+      the claimant's own cancel say, may have removed it), each kept on its entry and cleared by
+      a read that shows it again;
+    - a cancel of the launch after a `202` answers `queued` on the queued pods made (the
+      cancelled request can send nothing more, so it cannot cancel them; they exist and wait)
+      rather than raising the cancel; before any `202` it ends `launch_failed` as in A3;
+    - a run no pod of which may still live ends; a pod that released the run but still lives
+      (test mode, or its terminate failed) keeps it open, though it is never followed;
     - every refresh of a multi-queue run adopts the queued pods listed under its name, not only
       `resolve_launching`;
     - the settle-time backstop's unverified stops are only logged (the end keeps
@@ -1630,7 +1643,8 @@ its estimate (A5).
     - `RunInfo.queued_pods` and `LaunchAttempt.pod_id` / `queued_pod_id` were added;
     - the release lines and the "queued on N GPU types" text are in `i18n/handoff_texts.py`,
       ready for A4; the GUI (the GPU report button, the run panel lines) stays in A4;
-    - no Alembic revision: the new payload fields are optional, as A2's and A3's;
+    - the Alembic revision `secure_gpus_payload` adds the run payload keys of A2, A3 and A3b
+      to stored runs (architecture §3.8: an older app then refuses the database);
     - a claim whose pod cannot be verified (not recorded, not listed, 404 by id) is treated as
       unreadable, so such a run waits for its deadline (rare: the app closed and Runpod forgot
       the queued pod).

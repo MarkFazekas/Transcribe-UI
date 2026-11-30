@@ -25,16 +25,29 @@ from support.launch import (
     posts,
     run_ids,
     run_row,
+    send,
     set_up_cloud,
 )
-from support.launch_steps import AdvanceAt, confirmed_launch, is_pod_request, launched
+from support.launch_steps import (
+    FORBIDDEN,
+    QUEUED,
+    RATE_LIMITED_CREATE,
+    REFUSED,
+    AdvanceAt,
+    confirmed_launch,
+    is_pod_request,
+    launched,
+)
 from support.monitor import end_pod, refresh
 from support.runpod_api import Failure
 from support.runs import RunsWorld, seed_ready
 from transcribe_contracts.claims import RunClaim
+from transcribe_ui.api.classes import Response
 from transcribe_ui.api.constants import ERROR_CANCELLED
-from transcribe_ui.runpod.constants import HTTP_CONFLICT, QUEUED_POD_QUEUED
+from transcribe_ui.runpod.constants import HTTP_CONFLICT, QUEUED_POD_CANCELLED, QUEUED_POD_QUEUED
+from transcribe_ui.runs import creating as creating_module
 from transcribe_ui.runs.constants import ERROR_LAUNCH_REFUSED, LAUNCH_SEQUENCE_BUDGET_S
+from transcribe_ui.runs.payloads import RunPayload
 from transcribe_ui.runs.responses import LaunchWorkerResponse
 
 # The handoff flag of a multi-queue run's round-2 bodies.
@@ -49,6 +62,12 @@ BOTH_ROUNDS = (*ROUND_ONE, *ROUND_TWO)
 TWO_WAITING = (QUEUED_POD_QUEUED, QUEUED_POD_QUEUED)
 # A request the fake carries out unchanged.
 PASS = Failure()
+# The pod requests of round 1.
+ROUND_ONE_POSTS = len(ROUND_ONE)
+# The status (and launch outcome) of a run waiting for a machine.
+QUEUED_RUN = "queued"
+# Both queued pods of a launch, cancelled.
+BOTH_CANCELLED = (QUEUED_POD_CANCELLED, QUEUED_POD_CANCELLED)
 
 
 @pytest.fixture
@@ -77,14 +96,36 @@ def _flags(world: RunsWorld) -> list[bool]:
     return [HANDOFF in body["env"] for body in posted_bodies(world)]
 
 
+def _only_run(world: RunsWorld) -> tuple[str, RunPayload]:
+    """Return the status and payload of the world's only run."""
+    return run_row(world, run_ids(world)[0])
+
+
+def _only_payload(world: RunsWorld) -> RunPayload:
+    """Return the payload of the world's only run."""
+    return _only_run(world)[1]
+
+
+def _error_code(response: Response) -> str | None:
+    """Return the response's error code (None for an answer without an error)."""
+    error = getattr(response, "error", None)
+    return None if error is None else str(error.code)
+
+
+def _queued_statuses(world: RunsWorld) -> tuple[str, ...]:
+    """Return the fake's status of every queued pod it keeps."""
+    fake = world.cloud.api.queued_pods
+    return tuple(str(record.body["status"]) for record in fake.records.values())
+
+
 def test_pod_after_two_queued_keeps_them(ready: RunsWorld) -> None:
     """A `201` on round 2's third create after two `202`s: `pod`, the two queued pods recorded and left waiting."""
-    ready.cloud.settings.on_request = FreeFrom(ready, len(ROUND_ONE) + 3)
+    ready.cloud.settings.on_request = FreeFrom(ready, ROUND_ONE_POSTS + 3)
     ran = launched(ready, THREE)
     response = ran.response
     assert isinstance(response, LaunchWorkerResponse)
     assert (response.outcome, ran.steps) == ("pod", list(BOTH_ROUNDS))
-    payload = run_row(ready, run_ids(ready)[0])[1]
+    payload = _only_payload(ready)
     recorded = [entry.gpu_type_id for entry in payload.queued_pods]
     answered = [each.gpu_type_id for each in response.run.queued_pods]
     assert (recorded, answered, payload.pod_id is not None) == ([A4500, A5000], [A4500, A5000], True)
@@ -93,56 +134,110 @@ def test_pod_after_two_queued_keeps_them(ready: RunsWorld) -> None:
 
 def test_full_queue_after_two_queued(ready: RunsWorld) -> None:
     """A `409` (the account's queue is full) after two `202`s stops round 2: the run waits on those two."""
-    ran = launched(ready, THREE, *(PASS,) * (len(ROUND_ONE) + 2), Failure(status=HTTP_CONFLICT))
+    ran = launched(ready, THREE, *(PASS,) * (ROUND_ONE_POSTS + 2), Failure(status=HTTP_CONFLICT))
     response = ran.response
     assert isinstance(response, LaunchWorkerResponse)
-    assert (response.outcome, ran.status, ran.steps) == ("queued", "queued", list(BOTH_ROUNDS))
-    assert len(run_row(ready, run_ids(ready)[0])[1].queued_pods) == len(ROUND_TWO[:2])
+    assert (response.outcome, ran.status, ran.steps) == (QUEUED_RUN, QUEUED_RUN, list(BOTH_ROUNDS))
+    assert len(_only_payload(ready).queued_pods) == len(ROUND_TWO[:2])
 
 
 def test_full_queue_on_the_first_is_refused(ready: RunsWorld) -> None:
     """A `409` on the first queued create, nothing queued: mapped as before, `launch_refused` with 409."""
-    ran = launched(ready, THREE, *(PASS,) * len(ROUND_ONE), Failure(status=HTTP_CONFLICT))
+    ran = launched(ready, THREE, *(PASS,) * ROUND_ONE_POSTS, Failure(status=HTTP_CONFLICT))
     assert (ran.code, ran.details["http_status"], ran.status) == (ERROR_LAUNCH_REFUSED, HTTP_CONFLICT, "launch_failed")
     assert ran.steps == [*ROUND_ONE, ROUND_TWO[0]]
 
 
 def test_budget_ends_round_two_after_one_queued(ready: RunsWorld) -> None:
     """The budget spent during round 2's first create: the run waits on that one, flagged as a multi-queue run."""
-    at = len(ROUND_ONE) + 1
+    at = ROUND_ONE_POSTS + 1
     ready.cloud.settings.on_request = AdvanceAt(ready, at, timedelta(seconds=LAUNCH_SEQUENCE_BUDGET_S + 1))
     ran = launched(ready, THREE)
-    payload = run_row(ready, run_ids(ready)[0])[1]
-    assert (ran.status, ran.steps, len(payload.queued_pods)) == ("queued", [*ROUND_ONE, ROUND_TWO[0]], 1)
+    payload = _only_payload(ready)
+    assert (ran.status, ran.steps, len(payload.queued_pods)) == (QUEUED_RUN, [*ROUND_ONE, ROUND_TWO[0]], 1)
     assert (payload.handoff, _flags(ready)) == (True, [False, False, False, True])
 
 
 def test_ambiguous_create_adopts_every_queued(ready: RunsWorld) -> None:
     """A lost answer on round 2's second create: the lookup by name adopts both queued pods; nothing more is sent."""
-    ran = launched(ready, THREE, *(PASS,) * (len(ROUND_ONE) + 1), Failure(lost_response=True))
+    ran = launched(ready, THREE, *(PASS,) * (ROUND_ONE_POSTS + 1), Failure(lost_response=True))
     response = ran.response
     assert isinstance(response, LaunchWorkerResponse)
-    assert (response.outcome, response.adopted, ran.steps) == ("queued", True, [*ROUND_ONE, *ROUND_TWO[:2]])
-    payload = run_row(ready, run_ids(ready)[0])[1]
+    assert (response.outcome, response.adopted, ran.steps) == (QUEUED_RUN, True, [*ROUND_ONE, *ROUND_TWO[:2]])
+    payload = _only_payload(ready)
     listed = {str(entry["id"]) for entry in ready.cloud.api.queued_pods.listed()}
     assert {entry.queued_pod_id for entry in payload.queued_pods} == listed
     assert [entry.gpu_type_id for entry in payload.queued_pods] == [A4500, None]
 
 
 def test_cancel_after_a_queued_pod_keeps_it(ready: RunsWorld) -> None:
-    """A cancel before round 2's second create: the queued pod made stays recorded and the run waits on it."""
+    """A cancel before round 2's second create: the answer is `queued` on the queued pod made, which stays recorded."""
     cancel = CancelWhen(lambda: bool(ready.cloud.api.queued_pods.records))
     response = ready.leg.backend.execute_json(confirmed_launch(ready, THREE), cancel=cancel)
-    error = getattr(response, "error", None)
-    assert error is not None
-    assert error.code == ERROR_CANCELLED
-    status, payload = run_row(ready, run_ids(ready)[0])
-    assert (status, len(payload.queued_pods), payload.handoff) == ("queued", 1, True)
+    assert isinstance(response, LaunchWorkerResponse), response
+    status, payload = _only_run(ready)
+    assert (response.outcome, status, len(payload.queued_pods), payload.handoff) == (QUEUED_RUN, QUEUED_RUN, 1, True)
+    assert posts(ready) == ROUND_ONE_POSTS + 1
+
+
+def test_cancel_before_any_queued_pod_fails(ready: RunsWorld) -> None:
+    """A cancel before round 2's first create: nothing exists, the run is `launch_failed` and the cancel is answered."""
+    cancel = CancelWhen(lambda: posts(ready) >= ROUND_ONE_POSTS)
+    response = ready.leg.backend.execute_json(confirmed_launch(ready, THREE), cancel=cancel)
+    assert (_error_code(response), _only_run(ready)[0]) == (ERROR_CANCELLED, "launch_failed")
+
+
+@pytest.mark.parametrize("refusal", [REFUSED, FORBIDDEN])
+def test_refused_middle_create_goes_on(ready: RunsWorld, refusal: int) -> None:
+    """A 400 or 403 on round 2's second create goes on: the first and third are queued, every create kept."""
+    ran = launched(ready, THREE, *(PASS,) * (ROUND_ONE_POSTS + 1), Failure(status=refusal))
+    round_two = ran.kept[ROUND_ONE_POSTS:]
+    kept = [(gpu_type, status) for gpu_type, status, _queue in round_two]
+    assert (ran.status, ran.steps) == (QUEUED_RUN, list(BOTH_ROUNDS))
+    assert kept == [(A4500, QUEUED), (A5000, refusal), (A4000, QUEUED)]
+    assert [entry.gpu_type_id for entry in _only_payload(ready).queued_pods] == [A4500, A4000]
+
+
+def test_lasting_rate_limit_after_a_queued_stops(ready: RunsWorld) -> None:
+    """A 429 still there after its retries on round 2's second create stops round 2: queued on the first only."""
+    ran = launched(ready, THREE, *(PASS,) * (ROUND_ONE_POSTS + 1), *RATE_LIMITED_CREATE)
+    assert (ran.status, ran.steps[-1], len(_only_payload(ready).queued_pods)) == (
+        QUEUED_RUN,
+        ROUND_TWO[1],
+        1,
+    )
+    assert ROUND_TWO[2] not in ran.steps
+
+
+def test_crash_after_a_queued_answer_is_adopted(ready: RunsWorld, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app stops between round 2's first `202` and its record: a refresh adopts the queued pod by the run's name."""
+    monkeypatch.setattr(creating_module, "record_queued", _crash)
+    response = launch_on(ready, THREE)
+    monkeypatch.undo()
+    assert response.status == "error"
+    run_id = run_ids(ready)[0]
+    assert run_row(ready, run_id)[0] == "launching"
+    ready.cloud.clock.advance(timedelta(minutes=1))
+    refresh(ready)
+    status, payload = run_row(ready, run_id)
+    assert (status, payload.handoff, len(payload.queued_pods)) == (QUEUED_RUN, True, 1)
+
+
+def test_cancel_stops_a_lost_answers_queued_pod(ready: RunsWorld) -> None:
+    """A queued pod made by a create whose answer was lost, not listed at the lookup: `cancel_worker` still cancels it."""
+    ready.cloud.settings.list_lag = timedelta(minutes=5)
+    ran = launched(ready, THREE, *(PASS,) * (ROUND_ONE_POSTS + 1), Failure(lost_response=True))
+    run_id = run_ids(ready)[0]
+    assert (ran.status, len(run_row(ready, run_id)[1].queued_pods)) == (QUEUED_RUN, 1)
+    ready.cloud.clock.advance(timedelta(minutes=10))
+    response = send(ready, "cancel_worker", run_id=run_id, confirm=True)
+    assert response.status == "ok", response
+    assert (_queued_statuses(ready), run_row(ready, run_id)[0]) == (BOTH_CANCELLED, "cancelled")
 
 
 def test_lone_flagged_pod_released_ends_failed(ready: RunsWorld) -> None:
     """A `201` on round 2's first create: flagged and alone; its worker's release ends the run with its own error."""
-    ready.cloud.settings.on_request = FreeFrom(ready, len(ROUND_ONE) + 1)
+    ready.cloud.settings.on_request = FreeFrom(ready, ROUND_ONE_POSTS + 1)
     ran = launched(ready, THREE)
     run_id = run_ids(ready)[0]
     payload = run_row(ready, run_id)[1]
@@ -169,5 +264,11 @@ def test_round_one_pod_is_not_flagged(ready: RunsWorld) -> None:
     ready.cloud.settings.capacity = True
     response = launch_on(ready, THREE)
     assert response.status == "ok"
-    assert (_flags(ready), run_row(ready, run_ids(ready)[0])[1].handoff) == ([False], False)
+    assert (_flags(ready), _only_payload(ready).handoff) == ([False], False)
     assert posted_steps(ready) == list(ROUND_ONE[:1])
+
+
+def _crash(*_args: object) -> None:
+    """Stop the app (a raise) where a queued pod's answer would be recorded."""
+    msg = "the app stopped here"
+    raise RuntimeError(msg)

@@ -71,7 +71,8 @@ def read_claim(store: ObjectStore, run_id: str) -> ClaimRead:
     try:
         return ClaimRead(read_run_claim(key, body))
     except ContractError as error:
-        logger.warning("Run %s: its claim cannot be read (%s)", run_id, error)
+        # The error's text quotes worker-written values: only its type is logged.
+        logger.warning("Run %s: its claim cannot be read (%s)", run_id, type(error).__name__)
         return ClaimRead(None, readable=False)
 
 
@@ -113,7 +114,7 @@ def _release(store: ObjectStore, run_id: str, key: str) -> RunRelease | None:
     try:
         return read_run_release(key, body)
     except ContractError as error:
-        logger.warning("Run %s: skipping the unreadable release report %r (%s)", run_id, key, error)
+        logger.warning("Run %s: skipping the unreadable release report %r (%s)", run_id, key, type(error).__name__)
         return None
 
 

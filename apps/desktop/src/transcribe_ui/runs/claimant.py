@@ -19,7 +19,7 @@ from transcribe_ui.runs.ending import end_run
 from transcribe_ui.runs.following import sighting
 from transcribe_ui.runs.handoff_base import HandoffRefresh, deadline_checked, undecided
 from transcribe_ui.runs.losing import stop_rest
-from transcribe_ui.runs.queue_records import is_run_pod, waiting
+from transcribe_ui.runs.queue_records import is_run_pod, run_pod_may_live, waiting
 from transcribe_ui.runs.records import update_run
 from transcribe_ui.runs.refreshed import Refreshed, read_report
 from transcribe_ui.runs.released import unfollow
@@ -53,10 +53,25 @@ def follow_claimant(refresh: HandoffRefresh, run_id: str, claim: RunClaim) -> Re
             _stop_losers(refresh, run_id, claimant)
         return deadline_checked(refresh, run_id, (worker, failure), read=failure is None)
     if failure is not None:
-        return Refreshed(run_id, None, failure=failure)  # the end needs the report: fail closed
-    if not settled(status) and waiting(refresh.payload(run_id).queued_pods):
+        return undecided(refresh, run_id, failure)  # the end needs the report: fail closed
+    if not settled(status) and _successor_may_claim(refresh, run_id, claimant):
         return _release(refresh, run_id, DeadClaimant(claim, status, payload.name_deadline))
     return _end(refresh, run_id, worker, claimant)
+
+
+def _successor_may_claim(refresh: HandoffRefresh, run_id: str, claimant: str) -> bool:
+    """Return whether another pod of the run may still claim it once the dead claimant releases it.
+
+    A recorded queued pod still waiting, or another pod of the run that may live and has not
+    released the run: one that deployed while the claimant held the claim and is still starting
+    (its claim answer is still to come), which the release lets take over instead of losing.
+    """
+    payload = refresh.payload(run_id)
+    if waiting(payload.queued_pods):
+        return True
+    gone = {claimant, *(entry.pod_id for entry in payload.released)}
+    of_run = (refresh.name(run_id), frozenset(gone))
+    return run_pod_may_live(payload, refresh.listed.pods, of_run, refresh.now())
 
 
 def _switch(refresh: HandoffRefresh, run_id: str, claim: RunClaim) -> None:
@@ -101,10 +116,10 @@ def _release(refresh: HandoffRefresh, run_id: str, dead: DeadClaimant) -> Refres
     except CancelledError:
         raise
     except DomainError as error:
-        return Refreshed(run_id, None, failure=error)  # each step is idempotent: continued at the next refresh
+        return undecided(refresh, run_id, error)  # each step is idempotent: continued at the next refresh
     failure = refresh.record_releases(run_id)
     if failure is not None:
-        return Refreshed(run_id, None, failure=failure)  # the claim is gone: the next refresh lists them
+        return undecided(refresh, run_id, failure)  # the claim is gone: the next refresh lists them
     unfollow(refresh.state, run_id, refresh.now())
     return Refreshed(run_id, None, read=True)
 
