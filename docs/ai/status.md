@@ -31,7 +31,8 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 - Navigation PR 1 (M8.14, #93) is merged: 5-step job flow, clickable step bar, sidebar with the
   unfinished jobs and the open job's steps, action rows, auto-check on step 2, step-3 per-file
   upload page, auto-advance after the upload, T1 last folder, T12 dialogs fit their content and
-  T13 typical remaining time. M8.14 is not yet marked **(built)** in architecture §10.
+  T13 typical remaining time. M8.14 and M8.15 get **(built)** in architecture §10 once the architect
+  confirms the navigation model.
 - The desktop pre-release 0.1.0+20261130.ea36a70 contains PR 1; it is the build for the
   architect to click through next (the architect tested 0.1.0+20261130.ee9010c before).
 - The worker logs the per-phase times of each job (aligner, load, asr, align, wait, build,
