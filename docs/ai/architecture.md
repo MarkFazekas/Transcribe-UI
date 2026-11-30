@@ -514,9 +514,10 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (`navigation/job_steps.py`, rendered from the job page's flow, `gui/steps/flow.py`): a step
     that cannot be opened is disabled (no Tab or click reaches it), its tooltip the step and why.
     The entries stay while other pages show (D7), so a job's step is one click away from
-    anywhere. A click, Enter or the arrow keys on a job opens it at its current step (and so
-    expands it), on a step opens that step (`sub_entry_chosen` emits `open_step`); the list's
-    own changes (`select_page`, `show_sub_entries`) choose nothing, and only the user's moves
+    anywhere. A click or Enter on a job opens it at its current step (and so expands it), on a
+    step opens that step (`sub_entry_chosen`, once, emits `open_step`); the arrow keys only move
+    the highlight (and show its page), so a keyboard pass opens no job and starts no check; the
+    list's own changes (`select_page`, `show_sub_entries`) choose nothing, and only the user's moves
     count for the cleanup handlers (`moved_by_user`). Choosing Jobs itself (a click or Enter,
     `page_entry_chosen`; on macOS Cmd+O activates) shows the list and keeps the open job open.
     While the Jobs page shows the open job, its shown step is selected; on the list, Jobs is.
@@ -530,8 +531,10 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   step the page shows underlined; `done` is past every step; no job yet is step 1). Each title
   is a flat button (`StepTitle`, painted by the style, so focus and hover look native) that opens
   its step while the flow says it can be opened, else disabled with the reason as tooltip; it
-  has no Back or Next of its own (Q44: they are the step page's action row). The job page shows
-  it for every step; New job shows step 1 (its titles open nothing); the download dialog shows
+  has no Back or Next of its own (Q44: they are the step page's action row). A step that cannot
+  be opened also says why to screen readers (its accessible description). The job page shows
+  it for every step; New job shows step 1 (its titles open nothing and read as text: not
+  greyed, no Tab stop); the download dialog shows
   it at its bottom; the start dialog shows none (it covers every uploaded job, D13).
   - Full width at the bottom (M8.12; the architect: "the stepper state / step should be visible
     at the bottom, filling the full width"): each step is a track (a 4 px bar) above its title,
@@ -580,7 +583,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   - `reviewing` (stage `check`): 1r, 2; primary Start upload, Back to 1;
   - `uploading` with files back in review (stage `check`): 1r, 2; primary Resume upload;
   - `uploading` (stage `upload`): 1r, 2r, 3; Resume upload unless this window uploads the job
-    (then none: Stop is on the left); Back to 2;
+    (then none: Stop is on the left); Back to 2; step 2 (its check, after a stop or after files
+    came back and were checked again) has Resume upload too, not Next;
   - `ready` (stage `transcription`): 1r to 3r, 4, and 5 while `subtitles_ready`; primary Start
     transcription... (the start dialog), or Open the run while a live run covers the job, or
     Start transcription... disabled with a hint while the job `waits_for_current_run`; Back to 3;
@@ -603,8 +607,11 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     nothing unless the user left the job page meanwhile: then it is an entry again, and entering
     the check checks the files again (T6; the probe cache makes unchanged files instant).
   - After `run_upload` answered, the page moves on by itself only while the user still looks at
-    that job's step 3 (Q41): to step 4 when the job is ready, to step 5 when it only extracted
-    subtitles, back to step 2 when files went back to review. No step moves on by itself after
+    that job's step 3 (Q41): it loads the job and opens its current step by that summary (step 4
+    when it is ready, 5 when it only extracted subtitles, 2 when files went back to review); a
+    load that fails gives the request up. Another job's upload, the user on another step or
+    page, or a deleted job move nothing. The upload's progress repaints step 3 only; the step
+    header and the rows change when the upload starts or stops. No step moves on by itself after
     step 4 (results can take hours); its primary changes instead.
   - The action row (`gui/action_bar.py`; T2, T5): Back on the left, the page's own buttons, a
     gap, the destructive ones (Delete, the cleanups), a stretch, and at most one `PrimaryButton`,
@@ -646,9 +653,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   - The buttons come from `actions` (`ACTION_BUTTONS`): each step shows the flow's Back and
     primary (Continue to review, Download; §"Job flow") and the buttons of its step
     (`STEP_BUTTONS`): step 1 Edit selection and Delete (apart, destructive); steps 4 and 5 the
-    results' (Download unless it is the primary, Retry ticked files, Delete audio / everything
-    from the cloud, destructive, "Repeat cleanup" for the scope `cleanup_pending` names, Hide,
-    Show). Edit selection, Download, Retry (`retry_jobs` with the ticked jobs; disabled while
+    results' (Download unless it is the primary, Delete audio / everything from the cloud,
+    destructive, "Repeat cleanup" for the scope `cleanup_pending` names, Hide, Show; Retry ticked
+    files on step 5 only, beside its tick boxes). Edit selection, Download, Retry (`retry_jobs` with the ticked jobs; disabled while
     none is ticked) and the cleanups (`clean_up` with the scope) only emit their signal. Hide,
     Show, Delete and Continue to review are sent by `JobCommands` (one at a time per job):
     Delete asks the backend's confirmation and, confirmed, closes the job and opens the list;
@@ -667,8 +674,10 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     reopened job's other languages). A failed load shows in the page with Retry.
   - Folder: Choose folder (the system dialog, native separators) opens at the folder shown,
     else at the folder last chosen (`get_recent_folder`, requirements T1; a folder that is gone
-    answers null and the dialog opens where it opens by default); the chosen folder is sent as
-    `scan_tree` with `remember` (the backend keeps it once the scan succeeded) on the scan
+    answers null and the dialog opens where it opens by default; asked off the UI thread, and the
+    picker opens only while New job still shows; `discovery/recent.py` writes the file in the
+    data folder atomically and durably); the chosen folder is sent as `scan_tree` with
+    `remember` (the backend keeps it once the scan succeeded, a failed write only logged) on the scan
     pool on a `latest` channel; the page shows "Scanning… N media files found so far" from the
     progress events, Stop scan cancels it (shown as stopped, not failed), Scan again repeats
     it with the same options and keeps the selection; another folder starts an empty one.
@@ -1068,8 +1077,10 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     while a check, a save or the job's upload runs, while choices wait for Apply, or while files
     need attention; the hint line says why. No button is a default or auto-default button, so a
     stray Enter starts nothing. The primary's precondition (`upload_ready`: the upload allowed,
-    nothing waiting for Apply, nothing holding the job, no file needing attention) is checked
-    again when clicked (a refusal is said in the status bar); started, the job page shows step 3.
+    nothing waiting for Apply, nothing holding the job, no file needing attention, and this
+    entry's check finished: `Loaded.checked`, cleared by each entry and each new check, set when
+    it answered or when nothing can be checked; a queued or stopped check keeps the upload
+    waiting, T6) is checked again when clicked (a refusal is said in the status bar); started, the job page shows step 3.
     Check again too. "Transcribe all shown" and "Extract all shown" are disabled while the
     embedded-subtitle view is empty.
   - Upload (`UploadTracker`): `run_upload` in the activity panel, one per job (a second start
@@ -1089,7 +1100,7 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   busy bar, or "Uploading: 12 MB of 40 MB" with its bar; the lines keep their space while the
   upload runs. Once it ended: the outcome (ready, extracted only, files back to the check), a
   stop ("Stopped; continue any time.") or the error; without an upload in this session, that it
-  can be resumed. Stop and Details (an error) on the left; the flow's primary Resume upload on
+  can be resumed, or, for a job whose summary is past the upload, that the upload is complete. Stop and Details (an error) on the left; the flow's primary Resume upload on
   the right whenever the upload does not run. The conversion's progress measured from ffmpeg is
   a later backend change (Q42). Repaints at most every `PROGRESS_REPAINT_MS` while visible.
 - **Writer lock**: the `database` start-up step sends `list_batches` (read-only) to take the
@@ -1099,7 +1110,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
 - **Dialog sizes** (`gui/fitting.py`, requirements T12): the error and confirmation dialogs,
   the start dialog and the set-up wizard grow to their content's size hint on showing and after
   each layout change, within 90 % of the screen's available area and never below their least
-  size, until the user resizes them by hand; so they never ask the window system for a size
+  size, until the user resizes them by hand (a size the window system answers within
+  `FIT_ANSWER_S` of an ask is its clamp, not the user's); so they never ask the window system for a size
   below their minimum (Windows corrected that with `setGeometry` warnings).
 - **Errors and confirmations**: one error dialog for every code (the catalog text of the code,
   the backend's message only for a code without an entry; collapsed Details with
@@ -2797,7 +2809,8 @@ database):
       the typical pace (requirements T13, Q47; per pending job and pass: audio ×
       `EXPECTED_REAL_TIME_FACTOR` 0.03 + `EXPECTED_JOB_OVERHEAD_S` 5 s, from the architect's
       long test run), plus the covered batches of another computer (`unknown_runtime_s`, the
-      launch factors over their launch-scope jobs, kept at the launch, scaled by 0.03 / 0.2);
+      launch factors over their launch-scope jobs, kept at the launch, scaled by 0.03 / 0.2 as a whole, an approximation: the number of
+      those jobs is not kept); measurements in `research/runpod-run-2026-11-30.md`;
       `RunProgress.remaining_measured` says whether the pace was measured;
     - time on the file in progress, on the worker's clock (only differences of the worker's own
       times count, so clock skew does not): the report's `updated_at` minus the latest
@@ -2810,6 +2823,10 @@ database):
     - until then (no result of the run and no such report), what is left of the typical
       7 min start-up (`EXPECTED_STARTUP_S`) since the first `RUNNING` sighting is added instead
       (`MAX_RUNTIME_S` keeps its pessimistic factors and 20 min allowance);
+    - while the pace is not measured, the time on the file in progress takes off at most the
+      longest pending job's typical time, and the result is never below a minute
+      (`UNMEASURED_FLOOR_S`, or the work left when that is less): a first file slower than the
+      typical pace never shows "0 s left";
     - 0 once the worker reported its end (`stopping`).
     - Null while no machine runs the run (`launching`, `waiting`), for an unreadable worker
       report, for a run without followed audio (none known, or launched before the field was

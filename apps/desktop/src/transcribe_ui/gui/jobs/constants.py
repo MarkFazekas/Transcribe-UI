@@ -4,8 +4,6 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Final, Literal
 
-from transcribe_ui.gui.steps.constants import StepKey
-
 # A button of the job page; the allowed actions (`BatchSummary.actions`) decide which ones show.
 type JobButtonKey = Literal[
     "edit_selection",
@@ -68,11 +66,13 @@ CLEANUP_BUTTONS: Final[Mapping[JobButtonKey, str]] = MappingProxyType(
 # are not all in, or whose step 5 cannot open yet) and on the download.
 RESULT_BUTTONS: Final[ButtonSet] = frozenset((DOWNLOAD_BUTTON, "retry", *CLEANUP_BUTTONS, "hide", "show"))
 # The job's buttons each step of the job page shows besides the flow's Back and primary (plan m8
-# §M8.14): the files Edit selection and Delete; the transcription and the download the results'.
+# §M8.14): the files Edit selection and Delete; the transcription and the download the results'
+# (Retry on the download only, beside its tick boxes).
 STEP_BUTTONS: Final[Mapping[str, ButtonSet]] = MappingProxyType(
     {
         "files": frozenset(("edit_selection", "delete", "show")),
-        "transcription": RESULT_BUTTONS,
+        # No Retry: the tick boxes it acts on show on step 5 only.
+        "transcription": RESULT_BUTTONS - {"retry"},
         "download": RESULT_BUTTONS,
     },
 )
@@ -90,10 +90,6 @@ OPEN_REVIEW_SIGNAL: Final = "open_review"
 OPEN_JOB_SIGNAL: Final = "open_job"
 # Signal that opens a step of a job (`batch_id`, the step; "" for its current step).
 OPEN_STEP_SIGNAL: Final = "open_step"
-# The step the job page moves on to after an upload, by the outcome of the upload (requirements Q41).
-ADVANCE_AFTER_UPLOAD: Final[Mapping[str, StepKey]] = MappingProxyType(
-    {"ready": "transcription", "transcribed": "download", "items_in_review": "check"},
-)
 # Signal that opens the jobs list.
 OPEN_JOBS_SIGNAL: Final = "open_jobs"
 # Channel key of the jobs list's loads (a new load replaces the previous one).

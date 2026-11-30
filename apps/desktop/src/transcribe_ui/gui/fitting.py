@@ -6,13 +6,14 @@ below its least size, until the user resizes it by hand. It never asks the windo
 size below the dialog's minimum, which Windows corrects with a `setGeometry` warning.
 """
 
+import time
 from typing import override
 
 from PySide6.QtCore import QEvent, QObject, QSize
 from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import QDialog, QWidget
 
-from transcribe_ui.gui.constants import SCREEN_SHARE
+from transcribe_ui.gui.constants import FIT_ANSWER_S, SCREEN_SHARE
 
 
 def fitted_size(widget: QWidget) -> QSize:
@@ -34,8 +35,10 @@ class ContentFit(QObject):
         """Follow `dialog`'s show, layout and resize events."""
         super().__init__(dialog)
         self._dialog = dialog
-        # The size last asked for; a resize to another size by the window system is the user's.
+        # The size last asked for, and when (monotonic seconds); a resize to another size later is
+        # the user's, one right after is the window system's answer (a clamp to the screen).
         self._asked: QSize | None = None
+        self._asked_at = float(0)
         self.user_sized = False
         dialog.installEventFilter(self)
 
@@ -50,6 +53,7 @@ class ContentFit(QObject):
         target = fitted_size(dialog)
         if target != dialog.size():
             self._asked = target
+            self._asked_at = time.monotonic()
             dialog.resize(target)
 
     @override
@@ -63,10 +67,17 @@ class ContentFit(QObject):
         return super().eventFilter(watched, event)
 
     def _note_resize(self, size: QSize) -> None:
-        """Note a resize to another size than the one last asked for while shown: the user's."""
+        """Note a resize to another size than the one last asked for while shown: the user's.
+
+        Right after an ask (`FIT_ANSWER_S`) it is the window system's answer: it becomes the size asked.
+        """
         asked = self._asked
-        if self._dialog.isVisible() and asked is not None and size != asked:
-            self.user_sized = True
+        if not self._dialog.isVisible() or asked is None or size == asked:
+            return
+        if time.monotonic() - self._asked_at < FIT_ANSWER_S:
+            self._asked = size
+            return
+        self.user_sized = True
 
 
 def fit_to_content(dialog: QWidget) -> ContentFit:

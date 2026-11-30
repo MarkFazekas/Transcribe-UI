@@ -85,8 +85,6 @@ SETTINGS_FILE_NAME: Final = "settings.json"
 # File in the data dir holding the folder a scan last remembered (`scan_tree` with `remember`; T1),
 # kept apart from the settings, so a Save of the preferences never writes back an older folder.
 RECENT_FOLDER_FILE_NAME: Final = "recent_folder.json"
-# Key of the folder in that file.
-RECENT_FOLDER_KEY: Final = "folder"
 # Prefix of the temp file a settings write goes through before `os.replace`.
 SETTINGS_TEMP_PREFIX: Final = ".settings-"
 # Suffix of that temp file.

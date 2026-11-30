@@ -246,3 +246,7 @@ APPLE_DOUBLE_PREFIX: Final = "._"
 # Whether this OS reports hidden flags in `stat` (Windows attributes, macOS/BSD `st_flags`);
 # elsewhere the scan stats only media files.
 STAT_HAS_HIDDEN_FLAGS: Final = hasattr(os.stat_result, "st_file_attributes") or hasattr(os.stat_result, "st_flags")
+# Key of the folder in the file that keeps the folder last chosen (in the data dir, T1).
+RECENT_FOLDER_KEY: Final = "folder"
+# Prefix of the temp file that file is written through (its stale ones are removed).
+RECENT_TEMP_PREFIX: Final = ".recent_folder-"

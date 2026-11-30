@@ -4,6 +4,7 @@ from typing import override
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QPainter, QPaintEvent
+from PySide6.QtGui import Qt as GuiQt
 from PySide6.QtWidgets import QLabel, QSizePolicy, QWidget
 
 from transcribe_ui.gui.constants import ELIDED_LEAST_TEXT
@@ -21,7 +22,8 @@ class ElidingLabel(QLabel):
     def setText(self, text: str) -> None:
         """Show `text`; its full text is the tooltip."""
         super().setText(text)
-        self.setToolTip(text)
+        # As plain text: a path with markup in it shows as it is.
+        self.setToolTip(GuiQt.convertFromPlainText(text))
 
     @override
     def minimumSizeHint(self) -> QSize:

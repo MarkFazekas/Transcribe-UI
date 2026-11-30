@@ -2,6 +2,13 @@
 
 from typing import Final, Literal
 
+from transcribe_ui.upload.constants import (
+    CONVERT_AUDIO_STAGE,
+    COPY_AUDIO_STAGE,
+    EXTRACT_SUBTITLE_STAGE,
+    UPLOAD_BYTES_STAGE,
+)
+
 # Where the review views of the page's job are: a check waiting for a thread of the long pool,
 # being checked (`review_batch` running), stopped by the user, waiting for the job's upload to
 # stop, or shown.
@@ -30,22 +37,8 @@ RESOLVE_ACTION: Final = "resolve_review"
 EXCLUDE_ACTION: Final = "exclude_items"
 # Allowed action of checking the files in review.
 REVIEW_ACTION: Final = "review_batch"
-# Outcome of `run_upload` that leaves files in review.
-ITEMS_IN_REVIEW_OUTCOME: Final = "items_in_review"
-# Stage of the progress event the upload sends after each file.
-ITEM_STAGE: Final = "upload_item"
-# Stage of the progress event the upload sends after each part of an object.
-BYTES_STAGE: Final = "upload_bytes"
-# Stage of the progress event the upload sends when a file starts.
-FILE_STAGE: Final = "upload_file"
-# Stage of the progress event the upload sends before a file's audio is converted (no total yet).
-CONVERT_STAGE: Final = "convert_audio"
-# Stage of the progress event the upload sends before an embedded subtitle is extracted.
-EXTRACT_STAGE: Final = "extract_subtitle"
-# Stage of the progress event the upload sends before the audio of a retry is copied in the cloud.
-COPY_STAGE: Final = "copy_audio"
 # The stages of a file's phases, the bytes sent included: the latest one is the file's phase.
-PHASE_STAGES: Final = frozenset((CONVERT_STAGE, EXTRACT_STAGE, COPY_STAGE, BYTES_STAGE))
+PHASE_STAGES: Final = frozenset((CONVERT_AUDIO_STAGE, EXTRACT_SUBTITLE_STAGE, COPY_AUDIO_STAGE, UPLOAD_BYTES_STAGE))
 # Key the tracker keeps a file's latest phase event under (not a stage).
 PHASE_KEY: Final = "phase"
 # Subtitle stream kind that can be extracted as text (the others are transcribed only).
@@ -56,8 +49,6 @@ AUDIO_KIND: Final = "audio"
 WINDOWS_FLAVOR: Final = "windows"
 # Separator of names and languages in one text.
 LIST_SEPARATOR: Final = ", "
-# Most file names an upload outcome lists before "and N more".
-NAMES_SHOWN: Final = 5
 # Percent of a whole (the progress bar's range).
 PERCENT: Final = 100
 

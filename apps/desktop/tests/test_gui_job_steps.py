@@ -198,15 +198,19 @@ def test_a_deleted_job_loses_its_entries(qtbot: QtBot, window: MainWindow) -> No
     assert (jobs.currentWidget(), jobs.page_view.model.batch_id) == (jobs.list_view, None)
 
 
-def test_the_arrow_keys_open_a_job(qtbot: QtBot, window: MainWindow) -> None:
-    """Down from Jobs reaches the first job's entry and opens it."""
+def test_the_arrow_keys_only_move_enter_opens(qtbot: QtBot, window: MainWindow) -> None:
+    """Down from Jobs moves the highlight over the jobs without opening one; Enter opens the highlighted job."""
     navigation = window.pages.navigation
+    page = jobs_of(window).page_view
     navigation.setFocus()
     navigation.setCurrentRow(navigation.page_row(PAGE_JOBS))
     QTest.keyClick(navigation, Qt.Key.Key_Down)
-    first, _step = _listed(window)[0]
-    page = jobs_of(window).page_view
-    wait_for(qtbot, lambda: page.model.batch_id == first)
+    QTest.keyClick(navigation, Qt.Key.Key_Down)
+    wait_for(qtbot, lambda: not window.busy())
+    second, _step = _listed(window)[1]
+    assert (navigation.target_at(navigation.currentRow()), page.model.batch_id) == ((second, ""), None)
+    QTest.keyClick(navigation, Qt.Key.Key_Return)
+    wait_for(qtbot, lambda: page.model.batch_id == second)
 
 
 def _plain(text: str) -> str:

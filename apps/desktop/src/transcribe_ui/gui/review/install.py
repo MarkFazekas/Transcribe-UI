@@ -1,5 +1,6 @@
 """Puts the check (step 2) and the upload (step 3) into the job page; handles `open_review` and `run_upload`."""
 
+from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -10,10 +11,12 @@ from transcribe_ui.gui.review.uploads import UploadTracker
 from transcribe_ui.gui.review.view import ReviewPage, start_upload
 from transcribe_ui.gui.review.viewmodel import ReviewModel
 from transcribe_ui.gui.steps.constants import CHECK_STEP, UPLOAD_STEP, StepKey
+from transcribe_ui.gui.upload.constants import PAST_UPLOAD_STAGES
 from transcribe_ui.gui.upload.view import UploadPage
 
 if TYPE_CHECKING:
     from transcribe_ui.gui.feedback import ErrorView
+    from transcribe_ui.gui.jobs.job_page import JobPageView
     from transcribe_ui.gui.shell import MainWindow
 
 
@@ -32,8 +35,14 @@ def _start_upload(model: ReviewModel, uploads: UploadTracker, batch_id: str, ste
     return uploads.start(batch_id)
 
 
-def _show_error(outlet: ReviewWindowOutlet, view: "ErrorView") -> None:
-    outlet.show_error(view, None)
+def _show_error(outlet: ReviewWindowOutlet, view: "ErrorView", retry: Callable[[], object]) -> None:
+    outlet.show_error(view, retry)
+
+
+def _past_upload(job_page: "JobPageView") -> bool:
+    """Return whether the job page's job is past its upload, by its summary."""
+    detail = job_page.model.detail
+    return detail is not None and detail.summary.stage in PAST_UPLOAD_STAGES
 
 
 def install_review(window: "MainWindow") -> ReviewPage:
@@ -53,8 +62,8 @@ def install_review(window: "MainWindow") -> ReviewPage:
     job_page = jobs.page_view
     page = ReviewPage(model, job_page.stack)
     job_page.add_step_page(CHECK_STEP, page)
-    upload = UploadPage(uploads, partial(_show_error, outlet), job_page.stack)
-    job_page.add_step_page(UPLOAD_STEP, upload)
+    callbacks = (partial(_show_error, outlet), partial(_past_upload, job_page))
+    job_page.add_step_page(UPLOAD_STEP, UploadPage(uploads, callbacks, job_page.stack))
     navigator = job_page.navigator
     navigator.window.upload_running = uploads.busy
     navigator.window.upload_finished = uploads.finished

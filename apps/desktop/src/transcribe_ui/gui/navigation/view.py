@@ -98,8 +98,9 @@ class NavigationList(QListWidget):
     """The pages' entries in order; below a page's entry, indented entries of what it shows (`show_sub_entries`).
 
     Choosing a page's own entry (a click, or Enter, the platform's activation) while entries
-    below it are shown emits `page_entry_chosen`. Choosing an entry below a page (a click, Enter,
-    or the arrow keys moving onto it) emits `sub_entry_chosen` with its target; the list's own
+    below it are shown emits `page_entry_chosen`. Choosing an entry below a page (a click, or Enter)
+    emits `sub_entry_chosen` with its target, once; the arrow keys only move the highlight (and
+    show the page it belongs to). The list's own
     changes (`select_page`, `show_sub_entries`) emit nothing.
     """
 
@@ -191,9 +192,6 @@ class NavigationList(QListWidget):
         if self._quiet or row < 0:
             return
         self.moved_by_user.emit()
-        target = self.target_at(row)
-        if target is not None:
-            self.sub_entry_chosen.emit(target)
 
     def _chosen(self, index: QModelIndex | QPersistentModelIndex) -> None:
         row = index.row()

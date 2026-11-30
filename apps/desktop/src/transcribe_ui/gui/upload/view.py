@@ -7,6 +7,7 @@ shows on the right whenever the upload does not run. The page repaints at most e
 """
 
 from collections.abc import Callable
+from functools import partial
 from typing import override
 
 from PySide6.QtGui import QShowEvent
@@ -23,8 +24,10 @@ from transcribe_ui.gui.upload.constants import DETAILS_KEY, PERCENT, STOP_KEY
 from transcribe_ui.gui.upload.display import upload_lines
 from transcribe_ui.i18n.catalog import tr
 
-# Opens the error dialog with the error of the upload.
-type ShowError = Callable[[ErrorView], object]
+# Opens the error dialog with the error of the upload and what its Retry does.
+type ShowError = Callable[[ErrorView, Callable[[], object]], object]
+# Returns whether the job's summary is past the upload.
+type IsComplete = Callable[[], bool]
 
 
 # A bar's value and its total (None: a busy bar).
@@ -60,11 +63,18 @@ class ProgressLine(QWidget):
 class UploadPage(StepPage):
     """The job's upload: its state, the file it is at and that file's phase; Stop, Details, and the flow's primary."""
 
-    def __init__(self, uploads: UploadTracker, show_error: ShowError, parent: QWidget | None = None) -> None:
-        """Follow `uploads`; Details opens the upload's error with `show_error`."""
+    def __init__(
+        self,
+        uploads: UploadTracker,
+        callbacks: tuple[ShowError, IsComplete],
+        parent: QWidget | None = None,
+    ) -> None:
+        """Follow `uploads`; `callbacks`: Details opens the error (its Retry resumes), and whether the job is past the upload."""
         super().__init__(parent)
         self._uploads = uploads
+        show_error, complete = callbacks
         self._show_error = show_error
+        self._complete = complete
         self._batch_id = ""
         self.state = wrapped_label("", self)
         self.file_line = ProgressLine(self)
@@ -86,7 +96,7 @@ class UploadPage(StepPage):
     def refresh(self) -> None:
         """Show the upload's state, its file and phase, and the buttons that apply."""
         status = self._uploads.status(self._batch_id) if self._batch_id else None
-        lines = upload_lines(status)
+        lines = upload_lines(status, complete=self._complete())
         self._lines = lines
         self.state.setText(lines.state)
         files = None if lines.files_total is None else (lines.files_done, lines.files_total)
@@ -124,4 +134,5 @@ class UploadPage(StepPage):
         if key == STOP_KEY:
             self._uploads.cancel(self._batch_id)
         elif self._lines.error is not None:
-            self._show_error(self._lines.error)
+            resume = partial(self._uploads.start, self._batch_id)
+            self._show_error(self._lines.error, resume)

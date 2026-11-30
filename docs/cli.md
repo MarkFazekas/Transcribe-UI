@@ -798,8 +798,8 @@ database). It needs the Runpod API key.
 
 ### `scan_tree`
 
-Lists the media files below a folder, with their sidecar subtitles. It changes nothing and never
-runs ffprobe, so even a large tree lists quickly (no database).
+Lists the media files below a folder, with their sidecar subtitles. It changes nothing (with
+`remember`, it keeps the folder as the one last chosen) and never runs ffprobe, so even a large tree lists quickly (no database).
 
 #### Scan options
 
@@ -821,7 +821,8 @@ recognised) and `forced` set for a forced subtitle.
 
 - Request fields: `root`, `video_extensions`, `audio_extensions`, `include_hidden`, as above, and
   `remember` (default `false`): once the scan succeeded, keep `root` as the folder last chosen
-  ([`get_recent_folder`](#get_recent_folder)). The GUI sends it for a folder the user chose.
+  ([`get_recent_folder`](#get_recent_folder)); that is the one thing `scan_tree` writes. The GUI
+  sends it for a folder the user chose.
 - Response: `scan_id`; `root` and `path_flavor` (`posix` or `windows`); `folders`, in depth-first
   order, each with `name`, `path` and the index of its `parent` (the root has index 0 and parent
   `null`; folders without media files are left out); `files`, grouped by folder, each with `name`,
@@ -1503,7 +1504,9 @@ read).
   `cancelled`, `launch_failed`), the `pod_status` Runpod reported, the `worker`'s own report
   (`state`, `current`, `done_jobs`, `total_jobs`, `error`), the times, `end_reason`, and the
   estimate of the remaining time (`progress_fraction`, `remaining_estimate_s`,
-  `estimated_finish_at`). The elapsed time (`elapsed_s`) and the cost so far (`cost_so_far_usd`)
+  `estimated_finish_at`, `remaining_measured`: before the run's first result the remaining time
+  follows the typical pace, a rough estimate, and `remaining_measured` is `false`; afterwards it
+  follows the worker's measured pace). The elapsed time (`elapsed_s`) and the cost so far (`cost_so_far_usd`)
   count from the machine's creation (`pod_created_at`) at its `price_per_hour_usd` up to
   `elapsed_until`: the run's end, else this refresh. The response is a snapshot: it does not count
   on afterwards (the window counts a run that is not final on each second from `pod_created_at`

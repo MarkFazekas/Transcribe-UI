@@ -1461,7 +1461,7 @@
     },
     "ScanTreeRequest": {
       "additionalProperties": false,
-      "description": "List the media files below a folder with their sidecar subtitles; changes nothing.",
+      "description": "List the media files below a folder with their sidecar subtitles.\n\nIt changes nothing, except that with `remember` it keeps the folder as the one last chosen.",
       "properties": {
         "action": {
           "const": "scan_tree",

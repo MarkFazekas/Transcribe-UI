@@ -91,14 +91,17 @@ RUNTIME_JOB_OVERHEAD_S: Final = 60
 # time of normal mode in the first long run (12 against 34 times real time on the A5000 GPU).
 CAREFUL_WEIGHT: Final = 3
 # The remaining time before the first result of a run (requirements T13, Q47): the typical pace, not the
-# pessimistic launch factors. Normal mode transcribed at about 30 to 34 times real time on the
-# A5000 (the architect's test run of 2026-11-30, 59.5 h of audio), so a second of audio takes about 0.03 s.
+# pessimistic launch factors (measurements: docs/ai/research/runpod-run-2026-11-30.md). Normal mode
+# ran at about 33.8 times real time on the A5000, so a second of audio takes about 0.03 s.
 EXPECTED_REAL_TIME_FACTOR: Final = 0.03
 # Seconds between two jobs on the worker (that run: 2.9 s on average, 6 s at most).
 EXPECTED_JOB_OVERHEAD_S: Final = 5
 # Seconds from the first `RUNNING` sighting until the first job starts: the image is up in about
 # 4 min 17 s (that run), then the model loads.
 EXPECTED_STARTUP_S: Final = 420
+# The least time left shown while the pace is not measured and work is pending, in seconds: a
+# first file slower than the typical pace never makes it "0 s left" (requirements T13).
+UNMEASURED_FLOOR_S: Final = 60
 # Upper bound of `MAX_RUNTIME_S` (the worker caps it the same way).
 MAX_RUNTIME_CAP_S: Final = 86400
 # `MAX_RUNTIME_S` of a test-mode run (requirements "Deployed app").

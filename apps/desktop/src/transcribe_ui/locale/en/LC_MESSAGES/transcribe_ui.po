@@ -3036,6 +3036,10 @@ msgid "The upload cannot start now."
 msgstr ""
 
 #: src/transcribe_ui/gui/upload/display.py
+msgid "The upload is complete."
+msgstr ""
+
+#: src/transcribe_ui/gui/upload/display.py
 msgid ""
 "The upload is not running; resume it any time. It continues where it "
 "stopped."
@@ -3044,6 +3048,10 @@ msgstr ""
 #: src/transcribe_ui/gui/review/uploads.py
 #, python-brace-format
 msgid "The upload of job {batch_id} is already running."
+msgstr ""
+
+#: src/transcribe_ui/gui/review/status.py
+msgid "The upload waits until the files are checked."
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/start_view.py

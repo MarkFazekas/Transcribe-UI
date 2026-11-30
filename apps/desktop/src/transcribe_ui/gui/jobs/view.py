@@ -28,9 +28,13 @@ class JobsPage(QStackedWidget):
         self.addWidget(self.page_view)
 
     def open_step(self, batch_id: str, step: str) -> None:
-        """Show a step of a job ("": its current step), loading the job; coming back to it, a half-typed name is gone."""
+        """Show a step of a job ("": its current step), loading the job.
+
+        A half-typed name is gone when another job opens or the job opens again from the list; a
+        visit to another page (Cloud) keeps it.
+        """
         page = self.page_view
-        if page.navigator.left or page.model.batch_id != batch_id:
+        if page.model.batch_id != batch_id or self.currentWidget() is self.list_view:
             page.header.name.leave()
         self.setCurrentWidget(page)
         page.navigator.open_step(batch_id, step)

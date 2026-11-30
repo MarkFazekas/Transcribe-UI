@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-30 04:33+0100\n"
+"POT-Creation-Date: 2026-11-30 05:15+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -3034,6 +3034,10 @@ msgid "The upload cannot start now."
 msgstr ""
 
 #: src/transcribe_ui/gui/upload/display.py
+msgid "The upload is complete."
+msgstr ""
+
+#: src/transcribe_ui/gui/upload/display.py
 msgid ""
 "The upload is not running; resume it any time. It continues where it "
 "stopped."
@@ -3042,6 +3046,10 @@ msgstr ""
 #: src/transcribe_ui/gui/review/uploads.py
 #, python-brace-format
 msgid "The upload of job {batch_id} is already running."
+msgstr ""
+
+#: src/transcribe_ui/gui/review/status.py
+msgid "The upload waits until the files are checked."
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/start_view.py

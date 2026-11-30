@@ -3299,6 +3299,10 @@ msgid "The upload cannot start now."
 msgstr "A feltöltés most nem indítható."
 
 #: src/transcribe_ui/gui/upload/display.py
+msgid "The upload is complete."
+msgstr "A feltöltés kész."
+
+#: src/transcribe_ui/gui/upload/display.py
 msgid ""
 "The upload is not running; resume it any time. It continues where it "
 "stopped."
@@ -3310,6 +3314,10 @@ msgstr ""
 #, python-brace-format
 msgid "The upload of job {batch_id} is already running."
 msgstr "{batch_id} feladat feltöltése már fut."
+
+#: src/transcribe_ui/gui/review/status.py
+msgid "The upload waits until the files are checked."
+msgstr "A feltöltés megvárja, amíg a fájlok ellenőrzése befejeződik."
 
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid ""

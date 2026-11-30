@@ -45,6 +45,7 @@ from transcribe_ui.runs.constants import (
     FINAL_WORKER_STATES,
     PROGRESS_FRACTION_DECIMALS,
     RUNTIME_REAL_TIME_FACTOR,
+    UNMEASURED_FLOOR_S,
     WORKER_TRANSCRIBING,
 )
 from transcribe_ui.runs.estimate import job_weight, weighted_duration
@@ -100,7 +101,7 @@ def estimate_progress(work: RunWork, worker: WorkerReport | None) -> RunEstimate
     finish = None
     if remaining is not None and refreshed_at is not None:
         finish = refreshed_at + timedelta(seconds=remaining)
-    measured = any(done.paced for done in work.jobs.worked)
+    measured = _paced_audio_s(work) > 0
     return RunEstimate(done_share(pending_s, total), remaining, finish, remaining_measured=measured)
 
 
@@ -131,22 +132,42 @@ def _reported_s(work: RunWork, report: WorkerStatus, pending_s: float) -> int:
     since = _in_progress_since(work)
     if since is None:  # no job started yet: the start-up (model load included) is still ahead
         return round(_startup_left_s(work.payload) + work_s)
-    work_s -= max((report.updated_at - since).total_seconds(), 0)
-    return round(max(work_s, 0))
+    spent_s = max((report.updated_at - since).total_seconds(), 0)
+    if _paced_audio_s(work) > 0:
+        return round(max(work_s - spent_s, 0))
+    # The typical pace is only an estimate: a first file slower than it never makes the time
+    # left 0 while the work is not done; at most its own typical time is taken off.
+    floor_s = max(work_s - _largest_job_s(work), min(work_s, UNMEASURED_FLOOR_S))
+    return round(max(work_s - spent_s, floor_s))
+
+
+def _paced_audio_s(work: RunWork) -> float:
+    """Return the weighted audio of the run's results that measure the pace (0: the pace is not measured yet)."""
+    return total_duration(done.weighted_s for done in work.jobs.worked if done.paced)
 
 
 def _pending_work_s(work: RunWork, pending_s: float) -> float:
-    """Return the pending work: at the worker's measured pace, else by the launch estimate's factors."""
-    paced = [done for done in work.jobs.worked if done.paced]
-    audio_s = total_duration(done.weighted_s for done in paced)
+    """Return the pending work: at the worker's measured pace, else at the typical pace."""
+    audio_s = _paced_audio_s(work)
     if audio_s > 0:
-        spent = total_duration(done.spent_s for done in paced)
+        spent = total_duration(done.spent_s for done in work.jobs.worked if done.paced)
         return spent / audio_s * (pending_s + weighted_duration(work.jobs.others))
     pending = work.jobs.pending
     passes = sum(job_weight(job) for job in pending)
     typical_s = weighted_duration(pending) * EXPECTED_REAL_TIME_FACTOR + EXPECTED_JOB_OVERHEAD_S * passes
+    # Kept at the launch by the launch factors (audio and overhead together): scaled as a whole,
+    # an approximation; the number of the foreign jobs is not kept.
     unknown_s = (work.payload.unknown_runtime_s or 0) * EXPECTED_REAL_TIME_FACTOR / RUNTIME_REAL_TIME_FACTOR
     return typical_s + unknown_s
+
+
+def _largest_job_s(work: RunWork) -> float:
+    """Return the typical time of the longest pending job (the file in progress takes at most that much off)."""
+    times = [
+        (job.duration_s * EXPECTED_REAL_TIME_FACTOR + EXPECTED_JOB_OVERHEAD_S) * job_weight(job)
+        for job in work.jobs.pending
+    ]
+    return max(times, default=0)
 
 
 def _in_progress_since(work: RunWork) -> datetime | None:

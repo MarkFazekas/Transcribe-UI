@@ -15,6 +15,7 @@ from transcribe_ui.batches.phases import load_batch
 from transcribe_ui.runs.leases import refuse_if_leased
 from transcribe_ui.state.database import compare_and_set_phase
 from transcribe_ui.storage.r2 import ObjectStore
+from transcribe_ui.upload.constants import ITEMS_IN_REVIEW_OUTCOME
 from transcribe_ui.upload.publish import manifest_step
 from transcribe_ui.upload.responses import UploadOutcome
 from transcribe_ui.upload.rows import has_transcribe_jobs, items_in_review
@@ -41,7 +42,7 @@ def finish_upload(context: RequestContext, store: ObjectStore, batch_id: str) ->
     """
     waiting = items_in_review(context, batch_id)
     if waiting:
-        return Finish("items_in_review", items_in_review=waiting)
+        return Finish(ITEMS_IN_REVIEW_OUTCOME, items_in_review=waiting)
     if not has_transcribe_jobs(context, batch_id):
         _finish_extract_only(context, store, batch_id)
         return Finish("transcribed")

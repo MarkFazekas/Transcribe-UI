@@ -69,7 +69,10 @@ class ScanSpec(FrozenModel):
 
 
 class ScanTreeRequest(ScanSpec):
-    """List the media files below a folder with their sidecar subtitles; changes nothing."""
+    """List the media files below a folder with their sidecar subtitles.
+
+    It changes nothing, except that with `remember` it keeps the folder as the one last chosen.
+    """
 
     action: Literal["scan_tree"]
     remember: bool = Field(

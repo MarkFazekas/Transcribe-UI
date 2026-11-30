@@ -13,7 +13,15 @@ from typing import override
 
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QFont, QPainter, QPaintEvent, QPalette, QResizeEvent
-from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QStyle, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QPushButton,
+    QSizePolicy,
+    QStyle,
+    QStyleOptionButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from transcribe_ui.batches.responses import BatchStage
 from transcribe_ui.gui.appearance import active, high_contrast, qt_colour, rgb
@@ -96,6 +104,19 @@ class StepTitle(QPushButton):
         self._title = ""
         self._hint = ""
 
+    def show_reach(self, *, reachable: bool, navigable: bool) -> None:
+        """Open the step while `reachable` on a header that opens steps (`navigable`).
+
+        A step that cannot be opened is disabled, its reason the accessible description too; on
+        a header that opens nothing (New job, the download dialog) every title reads as text: not
+        greyed, no Tab stop, no hand cursor.
+        """
+        self.setEnabled(reachable or not navigable)
+        opens = reachable and navigable
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus if opens else Qt.FocusPolicy.NoFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor if opens else Qt.CursorShape.ArrowCursor)
+        self.setAccessibleDescription("" if reachable else self._hint)
+
     def title(self) -> str:
         """Return the full title (the button may show it cut)."""
         return self._title
@@ -133,7 +154,11 @@ class StepTitle(QPushButton):
         return 2 * self.style().pixelMetric(QStyle.PixelMetric.PM_ButtonMargin, None, self)
 
     def _fit(self) -> None:
-        room = max(self.width() - self._padding(), 0)
+        # The room the style gives the text (its own margins, whatever the platform's style).
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        text_area = self.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, option, self)
+        room = max(text_area.width(), 0)
         shown = self.fontMetrics().elidedText(self._title, Qt.TextElideMode.ElideRight, room)
         self.setText(shown)
         cut = shown != self._title
@@ -175,7 +200,7 @@ class StepHeader(QWidget):
             font.setBold(step.state == "current")
             font.setUnderline(step.key == shown)
             title.show_title(step_text(step), font, step.hint)
-            title.setEnabled(step.reachable and self._open_step is not None)
+            title.show_reach(reachable=step.reachable, navigable=self._open_step is not None)
             self.tracks[index].show_state(step.state)
 
     def show_stage(self, stage: BatchStage | None, shown: StepKey | None = None) -> None:

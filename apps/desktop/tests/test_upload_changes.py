@@ -48,6 +48,13 @@ def _under(world: RunsWorld, item_id: str) -> list[str]:
     return [key for key in audio_keys(world.store) if key.startswith(prefix)]
 
 
+def _stages(world: RunsWorld) -> tuple[str, str]:
+    """Return the batch's stage as `get_batch` and as `list_batches` answer it."""
+    detail = run_ok(world.leg, batch_request("get_batch"))["batch"]["summary"]["stage"]
+    listed = run_ok(world.leg, '{"action": "list_batches"}')["batches"]
+    return detail, next(summary["stage"] for summary in listed if summary["batch_id"] == FIRST_BATCH_ID)
+
+
 def test_changed_source_back_to_review_then_uploaded(world: RunsWorld) -> None:
     """A file edited after its review goes back to review; once probed again it is uploaded and published."""
     film = review(world)[FILM]
@@ -60,9 +67,12 @@ def test_changed_source_back_to_review_then_uploaded(world: RunsWorld) -> None:
         "reviewing",
         [],
     )
-    assert phase_of(world) == "uploading"
+    # The file back in review puts the job of the upload at the check; checked again, at the upload.
+    assert (phase_of(world), _stages(world)) == ("uploading", ("check", "check"))
     run_ok(world.leg, batch_request("review_batch"))
-    assert outcome_of(upload(world)) == "ready"
+    checked = _stages(world)
+    outcome = outcome_of(upload(world))
+    assert (checked, outcome, _stages(world)) == (("upload", "upload"), "ready", ("transcription", "transcription"))
     assert (film in _manifest_items(world), len(_under(world, film))) == (True, FILM_OBJECTS)
 
 

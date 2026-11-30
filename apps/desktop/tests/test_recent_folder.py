@@ -8,9 +8,11 @@ default), and so does an unreadable file. Nothing needs the database.
 import json
 from pathlib import Path
 
+import pytest
+
 from support.fakes import seeded_ports
 from transcribe_ui.api.backend import Backend
-from transcribe_ui.api.classes import Response
+from transcribe_ui.api.classes import ErrorResponse, Response
 from transcribe_ui.discovery.classes import GetRecentFolderResponse, ScanTreeResponse
 
 
@@ -52,4 +54,39 @@ def test_an_unreadable_file_answers_null(tmp_path: Path) -> None:
     kept_in = ports.state.paths.recent_folder_file
     kept_in.parent.mkdir(parents=True, exist_ok=True)
     kept_in.write_text("not json", encoding="utf-8")
+    assert _recent(Backend(ports)) is None
+
+
+def test_a_failed_scan_keeps_the_folder_before(tmp_path: Path) -> None:
+    """A remembered scan of a folder that is gone fails and keeps the folder chosen before."""
+    backend = Backend(seeded_ports(tmp_path / "state"))
+    chosen = tmp_path / "Lectures"
+    chosen.mkdir()
+    _scan(backend, chosen, remember=True)
+    failed = _send(backend, {"action": "scan_tree", "root": str(tmp_path / "Gone"), "remember": True})
+    assert isinstance(failed, ErrorResponse)
+    assert _recent(backend) == str(chosen)
+
+
+def test_an_unwritable_data_folder_only_logs(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """The folder cannot be kept (the data folder is a file): the scan still answers, a warning is logged."""
+    ports = seeded_ports(tmp_path / "state")
+    data_dir = ports.state.paths.data_dir
+    data_dir.parent.mkdir(parents=True, exist_ok=True)
+    data_dir.write_text("not a folder", encoding="utf-8")
+    chosen = tmp_path / "Lectures"
+    chosen.mkdir()
+    backend = Backend(ports)
+    _scan(backend, chosen, remember=True)
+    assert "Cannot keep the last chosen folder" in caplog.text
+    assert _recent(backend) is None
+
+
+@pytest.mark.parametrize("stored", ["[1, 2]", '{"folder": 1}', '"text"'])
+def test_a_stored_value_of_another_type_answers_null(tmp_path: Path, stored: str) -> None:
+    """A list, a number for the folder, or a bare string is no folder: null."""
+    ports = seeded_ports(tmp_path / "state")
+    kept_in = ports.state.paths.recent_folder_file
+    kept_in.parent.mkdir(parents=True, exist_ok=True)
+    kept_in.write_text(stored, encoding="utf-8")
     assert _recent(Backend(ports)) is None

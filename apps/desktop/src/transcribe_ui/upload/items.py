@@ -45,26 +45,21 @@ def upload_items(run: UploadRun, batch_id: str) -> ItemTally:
     total = len(waiting)
     uploaded = 0
     extracted = 0
-    for done, member in enumerate(waiting, start=1):
+    for before, member in enumerate(waiting):
         context.check_cancelled()
         path = member.payload.path
-        # The files done before this one, as `upload_item` counts them.
-        before = done - 1
-        context.progress.emit(_file_event(run.action, (before, total), path))
+        # A file starts with the files done before it, as `upload_item` counts them.
+        context.progress.emit(_count_event(run.action, UPLOAD_FILE_STAGE, before, total, path))
         tally = upload_item(run, member)
         uploaded += tally.uploaded
         extracted += tally.extracted
-        context.progress.emit(_item_event(run.action, done, total, path))
+        done = before + 1
+        context.progress.emit(_count_event(run.action, UPLOAD_ITEM_STAGE, done, total, path))
     return ItemTally(uploaded=uploaded, extracted=extracted)
 
 
-def _file_event(action: str, counts: tuple[int, int], path: str) -> ProgressEvent:
-    done, total = counts
-    return ProgressEvent(action=action, stage=UPLOAD_FILE_STAGE, completed=done, total=total, path=path)
-
-
-def _item_event(action: str, done: int, total: int, path: str) -> ProgressEvent:
-    return ProgressEvent(action=action, stage=UPLOAD_ITEM_STAGE, completed=done, total=total, path=path)
+def _count_event(action: str, stage: str, done: int, total: int, path: str) -> ProgressEvent:
+    return ProgressEvent(action=action, stage=stage, completed=done, total=total, path=path)
 
 
 def upload_item(run: UploadRun, member: StoredItem) -> ItemTally:

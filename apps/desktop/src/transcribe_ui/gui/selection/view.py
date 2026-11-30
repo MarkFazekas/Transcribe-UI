@@ -135,6 +135,9 @@ class FolderBar(QWidget):
         self._model.scan.recent_folder(self._open_picker)
 
     def _open_picker(self, start: str) -> None:
+        # The folder last chosen answers later: no picker once the user went to another page.
+        if not self.isVisible():
+            return
         chosen = self._choose(self, start)
         if chosen:
             self._model.choose_folder(chosen)

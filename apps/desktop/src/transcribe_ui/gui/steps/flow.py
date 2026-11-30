@@ -100,8 +100,13 @@ class JobFlow:
         return later[0] if later else None
 
     def primary(self, shown: StepKey) -> Primary | None:
-        """Return the primary of the step page `shown`: the current step's action, Next before it, none after it."""
-        if shown == self.current:
+        """Return the primary of the step page `shown`: the current step's action, Next before it, none after it.
+
+        The check of an upload that stopped (or whose files were checked again) resumes the upload
+        itself: its check is what the upload waits for, so one click goes on.
+        """
+        resumes = shown == CHECK_STEP and self.current == UPLOAD_STEP
+        if shown == self.current or (resumes and _resumes(self.current_primary)):
             return self.current_primary
         current = self.current
         before_current = current is None or _before(shown, current)
@@ -111,6 +116,10 @@ class JobFlow:
 
     def _reachable(self) -> list[FlowStep]:
         return [step for step in self.steps if step.reachable]
+
+
+def _resumes(primary: Primary | None) -> bool:
+    return primary is not None and primary.key == "resume_upload"
 
 
 def _before(step: StepKey, other: StepKey) -> bool:

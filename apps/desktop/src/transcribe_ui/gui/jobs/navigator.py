@@ -8,8 +8,11 @@ Opening the step already shown changes nothing, unless the user left the job pag
 then it is an entry again (entering the check checks the files again, T6).
 
 After the upload (`run_upload` answered), the page moves on by itself only while the user still
-looks at that job's step 3 (requirements Q41): to step 4 when the job is ready, to step 5 when
-it only extracted subtitles, back to step 2 when files went back to review.
+looks at that job's step 3 (requirements Q41): to the job's current step by the summary loaded
+after the answer (step 4 when it is ready, 5 when it only extracted subtitles, 2 when files went
+back to review). A load that fails gives the request up; the page stays where it is. Progress of
+the upload repaints the upload page only (it follows the tracker itself); the step header and
+the action rows change only when the upload starts or stops.
 """
 
 from collections.abc import Callable
@@ -17,7 +20,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import Protocol
 
-from transcribe_ui.gui.jobs.constants import ADVANCE_AFTER_UPLOAD, OPEN_STEP_SIGNAL
+from transcribe_ui.gui.jobs.constants import OPEN_STEP_SIGNAL
 from transcribe_ui.gui.jobs.viewmodel import JobPageModel
 from transcribe_ui.gui.steps.constants import STEPS, UPLOAD_STEP, PrimaryKey, StepKey
 from transcribe_ui.gui.steps.flow import JobFlow, StepActions, job_flow
@@ -80,6 +83,8 @@ class JobWindow:
     start_upload: Callable[[str, StepKey], bool] = _not_started
     # The upload answers already acted on, per job (an answer moves the page on once).
     seen: dict[str, RunUploadResponse | None] = field(default_factory=dict)
+    # Whether each job's upload ran when last told (only a change shows the step again).
+    running: dict[str, bool] = field(default_factory=dict)
 
 
 class JobNavigator:
@@ -98,8 +103,9 @@ class JobNavigator:
         self.left = True
         # The summary the shown step was last checked against (a new one may make it unreachable).
         self._checked: object = None
-        # The summary shown when the requested step was asked for.
+        # The summary and the load error shown when the requested step was asked for.
         self._asked_with: object = None
+        self._asked_error: object = None
 
     def flow(self) -> JobFlow:
         """Return the open job's flow as the window knows it now."""
@@ -121,6 +127,7 @@ class JobNavigator:
         self.requested = step
         # The summary loaded before the request: the step waits for a newer one unless it can open now.
         self._asked_with = self.model.detail if same else None
+        self._asked_error = self.model.error if same else None
         self.model.open_batch(batch_id)
         if not same and self.view is not None:
             # Another job: its files (empty) while it loads.
@@ -142,12 +149,17 @@ class JobNavigator:
         self.model.close()
         self.requested = None
         self.left = True
+        self.shown = STEPS[0]
 
     def refresh(self) -> None:
         """Show the job again after a change (a load, a run, an upload); open a step asked for once the job loaded."""
         if self.view is None:
             return
         detail = self.model.detail
+        error = self.model.error
+        if self.requested is not None and error is not None and error is not self._asked_error:
+            # The job could not be loaded: the request is given up, the page stays where it is.
+            self.requested = None
         if self.requested is not None:
             if detail is not None and detail is not self._asked_with:
                 self._resolve()
@@ -190,18 +202,23 @@ class JobNavigator:
 
     def upload_changed(self, batch_id: str) -> None:
         """A job's upload changed: move on once it answered, while the user still looks at its step 3."""
-        finished = self.window.upload_finished(batch_id)
-        seen = self.window.seen.get(batch_id)
-        self.window.seen[batch_id] = finished
-        if finished is None or finished is seen:
-            self.refresh()
-            return
+        window = self.window
+        finished = window.upload_finished(batch_id)
+        answered = finished is not None and finished is not window.seen.get(batch_id)
+        window.seen[batch_id] = finished
+        running = window.upload_running(batch_id)
+        started_or_stopped = running != window.running.get(batch_id, False)
+        window.running[batch_id] = running
         view = self.view
         watching = view is not None and view.isVisible() and not self.left
-        if watching and batch_id == self.model.batch_id and self.shown == UPLOAD_STEP:
-            self.go(ADVANCE_AFTER_UPLOAD.get(finished.outcome))
-            return
-        self.refresh()
+        if answered and watching and batch_id == self.model.batch_id and self.shown == UPLOAD_STEP:
+            # The job's current step by the summary the answer's `batches_changed` loads.
+            self.requested = ""
+            self._asked_with = self.model.detail
+            self._asked_error = self.model.error
+            self.model.reload()
+        elif answered or started_or_stopped:
+            self.refresh()
 
     def _resolve(self) -> None:
         requested = self.requested

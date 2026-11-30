@@ -58,6 +58,12 @@ def changes_hint() -> str:
     return tr("Apply or discard your changes before changing the filters or uploading.")
 
 
+def _checked(model: ReviewModel) -> bool:
+    """Return whether this entry's check of the files finished (or there was nothing to check)."""
+    loaded = model.loader.loaded
+    return loaded.checked and loaded.state == "shown"
+
+
 def _incomplete(model: ReviewModel) -> bool:
     """Return whether files not removed since still need attention."""
     counts = review_counts(model)
@@ -75,6 +81,7 @@ def _hint(model: ReviewModel) -> str:
             _incomplete(model),
             tr("Choose for the files that need attention, or remove them from the job, before the upload."),
         ),
+        (not _checked(model), tr("The upload waits until the files are checked.")),
     )
     return next((text for applies, text in blocked if applies), "")
 
@@ -87,13 +94,14 @@ def buttons(model: ReviewModel) -> Buttons:
     review = model.loader.loaded.review
     upload_allowed = _allowed(model, UPLOAD_ACTION)
     incomplete = _incomplete(model)
+    upload_enabled = upload_allowed and not pending and free
     return Buttons(
         apply_shown=pending,
         apply_enabled=pending and free and _allowed(model, RESOLVE_ACTION),
         remove_shown=_allowed(model, EXCLUDE_ACTION),
         remove_enabled=bool(model.editor.ticked()) and free,
-        upload_enabled=upload_allowed and not pending and free,
-        upload_ready=upload_allowed and not pending and free and not incomplete,
+        upload_enabled=upload_enabled,
+        upload_ready=upload_enabled and not incomplete and _checked(model),
         choose_enabled=review is not None and free and _allowed(model, RESOLVE_ACTION),
         bulk_enabled=bool(subtitles) and free and _allowed(model, RESOLVE_ACTION),
         check_enabled=free and _allowed(model, REVIEW_ACTION),

@@ -20,9 +20,10 @@ from transcribe_ui.gui.activity import Activity, ActivityEntry
 from transcribe_ui.gui.constants import BATCHES_CHANGED_SIGNAL
 from transcribe_ui.gui.executor import CallHandle
 from transcribe_ui.gui.review.commands import ReviewOutlet
-from transcribe_ui.gui.review.constants import FILE_STAGE, ITEM_STAGE, PHASE_KEY, PHASE_STAGES
+from transcribe_ui.gui.review.constants import PHASE_KEY, PHASE_STAGES
 from transcribe_ui.i18n.catalog import ntr, tr
 from transcribe_ui.upload.classes import RunUploadRequest
+from transcribe_ui.upload.constants import UPLOAD_FILE_STAGE, UPLOAD_ITEM_STAGE
 from transcribe_ui.upload.responses import RunUploadResponse
 
 # Told the id of the job whose upload changed.
@@ -62,7 +63,7 @@ def _note(events: KeptEvents, upload: tuple[str, ActivityEntry], event: Progress
         events[batch_id, PHASE_KEY] = kept
         return
     events[batch_id, event.stage] = kept
-    if event.stage in {ITEM_STAGE, FILE_STAGE}:
+    if event.stage in {UPLOAD_ITEM_STAGE, UPLOAD_FILE_STAGE}:
         events.pop((batch_id, PHASE_KEY), None)
 
 
@@ -125,8 +126,8 @@ class UploadTracker:
             return None
         return UploadStatus(
             entry=entry,
-            files=_latest(self._events, (batch_id, entry), ITEM_STAGE),
-            started=_latest(self._events, (batch_id, entry), FILE_STAGE),
+            files=_latest(self._events, (batch_id, entry), UPLOAD_ITEM_STAGE),
+            started=_latest(self._events, (batch_id, entry), UPLOAD_FILE_STAGE),
             phase=_latest(self._events, (batch_id, entry), PHASE_KEY),
             finished=self._finished.get(batch_id),
         )

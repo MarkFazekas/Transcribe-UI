@@ -494,8 +494,6 @@ architect's words in Hungarian, then in English.
   should be at least a bit bigger, shouldn't it?"
 - T13, the Cloud page right after the start (remaining time 13 h 7 min): "Ez a 13 óra honnan
   jött?" = "Where did these 13 hours come from?"
-- T14: no words of the architect (a measurement of the cloud machine's start-up from the
-  system log the architect saved).
 - T15, the Cloud page's run panel (the job shown by its id): "Nem a jó feladat nevet mutatja." =
   "It doesn't show the right job name."
 - T16, watching the GPU graph during a run: "Miért látom, hogy leesik a GPU kihasználás? Biztos,
@@ -513,8 +511,7 @@ On how to build it *(architect, 2026-11-30)*:
   needed, and what might be better done differently. Make the navigation model intuitive, user
   friendly, understandable, etc. Then, if I don't like it, we come back to it."
 - On extracting the audio in a step before the upload or together with it: "Jobb az egyből
-  feltöltés" = "Uploading right away is better." (Extraction and upload stay one step, per
-  file.)
+  feltöltés" = "Uploading right away is better."
 - "A többi menjen default-tal, nézzük meg mit hozol ki belőle, legyen végig kattintgatva." =
   "The rest go with the defaults; let's see what you make of it; it must be clicked through end
   to end."

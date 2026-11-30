@@ -47,6 +47,9 @@ UPLOAD_ITEM_STAGE: Final = "upload_item"
 # Progress stage of `run_upload`: bytes of the current audio object sent so far (`completed` of `total`).
 UPLOAD_BYTES_STAGE: Final = "upload_bytes"
 
+# Outcome of `run_upload` that leaves files in review (they changed, or need a choice).
+ITEMS_IN_REVIEW_OUTCOME: Final = "items_in_review"
+
 # Error code: R2 already holds objects under the batch's id (another computer's batch, or an earlier database's).
 ERROR_BATCH_ID_TAKEN: Final = "batch_id_taken"
 # Error code: the upload cannot start while an item of the batch is unresolved.

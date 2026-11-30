@@ -7,9 +7,9 @@ from transcribe_ui.discovery.classes import (
     ScanTreeRequest,
     ScanTreeResponse,
 )
+from transcribe_ui.discovery.recent import remember_folder
 from transcribe_ui.discovery.scan import scan
 from transcribe_ui.discovery.selection import select
-from transcribe_ui.state.recent import remember_folder
 
 
 def scan_tree(request: ScanTreeRequest, context: RequestContext) -> ScanTreeResponse:

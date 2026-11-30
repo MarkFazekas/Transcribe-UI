@@ -14,7 +14,7 @@ from typing import Final
 
 import pytest
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtTest import QAbstractItemModelTester
+from PySide6.QtTest import QAbstractItemModelTester, QTest
 from PySide6.QtWidgets import QComboBox, QPushButton, QStyle, QStyleOptionComboBox
 from pytestqt.qtbot import QtBot
 
@@ -27,7 +27,7 @@ from support.review import large_review, review_area, review_leg
 from support.selection import HeldUploads
 from support.selection_window import ChangedSpans, released, settled_window
 from transcribe_ui.batches.responses import BatchDetail, BatchReview
-from transcribe_ui.gui.constants import LONG_POOL_THREADS, PAGE_JOBS
+from transcribe_ui.gui.constants import LONG_POOL_THREADS, PAGE_JOBS, PROGRESS_REPAINT_MS
 from transcribe_ui.gui.dialogs import ConfirmationDialog
 from transcribe_ui.gui.jobs.view import JobsPage
 from transcribe_ui.gui.review import index as index_module
@@ -379,26 +379,18 @@ def test_a_queued_review_leaves_the_page_usable(qtbot: QtBot, leg: Leg, tmp_path
     assert _text(table, 0, CHOICE_COLUMN) == "Extract subtitle 1: eng, subrip"
 
 
-def test_upload_drops_a_queued_review(qtbot: QtBot, leg: Leg, tmp_path: Path) -> None:
-    """Upload while the review waits in its queue: the review is dropped (it would meet the upload's lock) and runs after it."""
+def test_a_queued_check_holds_the_upload(qtbot: QtBot, leg: Leg, tmp_path: Path) -> None:
+    """Check again waits in its queue: Start upload waits for it (its hint says so) and opens once it answered."""
     runner = HeldUploads(leg.backend)
     with released(runner):
         window = settled_window(qtbot, runner, tmp_path)
         page = _queued_review(qtbot, window, runner)
-        wait_for(qtbot, page.action_row.primary_button.isEnabled)
-        page.action_row.primary_button.click()
-        waiting = page.model.loader.loaded.state
-        reviewing = page.model.sender.reviewing()
-    assert (waiting, reviewing) == ("waiting_upload", False)
-    # Start upload moved on to step 3. HeldUploads also held the page's own upload; released, it
-    # answers as stopped; back at the check, the review loads again.
-    wait_for(qtbot, lambda: not window.busy())
-    window.context.signals.open_step.emit(FIRST_BATCH_ID, "check")
-    wait_for(qtbot, lambda: page.model.loader.loaded.state == "shown")
-    wait_for(qtbot, lambda: not window.busy())
-    status = page.model.uploads.status(FIRST_BATCH_ID)
-    assert status is not None
-    assert (status.entry.state, status.entry.error) == ("stopped", None)
+        upload = page.action_row.primary_button
+        wait_for(qtbot, lambda: not upload.isEnabled())
+        upload.click()
+        assert (page.model.loader.loaded.state, page.model.uploads.status(FIRST_BATCH_ID)) == ("queued", None)
+    wait_for(qtbot, upload.isEnabled)
+    assert page.model.loader.loaded.state == "shown"
 
 
 def test_a_commit_of_the_shown_choice_says_nothing(qtbot: QtBot, leg: Leg, tmp_path: Path) -> None:
@@ -423,3 +415,33 @@ def test_a_commit_of_the_shown_choice_says_nothing(qtbot: QtBot, leg: Leg, tmp_p
 
 def _ignore(_response: object) -> None:
     """Answer of a call nobody waits for."""
+
+
+def test_every_entry_checks_before_the_upload(qtbot: QtBot, window: MainWindow) -> None:
+    """Back to step 1 and the check again: Start upload waits for this entry's check, then can be pressed (T6)."""
+    page = _opened(qtbot, window=window)
+    upload = page.action_row.primary_button
+    wait_for(qtbot, upload.isEnabled)
+    page.action_row.back_button.click()
+    job_page = _jobs(window).page_view
+    wait_for(qtbot, lambda: job_page.stack.currentWidget() is job_page.details)
+    QTest.mouseClick(job_page.steps.titles["check"], Qt.MouseButton.LeftButton)
+    assert (job_page.stack.currentWidget(), upload.isEnabled()) == (page, False)
+    assert page.action_row.hint.text() == "The upload waits until the files are checked."
+    wait_for(qtbot, upload.isEnabled)
+
+
+def test_a_stopped_check_keeps_the_upload_waiting(qtbot: QtBot, leg: Leg, tmp_path: Path) -> None:
+    """A check still queued, then stopped by the user: Start upload stays disabled until Check again finished."""
+    runner = HeldUploads(leg.backend)
+    with released(runner):
+        window = settled_window(qtbot, runner, tmp_path)
+        page = _queued_review(qtbot, window, runner)
+        upload = page.action_row.primary_button
+        wait_for(qtbot, lambda: not upload.isEnabled())
+        page.controls.stop_button.click()
+        wait_for(qtbot, lambda: page.model.loader.loaded.state == "stopped")
+        qtbot.wait(PROGRESS_REPAINT_MS * 2)
+        assert not upload.isEnabled()
+    page.controls.check_button.click()
+    wait_for(qtbot, upload.isEnabled)

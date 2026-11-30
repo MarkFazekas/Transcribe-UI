@@ -2,10 +2,8 @@
 
 from typing import Final
 
-# Outcome of `run_upload` that leaves files in review.
-ITEMS_IN_REVIEW_OUTCOME: Final = "items_in_review"
-# Stage of the progress event the upload sends while it sends an object's bytes (a measured phase).
-BYTES_STAGE: Final = "upload_bytes"
+# Stages of a job past its upload: its step 3 says the upload is complete.
+PAST_UPLOAD_STAGES: Final = frozenset(("transcription", "download", "done"))
 # Percent of a whole (the phase bar's range while bytes are sent).
 PERCENT: Final = 100
 # Key of the step's Stop button on its action row.

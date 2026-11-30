@@ -153,15 +153,22 @@ def test_a_narrow_header_cuts_its_titles(qtbot: QtBot) -> None:
 
 
 def test_a_wide_header_shows_whole_titles(qtbot: QtBot) -> None:
-    """Wide enough for its titles, the header shows them whole: no tooltip repeats a title."""
+    """Wide enough for its titles, the header shows them whole: no tooltip repeats a title.
+
+    The titles get their width from the header's layout after it was resized (a posted layout
+    request, later on Windows), so the test waits for each title's final width first.
+    """
     header = StepHeader()
     qtbot.addWidget(header)
     header.show_stage("check")
     header.show()
     header.resize(SIZES[1][0], header.sizeHint().height())
-    wait_for(qtbot, lambda: header.width() == SIZES[1][0])
     titles = header.findChildren(StepTitle)
-    assert (len(titles), [title for title in titles if title.toolTip()]) == (len(STEPS), [])
+    share = SIZES[1][0] // len(STEPS) - TRACK_SLACK * len(STEPS)
+    wait_for(qtbot, lambda: header.width() == SIZES[1][0] and all(title.width() >= share // 2 for title in titles))
+    wait_for(qtbot, lambda: not [title for title in titles if title.toolTip()])
+    assert [title.text() for title in titles] == [title.title() for title in titles]
+    assert len(titles) == len(STEPS)
 
 
 def _themed(scheme: AppearanceSetting, stack: ExitStack) -> None:

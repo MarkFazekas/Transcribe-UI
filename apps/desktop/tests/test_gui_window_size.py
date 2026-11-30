@@ -235,7 +235,8 @@ def _tabbed(window: MainWindow, page: QWidget, header: StepHeader) -> list[QWidg
 
 def _titles(header: StepHeader) -> list[QWidget]:
     """Return the step bar's titles Tab can reach: those whose step can be opened."""
-    return [title for title in header.step_labels if title.isEnabled()]
+    tab = Qt.FocusPolicy.TabFocus
+    return [title for title in header.step_labels if title.isEnabled() and title.focusPolicy() & tab == tab]
 
 
 def _named(widgets: list[QWidget]) -> list[str]:

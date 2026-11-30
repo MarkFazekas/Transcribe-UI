@@ -105,6 +105,9 @@ DEFAULT_POOL: Final[PoolName] = SHORT_POOL
 
 # Least time between two repaints of a view that shows progress events, in milliseconds.
 PROGRESS_REPAINT_MS: Final = 100
+# Seconds after a dialog asked for a size within which a different size is the window system's
+# answer (a clamp), not a resize by the user (`gui/fitting.py`).
+FIT_ANSWER_S: Final = 1.0
 # Share of the screen's available width and height a dialog grows to at most (`gui/fitting.py`).
 SCREEN_SHARE: Final = 0.9
 # The least a label cut in the middle shows (`gui/eliding.py`).
