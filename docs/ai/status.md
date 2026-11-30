@@ -23,8 +23,9 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 
 ## In progress
 
-- Branch `fix/followup-lows-4` (not merged): the deferred review lows of #82, #83 and #86;
-  then its review, merge and a check of `main`'s runs.
+- The architect is testing the desktop build 0.1.0+20261130.ee9010c on Windows; the feedback
+  is being collected and will become one GUI navigation PR (step buttons, sidebar steps,
+  enforced check before upload) after the architect confirms the navigation model.
 
 ## Waiting on the architect
 
