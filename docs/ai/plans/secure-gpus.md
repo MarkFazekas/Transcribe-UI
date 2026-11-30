@@ -96,9 +96,9 @@ The list's form:
 - The tightest candidate is the RTX A4000 with 16 GB, about four times that figure. So there is
   no memory gate: every candidate is offered from part A3 on, with batch 16, and no per-GPU
   batch size.
-- Part A1 still logs the device's memory peak per job and per run, for diagnostics and the
-  pricing log (§8), not as a gate. A peak near a candidate's memory would be a reason for a
-  per-GPU batch size later.
+- Part A1 (built) logs the device's memory peak per job (`engine phases:`) and per mode in the
+  run's `pricing summary:` (§8), for diagnostics and pricing, not as a gate. A peak near a
+  candidate's memory would be a reason for a per-GPU batch size later.
 - If a run still runs out of GPU memory on a candidate: each job's engine error fails only that
   job (architecture §5.3), so every job of the run may fail one by one. The pod then ends as
   usual, the user pays the start-up and the time used, and Retry runs the jobs again (with that
@@ -143,9 +143,11 @@ Per architecture:
   runs one short Whisper decode on one second of silence (`WhisperModel.transcribe` directly,
   without the VAD, greedy, the generator consumed) and one small torch operation on the device
   followed by `torch.cuda.synchronize()`. That exercises CTranslate2's and torch's kernels on
-  this GPU. A failure raises in the engine's constructor, so `EngineProcess.start` raises
+  this GPU. A failure fails the engine start (`engine/host.py`), so `EngineProcess.start` raises
   `EngineStartError` and the run stops (`pipeline/process.py`), with the log line "GPU
-  self-test failed on {GPU name} (sm_{cc}): {error}; the image may not support this GPU". Its
+  self-test failed on {GPU name} (sm_{cc}) after {s} s: {error}; the image may not support this
+  GPU". The image smoke test checks the self-test's call options against the installed
+  faster-whisper on the CPU. Its
   cost: [I] about 1–3 s of pod time per run (one 30 s encoder window and a few decoder steps);
   the log line gives its time.
 - `minCudaVersion: "12.8"` for every candidate (the image's CUDA). Every candidate has 12.8 or
@@ -571,7 +573,9 @@ desktop as `<log dir>/worker-<run_id>.log` when the run is collected, architectu
   jobs' phase times added up), `normal_pace` (audio over busy time, times real time) and the
   same with `careful_`; `gpu_share` (asr + align over the total, §9); the timeline as seconds
   from the entry's start (`engine_ready_s`, `first_job_s`, `last_job_end_s`, `end_s`); and
-  `gpu_mem_peak_mb`. The worker knows no price; the desktop line has it.
+  `gpu_mem_peak_mib_normal` and `gpu_mem_peak_mib_careful` (MiB). The built line also has a few
+  more fields (architecture §5.3 "GPU and pricing log"). The worker knows no price; the
+  desktop line has it.
 - If anything is missing (no NVML, a run that failed before its first job), the fields say
   `unknown`, and nothing fails.
 
@@ -621,7 +625,7 @@ its estimate (A5).
 
 ## 10. Parts
 
-- **A1 Worker GPU and pricing log** (worker only; before the next approved run)
+- **A1 Worker GPU and pricing log** (built) (worker only; before the next approved run)
   - Everything GPU-related is read in the engine process (`engine/host.py`, the spawned
     child, which already holds the only CUDA context) or through NVML. The parent never calls
     `torch.cuda`: a second CUDA context would add its own memory to the device-wide figure.

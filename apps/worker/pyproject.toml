@@ -16,7 +16,7 @@ engine = [
     "whisperx~=3.8.6",
     # Imported or called directly by the adapter (careful mode, GPU check), so pinned here too.
     "faster-whisper~=1.2.1",
-    "ctranslate2>=4.5,<5",
+    "ctranslate2>=4.9.1,<5",
     "torch~=2.8.0",
     "torchaudio~=2.8.0",
     "torchvision~=0.23.0",

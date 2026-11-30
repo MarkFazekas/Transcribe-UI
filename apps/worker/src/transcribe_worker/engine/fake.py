@@ -4,7 +4,9 @@ A file starting with `FAKE:` is a script: `say <text>`, `silence`, `fail`, `hang
 `break` (crash and leave the engine unable to start again), `quit` (answer, then exit while
 idle), or `loop` (a repetition loop in
 normal mode, `Recovered text.` in careful mode). Any other file (real audio) yields a fixed
-sentence. The engine refuses to start while the file named by TRANSCRIBE_FAKE_BROKEN_FLAG exists.
+sentence. The engine refuses to start while the file named by TRANSCRIBE_FAKE_BROKEN_FLAG exists,
+and its GPU self-test fails while the file named by TRANSCRIBE_FAKE_SELF_TEST_FAIL_FLAG exists
+(`gpufail` creates it and crashes, as a GPU fault mid-run would).
 """
 
 import os
@@ -28,6 +30,7 @@ from transcribe_worker.engine.constants import (
     FAKE_LOOP_TEXT,
     FAKE_QUIT_DELAY_S,
     FAKE_SCRIPT_PREFIX,
+    FAKE_SELF_TEST_FAIL_FLAG_ENV,
     FAKE_WORD_S,
 )
 
@@ -60,6 +63,21 @@ class FakeTranscriber:
             batch_size=1,
         )
 
+    def runtime(self) -> dict[str, str]:
+        """Return a fixed fake runtime version."""
+        return {"fake": "1"}
+
+    def self_test(self) -> None:
+        """Pass, unless the file named by TRANSCRIBE_FAKE_SELF_TEST_FAIL_FLAG exists.
+
+        Raises:
+            FakeError: The self-test is asked to fail.
+        """
+        flag = os.environ.get(FAKE_SELF_TEST_FAIL_FLAG_ENV)
+        if flag and Path(flag).exists():
+            msg = "CUDA error: no kernel image is available for execution on the device"
+            raise FakeError(msg)
+
     def transcribe(self, audio: Path, language: str, *, careful: bool) -> Transcript:
         """Follow the file's script (see the module docstring)."""
         script = audio.read_bytes()
@@ -79,7 +97,9 @@ def _act(command: str) -> None:
         threading.Timer(FAKE_QUIT_DELAY_S, os._exit, args=(FAKE_CRASH_EXIT_CODE,)).start()  # noqa: WPS437 - simulates an engine dying while idle
     if command == "break":
         Path(os.environ[FAKE_BROKEN_FLAG_ENV]).touch()
-    if command in {"break", "crash"}:
+    if command == "gpufail":
+        Path(os.environ[FAKE_SELF_TEST_FAIL_FLAG_ENV]).touch()
+    if command in {"break", "crash", "gpufail"}:
         os._exit(FAKE_CRASH_EXIT_CODE)  # noqa: WPS437 - simulates a native crash on purpose
     if command == "fail":
         msg = "scripted failure"

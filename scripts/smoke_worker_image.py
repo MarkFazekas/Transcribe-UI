@@ -13,7 +13,10 @@ mode) the GPU stack imports, the Whisper model resolves the way the engine loads
 (`local_files_only`), the baked aligners of the default languages load, WhisperX's Silero VAD is
 built and run on silence exactly as the engine does, the Whisper model's and the Hugging Face
 aligners' repositories are in the cache, and none of them holds its weights twice
-(`pytorch_model.bin` and a converted `model.safetensors`).
+(`pytorch_model.bin` and a converted `model.safetensors`). Last, on the CPU: the engine's GPU
+self-test and runtime versions fit the installed libraries (its `WhisperModel.transcribe`
+options bind to the real signature, its convolution runs, every runtime version but the device
+name reads), so an API change fails here instead of at every pod's engine start.
 """
 
 import argparse
@@ -82,6 +85,20 @@ for repo in repos:
     torch_weights = names & {"pytorch_model.bin", "pytorch_model.bin.index.json"}
     safetensors = names & {"model.safetensors", "model.safetensors.index.json"}
     assert not (torch_weights and safetensors), f"{repo.name}: weights twice"
+"""
+
+# Python run in the image without network or GPU: the GPU self-test's decode options bind to the
+# installed faster-whisper `WhisperModel.transcribe` (the model class the engine loads), its
+# convolution runs on the CPU, and the runtime versions read (only the device name needs a GPU).
+SELF_TEST_API_CHECK = """
+import inspect
+from whisperx.asr import WhisperModel
+from transcribe_worker.engine.whisperx_engine import WhisperXTranscriber, self_test_convolution, self_test_options
+inspect.signature(WhisperModel.transcribe).bind(None, None, **self_test_options())
+assert self_test_convolution("cpu") == 0
+versions = WhisperXTranscriber.runtime(None)
+failed = {name: version for name, version in versions.items() if version.startswith("error") and name != "torch_device"}
+assert not failed, failed
 """
 
 
@@ -164,7 +181,7 @@ def check_outputs(client: "S3Client", api: FakeRunpod, exit_code: int) -> None:
 
 
 def check_image_contents(image: str) -> None:
-    """Check that the CUDA libraries load and the baked models load offline as the engine does.
+    """Check that the CUDA libraries load, the baked models load offline as the engine does, and the self-test fits.
 
     The model check runs without network and with `HF_HUB_OFFLINE=1`, so it proves the baked
     cache is complete; that is stricter than a pod, which is online.
@@ -175,8 +192,11 @@ def check_image_contents(image: str) -> None:
     python = ("run", "--rm", "--entrypoint", "python")
     cuda = docker(*python, image, "-c", CUDA_LIBRARY_CHECK)
     offline = docker(*python, "--network", "none", "--env", "HF_HUB_OFFLINE=1", image, "-c", OFFLINE_MODEL_CHECK)
-    if cuda or offline:
-        msg = f"image contents: CUDA libraries exit {cuda}, offline models exit {offline}"
+    self_test = docker(*python, "--network", "none", image, "-c", SELF_TEST_API_CHECK)
+    if cuda or offline or self_test:
+        msg = (
+            f"image contents: CUDA libraries exit {cuda}, offline models exit {offline}, self-test API exit {self_test}"
+        )
         raise SmokeError(msg)
 
 

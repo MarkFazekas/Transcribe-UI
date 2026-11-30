@@ -7,15 +7,15 @@ mode the user chose to be `careful`, never as an automatic re-run (architecture 
 import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, get_args
 
-from transcribe_contracts.classes import EngineInfo, JobResult, JobStatus, TranscriptChecks
+from transcribe_contracts.classes import EngineInfo, JobResult, JobStatus, TranscriptChecks, TranscriptionMode
 from transcribe_worker.engine.classes import PhaseTimes, Transcript
 from transcribe_worker.engine.host import EngineError, EngineStartError, describe
-from transcribe_worker.pipeline.constants import CAREFUL_TIMEOUT_FACTOR, JOB_TIMEOUT_PER_AUDIO_S
+from transcribe_worker.pipeline.constants import CAREFUL_TIMEOUT_FACTOR, JOB_TIMEOUT_PER_AUDIO_S, UNKNOWN_FIGURE
 from transcribe_worker.pipeline.plan import PlannedJob
 from transcribe_worker.subtitles import srt as srt_format
 from transcribe_worker.subtitles.cues import build_cues
@@ -57,6 +57,31 @@ class OutsidePhases:
 
 
 @dataclass
+class ModeTotals:
+    """The engine steps of one mode that returned (log only): what pricing needs per mode."""
+
+    jobs: int = 0
+    audio_s: float = 0
+    # Engine seconds: aligner, load, asr and align summed.
+    busy_s: float = 0
+    # Highest GPU memory in use during one of these steps (MiB); None when never read.
+    peak_memory_mib: float | None = None
+
+    def add(self, phases: PhaseTimes, audio_s: float) -> None:
+        """Count one returned engine step of `audio_s` seconds of audio."""
+        self.jobs += 1
+        self.audio_s += audio_s
+        self.busy_s += phases.busy_s
+        peak = phases.peak_memory_mib
+        if peak is not None:
+            self.peak_memory_mib = max(peak, self.peak_memory_mib or 0)
+
+
+def _mode_totals() -> dict[TranscriptionMode, ModeTotals]:
+    return {mode: ModeTotals() for mode in get_args(TranscriptionMode.__value__)}
+
+
+@dataclass
 class PhaseTotals:
     """Where a run's time went, summed over its jobs (log only; the runner logs it at the end).
 
@@ -74,18 +99,26 @@ class PhaseTotals:
     wait_s: float = 0
     build_s: float = 0
     upload_s: float = 0
+    # The returned engine steps per mode (audio, engine time, peak GPU memory).
+    modes: dict[TranscriptionMode, ModeTotals] = field(default_factory=_mode_totals)
 
-    def add_engine(self, key: str, phases: PhaseTimes) -> None:
-        """Log and add the engine phases of one job: aligner load, audio load, VAD+decode, alignment."""
+    def add_engine(self, key: str, phases: PhaseTimes, mode: TranscriptionMode, audio_s: float) -> None:
+        """Log and add the engine phases of one job: aligner load, audio load, VAD+decode, alignment, GPU memory."""
+        peak = UNKNOWN_FIGURE if phases.peak_memory_mib is None else f"{phases.peak_memory_mib:.0f} MiB"
         logger.info(
-            "job %s engine phases: aligner %.1f s, load %.1f s, asr %.1f s, align %.1f s (%d segments)",
+            "job %s engine phases: aligner %.1f s, load %.1f s, asr %.1f s, align %.1f s (%d segments); "
+            "%s mode, %.0f s of audio, peak GPU memory %s",
             key,
             phases.aligner_s,
             phases.load_s,
             phases.asr_s,
             phases.align_s,
             phases.aligned_segments,
+            mode,
+            audio_s,
+            peak,
         )
+        self.modes[mode].add(phases, audio_s)
         self.engine_jobs += 1
         self.aligner_s += phases.aligner_s
         self.load_s += phases.load_s
@@ -224,8 +257,10 @@ def _transcribe_to_srt(
     if wav is None:
         raise EngineError(problem or "audio could not be prepared")
     transcript = _run(context, planned, wav)
-    if transcript.phases is not None:
-        context.totals.add_engine(planned.json_key, transcript.phases)
+    phases = transcript.phases
+    if phases is not None:
+        audio_s = planned.audio.duration_s
+        context.totals.add_engine(planned.json_key, phases, planned.job.mode, audio_s)
     building.started = context.monotonic()
     cues = build_cues(clean(transcript))
     srt = srt_format.to_srt(cues)

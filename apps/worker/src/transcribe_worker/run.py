@@ -17,7 +17,9 @@ from transcribe_worker.pipeline.audio import decode_to_wav
 from transcribe_worker.pipeline.config import WorkerConfig
 from transcribe_worker.pipeline.constants import ENGINE_START_TIMEOUT_S, EXIT_FAILED, LOG_FILE_NAME
 from transcribe_worker.pipeline.logs import configure_logging
-from transcribe_worker.pipeline.runner import WorkerPorts, run_worker
+from transcribe_worker.pipeline.pod import read_host_facts
+from transcribe_worker.pipeline.ports import WorkerPorts
+from transcribe_worker.pipeline.runner import run_worker
 from transcribe_worker.pipeline.storage import S3ObjectStore, r2_client
 
 logger = logging.getLogger(__name__)
@@ -30,6 +32,7 @@ def utc_now() -> datetime:
 
 def main() -> int:
     """Read the configuration from the environment and run the worker."""
+    host = read_host_facts(os.environ, time.monotonic())
     try:
         config = WorkerConfig.from_env(os.environ, utc_now())
     except ValidationError as error:
@@ -47,6 +50,7 @@ def main() -> int:
         decode=decode_to_wav,
         now=utc_now,
         monotonic=time.monotonic,
+        host=host,
     )
     return run_worker(config, ports)
 

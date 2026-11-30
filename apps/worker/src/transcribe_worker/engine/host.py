@@ -2,13 +2,15 @@
 
 A CUDA call cannot be interrupted from Python, so the per-job timeout kills the whole engine
 process; the next job starts a fresh one (models load again from the image). The child is
-started with "spawn" (no inherited threads or CUDA state) and builds the Transcriber from a
-"module:callable" path.
+started with "spawn" (no inherited threads or CUDA state) and builds the Transcriber and the GPU
+probe from "module:callable" paths. The GPU is read only here (architecture §5.3 "GPU and pricing
+log"): its facts come with the "ready" message, each job's peak memory with its phase times.
 """
 
 import importlib
 import logging
 import multiprocessing
+import time
 from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -16,22 +18,38 @@ from typing import TYPE_CHECKING, Any
 from pydantic import ValidationError
 
 from transcribe_contracts.classes import EngineInfo
-from transcribe_worker.engine.classes import Transcript
+from transcribe_worker.engine.classes import GpuFacts, Transcript
 from transcribe_worker.engine.constants import (
+    GPU_PROBE_FACTORY,
+    GPU_SAMPLE_INTERVAL_S,
+    GPU_SAMPLER_STOP_TIMEOUT_S,
     MESSAGE_ERROR,
+    MESSAGE_GPU,
     MESSAGE_OK,
     MESSAGE_READY,
     MESSAGE_START_FAILED,
     NO_LANGUAGE_NOTICE,
     STOP_TIMEOUT_S,
+    UNKNOWN,
     WHISPERX_ASR_LOGGER,
 )
-from transcribe_worker.engine.interface import Transcriber
+from transcribe_worker.engine.gpu import (
+    architecture,
+    describe_error,
+    describe_gpu,
+    describe_runtime,
+    unavailable_probe,
+)
+from transcribe_worker.engine.interface import GpuProbe, Transcriber
+from transcribe_worker.engine.sampler import MemorySampler, PeakMemory
 
 if TYPE_CHECKING:
     from multiprocessing.process import BaseProcess
 
 logger = logging.getLogger(__name__)
+
+# The "ready" message's payload: settings of normal and careful mode, runtime versions, self-test seconds.
+type ReadyPayload = tuple[list[dict[str, Any]], dict[str, str], float]
 
 
 class EngineError(Exception):
@@ -45,10 +63,12 @@ class EngineStartError(EngineError):
 class EngineProcess:
     """A Transcriber in a child process, restarted after a crash or a timeout."""
 
-    def __init__(self, factory: str, start_timeout_s: float) -> None:
-        """Remember how to build the engine; nothing starts until `start` or the first job."""
+    def __init__(self, factory: str, start_timeout_s: float, gpu_probe: str = GPU_PROBE_FACTORY) -> None:
+        """Remember how to build the engine and the GPU probe; nothing starts until `start` or the first job."""
         self._factory = factory
         self._start_timeout_s = start_timeout_s
+        self._gpu_probe = gpu_probe
+        self._gpu: GpuFacts | None = None
         self._context = multiprocessing.get_context("spawn")
         self._process: BaseProcess | None = None
         self._conn: Connection | None = None
@@ -61,7 +81,8 @@ class EngineProcess:
             EngineStartError: The engine failed to start or did not get ready in time.
         """
         parent_conn, child_conn = self._context.Pipe()
-        process = self._context.Process(target=serve, args=(child_conn, self._factory))
+        arguments = (child_conn, self._factory, self._gpu_probe)
+        process = self._context.Process(target=serve, args=arguments)
         process.daemon = True
         try:
             process.start()
@@ -73,16 +94,24 @@ class EngineProcess:
         child_conn.close()
         self._process = process
         self._conn = parent_conn
+        deadline = time.monotonic() + self._start_timeout_s
         kind, payload = self._receive(self._start_timeout_s, "start")
+        if kind == MESSAGE_GPU:
+            # Sent before the models load, so a start that dies or hangs still names the GPU.
+            self._gpu = GpuFacts.model_validate(payload)
+            logger.info("GPU: %s", describe_gpu(self._gpu))
+            remaining_s = max(0, deadline - time.monotonic())
+            kind, payload = self._receive(remaining_s, "start")
         if kind != MESSAGE_READY:
             self._kill()
             msg = f"engine did not start: {payload}"
             raise EngineStartError(msg)
-        self._settings = {
-            careful: EngineInfo.model_validate(settings)
-            for careful, settings in zip((False, True), payload, strict=True)
-        }
-        logger.info("engine ready: %s", self._settings[False].model_dump())
+        self._ready(payload)
+
+    @property
+    def gpu(self) -> GpuFacts | None:
+        """Return the GPU facts the engine reported at its last start (None before the first start)."""
+        return self._gpu
 
     def settings(self, *, careful: bool) -> EngineInfo:
         """Return the engine settings of a mode (known once the engine has started)."""
@@ -126,6 +155,17 @@ class EngineProcess:
             self._process.join(STOP_TIMEOUT_S)
         self._kill()
 
+    def _ready(self, payload: ReadyPayload) -> None:
+        """Keep the settings, runtime versions and self-test time of a started engine, and log them."""
+        modes, runtime, self_test_s = payload
+        settings = (EngineInfo.model_validate(mode) for mode in modes)
+        self._settings = dict(zip((False, True), settings, strict=True))
+        logger.info("engine ready: %s", self._settings[False].model_dump())
+        update = {"runtime": runtime, "self_test_s": self_test_s}
+        self._gpu = (self._gpu or GpuFacts()).model_copy(update=update)
+        logger.info("engine runtime: %s", describe_runtime(self._gpu))
+        logger.info("GPU self-test passed in %.1f s", self_test_s)
+
     def _receive(self, timeout_s: float, what: str) -> tuple[str, Any]:
         assert self._conn is not None  # only called while a process runs
         try:
@@ -159,22 +199,30 @@ class EngineProcess:
         self._conn = None
 
 
-def serve(conn: Connection, factory: str) -> None:
+def serve(conn: Connection, factory: str, gpu_probe: str) -> None:
     """Child process main loop: build the engine, then answer jobs until None arrives."""
     logging.basicConfig(level=logging.INFO)
     logging.getLogger(WHISPERX_ASR_LOGGER).addFilter(drop_language_notice)
+    probe = _probe(gpu_probe)
+    gpu = _facts(probe)
+    conn.send((MESSAGE_GPU, gpu.model_dump()))
     try:
         transcriber = _build(factory)
         settings = _settings_of(transcriber)
     except Exception as error:  # noqa: BLE001 - any start failure is reported to the parent
         conn.send((MESSAGE_START_FAILED, describe(error)))
         return
-    conn.send((MESSAGE_READY, settings))
+    self_test_s, problem = _self_test(transcriber, gpu)
+    if problem is not None:
+        conn.send((MESSAGE_START_FAILED, problem))
+        return
+    conn.send((MESSAGE_READY, (settings, _runtime_of(transcriber), self_test_s)))
+    sampler = MemorySampler(probe.memory_used_mib, GPU_SAMPLE_INTERVAL_S, GPU_SAMPLER_STOP_TIMEOUT_S)
     while True:
         request = conn.recv()
         if request is None:
             return
-        conn.send(_answer(transcriber, request))
+        conn.send(_answer(transcriber, sampler, request))
 
 
 type JobRequest = tuple[str, str, bool]
@@ -194,14 +242,65 @@ def describe(error: BaseException) -> str:
     return f"{type(error).__name__}: {error}"
 
 
-def _answer(transcriber: Transcriber, request: JobRequest) -> tuple[str, Any]:
+def _answer(transcriber: Transcriber, sampler: MemorySampler, request: JobRequest) -> tuple[str, Any]:
+    """Run one job while the sampler reads the GPU memory; the peak goes with the phase times."""
     audio, language, careful = request
+    peak = PeakMemory()
     try:
-        transcript = transcriber.transcribe(Path(audio), language, careful=careful)
+        with sampler.sampling(peak):
+            transcript = transcriber.transcribe(Path(audio), language, careful=careful)
     except Exception as error:
         logger.exception("transcription failed")
         return MESSAGE_ERROR, describe(error)
-    return MESSAGE_OK, transcript.model_dump()
+    return MESSAGE_OK, with_peak(transcript, peak.mib).model_dump()
+
+
+def with_peak(transcript: Transcript, peak_mib: float | None) -> Transcript:
+    """Return the transcript with the step's peak GPU memory in its phase times (none: unchanged)."""
+    if transcript.phases is None:
+        return transcript
+    phases = transcript.phases.model_copy(update={"peak_memory_mib": peak_mib})
+    return transcript.model_copy(update={"phases": phases})
+
+
+def _probe(factory: str) -> GpuProbe:
+    """Build the GPU probe; a failure makes every GPU figure unknown instead of stopping the engine."""
+    try:
+        probe: GpuProbe = _build_object(factory)
+    except Exception as error:
+        logger.warning("GPU probe %s could not be built", factory, exc_info=True)
+        return unavailable_probe(describe_error(error))
+    return probe
+
+
+def _self_test(transcriber: Transcriber, gpu: GpuFacts) -> tuple[float, str | None]:
+    """Run the engine's GPU self-test; return its seconds and, when it failed, why."""
+    started = time.perf_counter()
+    try:
+        transcriber.self_test()
+    except Exception as error:
+        logger.exception("GPU self-test failed")
+        spent_s = time.perf_counter() - started
+        where = f"{gpu.name or UNKNOWN} ({architecture(gpu)})"
+        problem = f"GPU self-test failed on {where} after {spent_s:.1f} s: {describe(error)}"
+        return spent_s, f"{problem}; the image may not support this GPU"
+    return time.perf_counter() - started, None
+
+
+def _facts(probe: GpuProbe) -> GpuFacts:
+    """Return the probe's GPU facts; a failure becomes the reason instead (the GPU log never stops the engine)."""
+    try:
+        return probe.facts()
+    except Exception as error:  # noqa: BLE001 - the GPU log must never stop the engine
+        return GpuFacts(nvml_error=describe_error(error))
+
+
+def _runtime_of(transcriber: Transcriber) -> dict[str, str]:
+    """Return the engine's runtime versions; a failure is reported in place of them."""
+    try:
+        return transcriber.runtime()
+    except Exception as error:  # noqa: BLE001 - the GPU log must never stop the engine
+        return {"error": describe(error)}
 
 
 def _settings_of(transcriber: Transcriber) -> list[dict[str, Any]]:
@@ -209,7 +308,11 @@ def _settings_of(transcriber: Transcriber) -> list[dict[str, Any]]:
 
 
 def _build(factory: str) -> Transcriber:
+    transcriber: Transcriber = _build_object(factory)
+    return transcriber
+
+
+def _build_object(factory: str) -> Any:  # noqa: ANN401 - whatever the "module:callable" path builds
     module_name, _, attribute = factory.partition(":")
     builder = getattr(importlib.import_module(module_name), attribute)
-    transcriber: Transcriber = builder()
-    return transcriber
+    return builder()

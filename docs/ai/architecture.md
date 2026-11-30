@@ -3374,6 +3374,8 @@ How names are compared (sidecar stems, selection paths) is the path-flavour rule
   run time to the container disk; if that fails, the job runs unaligned.
 - The `engine` extra pins `torch~=2.8.0` (WhisperX's pin) from the PyTorch cu128 index with a
   `sys_platform == 'linux'` marker, so the universal `uv.lock` still resolves on Windows/macOS.
+  Its floor `ctranslate2>=4.9.1` keeps a re-lock from falling back to a version without
+  Blackwell (sm_120) code (`plans/secure-gpus.md`).
 - `apps/worker/Dockerfile` (built from the repository root; `.dockerignore` keeps tests, docs
   and secrets out of the context): uv (pinned by digest) installs Python 3.13 and the locked
   environment into `/opt/venv` (`--frozen --no-dev --package transcribe-worker --extra engine`,
@@ -3611,10 +3613,70 @@ pods-only key is passed as a Runpod secret.
 - Phase times (`pipeline/process.py`, `pipeline/runner.py`; log only, never in a result): each
   job whose engine step returned logs `engine phases:` aligner (alignment model load), load
   (ffmpeg decode), asr (Silero VAD and the Whisper decode together; WhisperX runs them in one
-  call) and align (with the number of segments aligned, one `whisperx.align` call each), right
-  after the engine returns. Every job then logs `other phases:` wait (for the prefetched audio),
-  build (cues, SRT, checks) and upload (backup and R2 writes). The run ends with the sums (jobs
-  whose engine step did not return count only in wait and upload), to show where the GPU idles.
+  call) and align (with the number of segments aligned, one `whisperx.align` call each), its mode,
+  audio duration and peak GPU memory, right after the engine returns. Every job then logs `other phases:`
+  wait (for the prefetched audio), build (cues, SRT, checks) and upload (backup and R2 writes).
+  The run ends with the sums (jobs whose engine step did not return count only in wait and
+  upload), to show where the GPU idles.
+- GPU and pricing log (log only, never in a result; what a GPU type's real speed and cost need,
+  `plans/secure-gpus.md` §8):
+  - Everything GPU-related is read in the engine process (`engine/host.py`, which holds the
+    run's only CUDA context) through an injected probe (`engine/interface.py` `GpuProbe`, built
+    there from a "module:callable" path like the engine). The parent never calls `torch.cuda`: a
+    second context would add its own memory to the device-wide figure. The real probe
+    (`engine/gpu.py`) reads NVML (`libnvidia-ml.so.1`, mounted by the NVIDIA container runtime)
+    through `ctypes`, so no new dependency. Without NVML (CI, the image smoke test) every figure
+    is unknown, the line says why, and nothing fails; the same holds for a single call the driver
+    lacks or refuses.
+  - At each engine start the engine process first sends the NVML facts, before the models load,
+    so a start that dies or hangs still names the GPU; the parent logs them as `GPU:` (name,
+    compute capability, total memory, the driver's version and the newest CUDA version it
+    supports). A probe that cannot be built or whose facts raise gives unknown figures with the
+    reason. When the engine is ready the parent logs `engine runtime:` the versions it reports
+    (torch, the CUDA it was built for, cuDNN, CTranslate2, the device name torch sees; each read
+    on its own, so one failure loses only that one), then `GPU self-test passed in ... s`.
+  - GPU self-test: right after the models load, the engine process runs CTranslate2's Whisper
+    encoder and decoder on a second of silence (`Transcriber.self_test`; without the VAD, which
+    would drop silence before the GPU) and one torch convolution. If it fails (e.g. a GPU
+    architecture the wheels have no kernels for, such as missing sm_120 code), the engine start
+    fails ("GPU self-test failed on {GPU name} (sm_{cc}) after ... s: {error}; the image may not
+    support this GPU"), so the run fails at once (exit 1, no results
+    written) instead of failing every job one by one; it runs at every engine start, so a GPU
+    fault that kills the engine mid-run stops the run at the restart. The image smoke test checks
+    on the CPU that its decode options bind to the installed `WhisperModel.transcribe`, its
+    convolution runs and the runtime versions read, so an API change fails CI, not every pod.
+  - While a job's engine step runs, a daemon thread in the engine process (`engine/sampler.py`)
+    reads NVML's device-wide memory in use at the step's start, every 0.5 s and at its end
+    (device-wide includes CTranslate2's allocations, which torch's counters miss; a reading only
+    after the step would miss the in-batch peak). It is stopped and joined when the step ends,
+    also on an exception; a failed reading only stops the sampling. The step's peak travels back
+    in the job's phase times (`PhaseTimes.peak_memory_mib`) into the `engine phases:` line, with
+    the job's mode and audio duration. A job whose engine step fails reports no peak.
+  - At the start the run logs the allowlisted pod variables (`pipeline/pod.py`,
+    `LOGGED_ENVIRONMENT`: `RUNPOD_POD_ID`, `RUNPOD_DC_ID`, `RUNPOD_POD_HOSTNAME`,
+    `RUNPOD_GPU_COUNT`, `RUNPOD_CPU_COUNT`, `CUDA_VERSION`; Runpod documents no variable for the
+    GPU type). The environment is never logged as a whole (it holds `RUNPOD_API_KEY` and the R2
+    secrets).
+  - The timeline (`pipeline/pricing.py` `Timeline`), each point logged as `timeline:` when
+    reached, in seconds from the entry's start: the entry's start (the worker's parent, started
+    with the container; its age at the worker's start comes from `/proc`: uptime minus its start
+    time), the engine ready (first start only), the first transcribed job's start, the last
+    job's end and the worker's end. When `/proc` cannot tell the entry's age, the times count
+    from the worker's start. The image pull happens before the container starts and is only in
+    the Runpod system log (the desktop's pod times cover it).
+  - The run ends with one grep-able line (`pipeline/pricing.py`; logfmt: a value with a space or
+    quote is quoted, an unknown one is `unknown`; nothing in it fails the run):
+    `pricing summary: run_id pod_id gpu cc vram_total_mib driver driver_cuda torch_cuda dc
+    self_test_s jobs engine_jobs audio_s busy_s pace gpu_share wait_s timeline_from
+    worker_start_s engine_ready_s first_job_s last_job_end_s end_s gpu_mem_peak_mib_normal
+    gpu_mem_peak_mib_careful`, then per mode (`normal`, `careful`) `<mode>_jobs`,
+    `<mode>_audio_s`, `<mode>_busy_s`, `<mode>_pace` (each as `key=value`). `jobs` counts the
+    jobs taken from the prefetcher, `engine_jobs` and `<mode>_jobs` those whose engine step
+    returned; `busy_s` is their engine time (the phase
+    sums aligner + load + asr + align) and `audio_s` their audio; `pace` is `audio_s / busy_s`
+    (times real time); `gpu_share` is (asr + align) over all phase sums (wait, build and upload
+    included). The desktop logs its own `pricing summary:` line with the same `run_id` (price,
+    pod times), so a grep joins the two.
 - Configuration (environment; values are never logged, and a validation error names only the
   field): `TRANSCRIBE_RUN_ID` (ULID from the desktop app; generated when missing),
   `R2_ENDPOINT_URL`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and optional

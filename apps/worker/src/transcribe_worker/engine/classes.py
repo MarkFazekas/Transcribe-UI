@@ -2,7 +2,7 @@
 
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, NonNegativeFloat, NonNegativeInt, model_validator
+from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, NonNegativeInt, model_validator
 
 
 class EngineModel(BaseModel):
@@ -48,6 +48,13 @@ class PhaseTimes(EngineModel):
     asr_s: NonNegativeFloat
     align_s: NonNegativeFloat
     aligned_segments: NonNegativeInt
+    # Highest device-wide GPU memory in use during the step (MiB); None when it could not be read.
+    peak_memory_mib: NonNegativeFloat | None = None
+
+    @property
+    def busy_s(self) -> float:
+        """Return the step's engine seconds: the four phases together."""
+        return self.aligner_s + self.load_s + self.asr_s + self.align_s
 
 
 class Transcript(EngineModel):
@@ -63,3 +70,20 @@ class Transcript(EngineModel):
         """Return the full text, segments joined by spaces."""
         texts = (segment.text.strip() for segment in self.segments)
         return " ".join(text for text in texts if text)
+
+
+class GpuFacts(EngineModel):
+    """The GPU and the CUDA stack the engine runs on (log only); None means unknown."""
+
+    name: str | None = None
+    compute_capability: str | None = None
+    memory_total_mib: NonNegativeFloat | None = None
+    driver: str | None = None
+    # Newest CUDA version the driver supports.
+    cuda_driver: str | None = None
+    # Why NVML could not be read (fully or for some fields); None when everything was read.
+    nvml_error: str | None = None
+    # Versions the engine reports (torch, the CUDA it was built for, cuDNN, CTranslate2).
+    runtime: dict[str, str] = Field(default_factory=dict)
+    # Seconds the engine's GPU self-test took at its start; None when it did not run.
+    self_test_s: NonNegativeFloat | None = None
