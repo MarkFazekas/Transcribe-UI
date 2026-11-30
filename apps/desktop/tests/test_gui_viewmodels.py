@@ -45,6 +45,9 @@ QT_FREE_MODULES = (
     "transcribe_ui.gui.writer_lock",
 )
 
+# The note of a finished download that could not place a subtitle.
+UNPLACED_NOTE = "Finished, 1 subtitle not placed; the job's Download step lists it."
+
 
 def _error(code: str, details: dict[str, object] | None = None) -> ErrorResponse:
     return ErrorResponse(action="plan_launch", error=ErrorBody(code=code, message="It failed.", details=details or {}))
@@ -143,6 +146,15 @@ def test_activity_shows_a_finished_call() -> None:
     finished = Activity(SyncExecutor(GatedRunner())).start(upload(), "Upload")
     assert finished is not None
     assert (finished.state, finished.status, finished.can_resume) == ("finished", "Finished", False)
+
+
+def test_a_finished_call_with_a_note_is_not_resumed() -> None:
+    """Only a finished call has a note (files a download did not place), and a finished call cannot be resumed."""
+    activity = Activity(SyncExecutor(GatedRunner()))
+    finished = activity.start(upload(), "Upload")
+    assert finished is not None
+    finished.note = UNPLACED_NOTE
+    assert (activity.resume(finished), finished.state, finished.status) == (False, "finished", UNPLACED_NOTE)
 
 
 def test_activity_resumes_a_stopped_call() -> None:

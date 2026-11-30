@@ -9,7 +9,8 @@ too) and empties and focuses the field; Keep read-only key then Save stores the 
 that arrives while the section is hidden is asked when it is shown, and one no longer asked closes
 without an answer. A key Runpod rejects is stored as typed, and the message of a store that wrote
 that key says so (also when its field changed meanwhile, and for every key rejected, until a Test
-accepts the key), never that of another store (after a refused or a skipped one). The destructive button is red only where its face is painted.
+accepts the key), never that of another store (after a refused or a skipped one). The destructive
+button is red only where its face is painted.
 """
 
 from collections.abc import Iterator

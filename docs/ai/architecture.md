@@ -529,6 +529,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     entry's target, so each page reads only its own entries); the arrow keys only move
     the highlight (and show its page), so a keyboard pass opens no job and starts no check (a
     screen reader's action on an entry, Qt's "Toggle" of a list item, only selects it). A
+    Space typed within the platform's keyboard input interval after a character goes on with
+    the type-ahead search ("New j") instead of choosing; a held Space chooses once. A
     highlight moved and not chosen yet stays where it is when the entries are shown again (a
     run's poll, a job's load), so Enter opens the entry the user sees; it goes back to the
     selected entry once the list loses focus to another widget (not when the window is
@@ -549,21 +551,21 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     longer text is elided in the middle); a job's entry has its name and id as tooltip (plain
     text, so a name with markup shows as typed) and "Job <name>" as its accessible name.
     `PageArea` maps entries to pages by key, not by row.
-- **Step header** (`gui/steps/`; Qt-free `flow.py`, `primaries.py`, `colours.py`): the five steps
-  1 Files, 2 Check, 3 Extract audio and upload, 4 Transcription, 5 Download (T9), rendered from
-  the job flow (steps before the current one done with a check mark, the current one bold, the
-  step the page shows underlined; `done` is past every step; no job yet is step 1). Each title
-  is a flat button (`StepTitle`; the style paints the button without its text, so focus and
-  hover look native, and the title paints its text itself in the room it measures, so a title
-  as wide as its size hint is never cut, whatever margins a style puts around a button's text;
-  a cut title keeps the button margins, clear of the focus frame, and is cut again when its
-  font or style changes; the title is plain text, an `&` makes no mnemonic) that opens its
-  step while the flow says it can be opened, else disabled with the reason as tooltip (a
-  header whose titles open nothing gives no reasons); it
-  has no Back or Next of its own (Q44: they are the step page's action row). A step that cannot
-  be opened also says why to screen readers (its accessible description). The job page shows
-  it for every step; New job shows step 1 (its titles open nothing and read as text: not
-  greyed, no Tab stop); the start dialog shows none (it covers every uploaded job, D13).
+- **Step header** (`gui/steps/`; Qt-free `flow.py`, `primaries.py`, `colours.py`): the five
+  steps 1 Files, 2 Check, 3 Extract audio and upload, 4 Transcription, 5 Download (T9),
+  rendered from the job flow (steps before the current one done with a check mark, the current
+  one bold, the step the page shows underlined; `done` is past every step; no job yet is step
+  1). Each title is a flat button (`StepTitle`; the style paints the button without its text,
+  so focus and hover look native, and the title paints its text itself in the room it measures,
+  so a title as wide as its size hint is never cut, whatever margins a style puts around a
+  button's text; a cut title keeps the button margins, clear of the focus frame, and is cut
+  again when its font or style changes; the title is plain text, an `&` makes no mnemonic) that
+  opens its step while the flow says it can be opened, else disabled with the reason as tooltip
+  (a header whose titles open nothing gives no reasons); it has no Back or Next of its own
+  (Q44: they are the step page's action row). A step that cannot be opened also says why to
+  screen readers (its accessible description). The job page shows it for every step; New job
+  shows step 1 (its titles open nothing and read as text: not greyed, no Tab stop); the start
+  dialog shows none (it covers every uploaded job, D13).
   - Full width at the bottom (M8.12; the architect: "the stepper state / step should be visible
     at the bottom, filling the full width"): each step is a track (a 4 px bar) above its title.
     The steps share the header's width by need (`steps/widths.py`, placed by `StepsLayout`):
@@ -581,8 +583,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     window's text colour in high contrast); an upcoming step's track is the window colour with
     25 % of its text colour. The titles carry the state too, so colour is never its only sign.
     A title too long for its share is cut with "…" and has its full text as tooltip, so the
-    header never makes the window wider. Its least width is five times the width of "✓ 1. …" and the buttons' margins plus the gaps, well inside the
-    1280x720 the window must fit.
+    header never makes the window wider. Its least width is five times the width of "✓ 1. …"
+    and the buttons' margins plus the gaps, well inside the 1280x720 the window must fit.
   - The window's step bar (`steps/dock.py` `StepDock`, `PageArea.step_bar`, which the shell
     places at the window's bottom): the pages keep their own header and set its flow;
     `gui/areas.py` hands the headers of New job and the job page (every step) to the bar, which sits below the page area and the activity panel across the window's full
@@ -799,14 +801,16 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     `start_review` as Create job does, and opens the job's check. A check of the job the user
     left still holds its lock until it answers, so the save waits for it
     (`GuiContext.after_release`, the check page's `SerialSender.after_release`, which counts
-    every request of the page that names the job and runs even when an answer's handler
-    fails). "Start a new job instead", `open_new_job` and choosing a folder go back to a new
-    job (on that folder, with an empty selection). Leaving the edit (or a new job's folder)
-    drops a load of the job still on its way and a save still waiting for the check (never
-    sent, so the page is free at once), and a create or save sent before (also its retry from
-    the error dialog) and answered later only emits `batches_changed`; choosing the folder already shown keeps the selection
-    and a create in flight for it. Scans run on the scan pool and previews on the short
-    pool, so New job works while uploads fill the long pool.
+    every request of the page that names the job and runs its callbacks even when an answer's
+    handler or another callback fails). "Start a new job instead", `open_new_job` and choosing
+    a folder go back to a new job (on that folder, with an empty selection). Leaving the edit
+    (or a new job's folder) drops a load of the job still on its way, and a create or save sent
+    before (also its retry from the error dialog) and answered later only emits
+    `batches_changed`. A Save still waiting for the check was never sent: when the user drops
+    the selection (Start a new job instead, choosing another folder, Edit selection of a job)
+    it is dropped with it, so the page is free at once. Choosing the folder already shown keeps
+    the selection and a create in flight for it. Scans run on the scan pool and previews on the
+    short pool, so New job works while uploads fill the long pool.
 - **Cloud** (`gui/cloud/`; Qt-free `constants.py`, `ports.py` (the `Timer` and clock ports,
   the outlet, the run panel's links), `display.py`, `clock.py`, `plan_display.py`, `commands.py`, `runs.py`, `poll.py`,
   `run_actions.py`, `machines.py`, `start_form.py`, `start.py`, `status.py`, `area.py`; Qt

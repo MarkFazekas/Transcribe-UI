@@ -236,7 +236,7 @@ def _wait_whole(qtbot: QtBot, titles: list[StepTitle]) -> None:
 
 @pytest.fixture
 def held_header(qtbot: QtBot) -> Iterator[StepHeader]:
-    """Return a shown step header inside a small window, so its width is never the window system's to clamp to the screen."""
+    """Return a shown step header inside a small window, so the window system never clamps its width to the screen."""
     holder = QWidget()
     qtbot.addWidget(holder)
     holder.resize(HOLDER_SIZE, HOLDER_SIZE)
