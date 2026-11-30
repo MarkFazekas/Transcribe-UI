@@ -26,5 +26,5 @@ class WorkerPorts:
     host: HostFacts
     # The GPU's NVML name read in the worker's process (no CUDA context), or None when unknown.
     gpu_name: Callable[[], str | None] = read_gpu_name
-    # Waits the given number of seconds (the claim's backoff, the release's retries).
+    # Waits the given number of seconds (the claim's backoff).
     sleep: Callable[[float], None] = time.sleep

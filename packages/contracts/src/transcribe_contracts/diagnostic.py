@@ -25,9 +25,10 @@ class DiagnosticFrame(ContractModel):
 class GpuDiagnostic(ContractModel):
     """What the worker knew when its engine could not start on the GPU; an allow-list, each None when unknown.
 
-    Written into a failed `RunStatus` (and so into a release's status) on a model load or GPU
-    self-test failure; the desktop renders it as the user's GPU report. Every field is bounded,
-    so a status read from R2 cannot bloat what the desktop keeps.
+    Written into a failed pod's report (`PodFailure`) on a model load or GPU self-test
+    failure before the claim, or into a claimant's failed `RunStatus` when its engine cannot
+    start again later; the desktop renders it as the user's GPU report. Every field is bounded,
+    so an object read from R2 cannot bloat what the desktop keeps.
     """
 
     pod_id: ShortText

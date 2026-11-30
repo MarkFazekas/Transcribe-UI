@@ -17,7 +17,7 @@
       "type": "string"
     }
   },
-  "description": "Claim `runs/<run_id>/claim.json`: the pod that owns the run.\n\nCreated once with `If-None-Match: *` by the first pod of the run that starts, so it can only\nbe created, never replaced; only its owner's release (or the run's collection) deletes it.",
+  "description": "Claim `runs/<run_id>/claim.json`: the pod that owns the run.\n\nCreated once with `If-None-Match: *` by the first pod of the run whose engine started and\npassed its GPU self-test, so it can only be created, never replaced; only the run's\ncollection deletes it.",
   "properties": {
     "claimed_at": {
       "description": "The claiming worker's clock (UTC).",

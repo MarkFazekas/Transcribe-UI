@@ -1,4 +1,4 @@
-"""The GPU diagnostic of a run whose engine could not start (plans/secure-gpus.md §5a "The diagnostic").
+"""The GPU diagnostic of a pod whose engine could not start (plans/secure-gpus.md §5a "The GPU report").
 
 Built in the worker's main process from the engine's `StartFailure` (stage, sanitized error, the
 engine process's frames, runtime versions) and the GPU facts the engine sent first. A start that
@@ -7,9 +7,11 @@ the parent's GPU facts and exception types, and no frames. An allow-list of fiel
 bounded to the contract's limits; never the environment, never request or response data.
 """
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from transcribe_contracts.constants import (
     DIAGNOSTIC_NAME_MAX,
@@ -25,6 +27,12 @@ from transcribe_worker.engine.sanitize import bounded, sanitized
 from transcribe_worker.pipeline.constants import IMAGE_CUDA_VARIABLE
 from transcribe_worker.pipeline.pod import HostFacts
 
+if TYPE_CHECKING:
+    from transcribe_worker.pipeline.config import WorkerConfig
+    from transcribe_worker.pipeline.ports import WorkerPorts
+
+logger = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True)
 class DiagnosticContext:
@@ -34,6 +42,21 @@ class DiagnosticContext:
     host: HostFacts
     now: Callable[[], datetime]
     secrets: tuple[str, ...]
+
+
+def secret_values(config: "WorkerConfig") -> tuple[str, ...]:
+    """Return the worker's secret values that no error text or diagnostic may show."""
+    return tuple(secret.get_secret_value() for secret in config.redacted_values)
+
+
+def diagnose(config: "WorkerConfig", ports: "WorkerPorts", failure: EngineStartError) -> GpuDiagnostic | None:
+    """Return the diagnostic of this pod's failed engine start, or None (logged) when it cannot be built."""
+    context = DiagnosticContext(config.pod_id, ports.host, ports.now, secret_values(config))
+    try:
+        return gpu_diagnostic(failure, ports.engine.gpu, context)
+    except Exception:
+        logger.exception("could not build the GPU diagnostic")
+        return None
 
 
 def gpu_diagnostic(error: EngineStartError, gpu: GpuFacts | None, context: DiagnosticContext) -> GpuDiagnostic:

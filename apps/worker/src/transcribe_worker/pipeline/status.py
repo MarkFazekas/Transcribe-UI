@@ -1,9 +1,8 @@
 """Run heartbeat: `runs/<run_id>/status.json` and the uploaded log (architecture §4).
 
-The status is published on every change and every heartbeat. A run that releases its claim
-(plans/secure-gpus.md §5a "The release") stops the heartbeat and closes the publisher instead
-of publishing a final status, so no late upload can recreate `status.json` after the release
-deleted it.
+Only the claimant publishes them, from its claim on (plans/secure-gpus.md §5a "The worker"), so
+every status says `engine_ready`: the pod claimed only after its GPU self-test passed. The
+status is published on every change and every heartbeat, and last as `finished` or `failed`.
 """
 
 import logging
@@ -44,12 +43,11 @@ class _Publisher:
         # writes over an upload stuck for longer than 60 s). Lock order: this lock, then the
         # reporter's (never the other way round).
         self._lock = threading.Lock()
-        self._closed = False
         # Set once a status with `engine_ready` is in R2 (the owner's cancel waits for it).
         self.engine_ready_published = threading.Event()
 
     def publish(self, current: Callable[[], RunStatus], lock_timeout_s: float = -1) -> None:
-        """Upload the current status and the log, unless closed.
+        """Upload the current status and the log.
 
         Args:
             current: Returns the status to upload, called once the upload may start (its
@@ -61,21 +59,12 @@ class _Publisher:
             # Only the final status waits with a limit: it is written over the stuck upload.
             logger.warning("an earlier status upload is still running; publishing over it")
         try:
-            if not self._closed:
-                self._upload(current())
+            self._upload(current())
         except Exception:
             logger.warning("could not publish the run status", exc_info=True)
         finally:
             if acquired:
                 self._lock.release()
-
-    def close(self, timeout_s: float) -> bool:
-        """Wait up to `timeout_s` for an upload in flight, then publish nothing more; False if it did not end."""
-        if not self._lock.acquire(timeout=timeout_s):
-            return False
-        self._closed = True
-        self._lock.release()
-        return True
 
     def _upload(self, status: RunStatus) -> None:
         current = status.model_copy(update={"updated_at": self._now()})
@@ -102,13 +91,11 @@ class _Heartbeat:
         self._thread = threading.Thread(target=self._beat, name="heartbeat", daemon=True)
         self._thread.start()
 
-    def stop(self, timeout_s: float) -> bool:
-        """Stop the thread and wait up to `timeout_s` for it (and its upload in flight); False if it still runs."""
+    def stop(self, timeout_s: float) -> None:
+        """Stop the thread and wait up to `timeout_s` for it (and its upload in flight)."""
         self._stop.set()
-        if self._thread is None:
-            return True
-        self._thread.join(timeout_s)
-        return not self._thread.is_alive()
+        if self._thread is not None:
+            self._thread.join(timeout_s)
 
     def _beat(self) -> None:
         while not self._stop.wait(HEARTBEAT_INTERVAL_S):
@@ -128,7 +115,7 @@ class StatusReporter:
         log_file: Path,
         now: Callable[[], datetime],
     ) -> None:
-        """Start from an initial status (state "starting")."""
+        """Start from an initial status (state "starting", `engine_ready`)."""
         self._status = status
         self._now = now
         self._lock = threading.Lock()
@@ -150,10 +137,6 @@ class StatusReporter:
     def transcribing(self, total_jobs: int) -> None:
         """Mark the run as transcribing `total_jobs` jobs."""
         self._update(state="transcribing", total_jobs=total_jobs)
-
-    def mark_engine_ready(self) -> None:
-        """Record that the engine started and passed its GPU self-test (published at once)."""
-        self._update(engine_ready=True)
 
     def job_started(self, current: JobRef) -> None:
         """Record the job being processed."""
@@ -178,16 +161,6 @@ class StatusReporter:
             lock_timeout_s=THREAD_STOP_TIMEOUT_S,
         )
 
-    def stop_for_release(self) -> bool:
-        """Stop the heartbeat, wait for its upload in flight and publish nothing more; False if they did not end in time.
-
-        Then nothing can recreate `status.json` after a release deleted it. On False the release
-        is skipped (a late upload could still land), and the non-final status stays.
-        """
-        if not self._heartbeat.stop(THREAD_STOP_TIMEOUT_S):
-            return False
-        return self._publisher.close(THREAD_STOP_TIMEOUT_S)
-
     def _update(self, *, lock_timeout_s: float = -1, **changes: object) -> None:
         with self._lock:
             merged = {**self._status.model_dump(), **changes, "updated_at": self._now()}
@@ -196,35 +169,26 @@ class StatusReporter:
         self._publisher.publish(self.snapshot, lock_timeout_s)
 
 
-def failed_status(
-    status: RunStatus,
-    error: str,
-    diagnostic: GpuDiagnostic | None,
+def start_status(
+    store: ObjectStore,
+    config: "WorkerConfig",
     now: Callable[[], datetime],
-) -> RunStatus:
-    """Return the failed status `StatusReporter.finish` would have published (a release's report carries it)."""
-    changes = {
-        "state": "failed",
-        "current": None,
-        "error": error,
-        "diagnostic": diagnostic,
-        "updated_at": now(),
-    }
-    return RunStatus.model_validate({**status.model_dump(), **changes})
+    started_at: datetime,
+) -> StatusReporter:
+    """Publish the "starting" status of a claimed run (its engine ready) and start its heartbeat.
 
-
-def start_status(store: ObjectStore, config: "WorkerConfig", now: Callable[[], datetime]) -> StatusReporter:
-    """Publish the "starting" status of a run and start its heartbeat."""
-    started_at = now()
+    `started_at` is when the worker started, before its engine and claim.
+    """
     status = RunStatus(
         run_id=config.run_id,
         pod_id=config.pod_id,
         state="starting",
         started_at=started_at,
-        updated_at=started_at,
+        updated_at=now(),
         deadline_at=started_at + timedelta(seconds=config.max_runtime_s),
         done_jobs=0,
         total_jobs=0,
+        engine_ready=True,
     )
     reporter = StatusReporter(store, status, config.work_dir / LOG_FILE_NAME, now)
     reporter.start_heartbeat()

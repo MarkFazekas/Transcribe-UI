@@ -189,10 +189,6 @@ class FailingStore:
             raise OutageError
         return self.inner.write_new(key, body, content_type)
 
-    def delete(self, key: str) -> None:
-        """Delete from the wrapped store."""
-        self.inner.delete(key)
-
 
 @pytest.fixture
 def store(monkeypatch: pytest.MonkeyPatch) -> Iterator[S3ObjectStore]:
@@ -788,7 +784,7 @@ def test_existing_results_are_kept(run_once: Callable[[], int], store: S3ObjectS
 
 
 def test_failed_upload_is_finished_from_the_backup(store: S3ObjectStore, config: WorkerConfig) -> None:
-    """Upload fails: the batch stays open; the next run uploads the backup without an engine."""
+    """Upload fails: the batch stays open; the next run uploads the backup (once its engine passed the self-test)."""
     lost, _ = put_batch(store, BATCH_A, [SPEECH_SOURCE, SPEECH_SOURCE])
     lost_key = layout.result_json_key(BATCH_A, lost, ENGLISH)
 
@@ -797,8 +793,7 @@ def test_failed_upload_is_finished_from_the_backup(store: S3ObjectStore, config:
     backed_up = config.backup_dir.joinpath(*lost_key.split("/"))
     assert (store.read(lost_key), store.read(layout.done_key(BATCH_A)), backed_up.exists()) == (None, None, True)
 
-    no_engine = {"run_id": EARLIER_RUN_ID, "engine_factory": "transcribe_worker.engine.missing:Nothing"}
-    assert run(store, config.model_copy(update=no_engine)) == EXIT_OK
+    assert run(store, config.model_copy(update={"run_id": EARLIER_RUN_ID})) == EXIT_OK
 
     restored = read_result(store, BATCH_A, lost)
     assert (restored.status, restored.run_id) == (OK, RUN_ID)
@@ -991,13 +986,13 @@ def test_engine_that_cannot_restart_stops_the_run(
     assert "did not start" in (read_status(store).error or "")
 
 
-def test_backups_are_restored_before_the_engine_starts(
+def test_backups_are_restored_only_by_a_working_engine(
     run_once: Callable[[], int],
     store: S3ObjectStore,
     config: WorkerConfig,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A backed-up result reaches R2 even when the engine cannot start for the other jobs."""
+    """A backed-up result reaches R2 only from a pod whose engine started (and so claimed the run)."""
     lost = put_batch(store, BATCH_A, [SPEECH_SOURCE])[0]
     lost_key = layout.result_json_key(BATCH_A, lost, ENGLISH)
     assert run(FailingStore(store, fail_new=lost_key), config) == EXIT_FAILED
@@ -1005,10 +1000,14 @@ def test_backups_are_restored_before_the_engine_starts(
     broken_flag = config.work_dir / "broken"
     broken_flag.touch()
     monkeypatch.setenv(engine_constants.FAKE_BROKEN_FLAG_ENV, str(broken_flag))
+    assert run(store, config.model_copy(update={"pod_id": "podbroken"})) == EXIT_FAILED
+    assert store.read(lost_key) is None
+    broken_flag.unlink()
 
-    assert run_once() == EXIT_FAILED
+    exit_code = run_once()
 
-    assert (read_result(store, BATCH_A, lost).status, summary_counts(store, BATCH_A)) == (OK, (1, 0, 0))
+    restored = read_result(store, BATCH_A, lost)
+    assert (exit_code, restored.status, summary_counts(store, BATCH_A)) == (EXIT_OK, OK, (1, 0, 0))
 
 
 def test_missing_audio_fails_but_outage_retries(

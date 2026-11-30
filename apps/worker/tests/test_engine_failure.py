@@ -1,4 +1,4 @@
-"""The engine process's start failure (plans/secure-gpus.md §5a "Where the engine's part comes from").
+"""The engine process's start failure (plans/secure-gpus.md §5a "The GPU report").
 
 `serve` runs in-process with a recording pipe end, so each test sees the `StartFailure` a failed
 start sends: its stage, its sanitized error, the child's own (bounded) frames and the runtime
@@ -241,9 +241,3 @@ def test_the_config_never_shows_the_secrets(tmp_path: Path) -> None:
     for text in shown:
         for secret in (R2_KEY_ID, R2_SECRET, POD_KEY):
             assert secret not in text
-
-
-@pytest.mark.parametrize(("raw", "expected"), [("true", True), (" TRUE ", True), ("false", False), ("", False)])
-def test_the_handoff_flag_is_read(tmp_path: Path, raw: str, *, expected: bool) -> None:
-    """`TRANSCRIBE_HANDOFF` marks a pod of a multi-queue run; anything but a yes-value is a single pod."""
-    assert child_config(tmp_path, TRANSCRIBE_HANDOFF=raw).handoff is expected

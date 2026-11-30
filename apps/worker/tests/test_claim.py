@@ -1,13 +1,13 @@
-"""The run's claim and release (plans/secure-gpus.md §5a "The worker", "The release"): moto S3, fake engine.
+"""The run's claim after the GPU self-test, and a failed pod's report (plans/secure-gpus.md §5a "The worker").
 
-The claim's answers are scripted by a store wrapper (a 412, a lost answer, an outage); two
-claimants of one run also meet over the real `S3ObjectStore`, so the `If-None-Match` mapping
-to 412 is real. The release runs in full worker runs whose fake engine fails its start.
+moto S3 and the fake engine. The claim's answers are scripted by a store wrapper (a 412, a lost
+answer, an outage); two claimants of one run also meet over the real `S3ObjectStore`, so the
+`If-None-Match` mapping to 412 is real. A pod whose fake engine fails its start writes only its
+own `failed-<pod_id>` report and log.
 """
 
 import itertools
 import logging
-import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -18,7 +18,7 @@ import pytest
 from moto import mock_aws
 
 from transcribe_contracts import claim_layout, layout, reading
-from transcribe_contracts.claims import RunClaim, RunRelease
+from transcribe_contracts.claims import PodFailure, RunClaim
 from transcribe_contracts.classes import (
     AudioObject,
     EngineInfo,
@@ -30,17 +30,17 @@ from transcribe_contracts.classes import (
     TranscribeJob,
 )
 from transcribe_contracts.constants import (
-    RELEASE_REASON_ENGINE_START,
-    RELEASE_REASON_SELF_TEST,
+    POD_FAILURE_ENGINE_START,
+    POD_FAILURE_SELF_TEST,
     STAGE_MODEL_LOAD,
     STAGE_SELF_TEST_DECODE,
+    STAGE_UNKNOWN,
 )
 from transcribe_worker.engine import constants as engine_constants
 from transcribe_worker.engine import host as engine_host
 from transcribe_worker.pipeline import constants as pipeline_constants
 from transcribe_worker.pipeline import pod
-from transcribe_worker.pipeline import status as status_module
-from transcribe_worker.pipeline.claim import claim_run, release_run
+from transcribe_worker.pipeline.claim import claim_run
 from transcribe_worker.pipeline.config import R2Settings, WorkerConfig
 from transcribe_worker.pipeline.constants import (
     ENGINE_FACTORIES,
@@ -67,8 +67,8 @@ MAX_RUNTIME_S = 7200
 JSON_TYPE = "application/json"
 ENGLISH = "en"
 FAILED = "failed"
+FINISHED = "finished"
 WRITE_NEW = "write_new"
-DELETE = "delete"
 SPEECH = b"FAKE:say Hello world."
 FAKE_SECRET = "test-secret-value"  # noqa: S105 - a fake credential for the moto bucket
 ENGINE_START_TIMEOUT_S = 60.0
@@ -77,8 +77,9 @@ CLAIM_KEY = claim_layout.run_claim_key(RUN_ID)
 STATUS_KEY = layout.run_status_key(RUN_ID)
 LOG_KEY = layout.run_log_key(RUN_ID)
 LEASE_KEY = layout.run_lease_key(RUN_ID)
-REPORT_KEY = claim_layout.released_report_key(RUN_ID, POD_ID)
-RELEASED_LOG_KEY = claim_layout.released_log_key(RUN_ID, POD_ID)
+FAILURE_KEY = claim_layout.pod_failure_key(RUN_ID, POD_ID)
+FAILURE_LOG_KEY = claim_layout.pod_failure_log_key(RUN_ID, POD_ID)
+RESULT_KEY = layout.result_json_key(BATCH_ID, ITEM_ID, ENGLISH)
 GPU_NAME = engine_constants.FAKE_GPU_NAME
 SELF_TEST_FLAG = engine_constants.FAKE_SELF_TEST_FAIL_FLAG_ENV
 # Fake secrets of a pod's environment (R2 keys, the pod key), and a failure text holding them all.
@@ -86,10 +87,8 @@ R2_KEY_ID = "r2-key-id-0123456789abcdef"
 R2_SECRET = "r2-secret-ABCDEFGHIJKLMNOP"  # noqa: S105 - a fake credential
 POD_KEY = "rpa_POD_KEY_0123456789"
 LEAKY = f"https://x.example/k?sig={R2_KEY_ID} Authorization: Bearer {POD_KEY} secret {R2_SECRET}"
-# The heartbeat interval and stop timeout of the stuck-upload test, and how long it waits for an upload.
-FAST_HEARTBEAT_S = 0.01
-SHORT_STOP_S = 0.2
-UPLOAD_WAIT_S = 5.0
+# The engine's real start, kept before a test replaces it.
+REAL_START = engine_host.EngineProcess.start
 
 
 class OutageError(ConnectionError):
@@ -114,8 +113,6 @@ class ScriptedStore:
     before_read: Callable[[], None] | None = None
     # Every read and conditional put fails (R2 unreachable).
     unreachable: bool = False
-    # Calls ("op key") that fail once, then work.
-    fail_once: set[str] = field(default_factory=set)
     # Conditional puts of these keys always fail.
     failing_new: set[str] = field(default_factory=set)
 
@@ -152,14 +149,9 @@ class ScriptedStore:
             return self._claim_put(key, body, content_type)
         return self.inner.write_new(key, body, content_type)
 
-    def delete(self, key: str) -> None:
-        """Delete from the wrapped store."""
-        self._record(DELETE, key)
-        self.inner.delete(key)
-
     def mutations(self) -> list[tuple[str, str]]:
         """Return the calls that would change the store, in order."""
-        return [call for call in self.calls if call[0] in {"write", WRITE_NEW, DELETE}]
+        return [call for call in self.calls if call[0] in {"write", WRITE_NEW}]
 
     def _claim_put(self, key: str, body: bytes, content_type: str) -> bool:
         if self.before_put is not None:
@@ -179,10 +171,6 @@ class ScriptedStore:
 
     def _record(self, operation: str, key: str) -> None:
         self.calls.append((operation, key))
-        call = f"{operation} {key}"
-        if call in self.fail_once:
-            self.fail_once.discard(call)
-            raise OutageError
 
 
 @dataclass
@@ -206,43 +194,6 @@ class FakeClock:
         self.now += seconds
 
 
-@dataclass
-class BlockingStore:
-    """ObjectStore wrapper whose writes block, once asked to, until released."""
-
-    inner: ObjectStore
-    blocking: bool = False
-    entered: threading.Event = field(default_factory=threading.Event)
-    gate: threading.Event = field(default_factory=threading.Event)
-
-    def list_keys(self, prefix: str) -> list[str]:
-        """List from the wrapped store."""
-        return self.inner.list_keys(prefix)
-
-    def read(self, key: str) -> bytes | None:
-        """Read from the wrapped store."""
-        return self.inner.read(key)
-
-    def download(self, key: str, target: Path) -> None:
-        """Download from the wrapped store."""
-        self.inner.download(key, target)
-
-    def write(self, key: str, body: bytes, content_type: str) -> None:
-        """Write, blocking first while asked to."""
-        if self.blocking:
-            self.entered.set()
-            self.gate.wait(UPLOAD_WAIT_S)
-        self.inner.write(key, body, content_type)
-
-    def write_new(self, key: str, body: bytes, content_type: str) -> bool:
-        """Put conditionally into the wrapped store."""
-        return self.inner.write_new(key, body, content_type)
-
-    def delete(self, key: str) -> None:
-        """Delete from the wrapped store."""
-        self.inner.delete(key)
-
-
 @dataclass(frozen=True)
 class Snapshot:
     """What the run left in R2."""
@@ -250,7 +201,7 @@ class Snapshot:
     keys: frozenset[str]
     claim: RunClaim | None
     status: RunStatus | None
-    release: RunRelease | None
+    failure: PodFailure | None
 
 
 @pytest.fixture
@@ -287,12 +238,6 @@ def config(tmp_path: Path) -> WorkerConfig:
         audio_cache_gb=1,
         engine_factory=ENGINE_FACTORIES["fake"],
     )
-
-
-@pytest.fixture
-def handoff(config: WorkerConfig) -> WorkerConfig:
-    """Return the configuration of a pod of a multi-queue run (`TRANSCRIBE_HANDOFF=true`)."""
-    return config.model_copy(update={"handoff": True})
 
 
 def make_clock() -> Callable[[], datetime]:
@@ -367,15 +312,15 @@ def put_claim(store: ObjectStore, pod_id: str, claimed_at: datetime = START) -> 
 
 
 def snapshot(store: ObjectStore) -> Snapshot:
-    """Return what is in R2: every key, and the claim, status and this pod's release when there."""
+    """Return what is in R2: every key, and the claim, status and this pod's failure report when there."""
     claim = store.read(CLAIM_KEY)
     status = store.read(STATUS_KEY)
-    release = store.read(REPORT_KEY)
+    failure = store.read(FAILURE_KEY)
     return Snapshot(
         keys=frozenset(store.list_keys("")),
         claim=None if claim is None else reading.read_run_claim(CLAIM_KEY, claim),
         status=None if status is None else reading.read_run_status(STATUS_KEY, status),
-        release=None if release is None else reading.read_run_release(REPORT_KEY, release),
+        failure=None if failure is None else reading.read_pod_failure(FAILURE_KEY, failure),
     )
 
 
@@ -387,20 +332,13 @@ def fail_engine(monkeypatch: pytest.MonkeyPatch, config: WorkerConfig, flag_env:
     monkeypatch.setenv(flag_env, str(flag))
 
 
-def failed_report(claim: RunClaim) -> RunRelease:
-    """Return a release report of `claim` (a self-test failure)."""
-    failed = RunStatus(
-        run_id=RUN_ID,
-        pod_id=claim.pod_id,
-        state=FAILED,
-        started_at=START,
-        updated_at=START,
-        deadline_at=START + timedelta(hours=1),
-        done_jobs=0,
-        total_jobs=1,
-        error="EngineStartError: engine did not start",
-    )
-    return RunRelease(claim=claim, reason=RELEASE_REASON_SELF_TEST, status=failed)
+def write_invalid_backup(config: WorkerConfig) -> Path:
+    """Put a backup of the job whose result JSON is invalid; return the JSON's path."""
+    backed_up = config.backup_dir.joinpath(*RESULT_KEY.split("/"))
+    backed_up.parent.mkdir(parents=True)
+    backed_up.write_bytes(b"{not json")
+    backed_up.with_suffix(".srt").write_bytes(b"")
+    return backed_up
 
 
 def test_a_claimed_run_goes_on(bucket: S3ObjectStore, config: WorkerConfig) -> None:
@@ -411,7 +349,18 @@ def test_a_claimed_run_goes_on(bucket: S3ObjectStore, config: WorkerConfig) -> N
     assert after.claim is not None
     assert after.status is not None
     assert (after.claim.pod_id, after.claim.gpu_name) == (POD_ID, GPU_NAME)
-    assert (after.status.state, after.status.engine_ready, after.status.diagnostic) == ("finished", True, None)
+    assert (after.status.state, after.status.engine_ready, after.status.diagnostic) == (FINISHED, True, None)
+
+
+def test_nothing_is_written_before_the_claim(bucket: S3ObjectStore, config: WorkerConfig) -> None:
+    """The claim is the run's first write, after the self-test; an invalid backup is removed only then."""
+    backed_up = write_invalid_backup(config)
+    store = ScriptedStore(bucket)
+
+    assert run(store, config) == EXIT_OK
+
+    assert store.mutations()[0] == (WRITE_NEW, CLAIM_KEY)
+    assert not backed_up.exists() or reading.read_job_result(RESULT_KEY, backed_up.read_bytes()).run_id == RUN_ID
 
 
 def _another_pods_claim(store: ScriptedStore, config: WorkerConfig) -> WorkerConfig:
@@ -423,8 +372,13 @@ def _malformed_pod_id(_store: ScriptedStore, config: WorkerConfig) -> WorkerConf
     return config.model_copy(update={"pod_id": "pod-1"})
 
 
-def _no_lease(store: ScriptedStore, config: WorkerConfig) -> WorkerConfig:
-    store.inner.delete(LEASE_KEY)
+def delete_lease() -> None:
+    """Delete the run's lease from the moto bucket (the run ended)."""
+    boto3.client("s3", region_name="us-east-1").delete_object(Bucket=BUCKET, Key=LEASE_KEY)
+
+
+def _no_lease(_store: ScriptedStore, config: WorkerConfig) -> WorkerConfig:
+    delete_lease()
     return config
 
 
@@ -435,7 +389,7 @@ def _unreadable_claim(store: ScriptedStore, config: WorkerConfig) -> WorkerConfi
 
 def _run_over_after_a_refusal(store: ScriptedStore, config: WorkerConfig) -> WorkerConfig:
     store.refused_puts = 1
-    store.before_put = lambda: store.inner.delete(LEASE_KEY)
+    store.before_put = delete_lease
     return config
 
 
@@ -464,15 +418,17 @@ def test_a_pod_that_may_not_work_writes_nothing(
 ) -> None:
     """Another pod's claim, a malformed pod id, an ended run, an unreadable claim, R2 down: nothing written anywhere.
 
-    The only call that could write is the claim's conditional put itself (refused or failed).
+    The only call that could write is the claim's conditional put itself (refused or failed); an
+    invalid backup stays for the run's claimant.
     """
+    backed_up = write_invalid_backup(config)
     store = ScriptedStore(bucket)
     pod_config = setup(store, config)
 
-    assert run(store, pod_config) == exit_code
+    assert run(store, pod_config, FakeClock()) == exit_code
 
     assert {call for call in store.mutations() if call != (WRITE_NEW, CLAIM_KEY)} == set()
-    assert not config.backup_dir.exists()
+    assert backed_up.read_bytes() == b"{not json"
 
 
 def test_a_lost_claim_names_the_owner(
@@ -599,219 +555,97 @@ def test_two_claimants_over_s3(bucket: S3ObjectStore, config: WorkerConfig) -> N
 @pytest.mark.parametrize(
     ("flag_env", "reason", "stage"),
     [
-        (SELF_TEST_FLAG, RELEASE_REASON_SELF_TEST, STAGE_SELF_TEST_DECODE),
-        (engine_constants.FAKE_BROKEN_FLAG_ENV, RELEASE_REASON_ENGINE_START, STAGE_MODEL_LOAD),
+        (SELF_TEST_FLAG, POD_FAILURE_SELF_TEST, STAGE_SELF_TEST_DECODE),
+        (engine_constants.FAKE_BROKEN_FLAG_ENV, POD_FAILURE_ENGINE_START, STAGE_MODEL_LOAD),
     ],
     ids=["self-test", "engine-start"],
 )
-def test_a_gpu_failure_releases_the_run(  # noqa: PLR0913, PLR0917, WPS211 -- the case's parameters
+def test_a_gpu_failure_writes_only_the_pods_report(  # noqa: PLR0913, PLR0917, WPS211 -- the case's parameters
     bucket: S3ObjectStore,
-    handoff: WorkerConfig,
+    config: WorkerConfig,
     monkeypatch: pytest.MonkeyPatch,
     flag_env: str,
     reason: str,
     stage: str,
 ) -> None:
-    """A multi-queue claimant failing on its GPU gives the run back, in order, and publishes no final status."""
-    fail_engine(monkeypatch, handoff, flag_env)
-    log_file = handoff.work_dir / LOG_FILE_NAME
-    log_file.write_text('{"message": "the log so far"}\n', encoding="utf-8")
-    finished: list[object] = []
-    monkeypatch.setattr(status_module.StatusReporter, "finish", lambda *arguments: finished.append(arguments))
+    """An engine that cannot start: its log, then its report; no claim, status, result or backup."""
+    fail_engine(monkeypatch, config, flag_env)
+    (config.work_dir / LOG_FILE_NAME).write_text('{"message": "the log so far"}\n', encoding="utf-8")
     store = ScriptedStore(bucket)
 
-    assert (run(store, handoff), finished) == (EXIT_FAILED, [])
+    assert run(store, config) == EXIT_FAILED
 
-    release = snapshot(bucket).release
-    assert release is not None
-    diagnostic = release.status.diagnostic
-    found = (release.reason, release.claim.pod_id, release.status.state, diagnostic and diagnostic.stage)
-    assert found == (reason, POD_ID, FAILED, stage)
-    assert store.mutations()[-5:] == [
-        (WRITE_NEW, REPORT_KEY),
-        (WRITE_NEW, RELEASED_LOG_KEY),
-        (DELETE, STATUS_KEY),
-        (DELETE, LOG_KEY),
-        (DELETE, CLAIM_KEY),
-    ]
+    assert store.mutations() == [(WRITE_NEW, FAILURE_LOG_KEY), (WRITE_NEW, FAILURE_KEY)]
+    after = snapshot(bucket)
+    assert after.failure is not None
+    diagnostic = after.failure.diagnostic
+    assert (after.failure.reason, diagnostic.stage, diagnostic.gpu_name) == (reason, stage, GPU_NAME)
+    assert (after.claim, after.status, config.backup_dir.exists()) == (None, None, False)
 
 
-def test_a_release_holds_the_report_and_the_log(
-    bucket: S3ObjectStore, handoff: WorkerConfig, monkeypatch: pytest.MonkeyPatch
+def test_the_report_holds_the_pods_log(
+    bucket: S3ObjectStore, config: WorkerConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The release report has the failed status with its error and diagnostic; the log is the pod's own; nothing else stays."""
-    fail_engine(monkeypatch, handoff, SELF_TEST_FLAG)
-    log_file = handoff.work_dir / LOG_FILE_NAME
+    """The report's log is the pod's local log; its error is the self-test's."""
+    fail_engine(monkeypatch, config, SELF_TEST_FLAG)
+    log_file = config.work_dir / LOG_FILE_NAME
     log_file.write_text('{"message": "the log so far"}\n', encoding="utf-8")
 
-    assert run(bucket, handoff) == EXIT_FAILED
+    assert run(bucket, config) == EXIT_FAILED
 
-    after = snapshot(bucket)
-    assert after.release is not None
-    failed = after.release.status
-    assert "engine did not start: GPU self-test failed" in (failed.error or "")
-    gpu = failed.diagnostic and failed.diagnostic.gpu_name
-    assert (gpu, bucket.read(RELEASED_LOG_KEY)) == (GPU_NAME, log_file.read_bytes())
-    assert (after.claim, after.status, LOG_KEY in after.keys) == (None, None, False)
+    failure = snapshot(bucket).failure
+    assert failure is not None
+    assert "GPU self-test failed on Fake GPU" in failure.diagnostic.error
+    assert bucket.read(FAILURE_LOG_KEY) == log_file.read_bytes()
 
 
-def test_a_stuck_heartbeat_skips_the_release(
-    bucket: S3ObjectStore, handoff: WorkerConfig, monkeypatch: pytest.MonkeyPatch
+def test_an_existing_report_is_not_overwritten(
+    bucket: S3ObjectStore, config: WorkerConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The heartbeat's upload does not end in time: no release, and the non-final status and the claim stay."""
-    fail_engine(monkeypatch, handoff, SELF_TEST_FLAG)
-    monkeypatch.setattr(status_module.StatusReporter, "stop_for_release", lambda _reporter: False)
+    """A restarted container that fails again keeps the first report and log (conditional puts)."""
+    fail_engine(monkeypatch, config, SELF_TEST_FLAG)
+    log_file = config.work_dir / LOG_FILE_NAME
+    exit_codes: list[int] = []
+    reports: list[bytes | None] = []
 
-    assert run(bucket, handoff) == EXIT_FAILED
+    for text in ("first log\n", "second log\n"):
+        log_file.write_text(text, encoding="utf-8")
+        exit_codes.append(run(bucket, config))
+        reports.append(bucket.read(FAILURE_KEY))
 
-    after = snapshot(bucket)
-    assert after.status is not None
-    assert (after.status.state, after.claim is not None, after.release) == ("transcribing", True, None)
-
-
-def test_a_stuck_upload_stops_the_release_in_time(bucket: S3ObjectStore, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`stop_for_release` waits only `THREAD_STOP_TIMEOUT_S` for a heartbeat upload in flight, then gives up."""
-    monkeypatch.setattr(status_module, "HEARTBEAT_INTERVAL_S", FAST_HEARTBEAT_S)
-    monkeypatch.setattr(status_module, "THREAD_STOP_TIMEOUT_S", SHORT_STOP_S)
-    blocking = BlockingStore(bucket)
-    initial = failed_report(put_claim(bucket, POD_ID)).status.model_copy(update={"state": "starting", "error": None})
-    reporter = status_module.StatusReporter(blocking, initial, Path("missing.log"), make_clock())
-    reporter.start_heartbeat()
-    blocking.blocking = True
-    assert blocking.entered.wait(UPLOAD_WAIT_S), "the heartbeat did not upload"
-
-    stopped = reporter.stop_for_release()
-
-    blocking.gate.set()
-    assert stopped is False
+    assert (exit_codes, bucket.read(FAILURE_LOG_KEY)) == ([EXIT_FAILED, EXIT_FAILED], b"first log\n")
+    assert reports[0] == reports[1]
 
 
-@pytest.mark.parametrize("step", ["write_new report", "write_new log", "delete status", "delete log", "delete claim"])
-def test_a_release_cut_short_continues(bucket: S3ObjectStore, tmp_path: Path, step: str) -> None:
-    """A release cut short at any step is continued by the next attempt; nothing is left behind."""
-    claim = put_claim(bucket, POD_ID)
-    bucket.write(STATUS_KEY, b"{}", JSON_TYPE)
-    bucket.write(LOG_KEY, b"log", "text/plain")
-    operation, name = step.split(" ")
-    deleted = {"status": STATUS_KEY, "log": LOG_KEY, "claim": CLAIM_KEY}
-    written = {"report": REPORT_KEY, "log": RELEASED_LOG_KEY}
-    failing = written[name] if operation == WRITE_NEW else deleted[name]
-    sleeps: list[float] = []
-    log_file = tmp_path / LOG_FILE_NAME
-    log_file.write_text("log", encoding="utf-8")
-
-    released = release_run(
-        ScriptedStore(bucket, fail_once={f"{operation} {failing}"}), failed_report(claim), log_file, sleeps.append
-    )
-
-    left = snapshot(bucket).keys & {STATUS_KEY, LOG_KEY, CLAIM_KEY, REPORT_KEY, RELEASED_LOG_KEY}
-    assert (released, len(sleeps), left) == (True, 1, frozenset((REPORT_KEY, RELEASED_LOG_KEY)))
-
-
-def test_an_existing_release_is_not_overwritten(bucket: S3ObjectStore, tmp_path: Path) -> None:
-    """The report and log are conditional puts: a release run again never overwrites them; another pod's claim stays."""
-    claim = put_claim(bucket, POD_ID)
-    bucket.write(REPORT_KEY, failed_report(claim).model_dump_json().encode(), JSON_TYPE)
-    bucket.write(RELEASED_LOG_KEY, b"first log", "text/plain")
-    log_file = tmp_path / LOG_FILE_NAME
-    log_file.write_text("second log", encoding="utf-8")
-    put_claim(bucket, OTHER_POD)
-    later = failed_report(claim.model_copy(update={"claimed_at": START + timedelta(minutes=1)}))
-
-    assert release_run(bucket, later, log_file, lambda _seconds: None)
-
-    after = snapshot(bucket)
-    assert (after.release, bucket.read(RELEASED_LOG_KEY)) == (failed_report(claim), b"first log")
-    assert after.claim is not None
-    assert after.claim.pod_id == OTHER_POD
-
-
-def test_a_release_that_keeps_failing_gives_up(bucket: S3ObjectStore, tmp_path: Path) -> None:
-    """Every attempt fails: `release_run` returns False after `RELEASE_ATTEMPTS`, and the claim stays."""
-    claim = put_claim(bucket, POD_ID)
-    store = ScriptedStore(bucket, failing_new={REPORT_KEY})
-    sleeps: list[float] = []
-
-    released = release_run(store, failed_report(claim), tmp_path / LOG_FILE_NAME, sleeps.append)
-
-    attempts = store.calls.count((WRITE_NEW, REPORT_KEY))
-    assert (released, attempts, sleeps) == (
-        False,
-        pipeline_constants.RELEASE_ATTEMPTS,
-        [pipeline_constants.RELEASE_RETRY_S for _ in range(pipeline_constants.RELEASE_ATTEMPTS - 1)],
-    )
-    assert bucket.read(CLAIM_KEY) == claim.model_dump_json().encode()
-
-
-def _raise_in_release(*_arguments: object) -> bool:
-    msg = "release broke"
-    raise RuntimeError(msg)
-
-
-@pytest.mark.parametrize(
-    ("raises", "line"),
-    [
-        (False, f"the release of run {RUN_ID} did not complete; the desktop releases the run"),
-        (True, f"the release of run {RUN_ID} failed; the desktop releases the run"),
-    ],
-    ids=["gives-up", "raises"],
-)
-def test_a_failed_release_is_logged_and_the_run_ends(  # noqa: PLR0913, WPS211 -- the case's parameters
-    bucket: S3ObjectStore,
-    handoff: WorkerConfig,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-    *,
-    raises: bool,
-    line: str,
+def test_a_report_that_cannot_be_written_is_logged(
+    bucket: S3ObjectStore, config: WorkerConfig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A release that gives up or raises is logged; the run still ends (exit 1) and the claim stays for the desktop."""
-    fail_engine(monkeypatch, handoff, SELF_TEST_FLAG)
-    if raises:
-        monkeypatch.setattr("transcribe_worker.pipeline.ending.release_run", _raise_in_release)
+    """R2 refuses the report: logged, and the pod still ends (exit 1) without writing anything else."""
+    fail_engine(monkeypatch, config, SELF_TEST_FLAG)
+    store = ScriptedStore(bucket, failing_new={FAILURE_KEY})
 
     with caplog.at_level(logging.INFO):
-        assert run(ScriptedStore(bucket, failing_new={REPORT_KEY}), handoff) == EXIT_FAILED
+        assert run(store, config) == EXIT_FAILED
 
-    assert line in [record.getMessage() for record in caplog.records]
-    assert (bucket.read(CLAIM_KEY) is not None, bucket.read(REPORT_KEY)) == (True, None)
-
-
-# A case's setup: it prepares the bucket and returns the store and configuration the run uses.
-type KeptSetup = Callable[[S3ObjectStore, WorkerConfig, pytest.MonkeyPatch], tuple[ObjectStore, WorkerConfig]]
+    assert f"could not write the report of failed pod {POD_ID}" in caplog.text
+    assert snapshot(bucket).keys & {CLAIM_KEY, STATUS_KEY, FAILURE_KEY} == frozenset()
 
 
-def _single_pod_self_test(
+def test_another_pod_claims_after_a_failed_one(
     bucket: S3ObjectStore, config: WorkerConfig, monkeypatch: pytest.MonkeyPatch
-) -> tuple[ObjectStore, WorkerConfig]:
+) -> None:
+    """A queued pod whose self-test fails leaves the run to the next one, which claims it and finishes it."""
     fail_engine(monkeypatch, config, SELF_TEST_FLAG)
-    return bucket, config
+    assert run(bucket, config) == EXIT_FAILED
+    monkeypatch.delenv(SELF_TEST_FLAG)
+    other = config.model_copy(update={"pod_id": OTHER_POD})
 
+    assert run(bucket, other) == EXIT_OK
 
-def _unreadable_lease(
-    bucket: S3ObjectStore, config: WorkerConfig, _monkeypatch: pytest.MonkeyPatch
-) -> tuple[ObjectStore, WorkerConfig]:
-    bucket.write(LEASE_KEY, b"{not json", JSON_TYPE)
-    return bucket, config.model_copy(update={"handoff": True})
-
-
-def _failed_restore(
-    bucket: S3ObjectStore, config: WorkerConfig, _monkeypatch: pytest.MonkeyPatch
-) -> tuple[ObjectStore, WorkerConfig]:
-    result_key = layout.result_json_key(BATCH_ID, ITEM_ID, ENGLISH)
-    backed_up = config.backup_dir.joinpath(*result_key.split("/"))
-    backed_up.parent.mkdir(parents=True)
-    backed_up.write_bytes(_job_result().model_dump_json().encode())
-    backed_up.with_suffix(".srt").write_bytes(b"")
-    return ScriptedStore(bucket, failing_new={result_key}), config.model_copy(update={"handoff": True})
-
-
-def _settled_then_failed(
-    bucket: S3ObjectStore, config: WorkerConfig, monkeypatch: pytest.MonkeyPatch
-) -> tuple[ObjectStore, WorkerConfig]:
-    monkeypatch.setenv(SELF_TEST_FLAG, str(config.work_dir / "gpu-broken"))
-    put_batch(bucket, (b"FAKE:gpufail", SPEECH))
-    return bucket, config.model_copy(update={"handoff": True})
+    after = snapshot(bucket)
+    assert after.claim is not None
+    assert after.status is not None
+    assert (after.claim.pod_id, after.status.state, after.failure is not None) == (OTHER_POD, FINISHED, True)
 
 
 def _job_result() -> JobResult:
@@ -832,62 +666,81 @@ def _job_result() -> JobResult:
     )
 
 
+def test_a_restored_only_run_waits_for_the_self_test(
+    bucket: S3ObjectStore, config: WorkerConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run with only a backup to restore still starts the engine: a failed self-test restores nothing."""
+    backed_up = config.backup_dir.joinpath(*RESULT_KEY.split("/"))
+    backed_up.parent.mkdir(parents=True)
+    backed_up.write_bytes(_job_result().model_dump_json().encode())
+    backed_up.with_suffix(".srt").write_bytes(b"")
+    fail_engine(monkeypatch, config, SELF_TEST_FLAG)
+
+    assert run(bucket, config) == EXIT_FAILED
+    assert (bucket.read(RESULT_KEY), bucket.read(CLAIM_KEY)) == (None, None)
+    monkeypatch.delenv(SELF_TEST_FLAG)
+
+    assert run(bucket, config) == EXIT_OK
+    assert bucket.read(RESULT_KEY) == backed_up.read_bytes()
+
+
+# A case's setup: it prepares the bucket and returns the store the run uses.
+type FailedSetup = Callable[[S3ObjectStore, WorkerConfig, pytest.MonkeyPatch], ObjectStore]
+
+
+def _unreadable_lease(bucket: S3ObjectStore, _config: WorkerConfig, _monkeypatch: pytest.MonkeyPatch) -> ObjectStore:
+    bucket.write(LEASE_KEY, b"{not json", JSON_TYPE)
+    return bucket
+
+
+def _failed_restore(bucket: S3ObjectStore, config: WorkerConfig, _monkeypatch: pytest.MonkeyPatch) -> ObjectStore:
+    backed_up = config.backup_dir.joinpath(*RESULT_KEY.split("/"))
+    backed_up.parent.mkdir(parents=True)
+    backed_up.write_bytes(_job_result().model_dump_json().encode())
+    backed_up.with_suffix(".srt").write_bytes(b"")
+    return ScriptedStore(bucket, failing_new={RESULT_KEY})
+
+
+def _gpu_fault_after_the_claim(
+    bucket: S3ObjectStore, config: WorkerConfig, monkeypatch: pytest.MonkeyPatch
+) -> ObjectStore:
+    monkeypatch.setenv(SELF_TEST_FLAG, str(config.work_dir / "gpu-broken"))
+    put_batch(bucket, (b"FAKE:gpufail", SPEECH))
+    return bucket
+
+
 @pytest.mark.parametrize(
-    ("setup", "ready", "stage", "error"),
+    ("setup", "stage", "error"),
     [
-        (_single_pod_self_test, False, STAGE_SELF_TEST_DECODE, "GPU self-test failed on Fake GPU"),
-        (_unreadable_lease, False, None, "lease"),
-        (_failed_restore, False, None, "left for the next run"),
-        (_settled_then_failed, True, STAGE_SELF_TEST_DECODE, "GPU self-test failed on Fake GPU"),
+        (_unreadable_lease, None, "lease"),
+        (_failed_restore, None, "left for the next run"),
+        (_gpu_fault_after_the_claim, STAGE_SELF_TEST_DECODE, "GPU self-test failed on Fake GPU"),
     ],
-    ids=["single-pod", "unreadable-lease", "failed-restore", "after-engine-ready"],
+    ids=["unreadable-lease", "failed-restore", "gpu-fault-after-the-claim"],
 )
-def test_the_claim_is_kept(  # noqa: PLR0913, WPS211 -- the case's parameters
+def test_a_claimed_run_fails_with_its_status(  # noqa: PLR0913, WPS211 -- the case's parameters
     bucket: S3ObjectStore,
     config: WorkerConfig,
     monkeypatch: pytest.MonkeyPatch,
-    setup: KeptSetup,
+    setup: FailedSetup,
     *,
-    ready: bool,
     stage: str | None,
     error: str,
 ) -> None:
-    """A single pod's GPU failure, a run-wide failure, a GPU fault after `engine_ready`: the final failed status, the claim kept.
+    """A run-wide failure, or an engine that cannot start again after the claim: the final failed status, no report.
 
-    The diagnostic comes with an engine that could not start, in a single-pod run and after a
-    restart alike; nothing is released.
+    The diagnostic comes with an engine that could not start again.
     """
-    store, pod_config = setup(bucket, config, monkeypatch)
+    store = setup(bucket, config, monkeypatch)
 
-    assert run(store, pod_config) == EXIT_FAILED
+    assert run(store, config) == EXIT_FAILED
 
     after = snapshot(bucket)
     assert after.status is not None
     diagnostic = after.status.diagnostic
-    found = (after.status.state, after.status.engine_ready, diagnostic and diagnostic.stage, after.release)
-    assert (found, after.claim is not None) == ((FAILED, ready, stage, None), True)
+    found = (after.status.state, after.status.engine_ready, diagnostic and diagnostic.stage, after.failure)
+    assert (found, after.claim is not None) == ((FAILED, True, stage, None), True)
     assert error in (after.status.error or "")
-
-
-def test_earlier_releases_are_logged_in_claim_order(
-    bucket: S3ObjectStore, config: WorkerConfig, caplog: pytest.LogCaptureFixture
-) -> None:
-    """The next claimant logs one line per earlier release, in claim order; an unreadable report is skipped."""
-    for pod_id, minutes in (("podlater", 5), ("podearly", 1)):
-        claimed_at = START + timedelta(minutes=minutes)
-        earlier = RunClaim(run_id=RUN_ID, pod_id=pod_id, gpu="unknown", claimed_at=claimed_at)
-        key = claim_layout.released_report_key(RUN_ID, pod_id)
-        bucket.write(key, failed_report(earlier).model_dump_json().encode(), JSON_TYPE)
-    bucket.write(claim_layout.released_report_key(RUN_ID, "podbroken"), b"{}", JSON_TYPE)
-
-    with caplog.at_level(logging.INFO):
-        assert run(bucket, config) == EXIT_OK
-
-    lines = [record.getMessage() for record in caplog.records if " was released by pod " in record.getMessage()]
-    assert lines == [
-        f"run {RUN_ID} was released by pod podearly on an unknown GPU: self_test",
-        f"run {RUN_ID} was released by pod podlater on an unknown GPU: self_test",
-    ]
 
 
 def _leaky_start(_engine: engine_host.EngineProcess) -> None:
@@ -895,10 +748,21 @@ def _leaky_start(_engine: engine_host.EngineProcess) -> None:
     raise engine_host.EngineStartError(msg)
 
 
-def test_the_failed_status_hides_the_secrets(
-    bucket: S3ObjectStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def _leaky_restart(engine: engine_host.EngineProcess) -> None:
+    """Start the engine the first time (its GPU facts then known); fail every restart with a text naming every secret."""
+    if engine.gpu is not None:
+        _leaky_start(engine)
+    REAL_START(engine)
+
+
+@pytest.mark.parametrize("claimed", [False, True], ids=["before-the-claim", "after-the-claim"])
+def test_a_failed_start_hides_the_secrets(
+    bucket: S3ObjectStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, claimed: bool
 ) -> None:
-    """With the real child configuration, an engine failure naming every secret leaves none in the status or diagnostic."""
+    """With the real child configuration, an engine failure naming every secret leaves none in R2.
+
+    Before the claim it is the pod's report; after it (a restart), the run's failed status.
+    """
     env = {
         "TRANSCRIBE_RUN_ID": RUN_ID,
         "RUNPOD_POD_ID": POD_ID,
@@ -910,11 +774,17 @@ def test_the_failed_status_hides_the_secrets(
         "TRANSCRIBE_WORK_DIR": str(tmp_path / "work"),
         "TRANSCRIBE_BACKUP_DIR": str(tmp_path / "backups"),
         "TRANSCRIBE_ENGINE": "fake",
+        # Not on Runpod: the owner's cancel stays off.
+        "RUNPOD_API_BASE_URL": "http://127.0.0.1:9",
     }
-    monkeypatch.setattr(engine_host.EngineProcess, "start", _leaky_start)
+    if claimed:
+        put_batch(bucket, (b"FAKE:crash", SPEECH))
+    leaky = _leaky_restart if claimed else _leaky_start
+    monkeypatch.setattr(engine_host.EngineProcess, "start", leaky)
 
     assert run(bucket, WorkerConfig.from_env(env, START)) == EXIT_FAILED
 
-    shown = (bucket.read(STATUS_KEY) or b"").decode()
+    key = STATUS_KEY if claimed else FAILURE_KEY
+    shown = (bucket.read(key) or b"").decode()
     assert [secret for secret in (R2_KEY_ID, R2_SECRET, POD_KEY, "sig=") if secret in shown] == []
-    assert '"stage":"unknown"' in shown
+    assert f'"stage":"{STAGE_UNKNOWN}"' in shown

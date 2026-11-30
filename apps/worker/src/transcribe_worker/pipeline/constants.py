@@ -25,11 +25,6 @@ ENV_WORK_DIR: Final = "TRANSCRIBE_WORK_DIR"
 ENV_AUDIO_CACHE_GB: Final = "TRANSCRIBE_AUDIO_CACHE_GB"
 # Environment variable: engine to load ("whisperx"; "fake" for the image smoke test).
 ENV_ENGINE: Final = "TRANSCRIBE_ENGINE"
-# Environment variable: "true" in every pod of a run queued on several GPUs (a multi-queue run).
-# Its claimant releases the run on an engine start or self-test failure, and cancels the run's
-# other queued pods once it is ready (plans/secure-gpus.md, "Queue on every checked GPU").
-ENV_HANDOFF: Final = "TRANSCRIBE_HANDOFF"
-
 # Environment variable: the pod's data center (`dc` in the pricing summary).
 ENV_DATA_CENTER: Final = "RUNPOD_DC_ID"
 # Environment variable: the base image's CUDA version (logged, and in a GPU diagnostic).
@@ -136,6 +131,7 @@ EXIT_OK: Final = 0
 EXIT_FAILED: Final = 1
 # Exit code of a pod whose run is claimed by another pod or already over; it wrote nothing, and
 # the entry terminates the pod at once, also in test mode (the entry's `CLAIM_LOST_EXIT_CODE`).
+# A pod whose engine could not start exits EXIT_FAILED instead, after its `failed-<pod_id>` report.
 EXIT_CLAIM_LOST: Final = CLAIM_LOST_EXIT_CODE
 
 # Seconds from the first claim attempt after which no new attempt starts (a worker that could not
@@ -147,12 +143,6 @@ CLAIM_BUDGET_S: Final = 300.0
 CLAIM_RETRY_INITIAL_S: Final = 2.0
 # Longest wait between two claim attempts.
 CLAIM_RETRY_MAX_S: Final = 30.0
-# Attempts of the worker's release (each step is idempotent, so an attempt continues the last).
-# A count, not a time budget: each R2 call within an attempt retries on its own
-# (S3_TOTAL_ATTEMPTS, S3_*_TIMEOUT_S), and the pod's runtime deadline bounds the whole release.
-RELEASE_ATTEMPTS: Final = 3
-# Wait between two release attempts.
-RELEASE_RETRY_S: Final = 5.0
 # What the logs call a GPU whose name is not known.
 UNKNOWN_GPU_TEXT: Final = "an unknown GPU"
 

@@ -1,0 +1,213 @@
+{
+  "$defs": {
+    "DiagnosticFrame": {
+      "description": "One frame of a traceback summary: where it ran, never its locals or arguments.",
+      "properties": {
+        "filename": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Filename",
+          "type": "string"
+        },
+        "function": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "line": {
+          "minimum": 0,
+          "title": "Line",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "filename",
+        "line",
+        "function"
+      ],
+      "title": "DiagnosticFrame",
+      "type": "object"
+    },
+    "GpuDiagnostic": {
+      "description": "What the worker knew when its engine could not start on the GPU; an allow-list, each None when unknown.\n\nWritten into a failed pod's report (`PodFailure`) on a model load or GPU self-test\nfailure before the claim, or into a claimant's failed `RunStatus` when its engine cannot\nstart again later; the desktop renders it as the user's GPU report. Every field is bounded,\nso an object read from R2 cannot bloat what the desktop keeps.",
+      "properties": {
+        "at": {
+          "description": "When the worker built the diagnostic.",
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "compute_capability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShortText"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "contracts_version": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShortText"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The worker's contracts schema version."
+        },
+        "cuda_driver": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShortText"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Newest CUDA version the driver supports."
+        },
+        "driver": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShortText"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "error": {
+          "description": "The sanitized error text.",
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Error",
+          "type": "string"
+        },
+        "exceptions": {
+          "default": [],
+          "description": "Exception types, the error first, then its causes.",
+          "items": {
+            "$ref": "#/$defs/ShortText"
+          },
+          "maxItems": 5,
+          "title": "Exceptions",
+          "type": "array"
+        },
+        "frames": {
+          "default": [],
+          "description": "The last frames of the error's traceback, innermost last.",
+          "items": {
+            "$ref": "#/$defs/DiagnosticFrame"
+          },
+          "maxItems": 10,
+          "title": "Frames",
+          "type": "array"
+        },
+        "gpu_name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShortText"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The NVML device name."
+        },
+        "image_cuda": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShortText"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The base image's CUDA_VERSION."
+        },
+        "pod_id": {
+          "$ref": "#/$defs/ShortText"
+        },
+        "runtime": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ShortText"
+          },
+          "description": "Versions of the engine's stack (torch, its CUDA build, cuDNN, CTranslate2), when read.",
+          "maxProperties": 16,
+          "propertyNames": {
+            "$ref": "#/$defs/ShortText"
+          },
+          "title": "Runtime",
+          "type": "object"
+        },
+        "stage": {
+          "$ref": "#/$defs/OpenName",
+          "description": "An open set: `model_load`, `self_test_decode`, `self_test_torch`, or `unknown` (the start timed out or the engine died without saying where)."
+        }
+      },
+      "required": [
+        "pod_id",
+        "at",
+        "stage",
+        "error"
+      ],
+      "title": "GpuDiagnostic",
+      "type": "object"
+    },
+    "OpenName": {
+      "pattern": "^[a-z][a-z_]{0,31}$",
+      "type": "string"
+    },
+    "PodId": {
+      "pattern": "^[A-Za-z0-9]{1,64}$",
+      "type": "string"
+    },
+    "SchemaVersion": {
+      "type": "string"
+    },
+    "ShortText": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "Ulid": {
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+      "type": "string"
+    }
+  },
+  "description": "Report `runs/<run_id>/failed-<pod_id>.json`: a pod whose engine could not start on its GPU.\n\nWritten once with `If-None-Match: *` by that pod, before any claim (a pod claims only after\nits GPU self-test passed), next to its log `failed-<pod_id>.log`; the pod then ends, and the\nrun's other queued pods may still claim the run. `diagnostic` is the sanitized GPU report.",
+  "properties": {
+    "diagnostic": {
+      "$ref": "#/$defs/GpuDiagnostic"
+    },
+    "pod_id": {
+      "$ref": "#/$defs/PodId"
+    },
+    "reason": {
+      "$ref": "#/$defs/OpenName",
+      "description": "An open set: `self_test` or `engine_start`; a reader shows an unknown one generically."
+    },
+    "run_id": {
+      "$ref": "#/$defs/Ulid"
+    },
+    "schema_version": {
+      "$ref": "#/$defs/SchemaVersion",
+      "default": "1.3"
+    }
+  },
+  "required": [
+    "run_id",
+    "pod_id",
+    "reason",
+    "diagnostic"
+  ],
+  "title": "PodFailure",
+  "type": "object"
+}

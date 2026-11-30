@@ -1,7 +1,7 @@
 """Pydantic models of the JSON objects stored in R2 (architecture §4) and of pod names (§3.7).
 
-A run's claim and releases are in `claims`, the GPU diagnostic in `diagnostic`, the base
-model and shared field types in `base`.
+A run's claim and a failed pod's report are in `claims`, the GPU diagnostic in `diagnostic`, the
+base model and shared field types in `base`.
 
 Compatibility rule: a minor schema version may only add optional fields and new values of
 open sets (such as language codes). Readers therefore ignore unknown fields and accept any
@@ -300,11 +300,14 @@ class RunStatus(ContractModel):
     error: NonEmptyText | None = None
     engine_ready: bool = Field(
         default=False,
-        description="The engine started and passed its GPU self-test on this pod (1.3); false from an older worker.",
+        description=(
+            "The engine started and passed its GPU self-test on this pod (1.3); a claiming worker claims (and so "
+            "writes a status) only after it; false from an older worker."
+        ),
     )
     diagnostic: GpuDiagnostic | None = Field(
         default=None,
-        description="Why the engine could not start on the GPU (1.3); only in a failed status.",
+        description="Why the engine could not start again on the GPU (1.3); only in a failed status.",
     )
 
     @property
