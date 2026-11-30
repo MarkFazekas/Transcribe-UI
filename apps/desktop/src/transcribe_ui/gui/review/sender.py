@@ -156,8 +156,10 @@ class SerialSender:
         if self._running is None:
             released = self._released
             self._released = []
-            for then in released:
-                then()
+            # Each runs, in order, also when one before it raises (the exit stack runs the rest).
+            with ExitStack() as running:
+                for then in reversed(released):
+                    running.callback(then)
 
     def _follow(self, queued: _Queued, event: ProgressEvent | None) -> None:
         """Pass a progress event of the running review on (None: its call left the queue)."""

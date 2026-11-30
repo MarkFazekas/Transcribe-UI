@@ -190,23 +190,31 @@ def _failing(_response: Response) -> None:
     raise _HandlerFailedError
 
 
+def _fail_release() -> None:
+    """Run after the job's release by failing."""
+    raise _HandlerFailedError
+
+
 def test_a_failing_handler_does_not_stall_the_queue() -> None:
-    """The handler of an answer raises: the next call is still sent, and a save waiting for the job runs after it."""
+    """An answer's handler raises: the next call is still sent; of the saves waiting for the job, one fails, the rest run."""
     sender, executor, answers = _sender()
-    released: list[bool] = []
+    released: list[int] = []
     sender.send_action(RESOLVE, _failing)
     sender.send_action(FIRST, answers)
-    sender.after_release(BATCH_ID, lambda: released.append(True))
+    sender.after_release(BATCH_ID, lambda: released.append(1))
+    sender.after_release(BATCH_ID, _fail_release)
+    sender.after_release(BATCH_ID, lambda: released.append(3))
     with pytest.raises(_HandlerFailedError):
         executor.calls[0].answer(cancelled_response(RESOLVE))
     sent = [call.request for call in executor.calls]
-    executor.calls[1].answer(cancelled_response(FIRST))
-    assert (sent, released) == ([RESOLVE, FIRST], [True])
+    with pytest.raises(_HandlerFailedError):
+        executor.calls[1].answer(cancelled_response(FIRST))
+    assert (sent, released) == ([RESOLVE, FIRST], [1, 3])
 
 
-@pytest.mark.parametrize("request_sent", [REVIEW, RESOLVE, EXCLUDE])
+@pytest.mark.parametrize("request_sent", [REVIEW, RESOLVE, EXCLUDE, FIRST])
 def test_every_request_of_the_job_holds_it(request_sent: Request) -> None:
-    """Each kind of request the page sends holds its job: a save waits until it answered."""
+    """Each kind of request the page sends holds its job (any request naming it): a save waits until it answered."""
     sender, executor, answers = _sender()
     released: list[bool] = []
     if isinstance(request_sent, ReviewBatchRequest):
@@ -215,5 +223,6 @@ def test_every_request_of_the_job_holds_it(request_sent: Request) -> None:
         sender.send_action(request_sent, answers)
     sender.after_release(BATCH_ID, lambda: released.append(True))
     waiting = list(released)
-    executor.calls[0].answer(cancelled_response(request_sent))
+    sent = executor.calls.pop()
+    sent.answer(cancelled_response(request_sent))
     assert (waiting, released) == ([], [True])
