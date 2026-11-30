@@ -72,7 +72,8 @@ class ReadOnlyKeyCheck:
         # Hash of the key asked about.
         self._asked: str | None = None
         self._on_keep: Proceed | None = None
-        # The keys Runpod rejected at their probe, as hashes (with a salt of their own).
+        # The keys Runpod rejected at their probe, as hashes (with a salt of their own). Kept while
+        # the window lives: a probed key is cleared and never probed again, so every store of it warns.
         self._rejected = KeyHashes()
 
     def before_store(self, key: SecretStr | None, save: Proceed) -> bool:

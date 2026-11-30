@@ -832,13 +832,13 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     lists the jobs with `known` false (files, audio length, state) in a table view over a Qt
     model (`others_table.py`; nothing is built per row, and a new list keeps the selected job
     selected). One Download (or a double-click on a row) acts on the selected job; it is
-    disabled with a hint while no job is selected or the selected one is being adopted. It sends `adopt_cloud_batch` (exclusive per job), whose confirmation
-    the generic dialog shows without its details table. Once adopted, the jobs reload
-    (`batches_changed`), its download dialog opens (`open_download`), the Cloud page checks
-    the cloud (`check_now`) and the list loads again; until a list succeeds, the adopted job's
-    row counts as adopting (its Download stays disabled, so a second click cannot hit
-    `batch_exists`). An error opens the error dialog (Retry re-sends) and also reloads the
-    list.
+    disabled with a hint while no job is selected or the selected one is being adopted. It sends
+    `adopt_cloud_batch` (exclusive per job), whose confirmation the generic dialog shows without
+    its details table. Once adopted, the jobs reload (`batches_changed`), its download dialog
+    opens (`open_download`), the Cloud page checks the cloud (`check_now`) and the list loads
+    again; until a list succeeds, the adopted job's row counts as adopting (its Download stays
+    disabled, so a second click cannot hit `batch_exists`). An error opens the error dialog
+    (Retry re-sends) and also reloads the list.
   - The first opening loads `get_settings` and `get_batch` side by side and, once both
     answered, pre-fills the choices from the placement defaults (strategy, output folder,
     folder count, overwrite), with `mirror` for an adopted job (`BatchSummary.adopted`; its

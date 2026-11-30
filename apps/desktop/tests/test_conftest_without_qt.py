@@ -22,18 +22,25 @@ BLOCKED = ("PySide6", "shiboken6", "pytestqt")
 # The release workflow, whose media test step runs desktop test modules without Qt.
 RELEASE_WORKFLOW = TESTS_DIR.parents[2] / ".github" / "workflows" / "release-desktop.yml"
 # What marks a pytest command line of the workflow that runs without Qt.
-WITHOUT_QT = "pytest -p no:pytest-qt"
+WITHOUT_QT = "no:pytest-qt"
+# A shell line continuation: a backslash ending a line, then the next line's indent.
+CONTINUATION = re.compile(r"\\\n\s*")
 # A desktop test module such a command line names.
 DESKTOP_TEST_MODULE = re.compile(r"apps/desktop/tests/(test_\w+)\.py")
 
 
 def release_modules() -> list[str]:
-    """Return what the workflow's Qt-free pytest runs import: `conftest` and the test modules they name."""
-    lines = RELEASE_WORKFLOW.read_text(encoding="utf-8").splitlines()
-    commands = [line for line in lines if WITHOUT_QT in line]
-    named = [module for command in commands for module in DESKTOP_TEST_MODULE.findall(command)]
-    assert named, "the release workflow runs no desktop test module without Qt"
-    return ["conftest", *named]
+    """Return what the workflow's Qt-free pytest runs import: `conftest` and the test modules they name.
+
+    A command continued over several lines (a backslash at a line's end) is read as one line; each
+    command that runs without Qt must name a desktop test module.
+    """
+    joined = CONTINUATION.sub(" ", RELEASE_WORKFLOW.read_text(encoding="utf-8"))
+    commands = [line for line in joined.splitlines() if WITHOUT_QT in line]
+    named = {command: DESKTOP_TEST_MODULE.findall(command) for command in commands}
+    assert named, "the release workflow runs no pytest without Qt"
+    assert [command for command, modules in named.items() if not modules] == []
+    return ["conftest", *(module for modules in named.values() for module in modules)]
 
 
 def test_the_release_tests_import_no_qt() -> None:
