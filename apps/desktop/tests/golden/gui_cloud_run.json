@@ -12,8 +12,10 @@
     "action": "launch_worker",
     "wait_s": 7200,
     "test_mode": false,
-    "gpu_types": [],
-    "remember": false,
+    "gpu_types": [
+      "NVIDIA RTX A4500"
+    ],
+    "remember": true,
     "confirm_fingerprint": "c456b6552b76ad3713c6360583d700568e72cc45106713ca7c3b67fe0ee33b21",
     "confirm_gpu_cost": null
   },

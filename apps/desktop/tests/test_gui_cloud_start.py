@@ -14,6 +14,7 @@ from support.launch import write_foreign
 from transcribe_ui.api.classes import ErrorBody, ErrorResponse
 
 PLAN = "plan_launch"
+RECENT = "get_recent_gpus"
 LAUNCH = "launch_worker"
 LIST = "list_runs"
 # Another computer's second job, written while a Start is in flight.
@@ -37,6 +38,7 @@ def _start(area: CloudArea, manual: ManualExecutor) -> None:
     """Open the dialog, let it plan, press Start (the launch is held)."""
     start = area.models.start
     start.show_dialog()
+    manual.answer(RECENT)
     manual.answer(PLAN)
     start.start()
 
@@ -46,13 +48,13 @@ def _down(action: str) -> ErrorResponse:
 
 
 def test_answers_after_the_dialog_closed(world: CloudWorld) -> None:
-    """A plan answered after Close shows nothing; a launch answered after Close still reaches the runs."""
+    """The GPUs answered after Close plan nothing; a launch answered after Close still reaches the runs."""
     area, manual = _manual(world)
     start = area.models.start
     start.show_dialog()
     start.close()
-    manual.answer(PLAN)
-    assert (start.phase, start.form.view) == ("closed", None)
+    manual.answer(RECENT)
+    assert (start.phase, start.form.view, manual.pending(PLAN)) == ("closed", None, [])
     _close_while_starting(area, manual)
 
 
@@ -86,6 +88,7 @@ def test_a_reopened_dialog_waits_for_the_earlier_start(world: CloudWorld) -> Non
     _start(area, manual)
     start.close()
     start.show_dialog()
+    manual.answer(RECENT)
     manual.answer(PLAN)
     assert (start.phase, start.can_start, start.notice) == ("ready", False, "Your earlier Start is still being sent.")
     manual.answer(LAUNCH)
@@ -101,6 +104,7 @@ def test_retry_after_a_failed_plan_plans_again(world: CloudWorld) -> None:
     area, manual = _manual(world)
     start = area.models.start
     start.show_dialog()
+    manual.answer(RECENT)
     manual.answer(PLAN)
     start.plan_again()
     manual.answer(PLAN, _down(PLAN))
@@ -141,7 +145,7 @@ def test_a_second_close_still_reopens_the_dialog(world: CloudWorld) -> None:
     start.close()
     write_foreign(world.store, LATE_BATCH_ID)
     manual.answer(LAUNCH)
-    note = "Your earlier Start started nothing, as the work changed; check the plan here."
+    note = "Your earlier Start started nothing, as the work or the GPUs changed; check the plan here."
     assert (start.phase, start.reopened, start.notice) == ("planning", True, note)
     manual.answer_all()
     view = start.form.view

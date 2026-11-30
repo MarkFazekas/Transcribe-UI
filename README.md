@@ -158,9 +158,9 @@ The app is free; you pay Cloudflare and Runpod directly, at their prices.
   deployed until it terminates, its start-up included (pulling the image and loading the model
   take a few minutes). The app reads the current prices from Runpod; the seven GPU types it can
   use cost 0.25 to 0.89 USD per hour in November 2026, and it starts on the one whose 100 hours
-  of audio cost least (the RTX A4500 at 0.25 USD per hour then). The command line can also
-  allow dearer types, tried first when the cheapest is not free; it asks first when one costs
-  more than 30% above the cheapest. Before every start the app shows the total audio length, an estimated cost
+  of audio cost least (the RTX A4500 at 0.25 USD per hour then). In the start dialog you can
+  also tick dearer types (on the command line, `gpu_types`), tried when the cheapest is not
+  free; it asks first when one costs more than 30% above the cheapest. Before every start the app shows the total audio length, an estimated cost
   range and the time limit, and asks you to confirm; for example, 15 h 50 min of audio was
   estimated at 0.15 to 0.51 USD. The estimate is not a promise: the real time depends on the
   audio. The small Global Volume and the machine's disk are billed by Runpod too. How fast each
@@ -168,7 +168,8 @@ The app is free; you pay Cloudflare and Runpod directly, at their prices.
   [GPU speeds and costs](docs/gpus.md).
 - **Limits**: the machine stops itself when the work is done, and at the latest at its time
   limit (worked out from the audio, at most 24 hours), even if the app is closed. You choose how
-  long to wait for a free machine (5 minutes to 24 hours, 1 hour by default); billing starts
+  long to wait for a free machine (in whole hours, 1 to 24, 1 hour by default; the command line
+  takes 5 minutes to 24 hours); billing starts
   only once a machine is deployed. The app has no spending limit of its own: set one in your
   Runpod account if you want a hard cap.
 - **Cloudflare R2** bills the storage the audio and subtitles take while they are in the
@@ -248,7 +249,7 @@ while you are still watching step 3.
 ### 3. Transcribe
 
 On the job's step 4, or on **Cloud**, **Start transcription...** shows what will be transcribed, the audio length, the
-estimated cost and how long to wait for a free machine. **Start** rents the machine, and the
+estimated cost, the GPU types it may use and how long to wait for a free machine. **Start** rents the machine, and the
 page follows it: waiting for a machine, starting, transcribing (the file, the transcriptions
 done, the elapsed time and the cost so far, counted each second, the remaining time), finished.
 **Stop waiting** (while waiting for a machine) and **Stop** (later) end it and keep every

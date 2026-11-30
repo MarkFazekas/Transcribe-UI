@@ -1,20 +1,20 @@
 """Display data of the start dialog's launch plan and of the cloud machines list (architecture §3.1 "GUI").
 
 Qt-free. The plan and the machines come from the backend's responses (`plan_launch`,
-`reconcile_cloud`); only presentation is decided here: texts, numbers, money and durations,
-which waits for a machine are offered within the backend's bounds, and the label of a machine's
-stop (a straggler's or an overdue one's, from the backend's `role` and `overdue`).
+`reconcile_cloud`); only presentation is decided here: texts, numbers, money and durations, the
+GPUs' rows (`gpu_display.py`), and the label of a machine's stop (a straggler's or an overdue
+one's, from the backend's `role` and `overdue`).
 """
 
 from dataclasses import dataclass
 
-from transcribe_ui.gui.cloud.constants import WAIT_CHOICES_S
 from transcribe_ui.gui.cloud.display import money
+from transcribe_ui.gui.cloud.gpu_display import GpuRow, gpu_notes, gpu_rows
 from transcribe_ui.gui.job_names import job_label
 from transcribe_ui.i18n.catalog import ntr, tr
 from transcribe_ui.i18n.formats import format_duration, format_number
 from transcribe_ui.i18n.texts import code_text
-from transcribe_ui.runs.classes import LaunchPlan, ScopeBatch, UnreadableReason, WaitBounds
+from transcribe_ui.runs.classes import LaunchPlan, ScopeBatch, UnreadableReason
 from transcribe_ui.runs.responses import CloudEntry
 
 
@@ -38,11 +38,15 @@ class PlanView:
     """A launch plan as the start dialog shows it."""
 
     summary: str
+    # The cost range across the checked GPUs.
     cost: str
     # The note of a fallback price, or "".
     price_note: str
     time_limit: str
     batches: tuple[PlanBatchRow, ...]
+    # The GPUs in the plan's order, and the lines below their grid.
+    gpus: tuple[GpuRow, ...]
+    gpu_notes: tuple[str, ...]
     # The objects in the cloud the machine skips (key and why).
     unreadable: tuple[str, ...]
     # Nothing is waiting for transcription: Start has nothing to do.
@@ -96,10 +100,9 @@ def plan_view(plan: LaunchPlan) -> PlanView:
         "audio": format_duration(scope.pending_duration_s),
     }
     summary = tr("{transcriptions} in {jobs}, {audio} of audio.")
-    price = tr("Estimated cost: {low} to {high} ({price} per hour).").format(
+    price = tr("Estimated cost with the checked GPUs: {low} to {high}.").format(
         low=money(cost.low_usd),
         high=money(cost.high_usd),
-        price=money(cost.price_per_hour_usd),
     )
     limit = tr("The cloud machine stops itself after at most {duration}.").format(
         duration=format_duration(plan.max_runtime_s),
@@ -111,16 +114,11 @@ def plan_view(plan: LaunchPlan) -> PlanView:
         price_note=note,
         time_limit=limit,
         batches=tuple(_plan_batch(batch) for batch in scope.batches),
+        gpus=gpu_rows(plan),
+        gpu_notes=gpu_notes(plan),
         unreadable=tuple(_unreadable_text(found.key, found.reason) for found in scope.unreadable),
         empty=not scope.pending_jobs,
     )
-
-
-def wait_choices(bounds: WaitBounds) -> tuple[tuple[int, str], ...]:
-    """Return the waits for a machine to offer (seconds, label): the usual ones within the bounds, and the default."""
-    offered = {choice for choice in WAIT_CHOICES_S if bounds.min_s <= choice <= bounds.max_s}
-    offered.add(bounds.default_s)
-    return tuple((seconds, format_duration(seconds)) for seconds in sorted(offered))
 
 
 def machine_row(entry: CloudEntry) -> MachineRow:

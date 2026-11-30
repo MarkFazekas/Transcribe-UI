@@ -15,9 +15,32 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+#: src/transcribe_ui/gui/cloud/start_options.py
+msgid " h"
+msgstr " óra"
+
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+msgid ""
+"(rough) Speed estimated from similar GPUs, a rough estimate; it decides "
+"this GPU's place in the order."
+msgstr ""
+"(durva) A sebesség hasonló GPU-kból becsült, durva becslés; ez dönti el a"
+" GPU helyét a sorrendben."
+
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+msgid "* Speed from Runpod's measurements, not yet measured by this app."
+msgstr ""
+"* A sebesség a Runpod méréseiből származik, ez az alkalmazás még nem "
+"mérte."
+
 #: src/transcribe_ui/i18n/launch_texts.py
 msgid ", the "
 msgstr ", "
+
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+#, python-brace-format
+msgid "100 h of audio ≈ {cost}"
+msgstr "100 óra hanganyag ≈ {cost}"
 
 #: src/transcribe_ui/i18n/credential_texts.py
 msgid "64 hexadecimal characters"
@@ -193,7 +216,7 @@ msgstr ""
 "Adja hozzá őket a kulcshoz, vagy hozzon létre egy kulcsot a Runpod API-"
 "kulcs alatt felsorolt összes jogosultsággal."
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/start_options.py
 msgid "Advanced"
 msgstr "Speciális"
 
@@ -317,7 +340,7 @@ msgstr "Örmény"
 msgid "Assamese"
 msgstr "Asszámi"
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/plan_section.py
 #: src/transcribe_ui/gui/download/others_table.py
 #: src/transcribe_ui/gui/selection/display.py
 msgid "Audio"
@@ -368,7 +391,9 @@ msgstr "A feltöltés indítása után érhető el."
 msgid "Azerbaijani"
 msgstr "Azerbajdzsáni"
 
-#: src/transcribe_ui/gui/action_bar.py src/transcribe_ui/gui/settings/wizard.py
+#: src/transcribe_ui/gui/action_bar.py
+#: src/transcribe_ui/gui/cloud/start_options.py
+#: src/transcribe_ui/gui/settings/wizard.py
 msgid "Back"
 msgstr "Vissza"
 
@@ -803,7 +828,7 @@ msgstr "Minden törlése a felhőből"
 msgid "Delete everything of job {job} from the cloud?"
 msgstr "Törli a felhőből a(z) {job} feladat minden adatát?"
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/plan_section.py
 msgid "Delete from cloud"
 msgstr "Törlés a felhőből"
 
@@ -991,8 +1016,8 @@ msgstr "A kezdéshez adja meg az R2-tárhely adatait a Beállítások, Fiókok o
 
 #: src/transcribe_ui/gui/cloud/plan_display.py
 #, python-brace-format
-msgid "Estimated cost: {low} to {high} ({price} per hour)."
-msgstr "Becsült költség: {low}–{high} (óránként {price})."
+msgid "Estimated cost with the checked GPUs: {low} to {high}."
+msgstr "Becsült költség a bejelölt GPU-kkal: {low}–{high}."
 
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Estonian"
@@ -1050,6 +1075,10 @@ msgstr "Felirat kinyerése…"
 msgid "Failed"
 msgstr "Sikertelen"
 
+#: src/transcribe_ui/gui/cloud/run_panel.py
+msgid "Failed GPUs"
+msgstr "Hibás GPU-k"
+
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Faroese"
 msgstr "Feröeri"
@@ -1077,7 +1106,7 @@ msgstr "Fájltípusok"
 msgid "File {number} of {total}: {name}"
 msgstr "Fájl: {number} / {total}: {name}"
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/plan_section.py
 #: src/transcribe_ui/gui/download/others_table.py
 #: src/transcribe_ui/gui/jobs/list_view.py
 #: src/transcribe_ui/i18n/state_texts.py
@@ -1193,7 +1222,7 @@ msgstr[1] "{count} médiafájl található ({video} videó, {audio} hang)."
 msgid "French"
 msgstr "Francia"
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/plan_section.py
 msgid "From"
 msgstr "Honnan"
 
@@ -1201,6 +1230,18 @@ msgstr "Honnan"
 #, python-brace-format
 msgid "From the environment variable {variable}"
 msgstr "Környezeti változóból: {variable}"
+
+#: src/transcribe_ui/gui/cloud/run_panel.py
+msgid "GPU"
+msgstr "GPU"
+
+#: src/transcribe_ui/gui/cloud/sections.py
+msgid "GPU report"
+msgstr "GPU-jelentés"
+
+#: src/transcribe_ui/gui/cloud/start_options.py
+msgid "GPUs"
+msgstr "GPU-k"
 
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Galician"
@@ -1317,8 +1358,8 @@ msgstr "Japán"
 msgid "Javanese"
 msgstr "Jávai"
 
+#: src/transcribe_ui/gui/cloud/plan_section.py
 #: src/transcribe_ui/gui/cloud/run_panel.py
-#: src/transcribe_ui/gui/cloud/start_view.py
 #: src/transcribe_ui/gui/download/others_table.py
 #: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Job"
@@ -1704,7 +1745,7 @@ msgstr "Amíg ezek nincsenek kijavítva, semmi sem tölthető le:"
 msgid "Nothing is selected."
 msgstr "Nincs semmi kijelölve."
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/plan_section.py
 msgid "Nothing is waiting for transcription: upload a job first."
 msgstr "Semmi nem vár átírásra: előbb töltsön fel egy feladatot."
 
@@ -1790,6 +1831,12 @@ msgstr "Futás megnyitása"
 #: src/transcribe_ui/gui/cloud/run_panel.py
 msgid "Open the worker log"
 msgstr "A felhőgép naplójának megnyitása"
+
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+msgid "Ordered by the cost of 100 h of audio; the cheapest is always used."
+msgstr ""
+"100 óra hanganyag költsége szerint rendezve; a legolcsóbbat mindig "
+"használja."
 
 #: src/transcribe_ui/gui/texts.py
 msgid "Other computers' jobs"
@@ -2411,6 +2458,11 @@ msgstr[1] ""
 msgid "Start a new job instead"
 msgstr "Inkább új feladat indítása"
 
+#: src/transcribe_ui/gui/cloud/start_options.py
+msgid "Start anyway"
+msgstr "Indítás mégis"
+
+#: src/transcribe_ui/gui/cloud/start_options.py
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid "Start transcription"
 msgstr "Átírás indítása"
@@ -2669,7 +2721,7 @@ msgstr "Próba"
 msgid "Test mode"
 msgstr "Tesztmód"
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/start_options.py
 msgid "Test mode: a 2-hour limit, and the machine stays on until then for SSH"
 msgstr "Tesztmód: 2 órás korlát, és a gép addig bekapcsolva marad SSH-hoz"
 
@@ -2780,6 +2832,10 @@ msgstr ""
 msgid "The bundled program"
 msgstr "A beépített program"
 
+#: src/transcribe_ui/gui/cloud/start_options.py
+msgid "The cheapest GPU is always used."
+msgstr "A legolcsóbb GPU-t mindig használja."
+
 #: src/transcribe_ui/gui/download/panels.py
 msgid "The closest folders:"
 msgstr "A legközelebbi mappák:"
@@ -2863,7 +2919,7 @@ msgstr "A korábbi indítás felhőgépe elindul; a Felhő oldal mutatja."
 msgid "The cloud machine reported an error."
 msgstr "A felhőgép hibát jelzett."
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/plan_section.py
 msgid "The cloud machine skips these objects:"
 msgstr "A felhőgép kihagyja ezeket az objektumokat:"
 
@@ -3240,6 +3296,14 @@ msgstr ""
 "mindegyik bejelölt GPU-ra vár, és az elsőt veszi, amelyik felszabadul, ez"
 " drágább is lehet. Mégis elindítja?"
 
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+msgid ""
+"The machine starts on the first free GPU from the top; if none is free, "
+"it waits for all the checked GPUs and takes the first that frees up."
+msgstr ""
+"A gép a lista tetejétől az első szabad GPU-n indul; ha egyik sem szabad, "
+"mindegyik bejelölt GPU-ra vár, és az elsőt veszi, amelyik felszabadul."
+
 #: src/transcribe_ui/i18n/code_texts.py
 msgid ""
 "The media file's extension was added to tell apart files of the same "
@@ -3403,11 +3467,11 @@ msgstr "A feltöltés megvárja, amíg a fájlok ellenőrzése befejeződik."
 
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid ""
-"The work changed since you saw it. Check the new plan, then press Start "
-"again."
+"The work or the GPUs changed since you saw it. Check the new plan, then "
+"press Start again."
 msgstr ""
-"A munka megváltozott, mióta megnézte. Ellenőrizze az új tervet, majd "
-"nyomja meg újra az Indítás gombot."
+"A munka vagy a GPU-k megváltoztak, mióta megnézte. Ellenőrizze az új "
+"tervet, majd nyomja meg újra az Indítás gombot."
 
 #: src/transcribe_ui/i18n/launch_texts.py
 #, python-brace-format
@@ -3447,6 +3511,11 @@ msgstr "Nincs mit átírni, ezért nem indult felhőgép."
 #: src/transcribe_ui/gui/download/panels.py
 msgid "These folder levels, counted from the scanned folder:"
 msgstr "Ezek a mappaszintek, a beolvasott mappától számolva:"
+
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+#, python-brace-format
+msgid "These jobs: {low} to {high}"
+msgstr "Ezek a feladatok: {low}–{high}"
 
 #: src/transcribe_ui/gui/settings/about_view.py
 msgid "Third-party licences"
@@ -3650,7 +3719,7 @@ msgstr "Átírás"
 msgid "Transcription in the cloud"
 msgstr "Átírás a felhőben"
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/plan_section.py
 #: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Transcriptions"
 msgstr "Átírások"
@@ -3791,7 +3860,7 @@ msgstr "Csak videó"
 msgid "Vietnamese"
 msgstr "Vietnámi"
 
-#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/cloud/start_options.py
 msgid "Wait for a free cloud machine at most"
 msgstr "Várakozás szabad felhőgépre legfeljebb"
 
@@ -3921,11 +3990,11 @@ msgstr "A korábbi indítás még folyamatban van."
 
 #: src/transcribe_ui/gui/cloud/start.py
 msgid ""
-"Your earlier Start started nothing, as the work changed; check the plan "
-"here."
+"Your earlier Start started nothing, as the work or the GPUs changed; "
+"check the plan here."
 msgstr ""
-"A korábbi indítás nem indított semmit, mert a munka megváltozott; nézze "
-"meg itt a tervet."
+"A korábbi indítás nem indított semmit, mert a munka vagy a GPU-k "
+"megváltoztak; nézze meg itt a tervet."
 
 #: src/transcribe_ui/gui/review/viewmodel.py
 msgid "Your review choices are not applied yet; open Review to apply them."
@@ -4128,6 +4197,16 @@ msgstr "igen"
 #, python-brace-format
 msgid "{amount} USD"
 msgstr "{amount} USD"
+
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+#, python-brace-format
+msgid "{cost} (rough)"
+msgstr "{cost} (durva)"
+
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+#, python-brace-format
+msgid "{cost}*"
+msgstr "{cost}*"
 
 #: src/transcribe_ui/gui/review/options.py
 #, python-brace-format
@@ -4416,6 +4495,11 @@ msgstr "{gpu}: nem tudott dolgozni a futáson."
 msgid "{gpu} failed its GPU self-test."
 msgstr "{gpu}: nem sikerült a GPU önellenőrzése."
 
+#: src/transcribe_ui/gui/cloud/display.py
+#, python-brace-format
+msgid "{gpu}, {price} per hour"
+msgstr "{gpu}, óránként {price}"
+
 #: src/transcribe_ui/i18n/formats.py
 #, python-brace-format
 msgid "{hours} h {minutes} min"
@@ -4480,6 +4564,11 @@ msgstr "{minutes} p {seconds} mp"
 msgid "{name} ({code})"
 msgstr "{name} ({code})"
 
+#: src/transcribe_ui/gui/cloud/gpu_display.py
+#, python-brace-format
+msgid "{price}/h"
+msgstr "{price}/óra"
+
 #: src/transcribe_ui/gui/cloud/plan_display.py
 #, python-brace-format
 msgid "{role}, past its time limit"
@@ -4500,6 +4589,7 @@ msgstr "{seconds} mp"
 msgid "{size} B"
 msgstr "{size} B"
 
+#: src/transcribe_ui/gui/cloud/gpu_display.py
 #: src/transcribe_ui/gui/selection/display.py
 #, python-brace-format
 msgid "{size} GB"

@@ -88,7 +88,7 @@ def add_details(layout: QVBoxLayout, details: Details, parent: QWidget) -> None:
 
 
 def open_file(path: Path) -> None:
-    """Open a file (a kept worker log) with the system's viewer."""
+    """Open a file (a kept worker log or GPU report) with the system's viewer."""
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
 

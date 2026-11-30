@@ -22,7 +22,7 @@ from support.cloud import CloudArea, CloudWorld, ManualExecutor, cloud_area, clo
 from support.credentials import moto_bucket
 from support.fakes import FIXED_NOW
 from support.golden import GOLDEN_DIR, assert_golden
-from support.launch import FOREIGN_BATCH_ID, write_foreign
+from support.launch import A4500, FOREIGN_BATCH_ID, write_foreign
 from support.launch_legs import LaunchLegs, seed_ready_leg
 from support.parity import run_parity
 from support.runs import RUN_ID, app_pod_name
@@ -44,13 +44,15 @@ SUBPROCESS_TIMEOUT_S = 60
 # Item ids of the seeded batch.
 FILM_ID = "01JDZZZZZZZZZZZZZZZZZZZZ01"
 PODCAST_ID = "01JDZZZZZZZZZZZZZZZZZZZZ02"
-# Two hours of waiting for a machine.
+# Two hours of waiting for a machine (in whole hours, as the start dialog sets it).
+TWO_HOURS = 2
 TWO_HOURS_S = 7200
 MINUTE = timedelta(minutes=1)
 REFRESH = "refresh_status"
 LIST = "list_runs"
 LAUNCH = "launch_worker"
 PLAN = "plan_launch"
+RECENT = "get_recent_gpus"
 CANCEL = "cancel_worker"
 RUNS_CHANGED = "runs_changed"
 BATCHES_CHANGED = "batches_changed"
@@ -63,6 +65,7 @@ QT_FREE_MODULES = (
     "transcribe_ui.gui.cloud.commands",
     "transcribe_ui.gui.cloud.constants",
     "transcribe_ui.gui.cloud.display",
+    "transcribe_ui.gui.cloud.gpu_display",
     "transcribe_ui.gui.cloud.machines",
     "transcribe_ui.gui.cloud.plan_display",
     "transcribe_ui.gui.cloud.poll",
@@ -71,6 +74,7 @@ QT_FREE_MODULES = (
     "transcribe_ui.gui.cloud.runs",
     "transcribe_ui.gui.cloud.start",
     "transcribe_ui.gui.cloud.start_form",
+    "transcribe_ui.gui.cloud.start_planning",
     "transcribe_ui.gui.cloud.status",
 )
 
@@ -98,12 +102,12 @@ def _picked(area: CloudArea, *actions: str) -> list[Request]:
     return [request for request in area.runner.requests if request.action in actions]
 
 
-def _launch(area: CloudArea, *, wait_s: int | None = None) -> str:
+def _launch(area: CloudArea, *, hours: int | None = None) -> str:
     """Open the start dialog, start; return the run id."""
     start = area.models.start
     start.show_dialog()
-    if wait_s is not None:
-        start.form.choose_wait(wait_s)
+    if hours is not None:
+        start.form.choose_hours(hours)
     start.start()
     assert start.phase == "launched", start.error
     current = area.models.runs.current
@@ -160,7 +164,7 @@ def _wait_then_start(world: CloudWorld, area: CloudArea) -> str:
     """Launch on a queue; the run waits (Cancel), then its queued pod deploys (Stop); return the run id."""
     poll = area.timers.poll
     world.cloud.settings.capacity = False
-    run_id = _launch(area, wait_s=TWO_HOURS_S)
+    run_id = _launch(area, hours=TWO_HOURS)
     view = _view(area)
     assert (view.stage, view.stop_label, poll.active) == ("waiting", "Stop waiting", True)
     assert area.outlet.signals(BATCHES_CHANGED)[-1] == ((FOREIGN_BATCH_ID, FIRST_BATCH_ID),)
@@ -236,6 +240,7 @@ def test_no_tick_while_one_is_queued_or_running(world: CloudWorld) -> None:
 
 def _launched_manually(area: CloudArea, manual: ManualExecutor) -> None:
     area.models.start.show_dialog()
+    manual.answer(RECENT)
     manual.answer(PLAN)
     area.models.start.start()
     manual.answer(LAUNCH)
@@ -364,17 +369,17 @@ def test_test_mode_and_the_wait_reach_the_launch(area: CloudArea) -> None:
     """Test mode plans again (its fingerprint differs); the launch carries the wait and test mode chosen."""
     start = area.models.start
     start.show_dialog()
-    assert [seconds for seconds, _label in start.form.wait_choices()][:2] == [300, 900]
+    assert (start.form.wait_hours(), start.form.hours) == ((1, 24), 1)
     start.plan_again(test_mode=True)
-    start.form.choose_wait(TWO_HOURS_S)
+    start.form.choose_hours(TWO_HOURS)
     start.start()
     launched = _picked(area, LAUNCH)[-1]
     assert launched.model_dump(exclude={"confirm_fingerprint"}) == {
         "action": LAUNCH,
         "wait_s": TWO_HOURS_S,
         "test_mode": True,
-        "gpu_types": (),
-        "remember": False,
+        "gpu_types": (A4500,),
+        "remember": True,
         "confirm_gpu_cost": None,
     }
     assert_golden("gui_cloud_launch.json", documents(_picked(area, PLAN, LAUNCH)))

@@ -42,6 +42,7 @@ READ_ONLY_ACTIONS = frozenset(
         "cloud_setup_status",
         "scan_tree",
         "get_recent_folder",
+        "get_recent_gpus",
         "preview_selection",
         "list_batches",
         "get_batch",

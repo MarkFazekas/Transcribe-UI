@@ -1241,7 +1241,7 @@ its estimate (A5).
       `straggler_listed`); the losers' cost bound and the pricing lines.
   - After A3. **High effort** (desktop and worker concurrency and failure handling, CLAUDE.md
     "Effort"). Size: L (worker M, desktop L).
-- **A4 GUI** (after A3b)
+- **A4 GUI** (after A3b) **(built)**
   - Scope:
     - the start dialog's "GPUs" section (§7): the rows in the response's order, the
       cheapest's box checked and disabled, the speed-source marks, the lines below the grid,
@@ -1279,6 +1279,20 @@ its estimate (A5).
       with both buttons shows both in its action cell; the action column shows for a run with
       a report but no worker log.
   - Size: M.
+  - Deviations in the build:
+    - the amounts are written as the rest of the app writes them ("0.27 USD/h", "100 h of
+      audio ≈ 0.84 USD (rough)", "These jobs: 0.30 USD to 1.10 USD"), not with "$";
+    - the GPUs' display data is in `gui/cloud/gpu_display.py` (`plan_display.py` holds the plan's
+      rows and uses it); the dialog's model is split into `start_planning.py` (opening, the
+      recent GPUs, the plan) and `start.py` (the launch and its answers), its widgets into
+      `plan_section.py`, `start_options.py` (the GPUs, the wait, test mode, the cost question)
+      and `start_view.py`;
+    - while waiting on several GPU types, the run panel's Status row reads the "queued on N GPU
+      types" text instead of the stage's; the failed GPUs are a row of the panel ("Failed
+      GPUs"), and in the history they follow the outcome in its cell;
+    - a run with several GPU reports has one **GPU report** button that opens each of them;
+    - with the architect's feedback of 2026-11-30 (requirements "Runpod control"), the wait for
+      a machine is a spin box in whole hours (1 to 24, the default 1 h) instead of the list.
 - **A5 Measured pace per GPU** (after the first run on each GPU; repeats)
   - Scope: the GPU's speed factor from the run's pace (the pricing summaries, §8) against the
     A5000's, in `docs/gpus.md` and the constant, with `speed_source` `measured` (the mark
