@@ -1,4 +1,4 @@
-"""Handlers of the batch requests that compose a batch: create, edit, delete, start the review (§3.3).
+"""Handlers of the batch requests that compose a batch: create, delete, start the review (§3.3; edit: `editing.py`).
 
 Every request that changes a batch holds its batch lock (never waited for: `batch_busy`) and
 changes it by compare-and-set (`batches/phases.py`). `create_batch` needs no lock: nobody can
@@ -12,46 +12,35 @@ from sqlalchemy import CursorResult, delete
 from transcribe_ui.api.classes import NeedsConfirmation
 from transcribe_ui.api.ports import RequestContext
 from transcribe_ui.batches.classes import (
-    BatchComposition,
     CreateBatchRequest,
     DeleteBatchRequest,
-    EditBatchRequest,
     StartReviewRequest,
 )
-from transcribe_ui.batches.composition import Composition, compose
-from transcribe_ui.batches.confirmations import delete_confirmation
+from transcribe_ui.batches.composition import compose
+from transcribe_ui.batches.confirmations import delete_confirmation, existing_languages_needed
 from transcribe_ui.batches.constants import (
     COMPOSING,
     DELETABLE_PHASES,
-    EDITABLE_PHASES,
     REVIEWING,
     START_REVIEW_PHASES,
 )
 from transcribe_ui.batches.ids import base_batch_id, free_batch_id
 from transcribe_ui.batches.item_rows import add_items, batch_payload
-from transcribe_ui.batches.phases import load_batch, require_phase, set_item_phases, touch_batch
+from transcribe_ui.batches.phases import load_batch, require_phase, set_item_phases
 from transcribe_ui.batches.records import load_detail, stored_items, summary_of
 from transcribe_ui.batches.responses import (
     CreateBatchResponse,
     DeleteBatchResponse,
-    EditBatchResponse,
     StartReviewResponse,
 )
 from transcribe_ui.state.database import compare_and_set_phase
-from transcribe_ui.state.models import BatchRow, ItemRow
-
-
-def _confirmation_needed(composition: Composition, request: BatchComposition, action: str) -> NeedsConfirmation | None:
-    confirmation = composition.confirmation()
-    if confirmation is None or request.confirm_existing_languages:
-        return None
-    return NeedsConfirmation(action=action, confirmations=(confirmation,))
+from transcribe_ui.state.models import BatchRow
 
 
 def create_batch(request: CreateBatchRequest, context: RequestContext) -> CreateBatchResponse | NeedsConfirmation:
     """Store a new batch in `composing` with the selected files; jobs for existing languages need a confirmation."""
     composition = compose(request, context, request.action)
-    needed = _confirmation_needed(composition, request, request.action)
+    needed = existing_languages_needed(composition, request)
     if needed is not None:
         return needed
     ports = context.ports
@@ -72,32 +61,9 @@ def create_batch(request: CreateBatchRequest, context: RequestContext) -> Create
         )
         session.add(row)
         session.flush()
-        add_items(session, batch_id, composition, ports.ids)
+        add_items(session, batch_id, composition.members, ports.ids)
         detail = load_detail(session, row, now=now)
     return CreateBatchResponse(batch=detail, warnings=composition.warnings)
-
-
-def edit_batch(request: EditBatchRequest, context: RequestContext) -> EditBatchResponse | NeedsConfirmation:
-    """Replace the items of a batch in `composing` with a new selection."""
-    state = context.ports.state
-    batch_id = request.batch_id
-    with state.locks.batch(batch_id):
-        with state.session() as session:
-            require_phase(load_batch(session, batch_id), EDITABLE_PHASES)
-        composition = compose(request, context, request.action)
-        needed = _confirmation_needed(composition, request, request.action)
-        if needed is not None:
-            return needed
-        with state.session() as session:
-            payload = batch_payload(composition, request)
-            touch_batch(
-                session, batch_id, EDITABLE_PHASES, now=context.ports.clock.now(), also_set={"payload": payload}
-            )
-            session.execute(delete(ItemRow).where(ItemRow.batch_id == batch_id))
-            add_items(session, batch_id, composition, context.ports.ids)
-            now = context.ports.clock.now()
-            detail = load_detail(session, load_batch(session, batch_id), now=now)
-    return EditBatchResponse(batch=detail, warnings=composition.warnings)
 
 
 def delete_batch(request: DeleteBatchRequest, context: RequestContext) -> DeleteBatchResponse | NeedsConfirmation:

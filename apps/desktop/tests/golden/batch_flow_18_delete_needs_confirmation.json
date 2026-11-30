@@ -8,11 +8,11 @@
         "code": "delete_batch",
         "field": "confirm",
         "set_to": true,
-        "message": "The batch and its 2 file(s) will be deleted from this computer's job list.",
+        "message": "The batch and its 4 file(s) will be deleted from this computer's job list.",
         "details": {
           "batch_id": "batch_20261127_130000",
           "phase": "reviewing",
-          "items": 2
+          "items": 4
         }
       }
     ]

@@ -1442,7 +1442,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   Extracted subtitles are placed together with the transcribed ones. A batch with only
   `extract` jobs goes from `uploading` straight to placement (`transcribed` without a manifest).
   The phases are not a strict line (planned on the requirements "Subtitle download options" and "Runpod control", `plans/m5.md` §1):
-  a batch in `composing` or `reviewing` can be deleted; finished subtitles can already be
+  a batch in `composing` or `reviewing` can be deleted, and its selection edited (a `reviewing`
+  batch goes back to `composing`, requirements Q38); finished subtitles can already be
   downloaded in `ready` and again in `downloaded` (extracted ones even in `cleaned`); a batch
   reaches `downloaded` once it has `_done.json` (or is extract-only) and every job has a placement
   outcome (placed, or skipped as an existing file, a missing folder or an empty result), in one
@@ -1524,6 +1525,23 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (logged), and nothing else of the batch fails. A retry batch (and a batch stored before the
     Alembic revision `composition_and_run_report`) has none (`null`). The summary reads
     `cleanup_pending` straight from the payload, without validating the rest of it.
+  - **Editing in review** (requirements Q38). `edit_batch` is accepted in `composing` and
+    `reviewing` (`EDITABLE_PHASES`), never once the upload started. A `reviewing` batch moves
+    back to `composing` (stage `files`), so the frontend sends `start_review` and the check
+    (`review_batch`) runs again. What the user decided is kept (`batches/kept_items.py`): a file
+    still selected (matched by path with the path-flavour rule) keeps its item id and stored
+    payload (the probe, a problem; the scan's fields such as position, size, mtime and sidecar
+    languages are refreshed), and per target language it still has, its job with the resolved
+    choice (kind, track or stream) in the mode the request now asks for. A new language of a kept
+    item gets a job pre-selected from the stored probe, as the review would pre-select it; a
+    dropped language loses its job; files no longer selected are deleted with their jobs; newly
+    selected files become new items. Every item ends in `composing`. Since the review keeps the
+    choices of a file that probes the same as before (Probing below), a kept file that did not
+    change keeps every choice through the next check; one that changed is pre-selected again.
+    The scan runs under the batch lock outside any transaction; the phase is checked again in the
+    write transaction and moved by compare-and-set with the selection, the item and job changes
+    in the same transaction, so a batch that moved on is refused with `wrong_phase` and nothing
+    changes. `existing_languages` is asked as for a composing batch.
   - **Ids and locks.** The batch id comes from the injected clock in `Ports.local_zone` (None:
     this computer's zone, read at each use, so DST applies); the free id is picked inside the
     transaction that inserts the batch (`BEGIN IMMEDIATE` serialises two creations in one

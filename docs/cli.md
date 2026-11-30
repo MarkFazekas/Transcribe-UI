@@ -1068,15 +1068,23 @@ be hard, or the ones a finished batch advises (`careful_advised`, [`get_batch`](
 
 ### `edit_batch`
 
-Replaces the items of a batch in the phase `composing` with a new selection. Needs the database.
+Replaces the selection of a batch in the phase `composing` or `reviewing` (not once the upload
+has started). Needs the database. A batch in `reviewing` goes back to `composing` (its `stage` is
+`files` again), so send [`start_review`](#start_review) and [`review_batch`](#review_batch) to
+check it again. What was already decided is kept: a file still selected keeps its `item_id`, its
+probe and, for each target language it still has, its choice (transcribe or extract, the track
+or stream), in the mode the request now asks for (`careful`, `careful_paths`); a new language of
+such a file is pre-selected from its probe, a dropped language loses its job, files no longer
+selected are removed and newly selected files are added. A kept file that probes the same in the
+next check keeps its choices; one that changed is pre-selected again.
 
 - Request fields: `batch_id` (required), and the [batch selection](#batch-selection): `scan`,
   `scan_id`, `operations`, `languages`, `item_languages`, `careful`, `careful_paths`,
   `confirm_existing_languages`.
 - Response: the same as [`create_batch`](#create_batch).
 - Confirmations: `existing_languages`, as in `create_batch`.
-- Notable errors: `batch_not_found`, `wrong_phase` (the batch is no longer `composing`),
-  `nothing_selected`, `path_not_selected`.
+- Notable errors: `batch_not_found`, `wrong_phase` (the batch is no longer `composing` or
+  `reviewing`; nothing was changed), `nothing_selected`, `path_not_selected`.
 
 ```json
 {

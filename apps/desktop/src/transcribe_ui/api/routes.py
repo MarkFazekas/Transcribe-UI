@@ -8,7 +8,7 @@ from typing import Any
 from transcribe_ui.api.classes import Response
 from transcribe_ui.api.local_handlers import RequestRunner, local_handlers
 from transcribe_ui.api.ports import RequestContext
-from transcribe_ui.batches import adoption, cloud_jobs, exclusion, listing, naming, review, services
+from transcribe_ui.batches import adoption, cloud_jobs, editing, exclusion, listing, naming, review, services
 from transcribe_ui.cleanup.services import cleanup_cloud, create_retry_batch
 from transcribe_ui.placement import services as downloads
 from transcribe_ui.runpod.write_access import RefusingReadOnly
@@ -46,7 +46,7 @@ def default_routes() -> Routes:
         {
             **local,
             "create_batch": Route(run=services.create_batch, needs_database=True),
-            "edit_batch": Route(run=services.edit_batch, needs_database=True),
+            "edit_batch": Route(run=editing.edit_batch, needs_database=True),
             "delete_batch": Route(run=services.delete_batch, needs_database=True),
             "start_review": Route(run=services.start_review, needs_database=True),
             "review_batch": Route(run=review.review_batch, needs_database=True),

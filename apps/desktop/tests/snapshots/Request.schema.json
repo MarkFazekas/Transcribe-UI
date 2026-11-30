@@ -471,7 +471,7 @@
     },
     "EditBatchRequest": {
       "additionalProperties": false,
-      "description": "Replace the items of a batch in `composing` with a new selection.",
+      "description": "Replace the selection of a batch in `composing` or `reviewing` (back to `composing`; kept files keep their choices).",
       "properties": {
         "action": {
           "const": "edit_batch",

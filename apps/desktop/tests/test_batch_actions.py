@@ -68,6 +68,7 @@ RETRY = "create_retry_batch"
 UPLOAD = "run_upload"
 EXCLUDE = "exclude_items"
 START = "start_review"
+EDIT = "edit_batch"
 DELETE = "delete_batch"
 OK = "ok"
 ASKS = "needs_confirmation"
@@ -82,7 +83,7 @@ REVIEW = ("review_batch", "resolve_review")
 # the default placement is next to the media).
 AFTER_GUARD = MappingProxyType(
     {
-        "edit_batch": frozenset(("root_not_found",)),
+        EDIT: frozenset(("root_not_found",)),
         START: frozenset((OK,)),
         DELETE: frozenset((ASKS,)),
         "review_batch": frozenset((OK,)),
@@ -104,10 +105,10 @@ AFTER_GUARD = MappingProxyType(
 # The actions each scenario lists, in the table's order.
 EXPECTED = MappingProxyType(
     {
-        "composing": ("edit_batch", START, DELETE),
-        "reviewing_open": (DELETE, *REVIEW, EXCLUDE),
-        "reviewing_done": (DELETE, *REVIEW, EXCLUDE, UPLOAD),
-        "reviewing_single": (DELETE, *REVIEW, UPLOAD),
+        "composing": (EDIT, START, DELETE),
+        "reviewing_open": (EDIT, DELETE, *REVIEW, EXCLUDE),
+        "reviewing_done": (EDIT, DELETE, *REVIEW, EXCLUDE, UPLOAD),
+        "reviewing_single": (EDIT, DELETE, *REVIEW, UPLOAD),
         "uploading": (*REVIEW, EXCLUDE, UPLOAD, CLEAN_ALL),
         "uploading_done": (EXCLUDE, UPLOAD, CLEAN_ALL),
         "ready": (*DOWNLOADS, CLEAN_ALL),

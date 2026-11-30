@@ -136,14 +136,12 @@ def test_review_suggests_the_pre_selected_choices(batch_leg: Leg) -> None:
     assert jobs == [[EN, HU], [EN, HU]]
 
 
-def test_edit_refused_after_composing(batch_leg: Leg) -> None:
-    """Only a batch in `composing` can change its selection; start_review twice is harmless."""
+def test_start_review_twice_is_harmless(batch_leg: Leg) -> None:
+    """`start_review` on a batch already in review changes nothing (editing in review: `test_batch_edit_in_review.py`)."""
     start(batch_leg, HU)
     before = ids_of(batch_leg)
-    edit = {"action": "edit_batch", "batch_id": FIRST_BATCH_ID, **composition(HU)}
-    refused = run(batch_leg, json.dumps(edit))
     again = run_ok(batch_leg, batch_request("start_review"))["batch"]
-    assert (error_code(refused), again["phase"], ids_of(batch_leg)) == ("wrong_phase", "reviewing", before)
+    assert (again["phase"], ids_of(batch_leg)) == ("reviewing", before)
 
 
 def _new_batch_id(leg: Leg, document: str) -> str:

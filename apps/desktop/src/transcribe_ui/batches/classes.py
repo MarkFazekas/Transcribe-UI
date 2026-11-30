@@ -118,7 +118,7 @@ class CreateBatchRequest(BatchComposition):
 
 
 class EditBatchRequest(BatchComposition):
-    """Replace the items of a batch in `composing` with a new selection."""
+    """Replace the selection of a batch in `composing` or `reviewing` (back to `composing`; kept files keep their choices)."""
 
     action: Literal["edit_batch"]
     batch_id: BatchId

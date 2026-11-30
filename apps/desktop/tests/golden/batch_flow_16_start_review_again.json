@@ -1,0 +1,35 @@
+{
+  "exit_code": 0,
+  "response": {
+    "status": "ok",
+    "action": "start_review",
+    "batch": {
+      "batch_id": "batch_20261127_130000",
+      "name": "20261127_media",
+      "phase": "reviewing",
+      "created_at": "2026-11-27T12:00:00Z",
+      "updated_at": "2026-11-27T12:00:00Z",
+      "items": 4,
+      "jobs": 8,
+      "languages": [
+        "en",
+        "hu"
+      ],
+      "hidden": false,
+      "audio_deleted": false,
+      "adopted": false,
+      "cleanup_pending": null,
+      "extract_only": false,
+      "stage": "check",
+      "labels": [],
+      "actions": [
+        "edit_batch",
+        "delete_batch",
+        "review_batch",
+        "resolve_review",
+        "exclude_items"
+      ]
+    }
+  },
+  "events": []
+}
