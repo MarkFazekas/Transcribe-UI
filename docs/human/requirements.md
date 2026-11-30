@@ -695,6 +695,19 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
   - (c) *(accepted proposal)*: every queued create uses the launch's one expiry (the user's
     wait), so one name deadline covers all.
 
+*(architect, 2026-11-30, answering A39 (e))*
+
+- "Azon gondolkodtam, hogy mondja le self-test után és akinek nem sikerült a self- test arról
+  tudjunk." = "I was thinking that it should cancel after the self-test, and that we should
+  know about the one whose self-test failed."
+- "Praktikusan soha nem szabadna hibás gpunak lennie mivel runpod saját image-et használjuk és
+  a felület szerint kompatibilis a cuda. De, hogyha mégsem kompatibilis, akkor arról legyen
+  rögzített valami amit utána majd vissza tudunk felületi visszajelzés alapján a fejlesztésbe
+  csatornázni" = "In practice there should never be a faulty GPU, since we use Runpod's own
+  image and according to the interface CUDA is compatible. But if it is not compatible after
+  all, there should be something recorded about it that we can then channel back into
+  development based on feedback from the interface."
+
 ## Name
 
 - "It comes across a bit silly that Transcribe UI has a CLI :D What would be a good name for
