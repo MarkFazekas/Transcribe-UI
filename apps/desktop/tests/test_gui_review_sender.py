@@ -1,13 +1,21 @@
 """The review page's `SerialSender` on a fake executor whose calls the test starts and answers (plan m6 M6.8).
 
 Deterministic: a call's state (queued, running, done), its start signal and its answer are set
-by hand, so each order the pools can produce is replayed exactly.
+by hand, so each order the pools can produce is replayed exactly. Every request of the page
+holds its job for `after_release`, and an answer's handler that fails does not stall the queue.
 """
 
 from dataclasses import dataclass, field
 
+import pytest
+
 from transcribe_ui.api.classes import ErrorResponse, ProgressEvent, Request, Response
-from transcribe_ui.batches.classes import GetBatchRequest, ResolveReviewRequest, ReviewBatchRequest
+from transcribe_ui.batches.classes import (
+    ExcludeItemsRequest,
+    GetBatchRequest,
+    ResolveReviewRequest,
+    ReviewBatchRequest,
+)
 from transcribe_ui.gui.constants import CALL_DONE, CALL_QUEUED, CALL_RUNNING, CallState
 from transcribe_ui.gui.executor import (
     CallHandle,
@@ -25,6 +33,8 @@ REVIEW = ReviewBatchRequest(action="review_batch", batch_id=BATCH_ID)
 OTHER_BATCH_ID = "batch_20261127_130002"
 # Apply of the job's choices (an action that holds the job; built without validation: no choice is needed here).
 RESOLVE = ResolveReviewRequest.model_construct(action="resolve_review", batch_id=BATCH_ID, choices=())
+# Remove from job of one file (an action that holds the job).
+EXCLUDE = ExcludeItemsRequest(action="exclude_items", batch_id=BATCH_ID, item_ids=("01JDZZZZZZZZZZZZZZZZZZZZ01",))
 # Two actions (any request does; the sender only orders them).
 FIRST = GetBatchRequest(action="get_batch", batch_id=BATCH_ID)
 SECOND = GetBatchRequest(action="get_batch", batch_id="batch_20261127_130001")
@@ -169,3 +179,41 @@ def test_after_release_follows_the_jobs_last_call() -> None:
     after_review = list(released)
     executor.calls[1].answer(cancelled_response(RESOLVE))
     assert (after_review, released) == ([], [True])
+
+
+class _HandlerFailedError(Exception):
+    """The answer's handler failed (a bug in the page)."""
+
+
+def _failing(_response: Response) -> None:
+    """Handle an answer by failing."""
+    raise _HandlerFailedError
+
+
+def test_a_failing_handler_does_not_stall_the_queue() -> None:
+    """The handler of an answer raises: the next call is still sent, and a save waiting for the job runs after it."""
+    sender, executor, answers = _sender()
+    released: list[bool] = []
+    sender.send_action(RESOLVE, _failing)
+    sender.send_action(FIRST, answers)
+    sender.after_release(BATCH_ID, lambda: released.append(True))
+    with pytest.raises(_HandlerFailedError):
+        executor.calls[0].answer(cancelled_response(RESOLVE))
+    sent = [call.request for call in executor.calls]
+    executor.calls[1].answer(cancelled_response(FIRST))
+    assert (sent, released) == ([RESOLVE, FIRST], [True])
+
+
+@pytest.mark.parametrize("request_sent", [REVIEW, RESOLVE, EXCLUDE])
+def test_every_request_of_the_job_holds_it(request_sent: Request) -> None:
+    """Each kind of request the page sends holds its job: a save waits until it answered."""
+    sender, executor, answers = _sender()
+    released: list[bool] = []
+    if isinstance(request_sent, ReviewBatchRequest):
+        sender.send_review(request_sent, answers, (_ignore, _ignore))
+    else:
+        sender.send_action(request_sent, answers)
+    sender.after_release(BATCH_ID, lambda: released.append(True))
+    waiting = list(released)
+    executor.calls[0].answer(cancelled_response(request_sent))
+    assert (waiting, released) == ([], [True])
