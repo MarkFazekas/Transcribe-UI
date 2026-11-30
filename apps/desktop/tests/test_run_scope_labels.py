@@ -38,8 +38,8 @@ MISSING_BUCKET = "no-such-bucket"
 OTHER_BUCKET = "another-bucket"
 # The batch an orphan lease of another computer lists (its pod request never created a pod).
 LEASED_BATCH = "batch_20261130_131410"
-# Past the lease's launch window (the latest create of a launch, its list lag and the clock margin):
-# a lease's run should be in the Runpod lists by then.
+# Past the lease's launch window, which covers the latest create of a launch, its list lag and the
+# clock margin; a lease's run should be in the Runpod lists by then.
 SETTLED = timedelta(seconds=LEASE_LAUNCH_WINDOW_S + 60)
 # The pod list the refresh reads for the leases.
 PODS_LIST = "/v2/pods"
