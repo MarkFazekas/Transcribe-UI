@@ -2967,8 +2967,9 @@ msgstr ""
 
 #: src/transcribe_ui/i18n/launch_texts.py
 msgid ""
-"The machine starts on the first free GPU from the top, so a dearer GPU is"
-" used only when the ones above it are not free. Start anyway?"
+"The machine starts on the first free GPU from the top; if none is free, "
+"it waits for all the checked GPUs and takes the first that frees up, "
+"which may be a dearer one. Start anyway?"
 msgstr ""
 
 #: src/transcribe_ui/i18n/code_texts.py
@@ -3483,6 +3484,11 @@ msgstr ""
 msgid "Waiting for a machine"
 msgstr ""
 
+#: src/transcribe_ui/i18n/queued_texts.py
+#, python-brace-format
+msgid "Waiting for a machine: queued on {count} GPU types ({names})"
+msgstr ""
+
 #: src/transcribe_ui/gui/download/others_display.py
 msgid "Waiting for transcription"
 msgstr ""
@@ -3589,6 +3595,10 @@ msgstr ""
 #: src/transcribe_ui/gui/cloud/display.py
 #, python-brace-format
 msgid "about {duration} left (estimate)"
+msgstr ""
+
+#: src/transcribe_ui/i18n/queued_texts.py
+msgid "an unknown GPU"
 msgstr ""
 
 #: src/transcribe_ui/gui/jobs/display.py
@@ -4011,6 +4021,21 @@ msgstr ""
 #: src/transcribe_ui/i18n/launch_texts.py
 #, python-brace-format
 msgid "{gpu} ${cost}, +{extra}%"
+msgstr ""
+
+#: src/transcribe_ui/i18n/queued_texts.py
+#, python-brace-format
+msgid "{gpu} could not start the transcription engine."
+msgstr ""
+
+#: src/transcribe_ui/i18n/queued_texts.py
+#, python-brace-format
+msgid "{gpu} could not work on the run."
+msgstr ""
+
+#: src/transcribe_ui/i18n/queued_texts.py
+#, python-brace-format
+msgid "{gpu} failed its GPU self-test."
 msgstr ""
 
 #: src/transcribe_ui/i18n/formats.py

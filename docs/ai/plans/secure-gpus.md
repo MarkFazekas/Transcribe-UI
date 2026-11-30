@@ -534,8 +534,9 @@ a claimant's failed `RunStatus.diagnostic` (an engine that cannot start again; a
   reaper, `reconcile_cloud` (losers of an open run are its `current` entries), resolving a
   `launching` run (every queued pod under the name is adopted).
 - **Collection** deletes the run's objects, `failed-*` included, and `claim.json` last, so a
-  pod that starts meanwhile finds no lease and writes nothing; `straggler_listed` also
-  excludes every recorded queued pod.
+  pod that starts meanwhile finds no lease and writes nothing; `straggler_listed` leaves out the
+  recorded queued pods that can no longer deploy (read ended, or deployed), so a queued pod the
+  end's best-effort stop missed holds the collection back until it ends.
 - **The Cloud page and the CLI**: `RunProgress.queued_gpu_names` ("Waiting for a machine:
   queued on 3 GPU types (RTX A4500, RTX A5000, RTX A4000)"; with one, today's text) and the
   GPU reports (`gpu_reports`).
@@ -1132,7 +1133,7 @@ its estimate (A5).
     the actions (`tests/golden/invalid_request_unknown_action.json`) are updated.
   - After A2. **High effort** (launch failure handling, CLAUDE.md "Effort"). Size: M.
 - **A3b Queue on every checked GPU, the first pod that passes its self-test claims the run**
-  (worker, desktop backend and CLI; §5a)
+  (worker, desktop backend and CLI; §5a) **(built)**
   - Two PRs, the worker's first: its image, under the `schema-<major>-claim` tag, must be
     published before the desktop whose template pins that tag (§5a "Only a claiming image").
   - Worker **(built)**:
@@ -1158,27 +1159,57 @@ its estimate (A5).
       sanitizer, `WorkerConfig.redacted_values`;
     - `release-worker.yml`: the `schema-<major>-claim` tag; `scripts/smoke_worker_image.py`
       asserts that the run's claim names the local pod.
-  - Desktop:
+  - Desktop **(built)**:
     - `runpod/constants.py`: `TEMPLATE_NAME` `transcribe-ui-worker-schema-<major>-claim` and
       `WORKER_IMAGE` `schema-<major>-claim`;
-    - `creating.py`, `starting.py`, `pod_body.py`: round 2 and its outcome rules (a `201` keeps
-      the queued pods made before it recorded); the payload's `queued_pods`;
+    - `creating.py`, `launch_walk.py`, `starting.py`, `pod_body.py`, `queue_records.py`: round 2
+      and its outcome rules (a `201` keeps the queued pods made before it recorded; a cancel
+      after a `202` answers `queued`); the payload's `queued_pods` and `multi_queue`;
+      `RunInfo.queued_pods`; `LaunchAttempt.pod_id` and `queued_pod_id`;
     - `settling.py`, the launch lookup: adopt every queued pod under the run's name;
-    - `refreshing.py`, `worker.py`, `following.py`, `ending.py`, `pricing.py`: the claim read
-      after the pod reads, following only a verified claimant with the per-pod fields reset,
-      the "no claim" rule, the name deadline until a claim is recorded, the end when nothing of
+    - `refreshing.py` dispatches a multi-queue run to `multi_queue.py`,
+      `multi_queue_base.py` and `multi_queue_unclaimed.py`: the queued pods read (a vanished
+      one ends by the settle rule, from the earliest of its expiry, its cancel's
+      acknowledgement and its first 404), the failed pods listed, the claim read after the pod
+      reads, following only a claimant of the run (followed before, a recorded queued pod's,
+      or listed under the run's exact name) with the per-pod fields reset, the "no claim"
+      rule, the name deadline until a claim is recorded (`ending.py`), the end when nothing of
       the run may still run or wait;
-    - the failed pods: the `failed-` listing, the payload's record per pod id, the GPU reports
-      (`runs/gpu_reports.py`, written in collection) and their pointer lines;
-    - stopping the rest with the existing straggler logic once a claim exists, and on every
-      end; `lingering.py`: `straggler_listed` also excludes every recorded queued pod;
-      `collect.py`: `claim.json` deleted last;
-    - `progress.py`: `RunProgress.queued_gpu_names` and `gpu_reports`, with their English and
-      Hungarian texts;
+    - `failed_reports.py`: the `failed-` listing (`failed_pods_prefix`,
+      `parse_failed_pod_key`, `read_pod_failure`), the payload's `failed_pods` per pod id;
+      `gpu_reports.py`: the GPU reports from them and from the claimant's failed status,
+      written in collection, and their pointer lines; `worker_logs.py`: the failed pods' logs
+      kept after `worker.log`;
+    - `losing.py`, `halting.py`, `cancel.py`, `straggler_stops.py`, `stop_records.py`:
+      `cancel_worker` and the deadline stop the whole run (the queued pods listed under its
+      name recorded first), a best-effort stop of what is left when the run ends after its
+      claimant, the user's stops of one entry never re-point it; `lingering.py`:
+      `straggler_listed` leaves out the recorded queued pods that can no longer deploy; `collect.py`: `claim.json`
+      and the failed pods' objects deleted with the rest;
+    - `progress.py`, `queued_progress.py`: `RunProgress.queued_gpu_names`, `failed_gpus` and
+      `gpu_reports`, with their English and Hungarian texts (`i18n/queued_texts.py`);
     - `estimate.py`: the losers' bound in the overall range's high end (`LOSER_STARTUP_S`);
-    - `pricing.py`, `pricing_summary.py`: the round-2 `launch step:` lines, the `loser pod:`
-      lines and the summary's new fields;
-    - the confirmation `launch_gpu_cost`'s changed sentence and the CLI catalog text.
+    - `pricing.py`, `pricing_summary.py`: the round-2 `launch step:` lines (with
+      `queued_pod_id`) and the summary's `queued_gpus` and `failed_gpus`;
+    - the confirmation `launch_gpu_cost`'s changed sentence and the CLI catalog text;
+    - the Alembic revisions `secure_gpus_payload` (the run payload keys of A2 and A3) and
+      `multi_queue_payload` (those of A3b).
+  - Deviations in the build (desktop):
+    - the GUI (the GPU report button, the run panel's lines) stays in A4; its texts are ready
+      in `i18n/queued_texts.py`;
+    - a claim is verified without a read by id: a claimant neither recorded nor listed under
+      the run's name is ignored until it is, so such a run waits for its deadline (rare: the
+      app closed and Runpod forgot the queued pod);
+    - the run follows a pod of it while no pod has claimed (the run shows `starting`), so its
+      sightings are recorded; a failed pod is never followed, but while it may live the run
+      stays open;
+    - what the end's best-effort stop cannot stop stays a straggler (collection waits for it;
+      the reaper and `reconcile_cloud` show it); the run is not kept open for it;
+    - a cancel of the launch after a `202` answers `queued` (the cancelled request can send
+      nothing more, so it cannot cancel the queued pods made); before any it ends
+      `launch_failed`;
+    - the A2 and A3 payload keys, which shipped without a revision, get `secure_gpus_payload`
+      (architecture §3.8); A3b's get their own, `multi_queue_payload`.
   - Docs: architecture §3.7 (pod name, single worker, the cloud setup, launch, resolving,
     cancel, reconcile, monitoring, pricing log), §4 (`claim.json`, `failed-<pod_id>.json` and
     `.log`), §5.1 (the `-claim` tag), §5.2 (`EXIT_CLAIM_LOST`, the pod key's new use), §5.3

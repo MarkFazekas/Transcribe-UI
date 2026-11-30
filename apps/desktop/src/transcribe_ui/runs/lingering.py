@@ -6,8 +6,8 @@ it is live by the run-activity check's rules (`runs/pods.py`): a pod in any stat
 `TERMINATED`, or a queued pod `queued_pod_active` keeps (a `DEPLOYED` one is judged by its pod,
 looked up by id when the list does not show it, until its name deadline).
 
-The run's own recorded ids are left out: the lists were read before this refresh may have
-stopped them. Collection is housekeeping: with no open run, lists that cannot be read only put
+The run's own recorded ids are left out (its pod; its queued pod, or a multi-queue run's queued
+pods that can no longer deploy: read ended, or deployed): the lists were read before this refresh may have stopped them. Collection is housekeeping: with no open run, lists that cannot be read only put
 it off (logged), and a failed lookup counts as a straggler for that run; only open runs make a
 Runpod failure fail `refresh_status`.
 """
@@ -23,7 +23,7 @@ from transcribe_ui.runpod.pods import PodsApi
 from transcribe_ui.runs.cloud import CloudAccess
 from transcribe_ui.runs.collect import StragglerCheck, collect_run_objects
 from transcribe_ui.runs.errors import runpod_call
-from transcribe_ui.runs.payloads import RunPayload
+from transcribe_ui.runs.payloads import QueuedPodRecord, RunPayload
 from transcribe_ui.runs.pods import queued_pod_active
 from transcribe_ui.runs.records import has_uncollected, open_runs
 from transcribe_ui.runs.settling import Listed, RefreshLists
@@ -44,8 +44,19 @@ def straggler_listed(name: str, payload: RunPayload, listed: Listed, pods: PodsA
         return True
     by_id = {pod.pod_id: pod for pod in listed.pods}
     queued = [entry for entry in listed.queued if entry.name == name]
-    other_entries = [entry for entry in queued if entry.queued_pod_id != payload.queued_pod_id]
+    # A single run's queued pod was verified stopped by the run's end. Of a multi-queue run's, only
+    # one that may still deploy counts: not read ended and without a pod (a pod it deployed is
+    # listed under the run's name, checked above); its end stops the rest best effort only.
+    ended: set[str | None] = {entry.queued_pod_id for entry in payload.queued_pods if _done(entry)}
+    if not payload.multi_queue:
+        ended.add(payload.queued_pod_id)
+    other_entries = [entry for entry in queued if entry.queued_pod_id not in ended]
     return any(queued_pod_active(entry, by_id, pods, now) for entry in other_entries)
+
+
+def _done(entry: QueuedPodRecord) -> bool:
+    """Return whether a recorded queued pod can no longer deploy: read ended, or it deployed its pod."""
+    return entry.ended or entry.pod_id is not None
 
 
 def read_lists(state: LocalState, pods: PodsApi) -> RefreshLists:

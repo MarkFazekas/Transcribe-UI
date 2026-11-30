@@ -3232,11 +3232,13 @@ msgstr ""
 
 #: src/transcribe_ui/i18n/launch_texts.py
 msgid ""
-"The machine starts on the first free GPU from the top, so a dearer GPU is"
-" used only when the ones above it are not free. Start anyway?"
+"The machine starts on the first free GPU from the top; if none is free, "
+"it waits for all the checked GPUs and takes the first that frees up, "
+"which may be a dearer one. Start anyway?"
 msgstr ""
-"A gép a lista tetejétől az első szabad GPU-n indul, így drágább GPU-t "
-"csak akkor használ, ha a fölötte lévők nem szabadok. Mégis elindítja?"
+"A gép a lista tetejétől az első szabad GPU-n indul; ha egyik sem szabad, "
+"mindegyik bejelölt GPU-ra vár, és az elsőt veszi, amelyik felszabadul, ez"
+" drágább is lehet. Mégis elindítja?"
 
 #: src/transcribe_ui/i18n/code_texts.py
 msgid ""
@@ -3809,6 +3811,11 @@ msgstr "Várakozás szabad felhőgépre"
 msgid "Waiting for a machine"
 msgstr "Gépre vár"
 
+#: src/transcribe_ui/i18n/queued_texts.py
+#, python-brace-format
+msgid "Waiting for a machine: queued on {count} GPU types ({names})"
+msgstr "Gépre vár: {count} GPU-típuson áll sorban ({names})"
+
 #: src/transcribe_ui/gui/download/others_display.py
 msgid "Waiting for transcription"
 msgstr "Átírásra vár"
@@ -3930,6 +3937,10 @@ msgstr ""
 #, python-brace-format
 msgid "about {duration} left (estimate)"
 msgstr "kb. {duration} van hátra (becslés)"
+
+#: src/transcribe_ui/i18n/queued_texts.py
+msgid "an unknown GPU"
+msgstr "egy ismeretlen GPU"
 
 #: src/transcribe_ui/gui/jobs/display.py
 #, python-brace-format
@@ -4389,6 +4400,21 @@ msgstr ""
 #, python-brace-format
 msgid "{gpu} ${cost}, +{extra}%"
 msgstr "{gpu} ${cost}, +{extra}%"
+
+#: src/transcribe_ui/i18n/queued_texts.py
+#, python-brace-format
+msgid "{gpu} could not start the transcription engine."
+msgstr "{gpu}: az átíró motor nem tudott elindulni."
+
+#: src/transcribe_ui/i18n/queued_texts.py
+#, python-brace-format
+msgid "{gpu} could not work on the run."
+msgstr "{gpu}: nem tudott dolgozni a futáson."
+
+#: src/transcribe_ui/i18n/queued_texts.py
+#, python-brace-format
+msgid "{gpu} failed its GPU self-test."
+msgstr "{gpu}: nem sikerült a GPU önellenőrzése."
 
 #: src/transcribe_ui/i18n/formats.py
 #, python-brace-format

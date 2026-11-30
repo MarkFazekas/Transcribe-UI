@@ -4,7 +4,7 @@
     "status": "ok",
     "action": "cloud_setup_status",
     "ready": true,
-    "worker_image": "markfazekasgh/transcribe-ui-worker:schema-1",
+    "worker_image": "markfazekasgh/transcribe-ui-worker:schema-1-claim",
     "cloud_objects": [
       {
         "kind": "global_volume",
@@ -43,7 +43,7 @@
       },
       {
         "kind": "template",
-        "name": "transcribe-ui-worker-schema-1",
+        "name": "transcribe-ui-worker-schema-1-claim",
         "state": "ok",
         "object_id": "tpl7919",
         "outdated_fields": []

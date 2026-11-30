@@ -131,8 +131,8 @@ def _gpu_cost_message(above: list[GpuOption], extra: list[int], cheapest: GpuOpt
         figures = f"{'; '.join(each)}; {against}"
     return (
         f"{subject} more than {ratio_percent}% above the {cheapest.name} per 100 h of audio ({figures}). The "
-        "machine starts on the first free GPU from the top, so a dearer GPU is used only when the ones above it "
-        "are not free. Start anyway?"
+        "machine starts on the first free GPU from the top; if none is free, it waits for all the checked GPUs "
+        "and takes the first that frees up, which may be a dearer one. Start anyway?"
     )
 
 

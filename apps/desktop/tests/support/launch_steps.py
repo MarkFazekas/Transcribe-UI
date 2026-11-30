@@ -14,7 +14,6 @@ import httpx
 import pytest
 
 from support.launch import (
-    A4500,
     LAUNCH,
     ORDERED,
     PODS,
@@ -40,8 +39,12 @@ from transcribe_ui.runs.leases import concurrent_leases
 
 # Where the launch lists the leases after its lease write (patched to make it slow).
 LEASE_LISTING = "transcribe_ui.runs.starting.concurrent_leases"
-# The eight steps of an all-checked launch: each candidate immediately, then the cheapest queued.
-ALL_STEPS = (*((gpu_type, False) for gpu_type in ORDERED), (A4500, True))
+# Round 1 of an all-checked launch: each candidate immediately, in the plan's order.
+ROUND_ONE = tuple((gpu_type, False) for gpu_type in ORDERED)
+# Round 2 of it: a queued create per candidate, in the plan's order (plans/secure-gpus.md §5a).
+ROUND_TWO = tuple((gpu_type, True) for gpu_type in ORDERED)
+# The fourteen steps of an all-checked launch that places nothing at once.
+ALL_STEPS = (*ROUND_ONE, *ROUND_TWO)
 # Answers Runpod gives a refused step: a rule or no capacity, no access to the GPU's pool, no balance.
 REFUSED = 400
 FORBIDDEN = 403

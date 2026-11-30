@@ -26,8 +26,8 @@ def gpu_cost_text(details: Details) -> str:
     }
     head = _head(figures, fields)
     tail = tr(
-        "The machine starts on the first free GPU from the top, so a dearer GPU is used only when the ones above "
-        "it are not free. Start anyway?",
+        "The machine starts on the first free GPU from the top; if none is free, it waits for all the checked "
+        "GPUs and takes the first that frees up, which may be a dearer one. Start anyway?",
     )
     text = f"{head} {tail}"
     return text.replace("{", "{{").replace("}", "}}")

@@ -1,8 +1,9 @@
-"""The launch sequence's steps and outcomes (plans/secure-gpus.md §5): one create per checked GPU, then the cheapest queued.
+"""The launch sequence's steps and outcomes (plans/secure-gpus.md §5, §5a): one create per checked GPU, then each one queued.
 
-Each step's answer decides the next: a pod or queued pod ends the sequence, an immediate step's
-400 or 403 goes on, its final 429 skips to the queued step, anything else ends the run; an
-ambiguous answer is never followed by another create. Every sent step is kept with its outcome.
+Each step's answer decides the next: a pod ends the sequence, a queued pod goes on to the next
+queued create, an immediate step's 400 or 403 goes on, its final 429 skips to round 2, anything
+else ends the run; an ambiguous answer is never followed by another create. Every sent step is
+kept with its outcome.
 """
 
 import pytest
@@ -32,6 +33,8 @@ from support.launch_steps import (
     RATE_LIMITED_CREATE,
     REFUSAL,
     REFUSED,
+    ROUND_ONE,
+    ROUND_TWO,
     Ran,
     launched,
 )
@@ -45,6 +48,8 @@ from transcribe_ui.runs.responses import LaunchWorkerResponse
 ALL = ORDERED
 # The cheapest and the next one checked.
 TWO = (A5000,)
+# The number of candidates (the steps of each round of an all-checked launch).
+SEVEN = len(ORDERED)
 # The first two steps of a launch on two or more GPUs.
 FIRST_TWO = ((A4500, False), (A5000, False))
 
@@ -76,36 +81,52 @@ def test_refused_step_goes_on_to_the_next(ready: RunsWorld) -> None:
     assert run_row(ready, run_ids(ready)[0])[1].gpu_type_id == A5000
 
 
-def test_no_capacity_anywhere_queues_the_cheapest(ready: RunsWorld) -> None:
-    """No capacity: seven immediate 400s, then the queued A4500 (202), in the plan's order."""
+def test_no_capacity_anywhere_queues_every_checked(ready: RunsWorld) -> None:
+    """No capacity: seven immediate 400s, then a queued create (202) per checked GPU, in the plan's order."""
     ready.cloud.settings.capacity = False
     ran = launched(ready, ALL)
     assert (_outcome_of(ran), ran.steps) == ("queued", list(ALL_STEPS))
-    assert [status for _gpu, status, _queued in ran.kept] == [*(REFUSED for _ in ORDERED), QUEUED]
+    assert [status for _gpu, status, _queued in ran.kept] == [*(REFUSED for _ in ORDERED), *(QUEUED for _ in ORDERED)]
+    payload = run_row(ready, run_ids(ready)[0])[1]
+    assert [entry.gpu_type_id for entry in payload.queued_pods] == list(ORDERED)
+    assert (payload.multi_queue, payload.queued_pod_id) == (True, payload.queued_pods[0].queued_pod_id)
 
 
 def test_bodies_differ_only_in_the_gpu_and_the_queue(ready: RunsWorld) -> None:
-    """Every step's body is the same but for `gpu.id` and, on the last step only, `queue`."""
+    """Every step's body is the same but for `gpu.id` and, in round 2, `queue`; no body carries a flag."""
     ready.cloud.settings.capacity = False
     launch_on(ready, ALL)
     bodies = posted_bodies(ready)
-    queued = bodies[-1]
-    plain = {key: shown for key, shown in queued.items() if key != "queue"}
-    for body, gpu_type in zip(bodies[:-1], ORDERED, strict=True):
+    plain = bodies[0]
+    round_one, round_two = bodies[:SEVEN], bodies[SEVEN:]
+    for body, gpu_type in zip(round_one, ORDERED, strict=True):
         assert body == {**plain, "gpu": {**plain["gpu"], "id": gpu_type}}
-    assert (plain["gpu"]["id"], "queue" in queued) == (A4500, True)
+    for body, gpu_type in zip(round_two, ORDERED, strict=True):
+        expected = {**plain, "gpu": {**plain["gpu"], "id": gpu_type}, "queue": body["queue"]}
+        assert body == expected
+    assert (plain["gpu"]["id"], "queue" in plain, "TRANSCRIBE_HANDOFF" in plain["env"]) == (A4500, False, False)
 
 
 def test_only_the_checked_are_tried(ready: RunsWorld) -> None:
     """An unchecked GPU is never tried; the checked ones go in the plan's order, whatever the request's order."""
     ready.cloud.settings.capacity = False
     ran = launched(ready, (RTX4090, A4000))
-    assert ran.steps == [(A4500, False), (A4000, False), (RTX4090, False), (A4500, True)]
+    assert ran.steps == [
+        (A4500, False),
+        (A4000, False),
+        (RTX4090, False),
+        (A4500, True),
+        (A4000, True),
+        (RTX4090, True),
+    ]
 
 
 def test_only_the_cheapest_sends_one_queued_body(ready: RunsWorld) -> None:
-    """The default (`gpu_types` empty) sends a single create, with `queue`, for the cheapest."""
+    """The default (`gpu_types` empty) sends a single create, with `queue`, for the cheapest; no flag in its body."""
+    ready.cloud.settings.capacity = False
     assert launched(ready, ()).steps == [(A4500, True)]
+    assert "TRANSCRIBE_HANDOFF" not in posted_bodies(ready)[0]["env"]
+    assert run_row(ready, run_ids(ready)[0])[1].multi_queue is False
 
 
 def test_forbidden_step_goes_on(ready: RunsWorld) -> None:
@@ -140,12 +161,13 @@ def test_rate_limit_retried_within_its_step(ready: RunsWorld) -> None:
 
 
 def test_lasting_rate_limit_skips_to_the_queued_step(ready: RunsWorld) -> None:
-    """A 429 still there after the retries on step 2 skips steps 3 to 7; the queued step is sent next."""
+    """A 429 still there after the retries on step 2 skips steps 3 to 7; round 2 is sent next."""
     ready.cloud.settings.capacity = False
     ran = launched(ready, ALL, REFUSAL, *RATE_LIMITED_CREATE)
     retried = [(A5000, False) for _ in range(MAX_ATTEMPTS)]
-    assert ran.steps == [(A4500, False), *retried, (A4500, True)]
-    assert ran.kept == [(A4500, REFUSED, False), (A5000, HTTP_TOO_MANY_REQUESTS, False), (A4500, QUEUED, True)]
+    assert ran.steps == [(A4500, False), *retried, *ROUND_TWO]
+    queued = [(gpu_type, QUEUED, True) for gpu_type, _queue in ROUND_TWO]
+    assert ran.kept == [(A4500, REFUSED, False), (A5000, HTTP_TOO_MANY_REQUESTS, False), *queued]
 
 
 def test_rate_limit_on_the_queued_step_is_final(ready: RunsWorld) -> None:
@@ -196,5 +218,7 @@ def test_ambiguous_queued_step_adopts_the_queued_pod(ready: RunsWorld) -> None:
     ran = launched(ready, ALL, *passed, Failure(lost_response=True))
     response = ran.response
     assert isinstance(response, LaunchWorkerResponse)
-    assert (response.outcome, response.adopted, ran.steps) == ("queued", True, list(ALL_STEPS))
+    assert (response.outcome, response.adopted, ran.steps) == ("queued", True, [*ROUND_ONE, ROUND_TWO[0]])
     assert ran.kept[-1] == (A4500, None, True)
+    payload = run_row(ready, run_ids(ready)[0])[1]
+    assert (payload.multi_queue, len(payload.queued_pods)) == (True, 1)

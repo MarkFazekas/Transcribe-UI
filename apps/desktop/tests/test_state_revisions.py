@@ -5,7 +5,8 @@ opening it upgrades it, adding the new keys, and the app reads it: the batch has
 the run no stored report and no refresh time (`composition_and_run_report`), a job that failed
 with the desktop's own texts gets their codes (`result_error_code`), and the run has no progress
 and the jobs no result run or times (`run_progress`), nor transcript checks (`careful_by_choice`);
-the batch has no name of its own and shows its default one (`batch_name`).
+the batch has no name of its own and shows its default one (`batch_name`); the run has no
+machine facts, launch steps, checked GPUs or multi-queue records (`secure_gpus_payload`).
 """
 
 import json
@@ -30,8 +31,12 @@ from transcribe_ui.state.database import sqlite_engine
 INITIAL_REVISION = "5d0c3b1e7a42"
 # The revision before `careful_by_choice` (M8.9), whose app stored a batch's selection without its modes.
 SHARED_BUCKET_REVISION = "8e5b2d7c1f40"
+# The request that lists the stored runs.
+LIST_RUNS_REQUEST: Mapping[str, object] = MappingProxyType({"action": "list_runs"})
 # The newest revision.
-NEW_REVISION = "a3f9c2e17b64"
+NEW_REVISION = "a52c55c870cf"
+# The revision before `multi_queue_payload`: its app stored run payloads with the pricing log's and launch's keys only.
+SECURE_GPUS_REVISION = "afec76dacd76"
 # The default name of the old batch: the date of its id and its scan folder (`/media`).
 OLD_BATCH_NAME = "20261127_media"
 BATCH_ID = "batch_20261127_120000"
@@ -100,6 +105,25 @@ PROGRESS_KEYS = MappingProxyType(
         "estimated_finish_at": None,
     },
 )
+# The run payload keys of the revision `secure_gpus_payload` (the Secure GPUs work, plans/secure-gpus.md),
+# added with the values the app reads for them.
+SECURE_GPU_KEYS: Mapping[str, object] = MappingProxyType(
+    {
+        "gpu_type_id": None,
+        "cuda_version": None,
+        "data_center_id": None,
+        "pod_price_per_hour_usd": None,
+        "pod_fact_reads": 0,
+        "refreshed_before_running_at": None,
+        "pricing_logged": False,
+        "launch_attempts": [],
+        "gpu_candidates": [],
+    },
+)
+# The run payload keys of the revision `multi_queue_payload`, added with the values the app reads for them.
+MULTI_QUEUE_KEYS: Mapping[str, object] = MappingProxyType(
+    {"multi_queue": False, "queued_pods": [], "claimed_pod_id": None, "failed_pods": [], "gpu_reports": []},
+)
 # The job payload keys of the revision `run_progress`, added as null.
 RESULT_KEYS = MappingProxyType({"result_run_id": None, "result_started_at": None, "result_finished_at": None})
 # The job payload key of the revision `careful_by_choice` (M8.9), added as null.
@@ -162,8 +186,8 @@ def _stored(database_file: Path, query: str) -> str:
     return found
 
 
-def _ok(backend: Backend, request: dict[str, object]) -> dict[str, Any]:
-    response = backend.execute_json(json.dumps(request))
+def _ok(backend: Backend, request: Mapping[str, object]) -> dict[str, Any]:
+    response = backend.execute_json(json.dumps(dict(request)))
     assert response.status == "ok", response
     document: dict[str, Any] = json.loads(response.model_dump_json())
     return document
@@ -191,14 +215,14 @@ def test_old_payloads_get_the_new_keys(upgraded: tuple[Backend, Path]) -> None:
     added = {"worker": None, "stop_error": None, "refreshed_at": None, "cancel_acknowledged_at": None}
     # M6.13 (`shared_bucket`): the covered batches known at the launch.
     added["known_batch_ids"] = None
-    assert run == {**OLD_RUN_PAYLOAD, **added, **PROGRESS_KEYS}
+    assert run == {**OLD_RUN_PAYLOAD, **added, **PROGRESS_KEYS, **SECURE_GPU_KEYS, **MULTI_QUEUE_KEYS}
 
 
 def test_upgraded_rows_read_as_before(upgraded: tuple[Backend, Path]) -> None:
     """The upgraded batch has no composition; the run lists with its elapsed time up to its stored end."""
     backend, _database_file = upgraded
     detail = _ok(backend, {"action": "get_batch", "batch_id": BATCH_ID})
-    runs = _ok(backend, {"action": "list_runs"})["runs"]
+    runs = _ok(backend, LIST_RUNS_REQUEST)["runs"]
     # M8.13 (`batch_name`): no name of its own, so the default one.
     assert (detail["batch"]["composition"], detail["batch"]["summary"]["name"], len(runs)) == (None, OLD_BATCH_NAME, 1)
     run = runs[0]
@@ -242,3 +266,22 @@ def test_stored_selection_gets_the_modes(tmp_path: Path) -> None:
         _ok(Backend(ports), {"action": "list_batches"})
     stored = json.loads(_stored(database_file, "SELECT payload FROM batches"))
     assert stored["composition"] == {**OLD_COMPOSITION, "careful": False, "careful_paths": []}
+
+
+def test_secure_gpus_run_gets_the_queue_keys(tmp_path: Path) -> None:
+    """A run stored at `secure_gpus_payload` (A2 and A3 keys) gets the multi-queue keys and lists."""
+    ports = seeded_ports(tmp_path)
+    database_file = ports.state.paths.database_file
+    _initial_schema(database_file, SECURE_GPUS_REVISION)
+    moment = FIXED_NOW.replace(tzinfo=None).isoformat(sep=" ")
+    stored_run = {**OLD_RUN_PAYLOAD, **SECURE_GPU_KEYS, "gpu_candidates": ["NVIDIA RTX A4500"]}
+    with closing(sqlite3.connect(database_file)) as connection, connection:
+        connection.execute(
+            "INSERT INTO runs VALUES (?, 'finished', ?, ?, ?, ?)",
+            (RUN_ID, f"transcribe-ui-{RUN_ID}", moment, moment, json.dumps(stored_run)),
+        )
+    with closing(ports.state):
+        runs = _ok(Backend(ports), LIST_RUNS_REQUEST)["runs"]
+    upgraded_run = json.loads(_stored(database_file, "SELECT payload FROM runs"))
+    assert upgraded_run == {**stored_run, **MULTI_QUEUE_KEYS}
+    assert (len(runs), runs[0]["failed_gpus"], runs[0]["run"]["queued_pods"]) == (1, [], [])

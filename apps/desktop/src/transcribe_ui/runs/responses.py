@@ -32,6 +32,13 @@ type RunStage = Literal[
 ]
 
 
+class QueuedPodInfo(FrozenModel):
+    """One queued pod of a run: its id and the GPU type its create asked for (None when unknown: adopted by name)."""
+
+    queued_pod_id: str
+    gpu_type_id: str | None = None
+
+
 class RunInfo(FrozenModel):
     """A local run as the frontends show it."""
 
@@ -46,6 +53,8 @@ class RunInfo(FrozenModel):
     name_deadline: AwareDatetime
     covered_batch_ids: tuple[str, ...]
     created_at: AwareDatetime
+    # Every queued pod of the run in the plan's order (several in a multi-queue run; `queued_pod_id` is the first).
+    queued_pods: tuple[QueuedPodInfo, ...] = ()
 
 
 class PlanLaunchResponse(OkResponse):
@@ -173,6 +182,16 @@ class RunDownload(FrozenModel):
     languages: tuple[str, ...]
 
 
+class FailedGpu(FrozenModel):
+    """A GPU that failed before any pod claimed the run (plans/secure-gpus.md §5a), as the frontends show it."""
+
+    # The display name of the GPU (None: unknown, shown as "an unknown GPU").
+    gpu_name: str | None
+    # Why: `self_test` (its GPU self-test failed) or `engine_start` (the engine could not start);
+    # an open set, a later value shown generically.
+    reason: str
+
+
 class RunProgress(FrozenModel):
     """A run as the last `refresh_status` left it, with what the app shows while it runs.
 
@@ -224,6 +243,12 @@ class RunProgress(FrozenModel):
     # now (`plan_download` allowed, `subtitles_ready`), in the run's order; empty while it is not
     # final. `list_runs` fills it for the newest final run only (the one the Cloud page can show).
     downloadable_batches: tuple[RunDownload, ...] = ()
+    # The display names of the GPUs the run's queued pods still wait for, in the plan's order (empty once final).
+    queued_gpu_names: tuple[str, ...] = ()
+    # The GPUs that failed before any pod claimed the run, in order (a multi-queue run only).
+    failed_gpus: tuple[FailedGpu, ...] = ()
+    # The GPU reports kept in the user log dir (once the run's objects were collected, while the files exist).
+    gpu_reports: tuple[LocalPath, ...] = ()
 
 
 class ListRunsResponse(OkResponse):

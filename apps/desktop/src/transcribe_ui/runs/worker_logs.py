@@ -14,8 +14,10 @@ after publishing and after a failure, and temp files a crash left for the run ar
 the next write (the runs lock and the writer lock keep any other writer out); each removal is best
 effort and only logged, so an antivirus or indexer handle on Windows never blocks a collection.
 The first log of a run is `worker-<run_id>.log`; a log collected again (after a straggler) goes to
-`worker-<run_id>-<n>.log` with the next free n from 2. A log already kept with the same bytes (a
-collection retried after a later step failed) is not written again.
+`worker-<run_id>-<n>.log` with the next free n from 2, as does each released log of a multi-queue
+run (`runs/collect.py`). A log already kept with the same bytes (a collection retried after a
+later step failed) is not written again. The GPU reports are published the same way
+(`publish_once`, `runs/gpu_reports.py`).
 """
 
 import itertools
@@ -23,9 +25,11 @@ import logging
 import os
 import sys
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
+from transcribe_contracts.claim_layout import pod_failure_log_key
+from transcribe_contracts.layout import run_log_key
 from transcribe_ui.runs.constants import (
     FIRST_EXTRA_LOG_NUMBER,
     WORKER_LOG_CREATE_FLAGS,
@@ -35,7 +39,9 @@ from transcribe_ui.runs.constants import (
     WORKER_LOG_TEMP_PREFIX,
     WORKER_LOG_TEMP_SUFFIX,
 )
+from transcribe_ui.runs.payloads import FailedPodRecord
 from transcribe_ui.state.files import sync_folder
+from transcribe_ui.storage.r2 import ObjectStore
 
 logger = logging.getLogger(__name__)
 
@@ -45,28 +51,69 @@ def worker_log_path(log_dir: Path, run_id: str) -> Path:
     return log_dir / WORKER_LOG_NAME.format(run_id=run_id)
 
 
+def keep_run_logs(log_dir: Path, store: ObjectStore, run_id: str, failed: Sequence[FailedPodRecord]) -> None:
+    """Keep the run's `worker.log`, then each failed pod's log in order (`keep_log`'s numbering).
+
+    Without a `worker.log` (no pod claimed the run) the last failed pod's log is kept first,
+    under the plain name the Worker log button opens, then the others in order.
+
+    Raises:
+        StorageError: R2 failed.
+        OSError: A log could not be written.
+    """
+    log = store.read(run_log_key(run_id))
+    keys = [pod_failure_log_key(run_id, entry.pod_id) for entry in failed]
+    found = [store.read(key) for key in keys]
+    bodies = [body for body in found if body is not None]
+    rotated = bodies[-1:] + bodies[:-1]
+    run_log = [body for body in (log,) if body is not None]
+    ordered = [*run_log, *bodies] if run_log else rotated
+    for body in ordered:
+        keep_log(log_dir, run_id, body)
+
+
 def keep_log(log_dir: Path, run_id: str, body: bytes) -> None:
     """Keep the worker log, unless a log with the same bytes is kept already.
 
     Raises:
         OSError: The log could not be written (nothing partial is left under a log name).
     """
-    log_dir.mkdir(parents=True, exist_ok=True)
     prefix = WORKER_LOG_TEMP_PREFIX.format(run_id=run_id)
-    for leftover in log_dir.glob(f"{prefix}*{WORKER_LOG_TEMP_SUFFIX}"):
-        _discard(leftover)
+    _discard_leftovers(log_dir, prefix)
     extra = WORKER_LOG_EXTRA_NAME.format(run_id=run_id, number="*")
     kept = [worker_log_path(log_dir, run_id), *log_dir.glob(extra)]
     if any(_same_bytes(path, body) for path in kept):
         return
-    staged = _written_temp(log_dir, prefix, body)
+    publish_once(log_dir, _log_names(log_dir, run_id), body, prefix)
+
+
+def publish_once(folder: Path, names: Iterable[Path], body: bytes, temp_prefix: str) -> Path | None:
+    """Write the body under the first free name of `names`, whole and never over another file; return its path.
+
+    The body goes to a temp file in the folder first (flushed to disk; the temp files a crash
+    left under the same prefix are removed before), then is published (see the module
+    docstring); the folder is synced after. None when every name is taken.
+
+    Raises:
+        OSError: The file could not be written (nothing partial is left under a name).
+    """
+    _discard_leftovers(folder, temp_prefix)
+    staged = _written_temp(folder, temp_prefix, body)
     try:
-        _publish(staged, body, log_dir, run_id)
+        published = _publish(staged, body, names)
     except OSError:
         _discard(staged)
         raise
     _discard(staged)
-    _sync(log_dir)
+    _sync(folder)
+    return published
+
+
+def _discard_leftovers(folder: Path, temp_prefix: str) -> None:
+    """Create the folder if needed; remove the temp files a crash left under the prefix (best effort)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for leftover in folder.glob(f"{temp_prefix}*{WORKER_LOG_TEMP_SUFFIX}"):
+        _discard(leftover)
 
 
 def _same_bytes(path: Path, body: bytes) -> bool:
@@ -90,7 +137,7 @@ def _sync(log_dir: Path) -> None:
 
 
 def _written_temp(log_dir: Path, prefix: str, body: bytes) -> Path:
-    """Write the body to a new temp file in the log dir, flushed to disk; return its path.
+    """Write the body to a new temp file in the folder, flushed to disk; return its path.
 
     Raises:
         OSError: The write failed (the temp file is removed).
@@ -112,20 +159,21 @@ def _write_all(descriptor: int, body: bytes) -> None:
         os.fsync(written.fileno())
 
 
-def _publish(staged: Path, body: bytes, log_dir: Path, run_id: str) -> None:
-    """Publish the temp file under the first free log name, never replacing a file.
+def _publish(staged: Path, body: bytes, names: Iterable[Path]) -> Path | None:
+    """Publish the temp file under the first free name, never replacing a file; return it (None: all taken).
 
     Raises:
         OSError: Publishing failed for another reason than a taken name.
     """
     linking = True
-    for target in _log_names(log_dir, run_id):
+    for target in names:
         published = _link(staged, target) if linking else None
         if published is None:
             linking = False  # no hard links on this file system
             published = _create(staged, body, target)
         if published:
-            return
+            return target
+    return None
 
 
 def _link(staged: Path, target: Path) -> bool | None:

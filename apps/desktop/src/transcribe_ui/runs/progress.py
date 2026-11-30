@@ -35,9 +35,9 @@ from transcribe_ui.runs.constants import (
 from transcribe_ui.runs.elapsed import cost_usd, elapsed_s
 from transcribe_ui.runs.ending import desktop_deadline
 from transcribe_ui.runs.payloads import RunPayload, StoredWorkerReport
+from transcribe_ui.runs.queued_progress import failed_gpus, kept_files, queued_gpu_names
 from transcribe_ui.runs.records import load_run, payload_of, run_info
 from transcribe_ui.runs.responses import RunDownload, RunInfo, RunProgress, RunStage, WorkerProgress
-from transcribe_ui.runs.worker_logs import worker_log_path
 from transcribe_ui.state.models import RunRow
 from transcribe_ui.state.store import LocalState
 
@@ -144,8 +144,7 @@ def _progress(
     until = payload.ended_at or payload.refreshed_at
     elapsed = elapsed_s(payload.pod_created_at, until)
     price = payload.price_per_hour_usd
-    log = worker_log_path(state.paths.log_dir, run.run_id)
-    kept_log = payload.objects_collected and log.is_file()
+    worker_log, reports = kept_files(state.paths.log_dir, run.run_id, payload)
     return RunProgress(
         run=run,
         stage=_stage(run, payload.worker),
@@ -163,12 +162,15 @@ def _progress(
         ended_at=payload.ended_at,
         end_reason=payload.end_reason,
         stop_error=payload.stop_error,
-        worker_log=str(log) if kept_log else None,
+        worker_log=worker_log,
         progress_fraction=payload.progress_fraction,
         remaining_estimate_s=payload.remaining_estimate_s,
         remaining_measured=payload.remaining_measured,
         estimated_finish_at=payload.estimated_finish_at,
         downloadable_batches=downloads,
+        queued_gpu_names=() if final else queued_gpu_names(payload),
+        failed_gpus=failed_gpus(payload),
+        gpu_reports=reports,
     )
 
 

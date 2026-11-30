@@ -25,6 +25,7 @@ from transcribe_ui.runs.constants import (
     COST_STARTUP_HIGH_S,
     COST_STARTUP_LOW_S,
     EXPECTED_JOB_OVERHEAD_S,
+    LOSER_STARTUP_S,
     MAX_RUNTIME_CAP_S,
     RUNTIME_JOB_OVERHEAD_S,
     RUNTIME_MARGIN,
@@ -166,11 +167,20 @@ def _asks(option: GpuOption) -> bool:
 
 
 def _overall_cost(options: tuple[GpuOption, ...], note: str | None) -> CostEstimate:
-    """Return the range across the checked options: the least of their lows to the largest of their highs."""
-    chosen = [option.cost for option in options if option.checked]
+    """Return the range across the checked options: the least of their lows to the largest of their highs.
+
+    With more than one checked GPU the high end adds the losers' bound (plans/secure-gpus.md §5a
+    "The cost question"): every checked GPU may queue, and each that starts after another claimed
+    the run costs its start-up (`LOSER_STARTUP_S`) before it ends itself; the cheapest is left out,
+    as one GPU wins. The low end has no loser.
+    """
+    checked = [option for option in options if option.checked]
+    chosen = [option.cost for option in checked]
+    prices = sorted(option.price_per_hour_usd for option in checked)
+    losers_usd = sum(prices[1:]) * LOSER_STARTUP_S / SECONDS_PER_HOUR
     return CostEstimate(
         low_usd=min(cost.low_usd for cost in chosen),
-        high_usd=max(cost.high_usd for cost in chosen),
+        high_usd=round(max(cost.high_usd for cost in chosen) + losers_usd, COST_DECIMALS),
         price_per_hour_usd=options[0].price_per_hour_usd,
         price_source="catalog" if note is None else "fallback",
         note=note,

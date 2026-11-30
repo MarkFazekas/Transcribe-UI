@@ -61,9 +61,11 @@ class LaunchStep:
     planned: LaunchAttempt
     # Whether an attempt of the request was sent (set just before each attempt).
     sent: bool = False
-    # The status of the refusal the client retried last (None: none, or a failed connection): the
+    # The status of the last refusal the client retried (None: none, only failed connections): the
     # answer kept when a cancel ends the step before its next attempt.
     retried_status: int | None = None
+    # What the answer created: its pod and queued pod (set once answered; None for a refusal).
+    created: tuple[str | None, str | None] = (None, None)
 
     @classmethod
     def plan(
@@ -91,8 +93,19 @@ class LaunchStep:
             self.planned = self.planned.model_copy(update={"queued": queued})
 
     def retrying(self, http_status: int | None) -> None:
-        """Keep the status of a refusal the client is about to retry (`PodsApi.create`'s `on_retry`)."""
-        self.retried_status = http_status
+        """Keep the status of a refusal the client is about to retry (`PodsApi.create`'s `on_retry`).
+
+        A failed connection (None) is no refusal: the last refusal before it (a 429, say) is kept.
+        """
+        if http_status is not None:
+            self.retried_status = http_status
+
+    def answered(self, sent: object) -> None:
+        """Keep what the answer created: a pod (`201`), or a queued pod and the pod it may name (`202`)."""
+        if isinstance(sent, Pod):
+            self.created = (sent.pod_id, None)
+        elif isinstance(sent, QueuedPod):
+            self.created = (sent.pod_id, sent.queued_pod_id)
 
     def attempts(self, http_status: int | None) -> tuple[LaunchAttempt, ...]:
         """Return the run's `launch_attempts` with this step answered so (without it when nothing was sent)."""
@@ -107,7 +120,10 @@ class LaunchStep:
             _log_launch_step(self.run_id, step, self._answered(http_status))
 
     def _answered(self, http_status: int | None) -> LaunchAttempt:
-        return self.planned.model_copy(update={"http_status": http_status})
+        pod_id, queued_pod_id = self.created
+        return self.planned.model_copy(
+            update={"http_status": http_status, "pod_id": pod_id, "queued_pod_id": queued_pod_id},
+        )
 
 
 def pod_facts(payload: RunPayload | None, pod: Pod) -> dict[str, object]:
@@ -204,6 +220,7 @@ def _log_launch_step(run_id: str, step: int, attempt: LaunchAttempt) -> None:
         ("per_100h_usd", round(float(comparison), HUNDRED_HOURS_DECIMALS)),
         ("queue", "true" if attempt.queued else "false"),
         ("http_status", attempt.http_status),
+        ("queued_pod_id", attempt.queued_pod_id),
     ]
     logger.info("%s", log_line(LAUNCH_STEP_PREFIX, pairs))
 

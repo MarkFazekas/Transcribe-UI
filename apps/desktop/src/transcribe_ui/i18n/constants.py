@@ -94,3 +94,5 @@ ERROR_VARIANTS: Final[Mapping[str, str]] = MappingProxyType(
 )
 # Plan error codes whose wording depends on one detail, and that detail's key.
 PLAN_ERROR_VARIANTS: Final[Mapping[str, str]] = MappingProxyType({"custom_plan_invalid_name": "problem"})
+# The least number of GPU types a run waits on to be named in its "queued on N GPU types" line.
+SEVERAL_GPU_TYPES: Final = 2

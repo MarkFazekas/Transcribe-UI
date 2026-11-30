@@ -1851,6 +1851,33 @@
       "title": "ExportCustomPlanResponse",
       "type": "object"
     },
+    "FailedGpu": {
+      "additionalProperties": false,
+      "description": "A GPU that failed before any pod claimed the run (plans/secure-gpus.md §5a), as the frontends show it.",
+      "properties": {
+        "gpu_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gpu Name"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "gpu_name",
+        "reason"
+      ],
+      "title": "FailedGpu",
+      "type": "object"
+    },
     "FileExtension": {
       "pattern": "^[a-z0-9]{1,16}$",
       "type": "string"
@@ -3218,6 +3245,34 @@
       "minimum": 0,
       "type": "number"
     },
+    "QueuedPodInfo": {
+      "additionalProperties": false,
+      "description": "One queued pod of a run: its id and the GPU type its create asked for (None when unknown: adopted by name).",
+      "properties": {
+        "gpu_type_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gpu Type Id"
+        },
+        "queued_pod_id": {
+          "title": "Queued Pod Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "queued_pod_id",
+        "gpu_type_id"
+      ],
+      "title": "QueuedPodInfo",
+      "type": "object"
+    },
     "QueuedStop": {
       "enum": [
         "cancelled",
@@ -3722,6 +3777,14 @@
           ],
           "title": "Queued Pod Id"
         },
+        "queued_pods": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/QueuedPodInfo"
+          },
+          "title": "Queued Pods",
+          "type": "array"
+        },
         "run_id": {
           "title": "Run Id",
           "type": "string"
@@ -3745,7 +3808,8 @@
         "queue_expires_at",
         "name_deadline",
         "covered_batch_ids",
-        "created_at"
+        "created_at",
+        "queued_pods"
       ],
       "title": "RunInfo",
       "type": "object"
@@ -3839,6 +3903,14 @@
           "default": null,
           "title": "Estimated Finish At"
         },
+        "failed_gpus": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FailedGpu"
+          },
+          "title": "Failed Gpus",
+          "type": "array"
+        },
         "first_running_at": {
           "anyOf": [
             {
@@ -3862,6 +3934,14 @@
           ],
           "default": null,
           "title": "Gpu Name"
+        },
+        "gpu_reports": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/LocalPath"
+          },
+          "title": "Gpu Reports",
+          "type": "array"
         },
         "pod_created_at": {
           "anyOf": [
@@ -3909,6 +3989,14 @@
             }
           ],
           "default": null
+        },
+        "queued_gpu_names": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Queued Gpu Names",
+          "type": "array"
         },
         "refreshed_at": {
           "anyOf": [
@@ -4003,7 +4091,10 @@
         "remaining_estimate_s",
         "estimated_finish_at",
         "remaining_measured",
-        "downloadable_batches"
+        "downloadable_batches",
+        "queued_gpu_names",
+        "failed_gpus",
+        "gpu_reports"
       ],
       "title": "RunProgress",
       "type": "object"

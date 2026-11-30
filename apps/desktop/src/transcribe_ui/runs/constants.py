@@ -2,6 +2,7 @@
 
 import os
 from decimal import Decimal
+from types import MappingProxyType
 from typing import Final
 
 from transcribe_ui.runpod.classes import GpuCandidate
@@ -327,3 +328,45 @@ HOST_FACT_FIELDS: Final = ("gpu_type_id", "cuda_version", "data_center_id")
 POD_FACT_READS_MAX: Final = 3
 # Decimals of the cost in the pricing summary (finer than the cost so far shown, for refining prices).
 SUMMARY_COST_DECIMALS: Final = 4
+
+# A multi-queue run's claim and its failed GPUs (plans/secure-gpus.md §5a).
+
+# The run payload's fields of the pod it follows, with their reset values: reset when the run
+# follows another pod (its claimant, or another pod of it); the caller sets the pod id.
+PER_POD_RESET: Final = MappingProxyType(
+    {
+        "gpu_type_id": None,
+        "cuda_version": None,
+        "data_center_id": None,
+        "pod_price_per_hour_usd": None,
+        "pod_fact_reads": 0,
+        "first_running_at": None,
+        "refreshed_before_running_at": None,
+        "pod_created_at": None,
+        "pod_deployed_at": None,
+        "pod_status": None,
+        "price_per_hour_usd": None,
+        "pod_seen": False,
+    },
+)
+# Start-up time of a loser pod until it loses the claim and ends itself (the image pull and the
+# container start, about 4 min 17 s in the A5000 run, then the lease read and the claim), in
+# seconds: the overall cost range's high end adds it for each checked GPU but the cheapest.
+LOSER_STARTUP_S: Final = 300
+# Name of a run's GPU report in the user log dir (one per failed pod).
+GPU_REPORT_NAME: Final = "gpu-report-{run_id}-{pod_id}.txt"
+# Prefix of the temp file a GPU report is written to before it is published.
+GPU_REPORT_TEMP_PREFIX: Final = ".gpu-report-{run_id}-"
+# A pod id that may go into a local file name: letters and digits only, at most 64 (as a claim's;
+# matched whole), so a file name never grows too long for the file system.
+REPORT_POD_ID_PATTERN: Final = r"[A-Za-z0-9]{1,64}"
+# Prefix of the app log's line that points to a kept GPU report.
+GPU_REPORT_POINTER: Final = "gpu report:"
+# What a GPU without a known name is called in the logs and reports.
+UNKNOWN_GPU_TEXT: Final = "an unknown GPU"
+# Unicode categories stripped from the worker-supplied texts of a GPU report: control characters
+# (`Cc`, line breaks included), format characters (`Cf`: the bidi controls and other invisible ones)
+# and the Unicode line and paragraph separators.
+STRIPPED_CATEGORIES: Final = frozenset(("Cc", "Cf", "Zl", "Zp"))
+# Stage prefix of a diagnostic from a GPU self-test step (its reason is then `self_test`).
+SELF_TEST_STAGE_PREFIX: Final = "self_test"
