@@ -1,5 +1,10 @@
 # Plan: Community Cloud support
 
+**Deferred, not built.** The architect decided on Secure Cloud only (A38,
+`docs/human/requirements.md` "Cloud GPU types and Community Cloud", 2026-11-30). This plan is
+kept for a later decision. Its examples use the RTX A5000 and A4500; the Secure candidates are
+the seven of `plans/secure-gpus.md` §2.
+
 One of the architect's three plans (`docs/human/requirements.md` "Cloud GPU types and Community
 Cloud"; the others are general S3 compatibility and `plans/secure-gpus.md`). Today every pod is
 created on Secure Cloud (`runs/constants.py` `POD_CLOUD`) with the backup Global Volume mounted
@@ -11,8 +16,7 @@ The design it builds on: `architecture.md` §3.7 (launch, cloud setup, backup vo
 §12 (storage, cloud tiers) and `plans/secure-gpus.md` (the ordered candidate sequence this plan
 extends).
 
-Open question: A38 (`questions-for-architect.md`). Nothing in this plan starts anything on
-Runpod.
+Nothing in this plan starts anything on Runpod.
 
 ## 1. What differs on Community Cloud
 
@@ -81,11 +85,12 @@ Runpod.
 - An opt-in setting, off by default (a product question when it comes). Its text names the
   trade-off: cheaper, third-party hosts, no result backup, no waiting while the app is closed.
 - With the setting on, the Community candidates come in as immediate steps after the Secure
-  ones and before the Secure queue (`plans/secure-gpus.md` §5). For example: A5000 Secure →
-  A4500 Secure → A5000 Community → A4500 Community → queued A5000 Secure.
+  ones and before the Secure queue (`plans/secure-gpus.md` §5). An illustration with two
+  types (not the current order or set): A5000 Secure → A4500 Secure → A5000 Community → A4500
+  Community → queued A5000 Secure.
 - A Community step sends `cloud: COMMUNITY`, no `mounts.global` and no `queue`, and the env
   turns the backup off. The outcome rules are the Secure sequence's.
-- The sequence budget (`plans/secure-gpus.md` §5) stays as it is. With up to five creates, it
+- The sequence budget (`plans/secure-gpus.md` §5) stays as it is. With more creates, it
   matters more: a step that would start more than `LAUNCH_SEQUENCE_BUDGET_S` (240 s) after the
   budget started is not sent. The lease window covers the latest send, its list lag and the
   clock difference, so the lease does not lapse on another computer before the pod is listed.
@@ -122,20 +127,20 @@ Runpod.
   - Scope: the cloud field on candidates; Community steps in the sequence (§4); the estimate;
     the run's cloud tier; the setting in the backend and the CLI.
   - Docs: architecture §3.7.
-  - Tests: as in `plans/secure-gpus.md` A2, plus a Community step after the Secure ones, a
+  - Tests: as in `plans/secure-gpus.md` A3, plus a Community step after the Secure ones, a
     body without `mounts.global` and `queue`, and the backup-off env.
   - **High effort.** Size: M.
 - **C3 GUI**: the setting with its explanation, and the tier on the Cloud page. Size: S.
 - **C4 Verification** (an approved run): that a Community create with `mounts.global` is
   refused, and a full run on a Community pod.
 
-Order: C0 first; C1 and C2 in parallel after `plans/secure-gpus.md` A2; then C3; then C4.
+Order: C0 first; C1 and C2 in parallel after `plans/secure-gpus.md` A3; then C3; then C4.
 
 ## 7. Recommendation
 
-- Not now (A38). The saving is small in absolute terms. Until C0 exists, Community Cloud would
-  put a read-write key to the whole bucket on third-party hosts, and it gives up the backup and
-  the unattended wait.
+- Not now (the architect chose Secure Cloud only, A38). The saving is small in absolute terms.
+  Until C0 exists, Community Cloud would put a read-write key to the whole bucket on
+  third-party hosts, and it gives up the backup and the unattended wait.
 - Build it when both hold:
   - the pod holds no long-lived bucket-wide key (C0);
   - the Secure candidates (`plans/secure-gpus.md`) still leave long waits, seen in the runs'

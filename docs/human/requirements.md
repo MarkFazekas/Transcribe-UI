@@ -359,6 +359,8 @@ After the first long run (run `01M8JAJHZPJ0EQJKZT9C1CCH30`, 2026-11-29) *(archit
   kompatibilitás S3 általános kompatibilitás?" Translation: "OK, then Backblaze B2
   compatibility, general S3 compatibility?" Then, original: "S3 általános kompatibilitás legyen
   letervezve." Translation: "General S3 compatibility should be designed."
+- Deferred *(architect, 2026-11-30, on A29-A34)*: "A29-34: Most nem foglalkozunk vele, S3-at
+  se csináljuk meg." = "A29–34: we are not dealing with them now; we don't build S3 either."
 - Tests for both the backend and the deployed app: few unit tests, mostly regression and flow
   tests.
 - Managed with uv, as one workspace (`packages/contracts`, `apps/desktop`, `apps/worker`);
@@ -637,6 +639,26 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
   say how much transcribing 100 hours of audio costs on average, and the estimated total cost
   too."
 
+*(architect, 2026-11-30, answering A35 and A38)*
+
+- "The list above" is Claude's chat list (not human input; its figures are superseded by
+  `docs/gpus.md`). Its top 7, the GPUs the answers name: RTX A5000, RTX A4500, RTX 4000 Ada,
+  RTX A4000, RTX PRO 4500 (Blackwell), RTX 4090, RTX 3090.
+- "Secure cloud legyen, a fenti listában szereplő top 6 kerüljön be az app-ba, később
+  followup, hogy apiról lekérje az összeset és dinamikusan listázza elérhetőséggel együtt, 30%
+  feletti költség többletű kijelölésnél kérdezzen vissza. Logba gyűjtsünk információt ami
+  alapján pontosítani tudjuk az árazást." = "It should be Secure Cloud; the top 6 of the list
+  above should go into the app; later a follow-up so that it fetches all of them from the API
+  and lists them dynamically together with availability; when a selection has more than 30%
+  extra cost, it should ask back. Let's collect information in the log on the basis of which
+  we can refine the pricing."
+- "A top 7 kerüljön be akkor ne a top 6" = "Then the top 7 should go in, not the top 6."
+
+*(architect, 2026-11-30, answering A37)*
+
+- "A37 4GB Vram-ot használt munka közben. Nem figyelted? Mind azonnal választható." = "A37: it
+  used 4 GB of VRAM during the work. Didn't you watch it? All are selectable immediately."
+
 *(architect, 2026-11-30)*
 
 - "Legyen egy Runpod cikk alapú becslésünk, hogy mleyik GPU-tól milyen sebességet eredményt
@@ -645,7 +667,6 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
   estimate based on a Runpod article of what speed we expect from which GPU. And then let's
   have our own measurement too. As we try the GPUs, we can update the list. It should go on a
   page reachable from the README."
-- "A top 7 kerüljön be akkor ne a top 6" = "Then the top 7 should go in, not the top 6."
 
 ## Name
 
