@@ -8,7 +8,7 @@ policy is in `runpod/retry.py`.
 
 import logging
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from types import TracebackType
 from typing import Self
 
@@ -88,10 +88,16 @@ class RunpodHttp:
         """Close the connections."""
         self._client.close()
 
-    def send(self, call: Call, before_attempt: BeforeAttempt | None = None) -> httpx.Response | None:
+    def send(
+        self,
+        call: Call,
+        before_attempt: BeforeAttempt | None = None,
+        rebuild: Callable[[], Call] | None = None,
+    ) -> httpx.Response | None:
         """Carry out a call with the retry policy; return the response, or None on an allowed 404.
 
-        `before_attempt`, if given, runs right before each attempt is sent (after the cancel check).
+        `before_attempt`, if given, runs right before each attempt is sent (after the cancel check);
+        `rebuild`, if given, then gives the call that attempt sends (a body that depends on the time).
 
         Raises:
             AmbiguousCreateError: A create may have taken effect.
@@ -104,6 +110,8 @@ class RunpodHttp:
                 raise CancelledError
             if before_attempt is not None:
                 before_attempt()
+            if rebuild is not None:
+                call = rebuild()
             outcome = self._attempt(call, attempt)
             if not isinstance(outcome, Retry):
                 return outcome
@@ -119,9 +127,15 @@ class RunpodHttp:
             self._timing.wait(delay_s, self._timing.stopped)
             attempt += 1
 
-    def require(self, call: Call, before_attempt: BeforeAttempt | None = None) -> httpx.Response:
+    def require(
+        self,
+        call: Call,
+        before_attempt: BeforeAttempt | None = None,
+        rebuild: Callable[[], Call] | None = None,
+    ) -> httpx.Response:
         """Like `send`, but a 404 is an error too."""
-        response = self.send(replace(call, missing_ok=False), before_attempt)
+        rebuilt = None if rebuild is None else _Required(rebuild)
+        response = self.send(replace(call, missing_ok=False), before_attempt, rebuilt)
         if response is None:  # `send` returns None only for `missing_ok`; kept for the type.
             msg = f"{call.label}: HTTP {HTTP_NOT_FOUND}"
             raise RunpodApiError(msg, status=HTTP_NOT_FOUND, scope=call.scope)
@@ -173,3 +187,14 @@ class RunpodHttp:
             return judge_response(call, response, last=last, attempt=attempt, now=self._timing.now)
         # Judged outside the `except` block, so a raised error does not chain the transport error.
         return judge_failure(call, failure, last=last, attempt=attempt)
+
+
+@dataclass(frozen=True)
+class _Required:
+    """Gives the call `rebuild` gives, with a 404 as an error (`require`)."""
+
+    rebuild: Callable[[], Call]
+
+    def __call__(self) -> Call:
+        """Return the rebuilt call, a 404 not allowed."""
+        return replace(self.rebuild(), missing_ok=False)

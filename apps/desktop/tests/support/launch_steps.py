@@ -98,11 +98,14 @@ def outcome(world: RunsWorld, response: Response) -> Ran:
     return Ran(response, posted_steps(world), status, kept, payload.end_reason)
 
 
-def launched(world: RunsWorld, gpu_types: tuple[str, ...], *failures: Failure) -> Ran:
-    """Refuse the next pod requests with these failures, launch on these GPUs (confirmed); return the outcome."""
+def launched(world: RunsWorld, gpu_types: tuple[str, ...], *failures: Failure, **fields: object) -> Ran:
+    """Refuse the next pod requests with these failures, launch on these GPUs (confirmed); return the outcome.
+
+    `fields`: further fields of the `launch_worker` request (such as `wait_s`).
+    """
     if failures:
         world.cloud.api.fail(POST, PODS, *failures)
-    return outcome(world, launch_on(world, gpu_types))
+    return outcome(world, launch_on(world, gpu_types, **fields))
 
 
 def confirmed_launch(world: RunsWorld, gpu_types: tuple[str, ...]) -> str:

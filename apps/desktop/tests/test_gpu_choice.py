@@ -65,6 +65,12 @@ RATIO_TOLERANCE = 0.0001
 CHEAP_A5000 = 0.2
 # The candidates after the cheapest: none of them checked by default.
 UNCHECKED = len(ORDERED) - 1
+# The percent above the cheapest exactly at the cost line.
+EXACT_LINE_PERCENT = 30
+# The percent above the cheapest of 0.27 against 0.20 (exactly 35).
+ABOVE_LINE_PERCENT = 35
+# Catalog prices that are not usable (the candidate is priced at its fallback).
+UNUSABLE_PRICES = (0, -0.5)
 # An id that is not a candidate.
 UNKNOWN_GPU = "NVIDIA H100 80GB HBM3"
 
@@ -108,14 +114,21 @@ def test_the_cost_line(ready: RunsWorld) -> None:
     assert ratios[ADA] < float(COST_CONFIRM_RATIO) < ratios[RTX3090]
 
 
-@pytest.mark.parametrize(("price", "above"), [(0.26, False), (0.27, True)])
-def test_the_line_is_exact(*, price: float, above: bool) -> None:
-    """With speed 1.0 the figure is price x 187 min exactly: 0.26 against 0.20 is exactly 1.3, not above; 0.27 is."""
+@pytest.mark.parametrize(
+    ("price", "above", "extra"),
+    [(0.26, False, EXACT_LINE_PERCENT), (0.27, True, ABOVE_LINE_PERCENT)],
+)
+def test_the_line_is_exact(*, price: float, above: bool, extra: int) -> None:
+    """With speed 1.0 the figure is price x 187 min exactly: 0.26 against 0.20 is exactly 1.3, not above; 0.27 is.
+
+    The percent above the cheapest comes from the exact ratio: exactly 30 at the line, never 31.
+    """
     cheap = GpuCandidate.of_row(("CHEAP", "Cheap", 16, "1.0", "measured", "0.2"))
     gpus = (cheap, cheap.model_copy(update={"gpu_type_id": "OTHER", "name": "Other"}))
     choice = GpuChoice(gpus, Prices({"CHEAP": 0.2, "OTHER": price}), ("OTHER",))
     options = launch_plan(_priced_scope(), choice, test_mode=False).gpu_options
     assert [option.above_cost_ratio for option in options] == [False, above]
+    assert [option.extra_percent for option in options] == [0, extra]
 
 
 def test_catalog_prices_decide_the_cheapest(ready: RunsWorld) -> None:
@@ -173,3 +186,14 @@ def test_mixed_price_sources(ready: RunsWorld) -> None:
     assert (alone.cost.price_source, alone.cost.note) == ("catalog", None)
     option = next(option for option in alone.gpu_options if option.gpu_type_id == A5000)
     assert (option.price_source, option.cost.price_source) == ("fallback", "fallback")
+
+
+@pytest.mark.parametrize("listed", UNUSABLE_PRICES)
+def test_an_unusable_catalog_price_uses_the_fallback(ready: RunsWorld, listed: float) -> None:
+    """A price of 0 or below in the catalog is not used: the candidate's usual price, with the note."""
+    ready.cloud.settings.gpu_prices = {**FAKE_GPU_PRICES, A4500: listed}
+    plan = plan_of(ready)
+    cheapest = plan.gpu_options[0]
+    assert (cheapest.gpu_type_id, cheapest.price_source, cheapest.price_per_hour_usd) == (A4500, "fallback", 0.25)
+    assert (plan.cost.price_source, cheapest.extra_percent) == ("fallback", 0)
+    assert plan.cost.note == "The Runpod price list does not list the RTX A4500; the estimate uses its usual price."

@@ -1438,7 +1438,8 @@ cheapest (the wait you give [`launch_worker`](#launch_worker)).
   `speed_source` (`measured`: this app's runs; `article`: Runpod's measurements; `derived`: a
   rough estimate from similar GPUs), `per_hundred_hours_usd` (what 100 h of audio costs on it on
   average: one typical start-up and 100 h at the typical pace), `cost_ratio` (that figure over the
-  cheapest's, rounded), `above_cost_ratio` (more than 30% above the cheapest: a launch with it
+  cheapest's, rounded), `extra_percent` (how many percent above the cheapest, rounded up),
+  `above_cost_ratio` (more than 30% above the cheapest: a launch with it
   checked asks first), `cost` (the estimated cost range of these jobs on that GPU), `checked` and
   `required` (true for the cheapest only); `wait`, the bounds of the wait for a machine in seconds
   (`default_s`, `min_s`, `max_s`); and `fingerprint`, the value to give as `confirm_fingerprint`
@@ -1490,6 +1491,7 @@ cheapest (the wait you give [`launch_worker`](#launch_worker)).
         "speed_source": "derived",
         "per_hundred_hours_usd": 0.836,
         "cost_ratio": 1.0,
+        "extra_percent": 0,
         "above_cost_ratio": false,
         "cost": {"low_usd": 0.05, "high_usd": 0.17, "price_per_hour_usd": 0.25, "price_source": "catalog", "note": null},
         "checked": true,
@@ -1515,7 +1517,8 @@ plan's order: each checked GPU at once (only when more than one is checked), the
 again, waiting for a machine (`wait_s`). The first that gets a machine ends the sequence. A GPU
 with no free machine (or one the account may not use) goes on to the next; a rate limit that
 does not pass skips to the waiting request for the cheapest; any other refusal ends the start.
-The whole sequence normally takes seconds; it starts no request later than 4 minutes after it
+When the cheapest GPU's pool refuses the account (403), the waiting request goes to the next
+checked GPU instead. The whole sequence normally takes seconds; it starts no request later than 4 minutes after it
 began (2 minutes for the immediate ones), and when that time ran out before any request,
 `launch_too_slow` says nothing was created.
 

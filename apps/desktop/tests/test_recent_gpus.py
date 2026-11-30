@@ -8,23 +8,30 @@ checked candidates; its remaining time uses the speed factor of its GPU (plans/s
 
 import json
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 
+import httpx
 import pytest
 
 from support.fakes import seeded_ports
 from support.launch import A4000, A4500, A5000, LAUNCH, RTX4090, error_of, launch_on, ok_as, run_row, send, set_up_cloud
 from support.runpod_api import Failure
-from support.runs import RunsWorld, seed_ready
+from support.runs import OUTAGE, RunsWorld, seed_ready
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.routes import default_routes
+from transcribe_ui.runpod.constants import QUEUED_POD_CANCELLED
 from transcribe_ui.runs.constants import GPU_CANDIDATES, REFERENCE_SPEED_FACTOR
 from transcribe_ui.runs.payloads import LaunchAttempt, RunPayload
 from transcribe_ui.runs.responses import GetRecentGpusResponse, LaunchWorkerResponse
 
 # The answer Runpod gives when the account has no balance (ends the launch at once).
 NO_BALANCE = 402
+# Open brackets enough to exhaust the JSON reader's recursion.
+NESTING = 100_000
+# The path of the pod list and the pod create.
+PODS_PATH = "/v2/pods"
 # An id that is not a candidate.
 UNKNOWN_GPU = "NVIDIA H100 80GB HBM3"
 # The candidates' speed factors, by GPU type id.
@@ -45,9 +52,9 @@ def _recent(world: RunsWorld) -> tuple[str, ...]:
 
 def test_remember_keeps_the_checked_gpus(ready: RunsWorld) -> None:
     """A start with `remember` keeps the checked GPUs (the cheapest included); a question or an error does not."""
-    assert _recent(ready) == ()
+    assert not _recent(ready)
     send(ready, LAUNCH, gpu_types=[A4000], remember=True)
-    assert _recent(ready) == ()
+    assert not _recent(ready)
     ready.cloud.settings.capacity = False
     launched = launch_on(ready, (RTX4090, A4000), remember=True)
     assert ok_as(launched, LaunchWorkerResponse).outcome == "queued"
@@ -58,7 +65,7 @@ def test_a_refused_launch_keeps_nothing(ready: RunsWorld) -> None:
     """An error answer (Runpod refused; the run is `launch_failed`) writes nothing."""
     ready.cloud.api.fail("POST", "/v2/pods", Failure(status=NO_BALANCE))
     assert error_of(launch_on(ready, (A5000,), remember=True))[0] == "launch_refused"
-    assert _recent(ready) == ()
+    assert not _recent(ready)
 
 
 def test_a_failed_write_is_only_logged(ready: RunsWorld, caplog: pytest.LogCaptureFixture) -> None:
@@ -81,7 +88,7 @@ def test_unknown_ids_are_dropped_without_database(tmp_path: Path) -> None:
     answered = backend.execute_json('{"action": "get_recent_gpus"}')
     assert ok_as(answered, GetRecentGpusResponse).gpu_types == (A4500, A5000)
     kept_in.write_text("not json", encoding="utf-8")
-    assert ok_as(backend.execute_json('{"action": "get_recent_gpus"}'), GetRecentGpusResponse).gpu_types == ()
+    assert not ok_as(backend.execute_json('{"action": "get_recent_gpus"}'), GetRecentGpusResponse).gpu_types
     assert not ports.state.paths.database_file.exists()
     assert default_routes()["get_recent_gpus"].needs_database is False
 
@@ -120,3 +127,60 @@ def test_a_stored_payload_without_the_new_fields_loads(ready: RunsWorld) -> None
         del step["queued"]  # noqa: WPS420 -- a launch step of an older version
     loaded = RunPayload.model_validate(stored)
     assert (loaded.gpu_candidates, loaded.launch_attempts[0].queued) == ((), False)
+
+
+def test_a_deeply_nested_file_answers_none(tmp_path: Path) -> None:
+    """A corrupt file nested too deep for the JSON reader (`RecursionError`) answers none, not an error."""
+    ports = seeded_ports(tmp_path / "state")
+    kept_in = ports.state.paths.recent_gpus_file
+    kept_in.parent.mkdir(parents=True, exist_ok=True)
+    kept_in.write_text("[" * NESTING, encoding="utf-8")
+    answered = Backend(ports).execute_json('{"action": "get_recent_gpus"}')
+    assert not ok_as(answered, GetRecentGpusResponse).gpu_types
+
+
+@dataclass(frozen=True)
+class LostLookup:
+    """After the pod request (whose answer is lost), the name lookup's pod list fails for every attempt."""
+
+    world: RunsWorld
+
+    def __call__(self, request: httpx.Request) -> None:
+        """Make the pod list fail once the pod request has been sent."""
+        if (request.method, request.url.path) == ("POST", PODS_PATH):
+            self.world.cloud.api.fail("GET", PODS_PATH, *OUTAGE)
+
+
+@dataclass(frozen=True)
+class EndedAtLookup:
+    """At the name lookup after a lost answer, the queued pod has been cancelled already."""
+
+    world: RunsWorld
+
+    def __call__(self, request: httpx.Request) -> None:
+        """Mark every queued pod cancelled when the pod list is read."""
+        if (request.method, request.url.path) == ("GET", PODS_PATH):
+            queued = self.world.cloud.api.queued_pods
+            for record in queued.records.values():
+                record.body["status"] = QUEUED_POD_CANCELLED
+
+
+def test_remember_after_an_unconfirmed_launch(ready: RunsWorld) -> None:
+    """A lost answer whose lookup fails answers `unconfirmed`, a run: the checked GPUs are kept."""
+    ready.cloud.api.fail("POST", PODS_PATH, Failure(lost_response=True))
+    ready.cloud.settings.on_request = LostLookup(ready)
+    launched = launch_on(ready, (A5000,), remember=True)
+    ready.cloud.settings.on_request = None
+    assert ok_as(launched, LaunchWorkerResponse).outcome == "unconfirmed"
+    assert _recent(ready) == (A4500, A5000)
+
+
+def test_remember_after_an_ended_launch(ready: RunsWorld) -> None:
+    """A lost answer whose queued pod was found cancelled answers `ended`, a run: the checked GPUs are kept."""
+    ready.cloud.settings.capacity = False
+    ready.cloud.api.fail("POST", PODS_PATH, Failure(lost_response=True))
+    ready.cloud.settings.on_request = EndedAtLookup(ready)
+    launched = launch_on(ready, (), remember=True)
+    ready.cloud.settings.on_request = None
+    assert ok_as(launched, LaunchWorkerResponse).outcome == "ended"
+    assert _recent(ready) == (A4500,)

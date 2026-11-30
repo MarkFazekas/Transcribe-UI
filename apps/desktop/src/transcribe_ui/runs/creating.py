@@ -5,8 +5,10 @@ lease is written in between, `runs/starting.py`). A create takes one GPU type, s
 one create per checked GPU, all with the run's pod name, in the plan's order (cheapest first):
 
 1. each checked GPU without `queue` (an immediate try); skipped with only the cheapest checked;
-2. last, the cheapest again with `queue` (the launch's `expiresAt`; without it when less than
-   `QUEUE_MIN_LEFT_S` of the wait is left), which deploys at once when it can.
+2. last, with `queue` (the launch's `expiresAt`), the first checked GPU whose immediate step was
+   not refused access (403), else the cheapest; it deploys at once when it can. Each attempt's
+   body is built when it is sent: one sent with less than `QUEUE_MIN_LEFT_S` of the wait left
+   (after 429 retries) goes without `queue`.
 
 Each step's answer:
 
@@ -34,6 +36,7 @@ answer records the machine's facts it carries.
 """
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 
@@ -51,6 +54,8 @@ from transcribe_ui.state.store import LocalState
 
 # What one POST gave: the pod, the queued pod, or the error (never re-sent).
 type Sent = Pod | QueuedPod | RunpodApiError | CancelledError
+# Gives the body of each attempt of a step as it is sent.
+type BodyOf = Callable[[], CreatePod]
 
 
 def request_pod(launching: Launching, run: NewRun, steps: tuple[Step, ...], started_at: datetime) -> Launched:
@@ -88,9 +93,9 @@ def _request_step(launching: Launching, run: NewRun, walk: LaunchWalk, step: Ste
     Raises:
         CancelledError, DomainError: The step ended the launch without a pod (see `request_pod`).
     """
-    queued = walk.queues(step, run.payload.queue_expires_at, launching.clock.now())
-    body = create_body(run, launching.setup, step.option.gpu_type_id, queued=queued)
-    planned = LaunchStep.plan(run.run_id, walk.attempts, step.option, queued=queued)
+    option = walk.option(step)
+    planned = LaunchStep.plan(run.run_id, walk.attempts, option, queued=step.last)
+    body = StepBody(launching, run, walk, step, planned)
     sent = _send(launching, body, partial(_record_sending, launching, planned))
     now = launching.clock.now()
     status = answer_status(sent)
@@ -165,7 +170,26 @@ def _budget_spent(launching: Launching, walk: LaunchWalk) -> DomainError:
     return launch_refusal(walk.run_id, walk.refused)
 
 
-def _send(launching: Launching, body: CreatePod, before_attempt: Callable[[], None]) -> Sent:
+@dataclass(frozen=True)
+class StepBody:
+    """The body of each attempt of a step, built as it is sent (its `queue` depends on the wait left then)."""
+
+    launching: Launching
+    run: NewRun
+    walk: LaunchWalk
+    step: Step
+    planned: LaunchStep
+
+    def __call__(self) -> CreatePod:
+        """Return this attempt's body, and keep in the step's record whether it carries `queue`."""
+        now = self.launching.clock.now()
+        queued = self.walk.queues(self.step, self.run.payload.queue_expires_at, now)
+        self.planned.carries_queue(queued=queued)
+        option = self.planned.planned.gpu_type_id
+        return create_body(self.run, self.launching.setup, option, queued=queued)
+
+
+def _send(launching: Launching, body: BodyOf, before_attempt: Callable[[], None]) -> Sent:
     try:
         return launching.pods.create(body, before_attempt)
     except (RunpodApiError, CancelledError) as error:

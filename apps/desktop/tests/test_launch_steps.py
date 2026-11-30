@@ -172,3 +172,22 @@ def test_checked_candidates_kept_from_the_start(ready: RunsWorld) -> None:
     launched(ready, (RTX3090, ADA, PRO4500), Failure(status=NO_BALANCE))
     payload = run_row(ready, run_ids(ready)[0])[1]
     assert payload.gpu_candidates == (A4500, ADA, RTX3090, PRO4500)
+
+
+def test_queued_step_skips_a_forbidden_pool(ready: RunsWorld) -> None:
+    """The cheapest refused access (403), the A5000 without capacity (400): the queued step waits for the A5000."""
+    ready.cloud.settings.capacity = False
+    ran = launched(ready, TWO, Failure(status=FORBIDDEN))
+    assert (_outcome_of(ran), ran.steps) == ("queued", [*FIRST_TWO, (A5000, True)])
+    assert ran.kept == [(A4500, FORBIDDEN, False), (A5000, REFUSED, False), (A5000, QUEUED, True)]
+
+
+def test_ambiguous_queued_step_adopts_the_queued_pod(ready: RunsWorld) -> None:
+    """A lost answer on the queued (last) step: the queued pod it made is adopted by its name."""
+    ready.cloud.settings.capacity = False
+    passed = (Failure(),) * len(ORDERED)
+    ran = launched(ready, ALL, *passed, Failure(lost_response=True))
+    response = ran.response
+    assert isinstance(response, LaunchWorkerResponse)
+    assert (response.outcome, response.adopted, ran.steps) == ("queued", True, list(ALL_STEPS))
+    assert ran.kept[-1] == (A4500, None, True)

@@ -27,17 +27,26 @@ logger = logging.getLogger(__name__)
 def remember_gpus(kept_in: Path, gpu_types: tuple[str, ...]) -> None:
     """Keep the checked GPU type ids for the next start (a failed write is logged: the launch itself succeeded)."""
     document = json.dumps({RECENT_GPUS_KEY: list(gpu_types)}).encode()
-    data_dir = kept_in.parent
     try:
-        with temp_file(data_dir, RECENT_GPUS_TEMP_PREFIX) as (descriptor, temp_path):
-            with os.fdopen(descriptor, "wb") as stream:
-                stream.write(document)
-                stream.flush()
-                os.fsync(stream.fileno())
-            with_sharing_retries(partial(temp_path.replace, kept_in))
-        sync_folder(data_dir)
+        _write(kept_in, document)
     except OSError:
         logger.warning("Cannot keep the checked GPUs in %s", kept_in, exc_info=True)
+
+
+def _write(kept_in: Path, document: bytes) -> None:
+    """Write the file atomically and durably, then remove stale temp files of earlier writes.
+
+    Raises:
+        OSError: The file could not be written (or a stale temp file not listed).
+    """
+    data_dir = kept_in.parent
+    with temp_file(data_dir, RECENT_GPUS_TEMP_PREFIX) as (descriptor, temp_path):
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(document)
+            stream.flush()
+            os.fsync(stream.fileno())
+        with_sharing_retries(partial(temp_path.replace, kept_in))
+    sync_folder(data_dir)
     remove_stale_temp_files(data_dir, RECENT_GPUS_TEMP_PREFIX)
 
 
@@ -45,7 +54,7 @@ def recent_gpus(kept_in: Path) -> tuple[str, ...]:
     """Return the GPU type ids kept at the last start, in their order (empty for a missing or broken file)."""
     try:
         document = json.loads(kept_in.read_bytes())
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):  # RecursionError: a corrupt file nested too deep
         return ()
     kept = document.get(RECENT_GPUS_KEY) if isinstance(document, dict) else None
     if not isinstance(kept, list):

@@ -78,6 +78,7 @@
           "speed_source": "derived",
           "per_hundred_hours_usd": 0.836,
           "cost_ratio": 1.0,
+          "extra_percent": 0,
           "above_cost_ratio": false,
           "cost": {
             "low_usd": 0.05,
@@ -99,6 +100,7 @@
           "speed_source": "measured",
           "per_hundred_hours_usd": 0.842,
           "cost_ratio": 1.007,
+          "extra_percent": 1,
           "above_cost_ratio": false,
           "cost": {
             "low_usd": 0.05,
@@ -120,6 +122,7 @@
           "speed_source": "article",
           "per_hundred_hours_usd": 0.901,
           "cost_ratio": 1.0786,
+          "extra_percent": 8,
           "above_cost_ratio": false,
           "cost": {
             "low_usd": 0.05,
@@ -141,6 +144,7 @@
           "speed_source": "derived",
           "per_hundred_hours_usd": 1.083,
           "cost_ratio": 1.2956,
+          "extra_percent": 30,
           "above_cost_ratio": false,
           "cost": {
             "low_usd": 0.06,
@@ -162,6 +166,7 @@
           "speed_source": "article",
           "per_hundred_hours_usd": 1.605,
           "cost_ratio": 1.9204,
+          "extra_percent": 93,
           "above_cost_ratio": true,
           "cost": {
             "low_usd": 0.09,
@@ -183,6 +188,7 @@
           "speed_source": "derived",
           "per_hundred_hours_usd": 2.244,
           "cost_ratio": 2.6854,
+          "extra_percent": 169,
           "above_cost_ratio": true,
           "cost": {
             "low_usd": 0.13,
@@ -204,6 +210,7 @@
           "speed_source": "article",
           "per_hundred_hours_usd": 2.721,
           "cost_ratio": 3.2568,
+          "extra_percent": 226,
           "above_cost_ratio": true,
           "cost": {
             "low_usd": 0.15,

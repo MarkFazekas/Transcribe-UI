@@ -29,6 +29,7 @@ from support.runs import RunsWorld, seed_ready
 from transcribe_ui.runpod.constants import (
     CONNECT_TIMEOUT_S,
     ERROR_RUNPOD_KEY_SCOPE,
+    HTTP_CREATED,
     HTTP_TOO_MANY_REQUESTS,
     MAX_ATTEMPTS,
     READ_TIMEOUT_S,
@@ -45,6 +46,7 @@ from transcribe_ui.runs.constants import (
     LAUNCH_SETTLE_S,
     LEASE_LAUNCH_WINDOW_S,
     QUEUE_MIN_LEFT_S,
+    WAIT_MIN_S,
 )
 from transcribe_ui.runs.launch_walk import LaunchWalk, Step, launch_steps
 from transcribe_ui.runs.responses import LaunchWorkerResponse
@@ -67,6 +69,7 @@ OPTION = GpuOption.model_validate(
         "speed_source": "derived",
         "per_hundred_hours_usd": 0.836,
         "cost_ratio": 1,
+        "extra_percent": 0,
         "above_cost_ratio": False,
         "cost": CostEstimate.model_validate(
             {"low_usd": 0, "high_usd": 0, "price_per_hour_usd": 0.25, "price_source": "catalog"},
@@ -180,3 +183,14 @@ def test_budget_allows_by_kind_of_step() -> None:
     whole = NOON + timedelta(seconds=LAUNCH_SEQUENCE_BUDGET_S)
     assert (walk.allows(immediate, share), walk.allows(immediate, share + SECOND)) == (True, False)
     assert (walk.allows(queued, whole), walk.allows(queued, whole + SECOND)) == (True, False)
+
+
+def test_late_queued_attempt_drops_the_queue(ready: RunsWorld) -> None:
+    """Each attempt's body is built as it is sent: a 429 retry with less than a minute of the wait left has no `queue`."""
+    ready.cloud.settings.on_request = TimedAttempts(ready)
+    ready.cloud.sleeps.on_wait = FullWaits(ready)
+    ran = launched(ready, (), *RATE_LIMITED_CREATE[1:], wait_s=WAIT_MIN_S)
+    assert isinstance(ran.response, LaunchWorkerResponse)
+    # The wait is 300 s; each attempt takes 40 s and each wait 60 s: sent at 0, 100, 200, 300 and 400 s.
+    assert ran.steps == [(A4500, True), (A4500, True), (A4500, True), (A4500, False), (A4500, False)]
+    assert (ran.response.outcome, ran.kept) == ("pod", [(A4500, HTTP_CREATED, False)])

@@ -8,8 +8,6 @@ than `COST_CONFIRM_RATIO` (30%) above the cheapest per 100 h of audio asks a sec
 plan's first.
 """
 
-import math
-
 from pydantic import JsonValue
 
 from transcribe_ui.api.classes import Confirmation, NeedsConfirmation
@@ -90,7 +88,7 @@ def gpu_cost_confirmation(plan: LaunchPlan) -> Confirmation | None:
     if not above:
         return None
     cheapest = plan.gpu_options[0]
-    extra = [_extra_percent(option) for option in above]
+    extra = [option.extra_percent for option in above]
     ratio_percent = round((COST_CONFIRM_RATIO - 1) * PERCENT)
     names: list[JsonValue] = []
     names.extend(option.name for option in above)
@@ -113,11 +111,6 @@ def gpu_cost_confirmation(plan: LaunchPlan) -> Confirmation | None:
         message=_gpu_cost_message(above, extra, cheapest, ratio_percent),
         details=details,
     )
-
-
-def _extra_percent(option: GpuOption) -> int:
-    """Return how many percent above the cheapest the option is, rounded up (just above the line never shows 30)."""
-    return math.ceil((option.cost_ratio - 1) * PERCENT)
 
 
 def _gpu_cost_message(above: list[GpuOption], extra: list[int], cheapest: GpuOption, ratio_percent: int) -> str:

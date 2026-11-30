@@ -165,8 +165,11 @@ plan's order (cheapest first):
 1. Each checked candidate in order, without `queue` (an immediate try). With only one checked
    candidate (the cheapest) this step is skipped: the queued create below tries it first
    anyway.
-2. Last, the first (cheapest) candidate again with `queue: {expiresAt}`, today's request. It
-   again tries to deploy first, and queues only on a capacity failure.
+2. Last, with `queue: {expiresAt}`, the first checked candidate whose immediate step was not
+   answered `403` (no access to that GPU's pool), so the run never waits for a pool the key may
+   not use; normally that is the cheapest again, today's request. With every checked candidate
+   answered `403`, the cheapest (its `403` then gives the key code, below). It again tries to
+   deploy first, and queues only on a capacity failure.
 
 With all seven checked and today's figures that is A4500, A5000, A4000, 4000 Ada, 3090, PRO
 4500, 4090, then the queued A4500: eight creates. With only the cheapest checked (the default),
@@ -179,11 +182,14 @@ The queue's `expiresAt`:
   so it is never moved later.
 - The earlier steps shorten the wait the user chose. Normally that is by seconds, but slow
   creates can use up to the sequence budget below (4 min).
-- If less than 60 s of it is left when the last step is sent, the last step goes without
-  `queue` (an immediate try only). So it is never sent in the past.
+- Each attempt's body is built when it is sent (`runs/creating.py` `StepBody`, through the
+  client's per-attempt body): an attempt of the last step sent with less than 60 s of it left
+  (`QUEUE_MIN_LEFT_S`; after 429 retries of up to 4 min) goes without `queue` (an immediate try
+  only). So it is never sent in the past. The step's record keeps whether its last attempt
+  carried `queue`.
 - With the shortest wait (5 min, `WAIT_MIN_S`), a sequence that used most of its budget
-  therefore nearly always sends its last step without `queue`. With a normal, seconds-long
-  sequence the queue is sent as today.
+  therefore may send its last attempts without `queue`. With a normal, seconds-long sequence
+  the queue is sent as today.
 
 The sequence budget:
 
@@ -459,7 +465,9 @@ The response (`LaunchPlan`):
   - `speed_factor` and `speed_source` (`measured`, `article` or `derived`, §2);
   - `per_hundred_hours_usd`, the cost per 100 h of audio above (named without digits: wemake's
     WPS114 refuses `per_100h_usd`; the desktop's `launch step:` log line keeps the key
-    `per_100h_usd`), `cost_ratio` and `above_cost_ratio`;
+    `per_100h_usd`), `cost_ratio`, `extra_percent` (`ceil((ratio − 1) × 100)` from the exact
+    ratio, not the rounded `cost_ratio`, so the line never shows one percent too many) and
+    `above_cost_ratio`;
   - `cost`, the estimated cost range of the jobs being started on that GPU (`cost_estimate`
     with that GPU's price and speed; in test mode its test-mode range);
   - `checked`, and `required` (true for the cheapest only).
@@ -781,7 +789,8 @@ its estimate (A5).
     - a crash between steps (the run stays `launching` and settles from the last
       `sending_at`);
     - `400` on every step gives `launch_refused`;
-    - the last step goes without `queue` when less than 60 s of the wait is left;
+    - an attempt of the last step goes without `queue` when less than 60 s of the wait is left;
+    - the cheapest's immediate step answered `403`: the queued step waits for the next one;
     - a crash right after a `201` on step 2: the run is resolved by name and adopts that pod;
     - the bodies differ only in `gpu.id` and the last step's `queue`;
     - only the checked candidates are tried, in the plan's order; an unchecked one never is;
@@ -920,6 +929,13 @@ their availability. A separate plan before it is built; the points it starts fro
   answer is the last step's, as today.
 - **An ambiguous create stops the sequence**: a run may end `launch_failed` (after the settle
   rule) although a later step might have placed a pod. This is rare, and the user starts again.
+  With up to seven immediate creates it is likelier than with today's single one, and an
+  ambiguous immediate step also means no queued step is sent, so nothing waits for a machine.
+  By design: a create after an ambiguous one could make a second pod.
+- **The budget runs on the wall clock** (the injected `Clock`, so the tests drive it like every
+  other time rule): a clock change during the sequence (seconds, normally) moves it. A monotonic
+  clock was not added: it would be a second injected clock for one rule, and the lease window
+  this bound feeds is measured against R2's wall-clock write time anyway.
 - **More creates per launch, longer lock**: up to eight POSTs. The client's 429 handling covers
   rate limits; the immediate share keeps the queued step. The runs lock is held at most 680 s
   after the lease write, by the budget and the create bound (§5). A sequence cut short by the

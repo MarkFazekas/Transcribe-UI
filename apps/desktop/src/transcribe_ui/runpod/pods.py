@@ -1,7 +1,10 @@
 """Pods and queued pods of the Runpod API (architecture §3.7)."""
 
+from collections.abc import Callable
+from functools import partial
+
 from transcribe_ui.runpod.bodies import CreatePod
-from transcribe_ui.runpod.calls import Endpoint
+from transcribe_ui.runpod.calls import Call, Endpoint
 from transcribe_ui.runpod.constants import (
     HTTP_ACCEPTED,
     POD_STATUSES,
@@ -45,18 +48,25 @@ class PodsApi:
         """Return the queued pod, or None if Runpod does not know it (404)."""
         return self._http.fetch(self._queued.read(queued_pod_id), QueuedPod)
 
-    def create(self, body: CreatePod, before_attempt: BeforeAttempt | None = None) -> Pod | QueuedPod:
+    def create(
+        self,
+        body: CreatePod | Callable[[], CreatePod],
+        before_attempt: BeforeAttempt | None = None,
+    ) -> Pod | QueuedPod:
         """Create a pod: 201 gives the pod, 202 (with `queue`) the queued pod.
 
-        `before_attempt` runs before each attempt is sent (the caller records the time).
+        `before_attempt` runs before each attempt is sent (the caller records the time). `body`
+        may be a function giving each attempt's body, asked after `before_attempt` (a body that
+        depends on the time, such as one whose `queue` must not expire before it is sent).
 
         Raises:
             AmbiguousCreateError: The outcome is unknown, or the body's status does not fit the
                 answer (a pod status for 201, a queued-pod status for 202); look the name up
                 instead of retrying.
         """
-        call = self._pods.create(body.body())
-        response = self._http.require(call, before_attempt)
+        make = _maker(body)
+        call = self._create_call(make)
+        response = self._http.require(call, before_attempt, partial(self._create_call, make))
         if response.status_code == HTTP_ACCEPTED:
             created: Pod | QueuedPod = parse_body(call, response, QueuedPod)
             known = QUEUED_POD_STATUSES
@@ -75,3 +85,14 @@ class PodsApi:
     def cancel_queued(self, queued_pod_id: str) -> bool:
         """Cancel a queued pod (a pod it already created stays); False if unknown (404)."""
         return self._http.send(self._queued.delete(queued_pod_id)) is not None
+
+    def _create_call(self, make: Callable[[], CreatePod]) -> Call:
+        """Return the create call of the body `make` gives now."""
+        return self._pods.create(make().body())
+
+
+def _maker(body: CreatePod | Callable[[], CreatePod]) -> Callable[[], CreatePod]:
+    """Return a function giving each attempt's body: the body itself, or the given function."""
+    if isinstance(body, CreatePod):
+        return lambda: body
+    return body

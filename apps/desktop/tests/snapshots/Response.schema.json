@@ -2096,6 +2096,11 @@
           "title": "Cost Ratio",
           "type": "number"
         },
+        "extra_percent": {
+          "minimum": 0,
+          "title": "Extra Percent",
+          "type": "integer"
+        },
         "gpu_type_id": {
           "title": "Gpu Type Id",
           "type": "string"
@@ -2145,6 +2150,7 @@
         "speed_source",
         "per_hundred_hours_usd",
         "cost_ratio",
+        "extra_percent",
         "above_cost_ratio",
         "cost",
         "checked",

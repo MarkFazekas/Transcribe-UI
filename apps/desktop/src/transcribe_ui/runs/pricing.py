@@ -82,6 +82,11 @@ class LaunchStep:
         )
         return cls(run_id, earlier, planned)
 
+    def carries_queue(self, *, queued: bool) -> None:
+        """Keep whether the attempt about to be sent carries `queue` (the last attempt's is kept)."""
+        if self.planned.queued != queued:
+            self.planned = self.planned.model_copy(update={"queued": queued})
+
     def attempts(self, http_status: int | None) -> tuple[LaunchAttempt, ...]:
         """Return the run's `launch_attempts` with this step answered so (without it when nothing was sent)."""
         if not self.sent:

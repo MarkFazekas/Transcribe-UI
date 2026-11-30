@@ -2606,8 +2606,10 @@ database):
     `EXPECTED_REAL_TIME_FACTOR` / speed factor), an average for comparing GPUs), computed exactly
     (fractions of the decimal prices and factors); the options are ordered by it, cheapest first
     (equal figures keep the list's order), so the order does not depend on the run's size. Each
-    has its price and source, speed factor and `speed_source` (`measured`, `article`,
-    `derived`), `cost_ratio` (over the cheapest's, 4 decimals, for display), `above_cost_ratio`
+    has its price and source (a catalog price of 0 or below is not used), speed factor and
+    `speed_source` (`measured`, `article`,
+    `derived`), `cost_ratio` (over the cheapest's, 4 decimals, for display), `extra_percent`
+    (rounded up from the exact ratio), `above_cost_ratio`
     (exactly `option × 10 > cheapest × 13`, `COST_CONFIRM_RATIO` 1.3, the architect's 30%), its
     own cost range on these jobs, `checked` and `required` (the cheapest only).
   - `gpu_types`: the ids checked besides the cheapest, which is always checked; order and
@@ -2658,9 +2660,11 @@ database):
      `minCudaVersion` 12.8; `SECURE`; 60 GB disk; the Global Volume at `/workspace`; env
      `TRANSCRIBE_RUN_ID`, `MAX_RUNTIME_S`, `KEEP_POD_ALIVE`), all with the run's pod name and
      bodies identical but for `gpu.id` and the last step's `queue`. The steps: each checked GPU
-     in the plan's order without `queue` (none with only the cheapest checked), then the
-     cheapest again with `queue.expiresAt` = the launch's now + wait (without `queue` when less
-     than `QUEUE_MIN_LEFT_S`, 60 s, of it is left). The name deadline is `expiresAt` +
+     in the plan's order without `queue` (none with only the cheapest checked), then, with
+     `queue.expiresAt` = the launch's now + wait, the first checked GPU whose immediate step
+     was not answered 403 (no access to its pool), else the cheapest. Each attempt's body is
+     built as it is sent (`PodsApi.create` takes a body function): an attempt with less than
+     `QUEUE_MIN_LEFT_S` (60 s) of the wait left, after 429 retries, goes without `queue`. The name deadline is `expiresAt` +
      `MAX_RUNTIME_S` + 10 min, rounded up to the minute. The budget starts just before the lease
      write: no immediate step starts more than `IMMEDIATE_STEPS_BUDGET_S` (120 s) after it, no
      step more than `LAUNCH_SEQUENCE_BUDGET_S` (240 s); a step it no longer allows is not sent.

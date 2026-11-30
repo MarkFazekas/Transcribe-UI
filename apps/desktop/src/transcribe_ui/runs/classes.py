@@ -151,6 +151,9 @@ class GpuOption(FrozenModel):
     per_hundred_hours_usd: NonNegativeFloat
     # That figure over that of the cheapest (the cheapest: 1.0), rounded for display.
     cost_ratio: PositiveFloat
+    # How many percent above the cheapest that figure is, from the exact ratio and rounded up (just
+    # above the line never shows 30; the cheapest: 0).
+    extra_percent: NonNegativeInt
     # Whether it is more than `COST_CONFIRM_RATIO` (30%) above that of the cheapest (exact): checked, a launch asks first.
     above_cost_ratio: bool
     # The estimated cost range of the jobs being started on this GPU.

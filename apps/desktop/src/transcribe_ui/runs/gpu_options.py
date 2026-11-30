@@ -1,8 +1,8 @@
 """The GPU choice of a launch: each candidate's price and figures, their order and the cost line (plans/secure-gpus.md §7).
 
 - Prices: one catalog read gives every candidate's Secure price; a candidate the catalog does
-  not list (or lists without a usable price), or a catalog that cannot be read, uses its fallback
-  price with a note, never an error.
+  not list (or lists without a usable price: none, not finite, zero or below), or a catalog that
+  cannot be read, uses its fallback price with a note, never an error.
 - The order: by the cost per 100 h of audio, price x (`EXPECTED_STARTUP_S` + `HUNDRED_HOURS_AUDIO_S`
   x `EXPECTED_REAL_TIME_FACTOR` / speed factor), cheapest first; equal figures keep the list's
   order. The figure is computed exactly (fractions of the decimal prices and factors), so the
@@ -29,6 +29,7 @@ from transcribe_ui.runs.constants import (
     EXPECTED_STARTUP_S,
     HUNDRED_HOURS_AUDIO_S,
     HUNDRED_HOURS_DECIMALS,
+    PERCENT,
     SECONDS_PER_HOUR,
 )
 
@@ -99,7 +100,7 @@ class Prices:
     def _priced(self, candidate: GpuCandidate) -> Priced:
         catalog = self.listed or {}
         listed = catalog.get(candidate.gpu_type_id)
-        usable = listed is not None and math.isfinite(listed) and listed >= 0
+        usable = listed is not None and math.isfinite(listed) and listed > 0
         price = Fraction(repr(listed)) if usable else Fraction(candidate.fallback_price_usd)
         hundred_hours = hundred_hours_usd(price, Fraction(candidate.speed_factor))
         return Priced(candidate, price, from_catalog=usable, hundred_hours=hundred_hours)
@@ -146,6 +147,7 @@ def gpu_option(each: Priced, cheapest: Priced, figures: OptionFigures) -> GpuOpt
         speed_source=candidate.speed_source,
         per_hundred_hours_usd=round(float(each.hundred_hours), HUNDRED_HOURS_DECIMALS),
         cost_ratio=round(float(ratio), COST_RATIO_DECIMALS),
+        extra_percent=max(math.ceil((ratio - 1) * PERCENT), 0),
         above_cost_ratio=above_cost_ratio(each.hundred_hours, cheapest.hundred_hours),
         cost=figures.cost,
         checked=figures.checked,
