@@ -4094,5 +4094,9 @@ next step are in `docs/ai/status.md`.
   - A check that the provider supports the conditional write, else a clear error.
   - Flow tests against moto with a region other than `auto`.
   - A README note on egress costs (R2 has none; AWS S3 bills the pod's download of the audio).
+- **GPU fallback** (planned in `plans/gpu-cloud.md`; waits on A35–A38): RTX A4500 as an
+  automatic fallback when no RTX A5000 is free (creates in order, then the queue), the
+  per-GPU estimate, and the worker's GPU memory log. Community Cloud is written down there,
+  not planned for building.
 - **Out of scope**: MCP (only on the architect's explicit request; after M9); the requests
   would be reused.

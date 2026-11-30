@@ -609,6 +609,17 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
   - A key that lacks some write permissions but is not read-only keeps today's
     missing-permission behaviour.
 
+## Cloud GPU types and Community Cloud
+
+*(architect, 2026-11-30, after the catalog showed no free RTX A5000 on Secure Cloud; plan
+`docs/ai/plans/gpu-cloud.md`)*
+
+- "Írjuk fel az A4500 támogatási tervét." = "Let's write down the plan for A4500 support."
+- "Írjuk fel a Community Cloud támogatási lehetőségét is. (Ha jól tudom akkor ott a Global
+  networking nem megy)" = "Let's also write down the possibility of Community Cloud support.
+  (If I know correctly, Global networking does not work there.)"
+  - "Global Volume-ra gondoltam." = "I meant the Global Volume."
+
 ## Name
 
 - "It comes across a bit silly that Transcribe UI has a CLI :D What would be a good name for

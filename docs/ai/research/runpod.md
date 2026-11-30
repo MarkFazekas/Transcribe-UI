@@ -333,6 +333,123 @@ the archive to Docker's disk first (measured separately per variant).
   0.5 min. Dropping the duplicate Hungarian weights saves 1.26 GB of unpacking (about 20 s at the
   observed pace) and about 1.1 GB of download.
 
+## 12. GPU types and cloud tiers (2026-11-30)
+
+For the plan `plans/gpu-cloud.md`. Sources: `https://api.runpod.io/v2/openapi.json` (fetched
+2026-11-30), the docs pages listed at the end of the section, and two catalog reads with the
+read-only key (GET only).
+
+### One GPU type per pod create
+
+- [V] `POST /v2/pods` takes exactly one GPU type: `gpu` is `CreateGpuConfig` = `id` (one
+  string), `count`, `allowedCudaVersions` or `minCudaVersion`, `minVcpuCountPerGpu`,
+  `minRamPerGpu`, with `unevaluatedProperties: false` (an unknown field such as a list is a
+  422). The operation's own description: "This endpoint places one specific GPU type. It does
+  not search for capacity, and it does not fall back to a different GPU."
+- [V] The migration page: `gpuTypeIds` lists are removed in v2 ("A Pod takes one GPU type");
+  to fall back, read the catalog and retry with the next type in your own code. Serverless
+  endpoints still take several pools. v1's `cloudType: ALL` is gone: "Choose one, or try one
+  and fall back to the other." [I] v1 also had `gpuTypePriority` (`availability`/`custom`);
+  the migration page does not name it, v2 has nothing like it.
+- [V] Pools (`AMPERE_16`, `AMPERE_24`, ... in the catalog's `pool`) are a serverless concept
+  only ("Serverless GPU pool ID (use for serverless endpoint creation)"); a pod cannot request
+  a pool. RTX A4500, RTX A4000, RTX 4000 Ada and RTX 2000 Ada share `AMPERE_16`; RTX A5000,
+  RTX 3090 and L4 `AMPERE_24`.
+- [V] Runpod's recommended pattern (the spec's runnable sample for `POST /v2/pods`): read the
+  catalog, order (GPU, data center) candidates by preference, then POST once per candidate
+  until a `201`. Per status: `422` never retry; `400` "breaks a cross-field rule, or this GPU
+  and data center combination could not be placed" → next candidate (capacity has no
+  machine-readable code; if every candidate answers `400`, read the last `detail` as a request
+  error); `402` stop; `403` no access to the pool → skip; `429` honour `Retry-After`; `5xx`
+  retry the same candidate. The catalog orders candidates but reserves nothing.
+- [V] `queue` (deploy when available) belongs to one create, so to one GPU type: "GPU pods on
+  the secure cloud only"; with `cpu` or `globalNetworking` a `400`; a plan's queue full is a
+  `409`; the scheduler retries "about every five minutes". A queued pod echoes `gpu`, `cloud`
+  and `dataCenterIds`.
+- [I] So a fallback list is either sequential creates (each without `queue`, then the queue
+  for one type), or one queued pod per type at the same time. The latter can deploy two pods
+  (two workers, double bill) and counts against the plan's queue limit; the app's single-worker
+  rule (architecture §3.7) excludes it.
+- [V] The pod read gives the type and host it landed on: `gpu.id` (GpuConfig extends the same
+  base), `cudaVersion`, `dataCenterId`, `cost` (USD/h).
+
+### Catalog: the candidates (USD per GPU hour)
+
+- [V] The snapshot of 2026-11-30 morning
+  (`GET /v2/catalog/gpus?include=AVAILABILITY&product=POD`, Secure availability by default): RTX A5000 24 GB `AMPERE_24`, Secure $0.27, Community $0.16,
+  `NONE`; RTX A4500 20 GB `AMPERE_16`, $0.25 / $0.19, `NONE`, hosts on CUDA 12.4, 12.8, 13.0,
+  13.2, `maxCount` 4; RTX 4000 Ada 20 GB `AMPERE_16`, $0.28 / $0.20, `NONE`, CUDA 12.7, 12.8,
+  13.2; RTX A4000 16 GB, $0.25 / $0.17; RTX 3090 24 GB, $0.50 / $0.22, `LOW` (CUDA 13.0 only);
+  RTX 4090, $0.89 / $0.34; L4, $0.69 / $0.44; A40 48 GB, $0.59 / $0.35; RTX A6000, $0.69 /
+  $0.33.
+- [V] A second read, 2026-11-30 13:00 UTC: A5000 Secure `LOW` (CA-MTL-1, EU-SE-1; only its
+  CUDA 13.2 hosts had capacity), Community `NONE`; A4500 `LOW` on both clouds (only its CUDA
+  13.0 hosts free; no data center listed in its `dataCenters`, [?] why); A4000 `LOW` on both
+  (CUDA 12.4 and 13.0 free). `minVcpuCount`/`minRam` per GPU: A5000 9 vCPU / 50 GB, A4500 8 /
+  62, A4000 12 / 31. Availability changes by the minute: these are samples, not rates.
+- [I] Both A5000 and A4500 currently show free capacity only on CUDA 13.x hosts, so research
+  item 4 (the CUDA 12.8 image on a 13.x driver) matters for either.
+- [I] Relative speed (NVIDIA data sheet figures, from memory, not re-fetched): A4500 7168 CUDA
+  cores, 640 GB/s, ~23.7 FP32 TFLOPS against A5000 8192, 768 GB/s, ~27.8 TFLOPS, so about
+  0.83–0.87 times the A5000 on GPU-bound work; RTX 4000 Ada has 360 GB/s (Whisper's decoder is
+  memory-bound, so likely slower than the A4500); A4000 6144 cores, 448 GB/s (about 0.7x);
+  RTX 3090 936 GB/s (about 1.1–1.2x). Not measured for this worker.
+- [V] VRAM: WhisperX's README: the faster-whisper backend "requires <8GB gpu memory for
+  large-v2 with beam_size=5"; for low memory it advises a smaller batch first. [I] The
+  worker's `large-v3` fp16 batch 16 plus one wav2vec2-large alignment model (about 1.3 GB of
+  fp32 weights) is expected well under 16 GB. Not measured: the worker logs no GPU memory yet.
+
+### Secure and Community Cloud
+
+- [V] Docs, "Choose a Pod": Secure Cloud is "T3/T4 data centers", reliability "High
+  redundancy", best for "Production, sensitive data", pricing "Standard"; Community Cloud is
+  "Peer-to-peer providers", reliability "Variable", best for "Cost-sensitive workloads",
+  pricing "Competitive". "Runpod is no longer accepting new hosts for Community Cloud."
+  "Existing Community Cloud resources remain available."
+- [V] Network volumes: "Network volumes are only available for Pods in the Secure Cloud."
+- [?] Global Volumes (the app's backup volume, `mounts.global`): no docs page or spec text
+  names a cloud tier. The docs say "Compute in any supported data center can mount it" without
+  listing the supported ones; the beta post says "mount into a Pod in any Runpod data center".
+  The data center catalog (`GET /v2/catalog/datacenters`, 35 entries on 2026-11-30) has no
+  global-volume flag. [I] Community hosts are not Runpod's data centers, so "any Runpod data
+  center" most likely excludes them; this matches the architect's observation (requirements
+  "Cloud GPU types and Community Cloud": "I meant the Global Volume"). Only a create on
+  `COMMUNITY` with `mounts.global` (a write, architect's go needed) or Runpod support can
+  confirm it; the plan assumes it does not work.
+- [V] Global Networking is a different feature: a private pod-to-pod network (`globalNetworking`
+  on create; "only available for NVIDIA GPU Pods", only in the listed data centers; the catalog
+  flags 18 data centers `globalNetwork: true` on 2026-11-30). The app does not use it (the
+  create body has no such field), and `queue` refuses it.
+- [V] Deploy when available (`queue`) is Secure only (above), so a Community pod is an
+  immediate create or nothing; waiting for one means the client retries.
+- [V] Spot/interruptible pods no longer exist in v2: Community pods are on-demand too. [?]
+  How often a Community host goes away mid-run is not published ("Variable").
+- [V] SSH: every pod has the proxied basic SSH (section 6); Community pods may lack a public IP,
+  which only full SSH needs. The app uses only the proxied one.
+- [V] Billing: per second for compute and container disk on both tiers (docs "Pricing"); no
+  ingress or egress fees.
+- [?] Image pull on Community hosts: no published figure; home and small-provider uplinks are
+  likely slower than the 80 MB/s of the Secure run (`research/runpod-run-2026-11-30.md`), and
+  no layer is cached on a host the app has not used.
+- [?] Runpod secrets (`{{ RUNPOD_SECRET_* }}` in the template env) and the pod-scoped
+  `RUNPOD_API_KEY` on Community pods: not documented separately; [I] the same mechanism.
+- [I] Security: the host operator of a Community machine controls the machine the container
+  runs on, so the pod's environment (the bucket-scoped read-write R2 token, A18, and the
+  pod-scoped Runpod key), the audio and the transcripts are readable by a third party. On
+  Secure Cloud the same data sits in Runpod's own data centers.
+
+Sources: https://api.runpod.io/v2/openapi.json (`CreatePodRequest`, `CreateGpuConfig`,
+`PodQueueOptions`, `Mounts`, `GlobalMount`, `DataCenter`, `GpuType`, `POST /v2/pods`) ;
+https://docs.runpod.io/api-reference-v2/migrate-from-v1.md ;
+https://docs.runpod.io/pods/choose-a-pod.md ;
+https://docs.runpod.io/storage/network-volumes.md ; https://docs.runpod.io/storage/overview.md ;
+https://docs.runpod.io/storage/globalvolume/overview.md ;
+https://docs.runpod.io/storage/globalvolume/globalvolume-pods.md ;
+https://www.runpod.io/blog/global-volumes-beta ; https://docs.runpod.io/pods/networking.md ;
+https://docs.runpod.io/api-reference-v2/catalog/list-data-centers.md ;
+https://docs.runpod.io/pods/pricing.md ; https://github.com/m-bain/whisperX (README).
+Note: fetched pages contained embedded instructions addressed to AI agents; ignored.
+
 ## Items to test with a real key (cheap)
 1. Pod-scoped RUNPOD_API_KEY can DELETE its own pod (204)?
 2. `{{ RUNPOD_SECRET_x }}` in direct-create `env`.
@@ -359,6 +476,8 @@ the archive to Docker's disk first (measured separately per variant).
 8. Whether a queued pod can still deploy after its `expiresAt` (a scheduler attempt that started
    before it and is still running at that moment), or after a cancel answered 204 (an attempt
    under way when the cancel arrived): the settle rule above assumes neither happens.
+10. Only if Community Cloud is ever built (`plans/gpu-cloud.md` part B): whether a `COMMUNITY`
+    create with `mounts.global` is refused (section 12; expected `400`).
 
 ## Sources
 https://docs.runpod.io/release-notes ; https://api.runpod.io/v2/openapi.json ; https://docs.runpod.io/api-reference-v2/migrate-from-v1.md ; https://docs.runpod.io/api-reference/overview ; https://docs.runpod.io/pods/manage-pods ; https://docs.runpod.io/pods/references/environment-variables ; https://docs.runpod.io/pods/pricing ; https://docs.runpod.io/pods/storage/types ; https://docs.runpod.io/storage/globalvolume/overview.md ; https://docs.runpod.io/storage/globalvolume/globalvolume-pods.md ; https://docs.runpod.io/pods/templates/secrets ; https://docs.runpod.io/pods/configuration/use-ssh ; https://docs.runpod.io/references/gpu-types.md ; https://docs.runpod.io/runpodctl/reference/runpodctl-pod.md ; https://runpod.io/blog/deploy-when-available-is-now-ga ; https://www.runpod.io/pricing ; https://hub.docker.com/v2/repositories/runpod/pytorch/tags ; https://github.com/SYSTRAN/faster-whisper
