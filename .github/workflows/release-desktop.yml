@@ -330,7 +330,7 @@ jobs:
           export PATH="$PWD/$FFMPEG_DIR:$PATH"
           uv run --no-sync pytest -p no:pytest-qt apps/desktop/tests/test_media_ffmpeg.py apps/desktop/tests/test_batches_ffprobe.py
       - id: stamp
-        name: Stamped version (base version, commit date in UTC, short hash)
+        name: Stamped version (base version, commit date and time in UTC, short hash)
         run: uv run --no-project scripts/build_desktop.py stamp | tee -a "$GITHUB_OUTPUT"
       - name: Build environment (no dev tools; the app installed non-editable)
         # On Linux this environment only runs the smoke test; the build has its own in the container.
@@ -457,8 +457,8 @@ jobs:
 
   publish:
     # On main only (a push, or a dispatch on main): the release of the commit, tag
-    # `desktop-<YYYYMMDD>-<short sha>`, the eight files and the FFmpeg source tarball, as a
-    # pre-release while scripts/release_desktop.py says so. A re-run converges: a published
+    # `desktop-<YYYYMMDD>-<HHMMSS>-<short sha>`, the eight files and the FFmpeg source tarball,
+    # marked as the latest release. A re-run converges: a published
     # release with exactly these files ends the job unchanged, a draft left by a failed upload is
     # deleted and the release created again, anything else fails without a change (a human looks).
     # Every published file's SHA-256 on GitHub must equal the one its notes state, whichever run

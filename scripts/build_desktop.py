@@ -6,9 +6,10 @@ Usage, from the repository root:
     uv sync --locked --no-dev --no-editable --package transcribe-ui --group packaging
     uv run --no-sync python scripts/build_desktop.py build --version <stamped> [--ffmpeg-dir DIR] [--variant cli|gui ...]
 
-`stamp` prints `version=<base>+<YYYYMMDD>.<short sha>` and `tag=desktop-<YYYYMMDD>-<short sha>`
-for the checked-out commit (its committer date in UTC, so every leg and any re-run agree); it
-needs only git and the standard library. `build` runs in the build environment (PyInstaller and
+`stamp` prints `version=<base>+<YYYYMMDD>.<HHMMSS>.<short sha>` and
+`tag=desktop-<YYYYMMDD>-<HHMMSS>-<short sha>` for the checked-out commit (its committer time in
+UTC, so every leg and any re-run agree, and the releases of one day sort by time); it needs only
+git and the standard library. `build` runs in the build environment (PyInstaller and
 the app installed as a non-editable distribution) and writes one one-file executable per variant
 to `dist/`, named `transcribe-ui-<os>-<arch>-<variant>` (`.exe` on Windows), the name a release
 publishes. Both bundle ffmpeg and ffprobe from `--ffmpeg-dir` (default `build/ffmpeg/dist`,
@@ -125,6 +126,11 @@ class Commit:
         """Return the committer date in UTC as `YYYYMMDD`."""
         return self.committed.astimezone(UTC).strftime("%Y%m%d")
 
+    @property
+    def time_of_day(self) -> str:
+        """Return the committer time in UTC as `HHMMSS` (seconds, so two merges in one minute still sort)."""
+        return self.committed.astimezone(UTC).strftime("%H%M%S")
+
 
 @dataclass(frozen=True)
 class BuildPaths:
@@ -201,13 +207,19 @@ class BuildPaths:
 
 
 def stamped_version(base: str, commit: Commit) -> str:
-    """Return a release build's version, `<base>+<YYYYMMDD>.<short sha>` (a PEP 440 local version)."""
-    return f"{base}+{commit.day}.{commit.short_sha}"
+    """Return a release build's version, `<base>+<YYYYMMDD>.<HHMMSS>.<short sha>` (a PEP 440 local version).
+
+    The committer time in UTC orders the builds of one day; the hash stays last.
+    """
+    return f"{base}+{commit.day}.{commit.time_of_day}.{commit.short_sha}"
 
 
 def release_tag(commit: Commit) -> str:
-    """Return the tag of a release of the commit, `desktop-<YYYYMMDD>-<short sha>`."""
-    return f"desktop-{commit.day}-{commit.short_sha}"
+    """Return the tag of a release of the commit, `desktop-<YYYYMMDD>-<HHMMSS>-<short sha>`.
+
+    GitHub lists releases of one day by their tag, so the committer time in UTC comes before the hash.
+    """
+    return f"desktop-{commit.day}-{commit.time_of_day}-{commit.short_sha}"
 
 
 def is_windows(tag: str) -> bool:

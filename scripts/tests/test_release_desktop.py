@@ -45,7 +45,7 @@ SHA256_HEX = 64
 # A commit hash.
 SHA = "abc1234def5678abc1234def5678abc1234def56"
 # When the commit was committed.
-COMMITTED = datetime.fromisoformat("2026-11-28T12:00:00+00:00")
+COMMITTED = datetime.fromisoformat("2026-11-28T12:05:09+00:00")
 # A pinned FFmpeg source (not the real pin, so a version bump does not change the golden file).
 FFMPEG = Source(
     name="FFmpeg",
@@ -72,14 +72,14 @@ def _write_files(folder: Path, names: tuple[str, ...]) -> None:
         (folder / name).write_bytes(name.encode())
 
 
-def _facts(*, prerelease: bool) -> NotesFacts:
+def _facts() -> NotesFacts:
     downloads = [
         Download(download.name, f"{index:064x}", download.platform, download.variant)
         for index, download in enumerate(expected_downloads())
     ]
     downloads.append(Download("ffmpeg-1.2.tar.xz", FFMPEG.sha256))
     return NotesFacts(
-        version="0.1.0+20261128.abc1234",
+        version="0.1.0+20261128.120509.abc1234",
         commit=SHA,
         repository="https://github.com/owner/name",
         downloads=tuple(downloads),
@@ -87,7 +87,6 @@ def _facts(*, prerelease: bool) -> NotesFacts:
         ffmpeg=FFMPEG,
         zlib=ZLIB,
         configure=MappingProxyType({target: ("--enable-zlib", f"--flag-of-{target}") for target in PLATFORMS}),
-        prerelease=prerelease,
     )
 
 
@@ -123,19 +122,19 @@ def test_a_missing_folder_is_one_problem(tmp_path: Path) -> None:
 
 
 def test_release_notes_golden() -> None:
-    """The notes of a pre-release: version, files with checksums, requirements, first start, licences."""
-    rendered = render_notes(_facts(prerelease=True), NOTES_TEMPLATE.read_text(encoding=ENCODING)).encode("utf-8")
+    """The notes: version, files with checksums, requirements, first start, licences."""
+    rendered = render_notes(_facts(), NOTES_TEMPLATE.read_text(encoding=ENCODING)).encode("utf-8")
     if os.environ.get("UPDATE_SNAPSHOTS") == "1":
         GOLDEN_NOTES.parent.mkdir(exist_ok=True)
         GOLDEN_NOTES.write_bytes(rendered)
     assert rendered == GOLDEN_NOTES.read_bytes(), "release-notes.md differs; regenerate it with UPDATE_SNAPSHOTS=1"
 
 
-def test_a_full_release_has_no_pre_release_note() -> None:
-    """Without the pre-release flag the notes start with the version, then the downloads."""
-    rendered = render_notes(_facts(prerelease=False), NOTES_TEMPLATE.read_text(encoding=ENCODING))
+def test_the_notes_start_with_the_version() -> None:
+    """The notes start with the version, then the downloads; nothing marks the build as a pre-release."""
+    rendered = render_notes(_facts(), NOTES_TEMPLATE.read_text(encoding=ENCODING))
     first, blank, heading = rendered.splitlines()[:3]
-    assert first.startswith("Transcribe-UI 0.1.0+20261128.abc1234, built from commit [abc1234]")
+    assert first.startswith("Transcribe-UI 0.1.0+20261128.120509.abc1234, built from commit [abc1234]")
     assert (blank, heading) == ("", "## Downloads")
     assert "Pre-release" not in rendered
 
@@ -143,12 +142,12 @@ def test_a_full_release_has_no_pre_release_note() -> None:
 def test_a_placeholder_without_a_value_fails() -> None:
     """A template naming a value the facts do not give is an error, not an empty spot."""
     with pytest.raises(KeyError, match="checksum"):
-        render_notes(_facts(prerelease=True), "${version} ${checksum}")
+        render_notes(_facts(), "${version} ${checksum}")
 
 
 def test_the_notes_state_each_file_s_checksum() -> None:
     """The checksums a publication compares GitHub's with are read back from the rendered table."""
-    facts = _facts(prerelease=True)
+    facts = _facts()
     rendered = render_notes(facts, NOTES_TEMPLATE.read_text(encoding=ENCODING))
     assert published_checksums(rendered) == [(download.name, download.sha256) for download in facts.downloads]
 
@@ -172,13 +171,14 @@ def test_a_release_is_prepared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     request = prepare(folders, commit)
     assert request.files == (*(folders.assets / name for name in RELEASE_FILES), tarball)
     assert (len(request.digests), request.digests[tarball.name]) == (len(RELEASE_FILES) + 1, PINNED_FFMPEG.sha256)
-    assert (request.tag, request.commit, request.prerelease) == ("desktop-20261128-abc1234", SHA, True)
+    assert (request.tag, request.commit) == ("desktop-20261128-120509-abc1234", SHA)
+    assert request.title == "Transcribe-UI 0.1.0+20261128.120509.abc1234"
     assert dict(published_checksums(folders.notes.read_text(encoding=ENCODING))) == dict(request.digests)
 
 
 def test_checksums_survive_the_web_editor() -> None:
     """CRLF line ends and spaces around a row (a body saved in GitHub's web editor) still give every row."""
-    facts = _facts(prerelease=True)
+    facts = _facts()
     rendered = render_notes(facts, NOTES_TEMPLATE.read_text(encoding=ENCODING))
     edited = "\r\n".join(f"{line}  " for line in rendered.splitlines())
     assert published_checksums(edited) == [(download.name, download.sha256) for download in facts.downloads]

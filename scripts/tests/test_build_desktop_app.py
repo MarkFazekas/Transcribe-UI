@@ -28,7 +28,7 @@ from build_desktop_macos import FloorReport
 # The base version of the tests.
 BASE = "0.1.0"
 # A stamped version of it, committed on 5 November 2026.
-STAMPED = f"{BASE}+20261105.abc1234"
+STAMPED = f"{BASE}+20261105.093015.abc1234"
 # Where the volume of the app's image is mounted, and with a number appended.
 FIRST_VOLUME = "/Volumes/Transcribe-UI"
 # The second such volume.
@@ -94,7 +94,7 @@ def test_info_plist_values() -> None:
 
 def test_short_version_keeps_only_numbers() -> None:
     """A pre-release base version gives its release segment, the numbers Apple accepts."""
-    assert info_plist("2.0.0rc1", "2.0.0rc1+20261231.def5678")["CFBundleShortVersionString"] == "2.0.0"
+    assert info_plist("2.0.0rc1", "2.0.0rc1+20261231.235959.def5678")["CFBundleShortVersionString"] == "2.0.0"
 
 
 def test_a_version_without_stamp_is_refused(tmp_path: Path) -> None:
@@ -109,16 +109,20 @@ def test_a_version_without_stamp_is_refused(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "version",
     [
-        "0.2.0+20261105.abc1234",
-        "10.1.0+20261105.abc1234",
-        "0.1.0+20261332.abc1234",
-        "0.1.0+20261105.abc1234x",
-        "0.1.0+120261105.abc1234",
+        "0.2.0+20261105.093015.abc1234",
+        "10.1.0+20261105.093015.abc1234",
+        "0.1.0+20261332.093015.abc1234",
+        "0.1.0+20261105.093015.abc1234x",
+        "0.1.0+120261105.093015.abc1234",
         "0.1.0+20261105",
+        "0.1.0+20261105.abc1234",
+        "0.1.0+20261105.0930.abc1234",
+        "0.1.0+20261105.240000.abc1234",
+        "0.1.0+20261105.096015.abc1234",
     ],
 )
 def test_only_a_stamped_version_of_the_base_passes(version: str) -> None:
-    """Another base, an impossible date, or anything around the stamp is refused."""
+    """Another base, an impossible date or time, no time (the old stamp) or anything around the stamp is refused."""
     with pytest.raises(ValueError, match=r"stamped version|month|day"):
         info_plist(BASE, version)
 

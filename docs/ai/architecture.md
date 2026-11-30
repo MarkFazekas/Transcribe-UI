@@ -3845,11 +3845,11 @@ Few unit tests; mostly regression and flow tests:
   so the Linux executables run on glibc 2.34 or later. `scripts/build_desktop.py` composes the
   PyInstaller command line (no `.spec` file is kept; the project hooks, entry scripts and the
   runner that leaves `libstdc++` and `libgcc_s` to the host are in `apps/desktop/packaging/`)
-  and stamps the version `<base>+<YYYYMMDD>.<short sha>` (commit date in UTC) into
+  and stamps the version `<base>+<YYYYMMDD>.<HHMMSS>.<short sha>` (commit time in UTC) into
   `transcribe_ui/version.txt`, which `app_version()` prefers to the metadata version (from
   source there is none). A pull request run builds GitHub's temporary merge commit
-  (`refs/pull/<n>/merge`), so the hash and date in a pull request artifact's version name that
-  commit, which is not in the branch's history. Only uv's own CPython builds
+  (`refs/pull/<n>/merge`), so the date, time and hash in a pull request artifact's version
+  name that commit, which is not in the branch's history. Only uv's own CPython builds
   (`UV_PYTHON_PREFERENCE=only-managed`), never a Python found on the runner. On macOS the build
   checks a floor of macOS 14 (`scripts/build_desktop_macos.py`). It is a regression guard, not
   a support claim (architect): it keeps our own binaries (bootloader, libpython, ffmpeg) from
@@ -3875,9 +3875,11 @@ Few unit tests; mostly regression and flow tests:
   `PYINSTALLER_VERIFY_BUNDLE_SIGNATURE=1`, so PyInstaller verifies it), with PyInstaller's default icon until M8.3 sets the
   project's (`APP_ICON` in `scripts/build_desktop_app.py`). Its `Info.plist` has
   `CFBundleIdentifier` `io.github.markfazekas.transcribe-ui`, and from the stamped version
-  (which must be `<base>+<YYYYMMDD>.<short sha>` with a real date, else the build stops)
+  (which must be `<base>+<YYYYMMDD>.<HHMMSS>.<short sha>` with a real date and time, else the
+  build stops)
   `CFBundleShortVersionString`, the release segment of its public part, and `CFBundleVersion`,
-  the commit date as `YYYY.M.D` (three integers, as Apple asks), and `NSHighResolutionCapable`
+  the commit date as `YYYY.M.D` (Apple allows three integers, so the time is left out and one
+  day's builds share it, deliberately), and `NSHighResolutionCapable`
   (no `LSMinimumSystemVersion`: the entry is fixed before PyInstaller writes the executable, so
   an exact value would need PyInstaller's internals, and macOS enforces the executable's own
   `minos` anyway);
@@ -3956,18 +3958,17 @@ Few unit tests; mostly regression and flow tests:
   the job summary and reads what a publication would do. On `main` only (a push or a dispatch),
   `publish` (the `desktop-release` environment, `main` only; the only job with
   `contents: write`) makes the GitHub Release of the commit: tag
-  `desktop-<YYYYMMDD>-<short sha>`, title `Transcribe-UI <version>`, the eight files and
+  `desktop-<YYYYMMDD>-<HHMMSS>-<short sha>`, title `Transcribe-UI <version>`, the eight files and
   `ffmpeg-<version>.tar.xz` (A25: the LGPL source of the bundled ffmpeg, which every
   executable's notices point to; the notes say why it is there, and the notices themselves stay
   inside the app), notes from `apps/desktop/packaging/release-notes.md` (each file's SHA-256,
   the minimum OS versions, the first start per OS, the Linux system libraries, the known
-  limits, the licences with the FFmpeg configure lines). Releases are pre-releases until M7 is
-  built (GitHub's `/releases/latest/download/` links skip them, so the README links to the
-  releases page). A re-run converges (`tooling.md` "Desktop release"): a published release
-  with exactly the nine files, each with GitHub's SHA-256 equal to the one its notes state, is
-  left as it is, drafts with its tag (an upload that was killed) are deleted and the release is
-  created again, and anything else (a corrupted upload too, whichever run made it) fails
-  without a change.
+  limits, the licences with the FFmpeg configure lines). Each release is a normal one, marked
+  as the latest (the README links to `/releases/latest/download/<file>`). A re-run converges
+  (`tooling.md` "Desktop release"): a published release with exactly the nine files, each
+  with GitHub's SHA-256 equal to the one its notes state, is left as it is, drafts with its
+  tag (an upload that was killed) are deleted and the release is created again, and anything
+  else (a corrupted upload too, whichever run made it) fails without a change.
   Builds are unsigned (macOS users
   confirm the first start once with "Open Anyway" in System Settings, or clear the quarantine
   flag of the CLI; Windows SmartScreen may warn).
@@ -4029,8 +4030,8 @@ next step are in `docs/ai/status.md`.
 - **M8** (planned in `plans/m8.md`): Desktop release: `release-desktop.yml` builds the GUI
   and the CLI for each of the four platforms, eight files (§8: one-file executables, the
   macOS GUI an `.app` in a `.dmg` per A23; built and smoke-tested since M8.1
-  **(built)**, published as a GitHub pre-release with the FFmpeg source on every relevant push
-  to `main` since M8.5 **(built)**), each bundling the static LGPL ffmpeg and ffprobe (M8.2
+  **(built)**, published as a GitHub release marked as the latest, with the FFmpeg source, on
+  every relevant push to `main` since M8.5 **(built)**), each bundling the static LGPL ffmpeg and ffprobe (M8.2
   **(built)**) and its third-party notices, with the app icon (M8.3 **(built)**); both builds
   are smoke-tested (CLI `--version`, GUI offscreen start and quit, and on Linux the CLI's
   `--help` with `LANGUAGE=hu` showing an app help text in Hungarian) and bundle the `.mo`

@@ -101,13 +101,14 @@ def tag_target(refs: object, tag: str) -> str | None:
 
 
 def create_command(gh: str, repository: str, request: ReleaseRequest) -> list[str]:
-    """Return the `gh release create` command of the release (a draft, the uploads, then the publication)."""
+    """Return the `gh release create` command of the release (a draft, the uploads, then the publication).
+
+    The release is marked as the latest one explicitly, rather than left to gh's and GitHub's defaults.
+    """
     files = [str(path) for path in request.files]
     command = [gh, "release", "create", request.tag, *files, "--repo", repository]
     command += ["--target", request.commit, "--title", request.title]
-    command += ["--notes-file", str(request.notes)]
-    if request.prerelease:
-        command.append("--prerelease")
+    command += ["--notes-file", str(request.notes), "--latest"]
     return command
 
 

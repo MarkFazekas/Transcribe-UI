@@ -401,6 +401,9 @@ After the first long run (run `01M8JAJHZPJ0EQJKZT9C1CCH30`, 2026-11-29) *(archit
 - Conventional commits.
 - On push to the main branch, build executables for Windows, macOS and Ubuntu, and create a
   GitHub Release with them.
+- Release name and pre-release *(architect, 2026-11-30)*: "Oké, a release neve tartalmazza az
+  órát percet és a következő release ne pre release legyen" (translated: "OK, the release name
+  should contain the hour and minute, and the next release should not be a pre-release").
 - A Claude hook runs a code review in a sub-agent before the session returns with code or any
   other change.
 

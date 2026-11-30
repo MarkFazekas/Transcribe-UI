@@ -57,8 +57,8 @@ INFO_PLIST_VARIABLE = "TRANSCRIBE_UI_INFO_PLIST"
 CODESIGN_VARIABLES: Mapping[str, str] = MappingProxyType(
     {"PYINSTALLER_STRICT_BUNDLE_CODESIGN_ERROR": "1", "PYINSTALLER_VERIFY_BUNDLE_SIGNATURE": "1"},
 )
-# The local part of a stamped version, `<base>+<YYYYMMDD>.<short sha>`: the commit date and hash.
-STAMP_LOCAL = re.compile(r"(\d{8})\.[0-9a-f]{7,40}")
+# The local part of a stamped version, `<base>+<YYYYMMDD>.<HHMMSS>.<short sha>`: the commit date, time and hash.
+STAMP_LOCAL = re.compile(r"(\d{8})\.(?:[01]\d|2[0-3])[0-5]\d[0-5]\d\.[0-9a-f]{7,40}")
 # Leading release segment of a PEP 440 version.
 RELEASE_SEGMENT = re.compile(r"\d+(?:\.\d+)*")
 # `Info.plist` entries the app must not have: no minimum macOS is claimed (the architect's floor answer).
@@ -109,10 +109,10 @@ def release_segment(version: str) -> str:
 
 
 def bundle_versions(base: str, version: str) -> tuple[str, str]:
-    """Return `CFBundleShortVersionString` and `CFBundleVersion` of the stamped version `<base>+<YYYYMMDD>.<sha>`.
+    """Return `CFBundleShortVersionString` and `CFBundleVersion` of the stamped version `<base>+<YYYYMMDD>.<HHMMSS>.<sha>`.
 
     The first is the release segment of its public part (numbers only, as Apple asks), the
-    second its commit date as `YYYY.M.D` (Apple: up to three integers).
+    second its commit date as `YYYY.M.D` (Apple: up to three integers; the time is left out).
 
     Raises:
         ValueError: The version is not `base` stamped (`build_desktop.py stamp` prints it), or
@@ -121,7 +121,7 @@ def bundle_versions(base: str, version: str) -> tuple[str, str]:
     public, _plus, local = version.partition("+")
     stamped = STAMP_LOCAL.fullmatch(local)
     if public != base or stamped is None:
-        msg = f"{version!r} is not a stamped version of {base} ({base}+<YYYYMMDD>.<short sha>)"
+        msg = f"{version!r} is not a stamped version of {base} ({base}+<YYYYMMDD>.<HHMMSS>.<short sha>)"
         raise ValueError(msg)
     day = date.fromisoformat(stamped.group(1))
     dated = f"{day.year}.{day.month}.{day.day}"

@@ -13,7 +13,7 @@ artifacts), each a non-empty file; download the pinned FFmpeg source tarball fro
 and check its SHA-256 (A25: it is published with the files, as the LGPL source of the bundled
 ffmpeg); and write the release notes (`release_desktop_notes.py`) to FILE (default
 `build/release/notes.md`). `publish` then publishes the release, titled `Transcribe-UI
-<version>`, with the nine files and the notes, as a pre-release while `PRERELEASE` is on, such
+<version>`, with the nine files and the notes, marked as the latest release, such
 that a re-run converges (`release_desktop_github.py`); with `--dry-run` it only reads GitHub and
 says what it would do.
 """
@@ -43,9 +43,6 @@ from release_desktop_gh import run_on_github
 from release_desktop_notes import NOTES_TEMPLATE, Download, NotesFacts, render_notes
 from smoke_desktop_floor import linux_packages
 
-# Whether releases are marked as pre-releases: on until the cloud path has had its real run (the
-# PR that completes M7 turns it off and switches the README to `/releases/latest/download/` links).
-PRERELEASE = True
 # Default folder of the downloaded FFmpeg source tarball.
 DEFAULT_SOURCE_DIR = REPO_ROOT / "build" / "release" / "source"
 # Default file of the rendered release notes.
@@ -134,7 +131,6 @@ def notes_facts(version: str, commit: Commit, downloads: Sequence[Download]) -> 
         ffmpeg=FFMPEG,
         zlib=ZLIB,
         configure={target: configure_arguments(target) for target in PLATFORMS},
-        prerelease=PRERELEASE,
     )
 
 
@@ -160,7 +156,6 @@ def prepare(folders: Folders, commit: Commit) -> ReleaseRequest:
         notes=folders.notes,
         files=(*files, folders.source / source.name),
         digests={download.name: download.sha256 for download in downloads},
-        prerelease=PRERELEASE,
     )
 
 

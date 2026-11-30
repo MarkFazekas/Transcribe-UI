@@ -18,12 +18,12 @@ def test_stamped_version_reads_the_stamp(tmp_path: Path) -> None:
     assert info.stamped_version(stamp) is None
     stamp.write_text("", encoding="utf-8")
     assert info.stamped_version(stamp) is None
-    stamp.write_text("0.1.0+20261128.abc1234\n", encoding="utf-8")
-    assert info.stamped_version(stamp) == "0.1.0+20261128.abc1234"
+    stamp.write_text("0.1.0+20261128.120509.abc1234\n", encoding="utf-8")
+    assert info.stamped_version(stamp) == "0.1.0+20261128.120509.abc1234"
 
 
 def test_app_version_prefers_the_stamp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """With the stamp as package data (a release build), `--version` and `get_app_info` show it."""
-    (tmp_path / "version.txt").write_text("0.1.0+20261128.abc1234\n", encoding="utf-8")
+    (tmp_path / "version.txt").write_text("0.1.0+20261128.120509.abc1234\n", encoding="utf-8")
     monkeypatch.setattr(info, "files", lambda _package: tmp_path)
-    assert info.app_version() == "0.1.0+20261128.abc1234"
+    assert info.app_version() == "0.1.0+20261128.120509.abc1234"

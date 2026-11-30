@@ -672,9 +672,11 @@ Desktop release (`scripts/release_desktop.py`, `release_desktop_notes.py`,
 `release_desktop_classes.py`, `release_desktop_github.py`, `release_desktop_gh.py`; standard
 library only, run with `uv run --no-project`):
 
-- Both commands release the checked-out commit: the version `<base>+<YYYYMMDD>.<short sha>` and
-  the tag `desktop-<YYYYMMDD>-<short sha>` (`build_desktop.py stamp`), the title
-  `Transcribe-UI <version>`. They check that `--assets` holds exactly the eight files, each a
+- Both commands release the checked-out commit: the version
+  `<base>+<YYYYMMDD>.<HHMMSS>.<short sha>` and the tag `desktop-<YYYYMMDD>-<HHMMSS>-<short sha>`
+  (`build_desktop.py stamp`; the committer time in UTC, so GitHub, which lists one day's releases
+  by tag, shows them in time order; seconds, because two merges can land in one minute), the
+  title `Transcribe-UI <version>`. They check that `--assets` holds exactly the eight files, each a
   non-empty regular file, download the pinned FFmpeg source tarball from its first URL (`urls[0]`,
   A25) into `build/release/source` and check its SHA-256, and render the notes
   (`apps/desktop/packaging/release-notes.md`, `string.Template` placeholders; a missing value
@@ -687,8 +689,8 @@ library only, run with `uv run --no-project`):
   is retried like a publication's). A preparation error (a missing file, git, the manifest, the
   template) is one message, not a traceback.
 - `publish` uploads nine files (the eight and the tarball) with `gh release create --target
-  <commit> --notes-file ... --prerelease` while `PRERELEASE` in `release_desktop.py` is on (the
-  PR that completes M7 turns it off). It converges on a re-run: each round reads the releases
+  <commit> --notes-file ... --latest` (a normal release, marked as the latest, so the README's
+  `/releases/latest/download/` links serve it). It converges on a re-run: each round reads the releases
   with the tag (drafts included) and the tag. A published release with exactly the nine files,
   all uploaded, on a tag of the commit, where GitHub's SHA-256 of every file equals the one the
   notes' table states, ends the job unchanged (drafts with the tag are deleted). No published

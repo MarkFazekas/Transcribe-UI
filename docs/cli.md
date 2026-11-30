@@ -6,13 +6,13 @@ folder to starting the cloud worker and placing the subtitles, is one JSON reque
 every answer is one JSON response document. The window (GUI) builds the same requests, so the
 command line can do everything it can.
 
-The command line is a separate executable for each system. Download it from the
-[releases page](https://github.com/MarkFazekas/Transcribe-UI/releases):
+The command line is a separate executable for each system, a file of the
+[latest release](https://github.com/MarkFazekas/Transcribe-UI/releases/latest):
 
-- Windows: `transcribe-ui-windows-x64-cli.exe`
-- macOS, Apple silicon: `transcribe-ui-macos-arm64-cli`
-- macOS, Intel: `transcribe-ui-macos-x64-cli`
-- Linux: `transcribe-ui-linux-x64-cli`
+- Windows: [`transcribe-ui-windows-x64-cli.exe`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-windows-x64-cli.exe)
+- macOS, Apple silicon: [`transcribe-ui-macos-arm64-cli`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-macos-arm64-cli)
+- macOS, Intel: [`transcribe-ui-macos-x64-cli`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-macos-x64-cli)
+- Linux: [`transcribe-ui-linux-x64-cli`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-linux-x64-cli)
 
 The file runs as it is, with no installer. The release notes have the first-start steps: on
 Windows, SmartScreen may ask you to choose **More info** and **Run anyway**; on macOS, remove the

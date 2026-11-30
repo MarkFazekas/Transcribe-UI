@@ -19,7 +19,7 @@ COMMIT = "abc1234def5678abc1234def5678abc1234def56"
 # Another commit.
 OTHER_COMMIT = "0" * SHA1_HEX
 # The tag of the release.
-TAG = "desktop-20261128-abc1234"
+TAG = "desktop-20261128-120509-abc1234"
 # The FFmpeg source's file name.
 SOURCE = "ffmpeg-9.1.tar.xz"
 # The files of the release and their SHA-256 (two stand in for the nine).
@@ -30,11 +30,10 @@ OTHER_DIGESTS = MappingProxyType(dict.fromkeys(DIGESTS, "c" * SHA256_HEX))
 REQUEST = ReleaseRequest(
     tag=TAG,
     commit=COMMIT,
-    title="Transcribe-UI 0.1.0+20261128.abc1234",
+    title="Transcribe-UI 0.1.0+20261128.120509.abc1234",
     notes=Path("/release/notes.md"),
     files=tuple(Path("/release") / name for name in DIGESTS),
     digests=DIGESTS,
-    prerelease=True,
 )
 # What a create does on the fake: publish; fail without a trace; fail leaving a draft; publish
 # and still report a failure; or leave the tag without a release and fail (gh deletes a release

@@ -15,7 +15,7 @@ COMMIT = "abc1234def5678abc1234def5678abc1234def56"
 # Another commit.
 OTHER_COMMIT = "0123456789012345678901234567890123456789"
 # The tag of the release.
-TAG = "desktop-20261128-abc1234"
+TAG = "desktop-20261128-120509-abc1234"
 # The repository.
 REPOSITORY = "owner/name"
 # The gh executable.
@@ -24,11 +24,10 @@ GH = "gh"
 REQUEST = ReleaseRequest(
     tag=TAG,
     commit=COMMIT,
-    title="Transcribe-UI 0.1.0+20261128.abc1234",
+    title="Transcribe-UI 0.1.0+20261128.120509.abc1234",
     notes=Path("/release/notes.md"),
     files=(Path("/release/transcribe-ui-linux-x64-cli"), Path("/release/ffmpeg-9.1.tar.xz")),
     digests=MappingProxyType({}),
-    prerelease=True,
 )
 
 
@@ -138,7 +137,7 @@ def test_unexpected_gh_answers_are_errors() -> None:
 
 
 def test_the_create_command() -> None:
-    """The release is created on the commit, as a pre-release, with the notes from their file."""
+    """The release is created on the commit, marked as the latest release, with the notes from their file."""
     files = [str(path) for path in REQUEST.files]
     assert create_command(GH, REPOSITORY, REQUEST) == [
         GH,
@@ -154,5 +153,5 @@ def test_the_create_command() -> None:
         REQUEST.title,
         "--notes-file",
         str(REQUEST.notes),
-        "--prerelease",
+        "--latest",
     ]

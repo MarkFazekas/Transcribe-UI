@@ -24,20 +24,45 @@ from build_platform import platform_tag
 # A commit hash.
 SHA = "abc1234def5678abc1234def5678abc1234def56"
 # Late on 28 November in UTC, already 29 November in Budapest (UTC+1).
-LATE_UTC = datetime.fromisoformat("2026-11-28T23:30:00+00:00")
+LATE_UTC = datetime.fromisoformat("2026-11-28T23:30:07+00:00")
+# Early on the same UTC day.
+EARLY_UTC = datetime.fromisoformat("2026-11-28T00:36:00+00:00")
 # The same moment as Budapest's local time.
 BUDAPEST = timezone(timedelta(hours=1))
+
+
+def _local_parts(version: str) -> tuple[int, int]:
+    """Return the date and time of a stamped version's local segment as numbers, as PEP 440 compares them."""
+    day, time_of_day, _sha = version.partition("+")[2].split(".")
+    return int(day), int(time_of_day)
 
 
 def _paths() -> BuildPaths:
     return BuildPaths(Path("/out/dist"), Path("/out/work/cli"), Path("/out/ffmpeg"))
 
 
-def test_stamp_and_tag_use_the_utc_commit_date() -> None:
-    """The date is the committer date in UTC, whatever zone it was recorded in; the hash is shortened."""
+def test_stamp_and_tag_use_the_utc_commit_time() -> None:
+    """The date and time are the committer's in UTC, whatever zone they were recorded in; the hash is shortened."""
     commit = Commit(SHA, LATE_UTC.astimezone(BUDAPEST))
-    assert stamped_version("0.1.0", commit) == "0.1.0+20261128.abc1234"
-    assert release_tag(commit) == "desktop-20261128-abc1234"
+    assert stamped_version("0.1.0", commit) == "0.1.0+20261128.233007.abc1234"
+    assert release_tag(commit) == "desktop-20261128-233007-abc1234"
+
+
+def test_tags_and_versions_of_one_day_sort_by_time() -> None:
+    """A later commit's tag and stamped version sort after an earlier one's, whatever the hashes.
+
+    GitHub lists one day's releases by tag; the version's local segment compares the time first, too.
+    """
+    early = Commit("f" * len(SHA), EARLY_UTC)
+    late = Commit(SHA, LATE_UTC)
+    assert release_tag(early) < release_tag(late)
+    assert release_tag(early) == "desktop-20261128-003600-fffffff"
+    early_version = stamped_version("0.1.0", early)
+    late_version = stamped_version("0.1.0", late)
+    assert early_version == "0.1.0+20261128.003600.fffffff"
+    assert early_version < late_version
+    # PEP 440 compares the local segment part by part, numbers as numbers: the time before the hash.
+    assert _local_parts(early_version) < _local_parts(late_version)
 
 
 @pytest.mark.parametrize(
@@ -193,10 +218,10 @@ def test_numeric_version_pads_the_release_segment() -> None:
 
 def test_windows_version_resource_describes_the_file() -> None:
     """The resource is a PyInstaller version file with the variant's description and both versions."""
-    resource = windows_version_resource("cli", "0.1.0", "0.1.0+20261128.abc1234", "windows-x64")
+    resource = windows_version_resource("cli", "0.1.0", "0.1.0+20261128.120509.abc1234", "windows-x64")
     assert "filevers=(0, 1, 0, 0)" in resource
     assert "StringStruct('FileDescription', 'Transcribe-UI command line')" in resource
-    assert "StringStruct('ProductVersion', '0.1.0+20261128.abc1234')" in resource
+    assert "StringStruct('ProductVersion', '0.1.0+20261128.120509.abc1234')" in resource
     assert "StringStruct('OriginalFilename', 'transcribe-ui-windows-x64-cli.exe')" in resource
 
 

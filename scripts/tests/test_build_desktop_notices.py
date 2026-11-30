@@ -178,7 +178,7 @@ def _facts(layout: Layout, *, platform: str = "linux", zlib: object = None) -> B
     python = Interpreter(layout.prefix, "3.13.13", licence, builtins, MappingProxyType({"OpenSSL": "3.5.9"}))
     return BuildFacts(
         platform=platform,
-        title="Transcribe-UI 0.1.0+20261128.abc1234 (transcribe-ui-linux-x64-cli)",
+        title="Transcribe-UI 0.1.0+20261128.120509.abc1234 (transcribe-ui-linux-x64-cli)",
         own_folders=(layout.packaging, layout.work),
         distributions=MappingProxyType(by_file),
         pyinstaller=pyinstaller,
