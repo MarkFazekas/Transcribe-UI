@@ -3634,7 +3634,11 @@ pods-only key is passed as a Runpod secret.
     supports). A probe that cannot be built or whose facts raise gives unknown figures with the
     reason. When the engine is ready the parent logs `engine runtime:` the versions it reports
     (torch, the CUDA it was built for, cuDNN, CTranslate2, the device name torch sees; each read
-    on its own, so one failure loses only that one), then `GPU self-test passed in ... s`.
+    on its own, so one failure loses only that one), then `GPU self-test passed in ... s`. The
+    wait for "ready" gets what is left of the one start limit, and a start that hangs fails with
+    "engine start timed out after {limit} s". A restart keeps the last start's runtime versions
+    and self-test time until its own "ready" replaces them, so a restart that fails before
+    "ready" still leaves them in the pricing summary.
   - GPU self-test: right after the models load, the engine process runs CTranslate2's Whisper
     encoder and decoder on a second of silence (`Transcriber.self_test`; without the VAD, which
     would drop silence before the GPU) and one torch convolution. If it fails (e.g. a GPU

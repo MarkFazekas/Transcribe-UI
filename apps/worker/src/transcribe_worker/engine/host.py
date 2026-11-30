@@ -95,13 +95,14 @@ class EngineProcess:
         self._process = process
         self._conn = parent_conn
         deadline = time.monotonic() + self._start_timeout_s
-        kind, payload = self._receive(self._start_timeout_s, "start")
+        kind, payload = self._receive(self._start_timeout_s, self._start_timeout_s, "start")
         if kind == MESSAGE_GPU:
             # Sent before the models load, so a start that dies or hangs still names the GPU.
-            self._gpu = GpuFacts.model_validate(payload)
+            self._gpu = carried_over(self._gpu, GpuFacts.model_validate(payload))
             logger.info("GPU: %s", describe_gpu(self._gpu))
+            # The wait for "ready" gets the rest of the one start limit; a timeout names the limit.
             remaining_s = max(0, deadline - time.monotonic())
-            kind, payload = self._receive(remaining_s, "start")
+            kind, payload = self._receive(remaining_s, self._start_timeout_s, "start")
         if kind != MESSAGE_READY:
             self._kill()
             msg = f"engine did not start: {payload}"
@@ -136,7 +137,7 @@ class EngineProcess:
             self._kill()
             msg = f"engine process was gone before the job: {describe(error)}"
             raise EngineError(msg) from error
-        kind, payload = self._receive(timeout_s, "job")
+        kind, payload = self._receive(timeout_s, timeout_s, "job")
         if kind != MESSAGE_OK:
             raise EngineError(str(payload))
         try:
@@ -166,7 +167,8 @@ class EngineProcess:
         logger.info("engine runtime: %s", describe_runtime(self._gpu))
         logger.info("GPU self-test passed in %.1f s", self_test_s)
 
-    def _receive(self, timeout_s: float, what: str) -> tuple[str, Any]:
+    def _receive(self, timeout_s: float, limit_s: float, what: str) -> tuple[str, Any]:
+        """Wait up to `timeout_s` for a message; a timeout names `limit_s` (the whole limit `timeout_s` is left of)."""
         assert self._conn is not None  # only called while a process runs
         try:
             ready = self._conn.poll(timeout_s)
@@ -174,7 +176,7 @@ class EngineProcess:
             ready = False
         if not ready:
             self._kill()
-            return MESSAGE_ERROR, f"engine {what} timed out after {timeout_s:.0f} s; engine restarted"
+            return MESSAGE_ERROR, f"engine {what} timed out after {limit_s:.0f} s; engine restarted"
         try:
             message: tuple[str, Any] = self._conn.recv()
         except (EOFError, OSError):
@@ -235,6 +237,16 @@ def drop_language_notice(record: logging.LogRecord) -> bool:
     its own language, and no detection runs. The engine logs that itself instead.
     """
     return not record.getMessage().startswith(NO_LANGUAGE_NOTICE)
+
+
+def carried_over(previous: GpuFacts | None, gpu: GpuFacts) -> GpuFacts:
+    """Return a start's GPU facts with the last start's runtime and self-test time; its "ready" replaces them.
+
+    A restart that fails before "ready" would otherwise leave the pricing summary without them.
+    """
+    if previous is None:
+        return gpu
+    return gpu.model_copy(update={"runtime": previous.runtime, "self_test_s": previous.self_test_s})
 
 
 def describe(error: BaseException) -> str:
