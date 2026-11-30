@@ -7,15 +7,18 @@ Usage, from the repository root (standard library only; `curl` on `PATH`, and `g
     uv run --no-project scripts/release_desktop.py publish --assets DIR --repo OWNER/NAME [--dry-run] [--notes FILE]
 
 Both commands release the checked-out commit: its stamped version and tag
-(`scripts/build_desktop.py stamp`). They check that DIR holds exactly the eight files of a
-release, `transcribe-ui-<os>-<arch>-<variant>[.exe]` and the macOS GUI's `.dmg` (the build legs'
-artifacts), each a non-empty file; download the pinned FFmpeg source tarball from its first URL
-and check its SHA-256 (A25: it is published with the files, as the LGPL source of the bundled
-ffmpeg); and write the release notes (`release_desktop_notes.py`) to FILE (default
-`build/release/notes.md`). `publish` then publishes the release, titled `Transcribe-UI
-<version>`, with the nine files and the notes, marked as the latest release, such
-that a re-run converges (`release_desktop_github.py`); with `--dry-run` it only reads GitHub and
-says what it would do.
+(`scripts/build_desktop.py stamp`). They check that DIR holds exactly the files of a release,
+`transcribe-ui-<os>-<arch>-<variant>[.exe]` and the macOS GUI's `.dmg` (the build legs'
+artifacts), each a non-empty file: both files of Windows and Linux, and both or neither of each
+macOS platform (a macOS build leg may not finish or may fail; architect, 2026-11-30: "macOS:
+partial release"); download the pinned FFmpeg source tarball from its first URL and check its SHA-256
+(A25: it is published with the files, as the LGPL source of the bundled ffmpeg); and write the
+release notes (`release_desktop_notes.py`, naming the platforms the release lacks) to FILE
+(default `build/release/notes.md`). `publish` then publishes the release, titled
+`Transcribe-UI <version>`, with the files (nine when no platform is missing) and the notes,
+marked as the latest release, such that a re-run converges (`release_desktop_github.py`; a
+published release is never changed); with `--dry-run` it only reads GitHub and says what it
+would do.
 """
 
 import argparse
@@ -37,10 +40,10 @@ from build_desktop import (
 )
 from build_desktop_licences import PROJECT_URL
 from build_ffmpeg_fetch import fetch, sha256_of
-from build_ffmpeg_pins import FFMPEG, PLATFORMS, ZLIB, configure_arguments
+from build_ffmpeg_pins import FFMPEG, PLATFORMS, ZLIB, Platform, configure_arguments, system_of
 from release_desktop_classes import ReleaseRequest
 from release_desktop_gh import run_on_github
-from release_desktop_notes import NOTES_TEMPLATE, Download, NotesFacts, render_notes
+from release_desktop_notes import NOTES_TEMPLATE, PLATFORM_LABELS, Download, NotesFacts, render_notes
 from smoke_desktop_floor import linux_packages
 
 # Default folder of the downloaded FFmpeg source tarball.
@@ -54,13 +57,16 @@ TITLE_PREFIX = "Transcribe-UI"
 PREPARE_ERRORS = (RuntimeError, OSError, subprocess.CalledProcessError, KeyError, TypeError, ValueError)
 # The order of the variants in the notes' table of files.
 NOTES_VARIANTS: tuple[Variant, ...] = ("gui", "cli")
+# The platforms a release may lack as a whole: their build legs may get no runner or fail
+# (architect, 2026-11-30: "macOS: partial release"). Windows and Linux are in every release.
+OPTIONAL_PLATFORMS: tuple[Platform, ...] = tuple(target for target in PLATFORMS if system_of(target) == "macos")
 
 
 @dataclass(frozen=True)
 class Folders:
     """Where the release's files are read from and written to (absolute paths)."""
 
-    # The eight executables (the build legs' artifacts).
+    # The executables (the build legs' artifacts).
     assets: Path
     # The downloaded FFmpeg source tarball.
     source: Path
@@ -73,6 +79,27 @@ def expected_downloads() -> list[Download]:
     return [
         Download(asset_name(variant, target), "", target, variant) for target in PLATFORMS for variant in NOTES_VARIANTS
     ]
+
+
+def present_downloads(assets: Path) -> list[Download]:
+    """Return the release's executables of every platform except an optional one with no file in the folder."""
+    names: set[str] = set()
+    if assets.is_dir():
+        names = {path.name for path in assets.iterdir()}
+    expected = expected_downloads()
+    delivered = [download for download in expected if download.name in names]
+    found = {download.platform for download in delivered}
+    absent = {target for target in OPTIONAL_PLATFORMS if target not in found}
+    return [download for download in expected if download.platform not in absent]
+
+
+def _names_of(target: Platform) -> tuple[str, ...]:
+    return tuple(download.name for download in expected_downloads() if download.platform == target)
+
+
+def platform_groups(platforms: Sequence[Platform]) -> tuple[tuple[str, ...], ...]:
+    """Return the file names of each of the platforms, in the notes' order."""
+    return tuple(_names_of(target) for target in platforms)
 
 
 def _file_problem(path: Path) -> str | None:
@@ -103,13 +130,14 @@ def _with_checksum(download: Download, assets: Path) -> Download:
 
 
 def checked_downloads(assets: Path, source_dir: Path) -> list[Download]:
-    """Return the release's files with their SHA-256: the eight executables, then the FFmpeg source.
+    """Return the release's files with their SHA-256: the executables in the folder, then the FFmpeg source.
 
     Raises:
-        RuntimeError: A file is missing, extra or empty, or the FFmpeg source could not be fetched.
+        RuntimeError: A file is missing (of Windows or Linux, or one of a macOS platform's two),
+            extra or empty, or the FFmpeg source could not be fetched.
         OSError: A file could not be read.
     """
-    downloads = expected_downloads()
+    downloads = present_downloads(assets)
     problems = file_set_problems(assets, [download.name for download in downloads])
     if problems:
         raise RuntimeError("\n".join(problems))
@@ -121,7 +149,8 @@ def checked_downloads(assets: Path, source_dir: Path) -> list[Download]:
 
 
 def notes_facts(version: str, commit: Commit, downloads: Sequence[Download]) -> NotesFacts:
-    """Return what the notes of the release state."""
+    """Return what the notes of the release state: the configure lines of its platforms, and those it lacks."""
+    present = {download.platform for download in downloads}
     return NotesFacts(
         version=version,
         commit=commit.sha,
@@ -130,7 +159,8 @@ def notes_facts(version: str, commit: Commit, downloads: Sequence[Download]) -> 
         linux_packages=tuple(linux_packages()),
         ffmpeg=FFMPEG,
         zlib=ZLIB,
-        configure={target: configure_arguments(target) for target in PLATFORMS},
+        configure={target: configure_arguments(target) for target in PLATFORMS if target in present},
+        missing=tuple(target for target in PLATFORMS if target not in present),
     )
 
 
@@ -156,7 +186,16 @@ def prepare(folders: Folders, commit: Commit) -> ReleaseRequest:
         notes=folders.notes,
         files=(*files, folders.source / source.name),
         digests={download.name: download.sha256 for download in downloads},
+        optional=platform_groups(OPTIONAL_PLATFORMS),
     )
+
+
+def missing_platforms(request: ReleaseRequest) -> list[str]:
+    """Return the names of the optional platforms whose files the release lacks."""
+    built = set(request.digests)
+    groups = zip(OPTIONAL_PLATFORMS, request.optional, strict=True)
+    missing = [target for target, names in groups if not built.intersection(names)]
+    return [PLATFORM_LABELS[target] for target in missing]
 
 
 def _log(message: str) -> None:
@@ -171,7 +210,7 @@ def parse_arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     check = commands.add_parser("check", help="check the files and write the release notes")
     publish_command = commands.add_parser("publish", help="check, then publish the release on GitHub")
     for command in (check, publish_command):
-        command.add_argument("--assets", type=Path, required=True, help="folder of the eight files")
+        command.add_argument("--assets", type=Path, required=True, help="folder of the build legs' files")
         command.add_argument("--notes", type=Path, default=DEFAULT_NOTES, help="where the release notes are written")
         source_help = "folder of the downloaded FFmpeg source"
         command.add_argument("--source-dir", type=Path, default=DEFAULT_SOURCE_DIR, help=source_help)
@@ -192,6 +231,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     count = len(request.files)
     _log(f"{request.title}: {count} files checked, the notes are in {request.notes}")
+    missing = missing_platforms(request)
+    if missing:
+        _log(f"::warning::This release has no files for {'; '.join(missing)} (their builds did not finish or failed)")
     if args.command == "check":
         return 0
     problems = run_on_github(args.repo, request, dry_run=args.dry_run, log=_log)

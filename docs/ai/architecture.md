@@ -4285,21 +4285,25 @@ Few unit tests; mostly regression and flow tests:
   `transcribe-ui-<os>-<arch>-<variant>[.exe]`, the macOS GUI
   `transcribe-ui-macos-<arch>-gui.dmg`). Pull requests that change packaging-relevant files (or
   carry the `release-build` label) build and smoke-test the eight files and publish nothing.
-  `release-check` (every run that builds, read-only, after every build leg
-  passed) checks that the legs delivered exactly the eight files, downloads the pinned FFmpeg
-  source tarball from the pin's first URL and checks its SHA-256, renders the release notes into
-  the job summary and reads what a publication would do. On `main` only (a push or a dispatch),
+  `release-check` (every run that builds, read-only, once every build leg has ended) checks
+  that the legs delivered exactly the files of a release: both of Windows and of Linux, and
+  both or neither of each macOS platform (a macOS leg may get no runner or fail; architect,
+  2026-11-30: "macOS: partial release"; the notes then name the missing platforms),
+  downloads the pinned FFmpeg source tarball from the pin's first URL and checks its SHA-256,
+  renders the release notes into the job summary and reads what a publication would do. On `main` only (a push or a dispatch),
   `publish` (the `desktop-release` environment, `main` only; the only job with
   `contents: write`) makes the GitHub Release of the commit: tag
-  `desktop-<YYYYMMDD>-<HHMMSS>-<short sha>`, title `Transcribe-UI <version>`, the eight files and
+  `desktop-<YYYYMMDD>-<HHMMSS>-<short sha>`, title `Transcribe-UI <version>`, the checked files and
   `ffmpeg-<version>.tar.xz` (A25: the LGPL source of the bundled ffmpeg, which every
   executable's notices point to; the notes say why it is there, and the notices themselves stay
   inside the app), notes from `apps/desktop/packaging/release-notes.md` (each file's SHA-256,
   the minimum OS versions, the first start per OS, the Linux system libraries, the known
   limits, the licences with the FFmpeg configure lines). Each release is a normal one, marked
-  as the latest (the README links to `/releases/latest/download/<file>`). A re-run converges
-  (`tooling.md` "Desktop release"): a published release with exactly the nine files, each
-  with GitHub's SHA-256 equal to the one its notes state, is left as it is, drafts with its
+  as the latest (the README links to `/releases/latest/download/<file>` for Windows and Linux,
+  and to the releases page for macOS). A re-run converges (`tooling.md` "Desktop release"): a
+  published release with the expected files, each with GitHub's SHA-256 equal to the one its
+  notes state, is left as it is (also when it lacks macOS files a re-run built: a published
+  release is never changed, the log warns), drafts with its
   tag (an upload that was killed) are deleted and the release is created again, and anything
   else (a corrupted upload too, whichever run made it) fails without a change.
   Builds are unsigned (macOS users

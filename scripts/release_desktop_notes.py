@@ -1,7 +1,8 @@
 """The release notes of a desktop release (docs/ai/plans/m8.md §1 "Release", M8.5).
 
 Used by `scripts/release_desktop.py`: the template `apps/desktop/packaging/release-notes.md`
-filled in with the version and commit, the SHA-256 of every file, the system libraries of the
+filled in with the version and commit, the platforms the release lacks (macOS builds that did
+not finish), the SHA-256 of every file, the system libraries of the
 Linux files (`apps/desktop/packaging/linux-packages.txt`, the list `linux-floor` installs) and
 the FFmpeg source with each platform's configure line (`build_ffmpeg_pins.py`). The template's
 placeholders are `string.Template` ones (`${name}`); a missing value fails the rendering.
@@ -72,6 +73,8 @@ class NotesFacts:
     zlib: Source
     # The configure arguments of each platform's FFmpeg build, in the release's platform order.
     configure: Mapping[Platform, Sequence[str]]
+    # The platforms whose files this release lacks (their build did not finish or failed).
+    missing: tuple[Platform, ...] = ()
 
 
 def _download_row(download: Download) -> str:
@@ -149,6 +152,19 @@ def zlib_note(zlib: Source, platforms: Sequence[Platform]) -> str:
     return " ".join(parts)
 
 
+def missing_note(missing: Sequence[Platform], repository: str) -> str:
+    """Return the paragraph naming the platforms the release has no files for, after a blank line ("" for none)."""
+    if not missing:
+        return ""
+    listed = "\n".join(f"- {PLATFORM_LABELS[target]}" for target in missing)
+    paragraph = (
+        "This release has no files for the systems below, since their builds did not finish or failed. "
+        f"Earlier releases on the [releases page]({repository}/releases) have them: the newest one that lists "
+        "their files is the latest build for that system."
+    )
+    return f"\n\n{paragraph}\n\n{listed}"
+
+
 def render_notes(facts: NotesFacts, template: str) -> str:
     """Return the release notes: the template filled in with the facts.
 
@@ -162,6 +178,7 @@ def render_notes(facts: NotesFacts, template: str) -> str:
         "short_commit": facts.commit[:SHORT_SHA_LENGTH],
         "commit_url": f"{facts.repository}/commit/{facts.commit}",
         "repository": facts.repository,
+        "missing_platforms": missing_note(facts.missing, facts.repository),
         "downloads": downloads_table(facts.downloads),
         "linux_packages": " ".join(facts.linux_packages),
         "ffmpeg_version": facts.ffmpeg.version,
