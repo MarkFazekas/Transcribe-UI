@@ -31,9 +31,8 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
   steps 1-2 and maintenance on step 5; "All jobs" removed; Q47 cost range 0.03-0.1; T15 job
   display names everywhere. M8.14 and M8.15 get **(built)** in architecture §10 once the
   architect confirms the navigation model.
-- The desktop pre-release 0.1.0+20261130.3c00ea3 contains both navigation PRs; it is the build
-  for the architect to click through next (replacing ea36a70).
-- A follow-up of deferred review lows (GUI) from #86-#96 is in progress.
+- The desktop pre-release 0.1.0+20261130.3a2165b contains both navigation PRs and all review-low
+  fixes; it is the build for the architect to click through next (replacing 3c00ea3).
 - The worker logs the per-phase times of each job (aligner, load, asr, align, wait, build,
   upload, plus a run total; #90, #94). The phases use a monotonic clock and are kept on upload
   and build failures; release-worker for 81f758c is green. The next Runpod run's worker log
@@ -46,7 +45,7 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 
 ## Waiting on the architect
 
-- Confirmation of the GUI navigation model, after clicking through 3c00ea3 (both navigation PRs).
+- Confirmation of the GUI navigation model, after clicking through 3a2165b (both navigation PRs).
 - The go for the next approved Runpod run from the desktop app (the architect present; one
   run at a time). It verifies the worker image of M8.9 and M8.11: careful mode only by the
   user's choice and the clearer worker log (M8.9), the zstd image pull (a shorter extraction
