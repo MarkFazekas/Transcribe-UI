@@ -12,8 +12,8 @@ cancelling runs, monitoring and the remaining time), §5 (worker image, pipeline
 `research/runpod.md` §1, §2, §12 (one GPU type per create, catalog, cloud tiers) and
 `research/runpod-run-2026-11-30.md` (the measured pace on the A5000).
 
-Open questions: A35 and A37 (`questions-for-architect.md`). The GPU choice in the UI (A36) is
-answered: checkboxes in the start dialog (§7). Nothing in this plan starts anything on
+Open questions: A35 and A37 (`questions-for-architect.md`). The GPU choice is made in the
+start dialog (§7). Nothing in this plan starts anything on
 Runpod; the measurements below come from the architect's approved runs.
 
 ## 1. Facts the plan rests on
@@ -231,8 +231,12 @@ Rejected alternatives:
 - The remaining time before the first result (`runs/remaining.py`) divides every use of
   `EXPECTED_REAL_TIME_FACTOR` by the speed factor of the GPU the pod reports. That means the
   typical pace, the other computers' share (`unknown_s`) and the largest job's time
-  (`_largest_job_s`). Until a pod was read, the factor of the first (cheapest) checked
-  candidate applies.
+  (`_largest_job_s`). Until a pod was read (the run `launching`, or its pod queued), the
+  factor of the first (cheapest) checked candidate applies. The pod read is the only other
+  source, so the launch keeps that candidate in the run: `insert_run` (`runs/starting.py`)
+  writes `gpu_candidates`, the checked ids in the plan's order, into the payload before the
+  first send (`launch_attempts` exists only after a send). A payload without it (a run of an
+  older version) uses the A5000's 1.0.
 - Once a result exists, the measured pace takes over as today. The 7 min start-up stays, since
   the image is the same.
 - Speed factors: A5000 1.0 (measured); A4500 0.85 (estimate) until the first A4500 run measures
@@ -242,7 +246,7 @@ Rejected alternatives:
 
 ## 7. Choosing the GPUs, and what the run records
 
-The architect's answer to A36 (requirements "Cloud GPU types and Community Cloud"): the GPUs are
+The requirement (requirements "Cloud GPU types and Community Cloud"): the GPUs are
 chosen with checkboxes, the cheapest at the top and always checked; next to each, what 100 h of
 audio costs on average, and the estimated total.
 
@@ -253,12 +257,23 @@ Where the choice is made:
   of the jobs being started, which only the start dialog's plan knows.
 - The dialog remembers the checked GPUs for the next start, as the New job page remembers the
   last folder (`get_recent_folder`, `scan_tree` `remember`):
-  - `launch_worker` takes `remember` (the GUI sets it). Once the launch answered `ok`, the
-    backend stores the checked ids in a small file in the data folder (`runs/recent_gpus.py`,
-    written atomically like `discovery/recent.py`). A failed write is only logged.
+  - `launch_worker` takes `remember` (the GUI sets it while the GPUs section is shown, below).
+    Every `LaunchWorkerResponse` remembers the choice, whatever its `outcome` (`pod`, `queued`,
+    `unconfirmed` or `ended`, `runs/responses.py`): the user started. A `needs_confirmation` or
+    an error does not.
+  - The backend stores the checked ids (the cheapest included) in `recent_gpus.json` in the
+    data folder (`RECENT_GPUS_FILE_NAME` in `state/constants.py`, the `recent_gpus_file`
+    property in `state/paths.py`, as for `recent_folder.json`), written atomically by
+    `runs/recent_gpus.py` like `discovery/recent.py`. A failed write is only logged.
   - `get_recent_gpus` answers the stored ids, without those that are no longer offered (an
-    unknown or disabled id); none stored answers an empty list. The dialog pre-fills its choice
-    from it when it opens.
+    unknown or disabled id); none stored answers an empty list. It needs no database and no
+    network: it reads the file and the candidate list from the Runpod port, which every request
+    context has (`check_runpod_key` and `setup_cloud` use it too). So it is listed in
+    `api/local_handlers.py` and works while another process holds the writer lock.
+  - Opening the dialog becomes two dependent requests: `get_recent_gpus`, then `plan_launch`
+    with its answer as `gpu_types`. If `get_recent_gpus` fails (an unreadable file answers an
+    empty list; any other error is logged), the dialog plans with no extra GPUs: the cheapest
+    only.
   - It is not a field of the settings: request handling never reads the settings
     (`state/settings.py`, plan m5 §1), and the start's choice is not a preference the user edits
     on a Settings page.
@@ -283,8 +298,12 @@ The order and the cheapest:
 The requests (the same for the GUI and the CLI):
 
 - `plan_launch` and `launch_worker` take `gpu_types`: the GPU type ids checked besides the
-  cheapest (it may be named too; the order does not matter). The default is empty: the cheapest
-  only.
+  cheapest (it may be named too; the order and repeats do not matter: the same set gives the
+  same plan and fingerprint). The default is empty: the cheapest only.
+- The GUI sends the checked ids without the cheapest, since the backend adds it anyway. When a
+  price change makes another GPU the cheapest, the former cheapest is not in `gpu_types`, so it
+  drops out of the set silently; the new plan shows it unchecked (and Start's confirmation says
+  the GPUs changed, below).
 - An id that is not offered (unknown or disabled) is refused with a new error code,
   `gpu_type_unknown` (English and Hungarian texts); its details list the offered ids.
 - The CLI has no per-action options (every action is a JSON request, `docs/cli.md`), so its
@@ -304,7 +323,9 @@ The response (`LaunchPlan`):
   - `checked`, and `required` (true for the cheapest only).
 - `cost`: the overall range across the checked GPUs. The low end is the least of their lows, the
   high end the largest of their highs (§6). Its `price_per_hour_usd` is the cheapest's. Its
-  `note` is set when any checked GPU's price is the fallback.
+  `price_source` is `fallback`, with the `note`, when any checked GPU's price is the fallback,
+  else `catalog` with no note, so `CostEstimate` keeps its rule (`catalog` exactly when `note`
+  is None, `runs/estimate.py`). Each option's own `cost` says which price it used.
 - `fingerprint`: also hashes the checked ids in their order (§6).
 
 Prices:
@@ -319,16 +340,32 @@ Prices:
   and the launch answers `needs_confirmation` with the new plan, shown with today's "The work
   changed" notice. A price change that keeps the order is not asked about again (as today);
   the cost so far uses the pod's own price.
+- The texts of a changed plan name the GPUs too (English and Hungarian); today they name only
+  the work, the time limit and the test mode:
+  - the confirmation (`runs/planning.py` `confirmation()`): "The plan changed since it was
+    confirmed (the work, the runtime limit, the test mode, or the GPUs and their order)."; its
+    summary adds the checked GPUs ("on RTX A5000, then RTX A4500"), and its details
+    `gpu_types`, the checked ids in order;
+  - the CLI's text of the same code (`i18n/code_texts.py` `_launch_plan`), likewise;
+  - the dialog's notices (`gui/cloud/start_view.py` "The work changed since you saw it ..." and
+    `gui/cloud/start.py` "Your earlier Start started nothing, as the work changed ..."): "the
+    work or the GPUs changed".
 - The fallback constants are list prices dated in their comments (`runs/constants.py`), and are
   updated when a recorded catalog read (`research/`) shows a change.
 
 The A37 gate: a candidate that is not enabled is not offered, so the A4500 row is hidden until
 part A4 enables it. A row that could not be checked in this version, with a reason about a GPU
-memory measurement, would only raise questions; until A4 the section shows the A5000 alone.
+memory measurement, would only raise questions.
+
+With only one GPU offered (until A4) there is nothing to choose, so the whole GPUs section is
+hidden: no lone disabled checkbox. The plan section's cost line then stays as today, with the
+price per hour, and the GUI sends no `remember`, so a non-choice is never stored. A3 can thus
+ship before A4.
 
 The GUI (part A3; display data Qt-free in `gui/cloud/plan_display.py`):
 
-- The section is a grid with one row per entry of `gpu_options`, in the response's order:
+- The section is shown when `gpu_options` has more than one entry. It is a grid with one row
+  per entry, in the response's order:
   - a checkbox with the GPU's name (its accessible name too);
   - the memory ("24 GB");
   - the price per hour ("$0.27/h");
@@ -337,11 +374,14 @@ The GUI (part A3; display data Qt-free in `gui/cloud/plan_display.py`):
   - "These jobs: $0.30 to $1.10", the row's `cost`.
 - The cheapest's box is checked and disabled, with the tooltip "The cheapest GPU is always
   used."
-- Below the grid, one line: "The machine starts on the first free GPU from the top; if none is
-  free, Runpod waits for the top one."
+- Below the grid, two lines: "Ordered by the cost of 100 h of audio; the cheapest is always
+  used." and "The machine starts on the first free GPU from the top; if none is free, Runpod
+  waits for the top one."
 - The plan section's cost line ("Estimated cost: {low} to {high} ({price} per hour)") becomes
   the overall range, "Estimated cost with the checked GPUs: {low} to {high}"; the price per
   hour moves to the rows. The fallback note stays once, as today.
+- The boxes are disabled while the phase is `launching`, as the test-mode box is
+  (`start_view.py` `show_form`).
 - Checking or unchecking a box plans again (`plan_launch` with the new `gpu_types`), as test
   mode does today (`plan_again`). Start sends `launch_worker` with the dialog's `gpu_types`, the
   plan's fingerprint and `remember`.
@@ -400,9 +440,13 @@ the 0.85 estimate.
   disabled)
   - Code changes:
     - `runs/constants.py`: the default candidates replace `GPU_TYPE_ID` and
-      `FALLBACK_PRICE_PER_HOUR`. The new `LAUNCH_SEQUENCE_BUDGET_S` and `CREATE_BOUND_S` are
-      added (the latter computed from `runpod/constants.py`). The list is injected through
-      the Runpod port (§2).
+      `FALLBACK_PRICE_PER_HOUR`. The new `PER_100H_AUDIO_S` (360 000) is the basis of the
+      cost per 100 h of audio. Its comment says why that figure uses `EXPECTED_STARTUP_S` (the
+      typical start-up, 7 min) and `EXPECTED_REAL_TIME_FACTOR`, while the cost range uses
+      `COST_STARTUP_LOW_S`/`COST_STARTUP_HIGH_S` and its two factors: the figure is an
+      average for comparing GPUs, the range bounds one run's cost. The new
+      `LAUNCH_SEQUENCE_BUDGET_S` and `CREATE_BOUND_S` are added (the latter computed from
+      `runpod/constants.py`). The list is injected through the Runpod port (§2).
     - `pod_body.py`: a body per step.
     - `creating.py`, `starting.py`: the sequence, its budget (started just before
       `write_lease`; spent before step 1 gives `launch_too_slow`) and the outcome rules of §5.
@@ -417,11 +461,16 @@ the 0.85 estimate.
     - The catalog: one listing read gives every candidate's Secure price (replacing
       `secure_price` per type), with each missing one on its fallback.
     - The requests: `gpu_types` on `plan_launch` and `launch_worker`; `remember` on
-      `launch_worker`; the new `get_recent_gpus` and `runs/recent_gpus.py` (§7).
+      `launch_worker`; the comment of `confirm_fingerprint` (`runs/classes.py`: "`plan_launch`
+      with the same `test_mode`" becomes "with the same `test_mode` and `gpu_types`"); the new
+      `get_recent_gpus` (a local handler), `runs/recent_gpus.py`, `RECENT_GPUS_FILE_NAME` and
+      `recent_gpus_file` (§7).
+    - The confirmation's changed text, summary and details, and the CLI's code text, in
+      English and Hungarian (§7).
     - The error code `gpu_type_unknown`, with its English and Hungarian texts.
     - `LaunchPlan.gpu_options` (§7).
-    - The payload: `launch_attempts`, `gpu_type_id`, `cuda_version`, `data_center_id`, all
-      optional.
+    - The payload: `gpu_candidates` (written by `insert_run`), `launch_attempts`,
+      `gpu_type_id`, `cuda_version`, `data_center_id`, all optional.
     - The pod parser reads `gpu.id`, `cudaVersion` and `dataCenterId`.
     - `remaining.py`: the speed factor, as in §6.
     - `RunProgress.gpu_name`, shown by the CLI.
@@ -475,11 +524,23 @@ the 0.85 estimate.
       launched; a disabled candidate is not in `gpu_options`;
     - each option's `cost` and `per_100h_usd`, and the overall range across the checked GPUs
       (also in test mode);
+    - mixed price sources: the A5000 from the catalog, the A4500 not listed. With both checked
+      the overall `cost` is `fallback` with the note; with the A5000 alone it is `catalog`
+      without one;
+    - `gpu_types` in another order, with repeats, or naming the cheapest gives the same plan
+      and fingerprint;
+    - a CLI flow: `plan_launch` and `launch_worker` with the same `gpu_types` launch on that
+      plan's fingerprint; a different `gpu_types` answers `needs_confirmation`;
+    - the changed confirmation names the GPUs in its text, summary and details;
+    - `gpu_candidates` is in the payload of a run still `launching` and of a queued one, and
+      the remaining time of both uses the first candidate's factor;
     - a catalog that cannot be read gives every candidate its fallback price, with the note;
     - a changed checked set or order changes the fingerprint; a launch whose plan's order
       changed (prices) answers `needs_confirmation`;
-    - `remember` stores the checked ids only after an `ok` launch; a failed write is logged and
-      the launch still answers `ok`; `get_recent_gpus` drops ids that are not offered;
+    - `remember` stores the checked ids after every `LaunchWorkerResponse` (`pod`, `queued`,
+      `unconfirmed`, `ended`), not after `needs_confirmation` or an error; a failed write is
+      logged and the launch still answers; `get_recent_gpus` drops ids that are not offered,
+      and runs while another process holds the writer lock;
     - the remaining time on an A4500 pod (typical pace, `unknown_s`, largest job);
     - a stored payload without the new fields still loads.
     The parity goldens are updated.
@@ -487,10 +548,12 @@ the 0.85 estimate.
     "Effort"). Size: M.
 - **A3 GUI** (after A2)
   - Scope:
-    - the start dialog's "GPUs" section (§7): the rows in the response's order, the
-      cheapest's box checked and disabled, the estimate mark, the explanation line, a re-plan
-      on every change of the checked set, the pre-fill from `get_recent_gpus`, and Start with
-      `gpu_types` and `remember`;
+    - the start dialog's "GPUs" section (§7), shown only with more than one GPU offered: the
+      rows in the response's order, the cheapest's box checked and disabled, the estimate
+      mark, the two lines below the grid, the boxes disabled while launching, a re-plan on
+      every change of the checked set, the pre-fill from `get_recent_gpus` (the cheapest only
+      if it fails), and Start with `gpu_types` and `remember`;
+    - the dialog's changed notices naming the GPUs (§7);
     - the plan section's cost line as the overall range;
     - the run panel's GPU;
     - the Hungarian texts, and the screenshots of those pages.
@@ -501,12 +564,16 @@ the 0.85 estimate.
     - checking a box plans again with the new `gpu_types`, and Start sends them with
       `remember` and the shown fingerprint;
     - the dialog opens with the remembered set checked;
-    - a `needs_confirmation` with a reordered plan shows the new rows and the changed notice;
-    - with one offered GPU the section shows one checked, disabled row;
+    - a `needs_confirmation` with a reordered plan shows the new rows and the changed notice
+      that names the GPUs;
+    - with one offered GPU the section is hidden, the cost line is today's, and Start sends no
+      `remember`;
+    - the boxes are disabled while launching;
+    - a failed `get_recent_gpus` plans with the cheapest only;
     - the run panel's GPU text.
   - Size: M.
 - **A4 Enable the A4500** (after A1's figure from an approved run passes the gate, A37)
-  - Scope: the `enabled` flag (the A4500 row then appears in the start dialog); the README.
+  - Scope: the `enabled` flag (the start dialog's GPUs section then appears); the README.
   - Size: XS.
 - **A5 Measured A4500 pace** (after the first A4500 run)
   - Scope: the speed factor from the run's pace and `speed_measured` (the estimate mark goes);

@@ -67,10 +67,11 @@ Background for most items: `docs/ai/architecture.md` and `docs/ai/research/`.
   takes one GPU type, and `queue` takes only one.
   - Background: `plans/secure-gpus.md` §2 "The candidate list", §5 "How the launch picks".
   - Proposed default: the candidates are RTX A5000 and RTX A4500, on Secure Cloud only. A
-    launch tries the GPUs checked in the start dialog (answer of A36, plan §7) immediately, one
-    after the other, cheapest per 100 h of audio first (with today's prices the A5000, then the
-    A4500), without a queue, and only then queues the cheapest for the wait the user set. There
-    is never more than one queued pod. RTX 4000 Ada, RTX A4000 and RTX 3090 stay out: dearer, slower, or both.
+    launch tries the GPUs checked in the start dialog (plan §7) immediately, one after the
+    other, cheapest per 100 h of audio first (with today's prices the A5000, then the A4500),
+    without a queue, and only then queues the cheapest for the wait the user set. There is
+    never more than one queued pod. RTX 4000 Ada, RTX A4000 and RTX 3090 stay out: dearer,
+    slower, or both.
   - Alternatives:
     - queue the A4500 instead;
     - while the A5000 waits in the queue, the desktop retries the A4500 (only while the app is
