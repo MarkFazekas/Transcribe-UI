@@ -22,13 +22,13 @@ from transcribe_worker.reaper.constants import (
     ENV_API_KEY,
     GRACE,
     MAX_DEADLINE_SPAN,
-    MAX_PAGES,
     PASS_BUDGET,
     QUEUED_PHASE_BUDGET,
     RETRY_INITIAL_DELAY_S,
 )
 from transcribe_worker.reaper.main import main
 from transcribe_worker.reaper.reap import ReaperPorts, reap
+from transcribe_worker.runpod_rest.constants import MAX_PAGES
 
 API_KEY = "reaper-test-key"
 NOW = datetime.fromisoformat("2026-11-27T12:00:00+00:00")

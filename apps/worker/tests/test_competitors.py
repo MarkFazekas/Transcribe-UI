@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, override
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import SplitResult, parse_qs, urlsplit
 
 import boto3
 import pytest
@@ -27,11 +27,13 @@ from transcribe_contracts.pods import pod_name
 from transcribe_worker.engine import constants as engine_constants
 from transcribe_worker.engine.host import EngineProcess
 from transcribe_worker.pipeline import pod
+from transcribe_worker.pipeline.competitors import competitor_cancel
 from transcribe_worker.pipeline.config import R2Settings, WorkerConfig
 from transcribe_worker.pipeline.constants import ENGINE_FACTORIES, EXIT_OK
 from transcribe_worker.pipeline.ports import WorkerPorts
 from transcribe_worker.pipeline.runner import run_worker
 from transcribe_worker.pipeline.storage import ObjectStore, S3ObjectStore
+from transcribe_worker.runpod_rest.constants import MAX_PAGES
 
 BUCKET = "transcribe-competitors-test"
 RUN_ID = "01JDA4B7C8D9E0F1G2H3J4K5M6"
@@ -58,6 +60,10 @@ SHORT_BUDGET_S = 0.5
 SLOW_ANSWER_S = 20.0
 REFUSAL = "the pod key may not cancel queued pods; the desktop does it"
 COMPETITORS_LOGGER = "transcribe_worker.pipeline.competitors"
+GET = "GET"
+DELETE = "DELETE"
+# The fake API's path of the queued-pod list (and, below it, of one queued pod).
+QUEUED_LIST_PATH = "/v2/queued-pods"
 
 
 def queued(queued_id: str, name: str = RUN_POD_NAME, status: str = QUEUED, pod_id: str | None = None) -> dict[str, Any]:
@@ -75,6 +81,8 @@ class FakeRunpod:
     forced: dict[tuple[str, str], int] = field(default_factory=dict)
     # Seconds the queued-pod list takes to answer.
     list_delay_s: float = 0
+    # Answered for every queued-pod list page instead of the pages (a malformed list).
+    list_body: bytes | None = None
     # Called (once) before the first request is answered.
     first_request: Callable[[], None] | None = None
     requests: list[tuple[str, str]] = field(default_factory=list)
@@ -89,22 +97,26 @@ class FakeRunpod:
             self.requests.append((method, path))
         if hook is not None:
             hook()
-        for (forced_method, prefix), code in self.forced.items():
-            if method == forced_method and path.startswith(prefix):
-                return code, b""
-        parts = urlsplit(path)
-        if method == "GET" and parts.path == f"/v2/pods/{POD_ID}":
+        forced = [code for (verb, prefix), code in self.forced.items() if method == verb and path.startswith(prefix)]
+        if forced:
+            return forced[0], b""
+        return self._route(method, urlsplit(path))
+
+    def _route(self, method: str, parts: SplitResult) -> tuple[int, bytes]:
+        if method == GET and parts.path == f"/v2/pods/{POD_ID}":
             return 200, json.dumps({"id": POD_ID, "name": self.own_name, "env": {"KEY": "never"}}).encode()
-        if method == "GET" and parts.path == "/v2/queued-pods":
+        if method == GET and parts.path == QUEUED_LIST_PATH:
             time.sleep(self.list_delay_s)
             return 200, self._page(parse_qs(parts.query).get("cursor", ["0"])[0])
-        if method == "DELETE" and parts.path.startswith("/v2/queued-pods/"):
+        if method == DELETE and parts.path.startswith(f"{QUEUED_LIST_PATH}/"):
             with self.lock:
                 self.deleted.append(parts.path.rsplit("/", 1)[1])
             return 204, b""
         return 404, b""
 
     def _page(self, cursor: str) -> bytes:
+        if self.list_body is not None:
+            return self.list_body
         index = int(cursor)
         has_next = index + 1 < len(self.pages)
         pagination = {"hasNextPage": has_next, "nextCursor": str(index + 1) if has_next else None}
@@ -347,3 +359,97 @@ def test_without_handoff_no_runpod_call(api: tuple[FakeRunpod, str], store: S3Ob
     assert run(store, config_of(tmp_path, base_url, handoff=False)) == EXIT_OK
 
     assert not state.requests
+
+
+def cancel_now(api: tuple[FakeRunpod, str], tmp_path: Path) -> FakeRunpod:
+    """Run one cancel pass at once (`engine_ready` already published), without a worker run; return the API's state."""
+    ready = threading.Event()
+    ready.set()
+    cancel = competitor_cancel(config_of(tmp_path, api[1]), ready)
+    assert cancel is not None
+    cancel.start()
+    cancel.wait()
+    return api[0]
+
+
+def deletes(state: FakeRunpod) -> list[str]:
+    """Return the paths of the DELETE requests."""
+    return [path for method, path in state.requests if method == DELETE]
+
+
+def test_an_unusable_id_is_never_deleted(
+    api: tuple[FakeRunpod, str], tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A queued pod whose id does not fit `ITEM_ID_PATTERN` (it would leave its path segment) is never cancelled."""
+    api[0].pages = [[queued("../x"), queued("q20"), queued("a/b"), queued("")]]
+
+    with caplog.at_level(logging.INFO, logger=COMPETITORS_LOGGER):
+        state = cancel_now(api, tmp_path)
+
+    assert deletes(state) == [f"{QUEUED_LIST_PATH}/q20"]
+    assert f"run {RUN_ID}'s other queued pods: 1 found, 1 cancelled, 0 refused, 0 failed" in logged(caplog)
+
+
+def test_a_failed_cancel_goes_on(api: tuple[FakeRunpod, str], tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """A DELETE answered 5xx counts as failed, and the next queued pod is still cancelled."""
+    state = api[0]
+    state.pages = [[queued("q21"), queued("q22")]]
+    state.forced = {(DELETE, f"{QUEUED_LIST_PATH}/q21"): 500}
+
+    with caplog.at_level(logging.INFO, logger=COMPETITORS_LOGGER):
+        state = cancel_now(api, tmp_path)
+
+    assert (len(deletes(state)), state.deleted) == (2, ["q22"])
+    lines = logged(caplog)
+    assert f"cancelling queued pod q21 of run {RUN_ID}: failed (DELETE queued pod: HTTP 500)" in lines
+    assert f"run {RUN_ID}'s other queued pods: 2 found, 1 cancelled, 0 refused, 1 failed" in lines
+
+
+@pytest.mark.parametrize(
+    ("body", "forced", "reason"),
+    [
+        (b"not json", None, "unexpected response shape"),
+        (b'{"queuedPods": "none", "pagination": {"hasNextPage": false}}', None, "unexpected response shape"),
+        (b'{"queuedPods": []}', None, "unexpected response shape"),
+        (None, 404, "unexpected response shape"),
+        (None, 500, "HTTP 500"),
+    ],
+    ids=["not-json", "not-a-list", "no-pagination", "not-found", "server-error"],
+)
+def test_a_bad_list_is_a_logged_failure(  # noqa: PLR0913, PLR0917, WPS211 -- the case's parameters
+    api: tuple[FakeRunpod, str],
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    body: bytes | None,
+    forced: int | None,
+    reason: str,
+) -> None:
+    """A malformed list page, a 404 or a 5xx on the list ends the pass with one logged line, nothing cancelled."""
+    state = api[0]
+    state.pages = [[queued("q23")]]
+    state.list_body = body
+    if forced is not None:
+        state.forced = {(GET, QUEUED_LIST_PATH): forced}
+
+    with caplog.at_level(logging.INFO, logger=COMPETITORS_LOGGER):
+        state = cancel_now(api, tmp_path)
+
+    assert deletes(state) == []
+    assert logged(caplog) == [f"could not cancel run {RUN_ID}'s other queued pods: GET queued pods: {reason}"]
+
+
+def test_the_list_ends_after_max_pages(
+    api: tuple[FakeRunpod, str], tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """More than `MAX_PAGES` pages: the list stops there (logged), and the queued pods read so far are cancelled."""
+    api[0].pages = [[queued(f"p{index}")] for index in range(MAX_PAGES + 1)]
+
+    with caplog.at_level(logging.INFO, logger=COMPETITORS_LOGGER):
+        state = cancel_now(api, tmp_path)
+
+    listed = [path for method, path in state.requests if method == GET and path.startswith(QUEUED_LIST_PATH)]
+    assert (len(listed), sorted(state.deleted)) == (MAX_PAGES, sorted(f"p{index}" for index in range(MAX_PAGES)))
+    warning = (
+        f"the queued-pod list has more than {MAX_PAGES} pages: only run {RUN_ID}'s queued pods on them are cancelled"
+    )
+    assert warning in logged(caplog)

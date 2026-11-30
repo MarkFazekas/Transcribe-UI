@@ -29,7 +29,7 @@ from transcribe_worker.entry.pod_api import ApiSession, PodApiError
 from transcribe_worker.pipeline.classes import OwnPod, QueuedPod, QueuedPodPage
 from transcribe_worker.pipeline.config import WorkerConfig
 from transcribe_worker.pipeline.constants import HTTP_REFUSED, LOCAL_POD_ID
-from transcribe_worker.reaper.constants import (
+from transcribe_worker.runpod_rest.constants import (
     CURSOR_PARAMETER,
     ITEM_ID_PATTERN,
     MAX_PAGES,
@@ -137,6 +137,7 @@ class CompetitorCancel:
             return None
 
     def _queued_pods(self) -> list[QueuedPod]:
+        """Return the queued pods of at most `MAX_PAGES` pages (more is logged; the desktop cancels the rest)."""
         listed: list[QueuedPod] = []
         query = ""
         for _ in range(MAX_PAGES):
@@ -145,8 +146,13 @@ class CompetitorCancel:
             listed.extend(page.entries)
             cursor = page.pagination.next_cursor
             if not page.pagination.has_next_page or not cursor:
-                break
+                return listed
             query = f"?{urlencode({CURSOR_PARAMETER: cursor})}"
+        logger.warning(
+            "the queued-pod list has more than %d pages: only run %s's queued pods on them are cancelled",
+            MAX_PAGES,
+            self._run_id,
+        )
         return listed
 
     def _is_competitor(self, queued: QueuedPod, name: str) -> bool:
