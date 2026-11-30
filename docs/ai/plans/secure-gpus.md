@@ -422,7 +422,7 @@ the 0.85 estimate.
 
 ## 9. Parts
 
-- **A1 Worker GPU log** (worker only; best before the next approved run)
+- **A1 Worker GPU log** (built) (worker only; best before the next approved run)
   - Everything GPU-related is read in the engine process (`engine/host.py`, the spawned
     child, which already holds the only CUDA context) or through NVML. The parent never calls
     `torch.cuda`: a second CUDA context would add its own memory to the device-wide figure.

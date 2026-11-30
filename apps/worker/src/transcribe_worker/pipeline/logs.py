@@ -1,6 +1,7 @@
 """Worker logging: JSON lines to stderr and to the log file uploaded with the run status.
 
-The environment is never logged: it holds RUNPOD_API_KEY and the R2 secrets.
+The environment is never logged as a whole: it holds RUNPOD_API_KEY and the R2 secrets. Only
+the allowlisted pod variables (`LOGGED_ENVIRONMENT`, `pipeline/pricing.py`) are.
 """
 
 import json

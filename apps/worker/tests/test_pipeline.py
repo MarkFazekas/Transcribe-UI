@@ -22,7 +22,7 @@ import boto3
 import pytest
 from moto import mock_aws
 
-from transcribe_contracts import layout
+from transcribe_contracts import layout, reading
 from transcribe_contracts.classes import (
     AudioObject,
     EngineInfo,
@@ -34,15 +34,16 @@ from transcribe_contracts.classes import (
     TranscribeJob,
     TranscriptionMode,
 )
-from transcribe_contracts.reading import read_batch_summary, read_job_result, read_run_status
 from transcribe_worker.engine import constants as engine_constants
 from transcribe_worker.engine.classes import Transcript
 from transcribe_worker.engine.host import EngineError, EngineProcess
+from transcribe_worker.pipeline import pod
 from transcribe_worker.pipeline.audio import AudioCache, DiskFullError, decode_to_wav
 from transcribe_worker.pipeline.config import R2Settings, WorkerConfig
 from transcribe_worker.pipeline.constants import ENGINE_FACTORIES, EXIT_FAILED, EXIT_OK, LOG_FILE_NAME
 from transcribe_worker.pipeline.logs import JsonFormatter
-from transcribe_worker.pipeline.runner import WorkerPorts, run_worker
+from transcribe_worker.pipeline.ports import WorkerPorts
+from transcribe_worker.pipeline.runner import run_worker
 from transcribe_worker.pipeline.storage import ObjectStore, S3ObjectStore
 
 BUCKET = "transcribe-test"
@@ -88,6 +89,14 @@ NORMAL: TranscriptionMode = "normal"
 CAREFUL: TranscriptionMode = "careful"
 # The fake engine's loop segment as a repeat reports it (case-folded, punctuation dropped).
 LOOP_KEY = "thank you for watching"
+# A worker started at monotonic 0 outside Runpod (no pod variables, container age unknown).
+NO_HOST = pod.HostFacts(started=0)
+# What each job's engine line says after its segment count, in normal mode, with the fake GPU probe.
+NORMAL_GPU = "; normal mode, 5 s of audio, peak GPU memory 4321 MiB"
+# Loggers of the GPU start line, the pricing summary and timeline, and the pod's facts.
+HOST_LOGGER = "transcribe_worker.engine.host"
+PRICING_LOGGER = "transcribe_worker.pipeline.pricing"
+POD_LOGGER = "transcribe_worker.pipeline.pod"
 
 
 class OutageError(ConnectionError):
@@ -275,10 +284,22 @@ def job_result(batch_id: str, item_id: str, run_id: str) -> JobResult:
     )
 
 
-def run(store: ObjectStore, config: WorkerConfig, decode: Callable[[Path, Path], None] = copy_decode) -> int:
-    """Run the worker once with a fresh fake engine process."""
-    engine = EngineProcess(config.engine_factory, ENGINE_START_TIMEOUT_S)
-    ports = WorkerPorts(store=store, engine=engine, decode=decode, now=make_clock(), monotonic=make_monotonic())
+def run(
+    store: ObjectStore,
+    config: WorkerConfig,
+    decode: Callable[[Path, Path], None] = copy_decode,
+    host: pod.HostFacts = NO_HOST,
+) -> int:
+    """Run the worker once with a fresh fake engine process (and the fake GPU probe)."""
+    engine = EngineProcess(config.engine_factory, ENGINE_START_TIMEOUT_S, engine_constants.FAKE_GPU_PROBE_FACTORY)
+    ports = WorkerPorts(
+        store=store,
+        engine=engine,
+        decode=decode,
+        now=make_clock(),
+        monotonic=make_monotonic(),
+        host=host,
+    )
     return run_worker(config, ports)
 
 
@@ -287,7 +308,7 @@ def read_result(store: ObjectStore, batch_id: str, item_id: str, language: str =
     key = layout.result_json_key(batch_id, item_id, language)
     body = store.read(key)
     assert body is not None, key
-    return read_job_result(key, body)
+    return reading.read_job_result(key, body)
 
 
 def read_subtitle(store: ObjectStore, batch_id: str, item_id: str, language: str = ENGLISH) -> str:
@@ -302,7 +323,7 @@ def summary_counts(store: ObjectStore, batch_id: str) -> tuple[int, int, int]:
     key = layout.done_key(batch_id)
     body = store.read(key)
     assert body is not None, key
-    counts = read_batch_summary(key, body).counts
+    counts = reading.read_batch_summary(key, body).counts
     return counts.ok, counts.no_speech, counts.failed
 
 
@@ -322,7 +343,7 @@ def read_status(store: ObjectStore) -> RunStatus:
     key = layout.run_status_key(RUN_ID)
     body = store.read(key)
     assert body is not None
-    return read_run_status(key, body)
+    return reading.read_run_status(key, body)
 
 
 def test_jobs_run_language_by_language(run_once: Callable[[], int], store: S3ObjectStore) -> None:
@@ -432,8 +453,8 @@ def test_phase_times_are_logged(store: S3ObjectStore, config: WorkerConfig, capl
     messages = [record.getMessage() for record in caplog.records if record.name == PROCESS_LOGGER]
     key = partial(layout.result_json_key, BATCH_A)
     assert phase_lines(messages, "engine phases") == {
-        key(aligned, ENGLISH): "aligner 0.5 s, load 1.5 s, asr 2.5 s, align 1.0 s (1 segments)",
-        key(unaligned, UNALIGNED): "aligner 0.0 s, load 1.5 s, asr 2.5 s, align 0.0 s (0 segments)",
+        key(aligned, ENGLISH): f"aligner 0.5 s, load 1.5 s, asr 2.5 s, align 1.0 s (1 segments){NORMAL_GPU}",
+        key(unaligned, UNALIGNED): f"aligner 0.0 s, load 1.5 s, asr 2.5 s, align 0.0 s (0 segments){NORMAL_GPU}",
     }
     assert phase_lines(messages, "other phases") == {
         key(aligned, ENGLISH): "wait 1.0 s, build 1.0 s, upload 1.0 s",
@@ -532,6 +553,97 @@ def test_a_failing_build_logs_the_time_it_spent(
     assert [message for message in messages if message.startswith("phases of")] == [totals]
 
 
+def logged_by(caplog: pytest.LogCaptureFixture, logger_name: str) -> list[str]:
+    """Return the messages one logger logged."""
+    return [record.getMessage() for record in caplog.records if record.name == logger_name]
+
+
+def run_careful_and_normal(
+    store: S3ObjectStore, config: WorkerConfig, caplog: pytest.LogCaptureFixture, tmp_path: Path
+) -> tuple[str, str]:
+    """Run a careful and a normal job on a Runpod-like host (secret in the environment); return their keys."""
+    careful, normal = put_batch(store, BATCH_A, [Source(SPEECH, mode=CAREFUL), SPEECH_SOURCE])
+    env = {"RUNPOD_DC_ID": "EU-RO-1", "RUNPOD_POD_ID": "pod-test", "R2_SECRET_ACCESS_KEY": FAKE_SECRET}
+    host = pod.read_host_facts(env, started=0, proc_root=tmp_path)
+    with caplog.at_level(logging.INFO):
+        assert run(store, config, host=host) == EXIT_OK
+    key = partial(layout.result_json_key, BATCH_A)
+    return key(careful, ENGLISH), key(normal, ENGLISH)
+
+
+def test_gpu_lines_are_logged(
+    store: S3ObjectStore, config: WorkerConfig, caplog: pytest.LogCaptureFixture, tmp_path: Path
+) -> None:
+    """The engine's GPU line at its start, each job's mode, audio and peak (the fake probe: 4321 MiB); no secret."""
+    careful, normal = run_careful_and_normal(store, config, caplog, tmp_path)
+
+    engine_lines = phase_lines(_phase_messages(caplog), "engine phases")
+    assert {job: line.split("; ")[-1] for job, line in engine_lines.items()} == {
+        careful: "careful mode, 5 s of audio, peak GPU memory 4321 MiB",
+        normal: "normal mode, 5 s of audio, peak GPU memory 4321 MiB",
+    }
+    gpu_line = "GPU: Fake GPU, compute capability 8.6, 24564 MiB total, driver 570.0 (CUDA 12.8); runtime: fake 1"
+    assert gpu_line in logged_by(caplog, HOST_LOGGER)
+    assert "pod environment: RUNPOD_POD_ID='pod-test', RUNPOD_DC_ID='EU-RO-1'" in logged_by(caplog, POD_LOGGER)
+    assert FAKE_SECRET not in caplog.text
+
+
+def pricing_summary(caplog: pytest.LogCaptureFixture) -> str:
+    """Return the run's only pricing summary line."""
+    summaries = [message for message in logged_by(caplog, PRICING_LOGGER) if message.startswith("pricing summary: ")]
+    assert len(summaries) == 1
+    return summaries[0]
+
+
+def test_pricing_summary_is_logged(
+    store: S3ObjectStore, config: WorkerConfig, caplog: pytest.LogCaptureFixture, tmp_path: Path
+) -> None:
+    """The run logs its timeline and ends with one pricing summary: the GPU, the pod, the sums and the peaks.
+
+    The fake engine reports 5.5 s of engine time per aligned job (0.5 + 1.5 + 2.5 + 1.0).
+    """
+    run_careful_and_normal(store, config, caplog, tmp_path)
+
+    summary = pricing_summary(caplog)
+    expected = (
+        f'pricing summary: run_id={RUN_ID} pod_id=pod-test gpu="Fake GPU" cc=8.6 vram_total_mib=24564 ',
+        " driver=570.0 driver_cuda=12.8 torch_cuda=unknown dc=EU-RO-1 ",
+        " jobs=2 engine_jobs=2 careful_jobs=1 audio_s=10.0 busy_s=11.0 pace=0.91 ",
+        " timeline_from=worker worker_start_s=unknown engine_ready_s=",
+        " gpu_mem_peak_mib_normal=4321 gpu_mem_peak_mib_careful=4321 ",
+        " normal_audio_s=5.0 normal_busy_s=5.5 normal_pace=0.91 careful_audio_s=5.0 careful_busy_s=5.5 careful_pace=0.91",
+    )
+    missing = [part for part in expected if part not in summary]
+    assert not missing, summary
+    points = [message.split(" at ")[0] for message in logged_by(caplog, PRICING_LOGGER) if " at " in message]
+    assert points == [
+        f"timeline: {point}" for point in ("engine ready", "first job start", "last job end", "worker end")
+    ]
+
+
+def test_pricing_summary_of_a_run_without_engine(
+    run_once: Callable[[], int],
+    store: S3ObjectStore,
+    config: WorkerConfig,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A run whose engine never starts still ends with the summary (and the GPU); what it never reached is `unknown`."""
+    put_batch(store, BATCH_A, ONE_SPEECH)
+    broken_flag = config.work_dir / "broken"
+    broken_flag.parent.mkdir(parents=True)
+    broken_flag.touch()
+    monkeypatch.setenv(engine_constants.FAKE_BROKEN_FLAG_ENV, str(broken_flag))
+
+    with caplog.at_level(logging.INFO):
+        assert run_once() == EXIT_FAILED
+
+    summary = pricing_summary(caplog)
+    assert ' gpu="Fake GPU" ' in summary  # the failed start still reported the GPU
+    assert " jobs=0 engine_jobs=0 careful_jobs=0 audio_s=0.0 busy_s=0.0 pace=unknown " in summary
+    assert " engine_ready_s=unknown first_job_s=unknown last_job_end_s=unknown end_s=" in summary
+
+
 def test_phase_times_stay_out_of_results(store: S3ObjectStore, config: WorkerConfig) -> None:
     """The timing is log only: result JSON files hold exactly the `JobResult` fields, subtitles only text."""
     put_batch(store, BATCH_A, ONE_SPEECH)
@@ -542,6 +654,7 @@ def test_phase_times_stay_out_of_results(store: S3ObjectStore, config: WorkerCon
     assert body is not None
     assert set(json.loads(body)) == set(JobResult.model_fields)
     assert "phase" not in body.decode()
+    assert "peak" not in body.decode()
     assert "phase" not in read_subtitle(store, BATCH_A, ITEM_IDS[0])
 
 

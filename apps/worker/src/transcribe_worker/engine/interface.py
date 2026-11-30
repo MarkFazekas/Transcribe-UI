@@ -1,10 +1,10 @@
-"""What the pipeline needs from a transcription engine."""
+"""What the pipeline needs from a transcription engine, and what the engine process reads from the GPU."""
 
 from pathlib import Path
 from typing import Protocol
 
 from transcribe_contracts.classes import EngineInfo
-from transcribe_worker.engine.classes import Transcript
+from transcribe_worker.engine.classes import GpuFacts, Transcript
 
 
 class Transcriber(Protocol):
@@ -17,6 +17,9 @@ class Transcriber(Protocol):
     def settings(self, *, careful: bool) -> EngineInfo:
         """Return the settings recorded with every result of the given mode."""
 
+    def runtime(self) -> dict[str, str]:
+        """Return the versions of the stack it runs on (name -> version; log only)."""
+
     def transcribe(self, audio: Path, language: str, *, careful: bool) -> Transcript:
         """Transcribe a 16 kHz mono WAV file in the given (forced) language.
 
@@ -28,4 +31,22 @@ class Transcriber(Protocol):
 
         Raises:
             Exception: Any failure; the caller marks the job failed and continues.
+        """
+
+
+class GpuProbe(Protocol):
+    """Reads the GPU from the engine process (the one process holding a CUDA context).
+
+    Built once per engine process; never raises from its constructor (an unreadable GPU makes
+    every figure unknown).
+    """
+
+    def facts(self) -> GpuFacts:
+        """Return the GPU's name, compute capability, total memory and driver versions."""
+
+    def memory_used_mib(self) -> float | None:
+        """Return the device-wide memory in use (MiB), or None when it cannot be read.
+
+        Raises:
+            Exception: Reading failed; the sampler stops for the rest of the step.
         """

@@ -111,6 +111,19 @@ class WhisperXTranscriber:
             batch_size=constants.CAREFUL_BATCH_SIZE if careful else constants.BATCH_SIZE,
         )
 
+    def runtime(self) -> dict[str, str]:
+        """Return the versions of the GPU stack and the device as torch sees it (log only).
+
+        Read in the engine process, which already holds the CUDA context, so no second one starts.
+        """
+        return {
+            "torch": torch.__version__,
+            "torch_cuda": str(torch.version.cuda),
+            "cudnn": str(torch.backends.cudnn.version()),
+            "ctranslate2": ctranslate2.__version__,
+            "torch_device": torch.cuda.get_device_name(0),
+        }
+
     def transcribe(self, audio: Path, language: str, *, careful: bool) -> Transcript:
         """Transcribe a 16 kHz mono WAV file in the given (forced) language."""
         clock = PhaseClock()

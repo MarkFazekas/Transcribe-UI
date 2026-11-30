@@ -60,6 +60,10 @@ class FakeTranscriber:
             batch_size=1,
         )
 
+    def runtime(self) -> dict[str, str]:
+        """Return a fixed fake runtime version."""
+        return {"fake": "1"}
+
     def transcribe(self, audio: Path, language: str, *, careful: bool) -> Transcript:
         """Follow the file's script (see the module docstring)."""
         script = audio.read_bytes()

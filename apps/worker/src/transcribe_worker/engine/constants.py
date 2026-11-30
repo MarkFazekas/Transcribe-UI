@@ -4,9 +4,9 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Final
 
-# Engine process message: models loaded; payload = settings of normal and careful mode.
+# Engine process message: models loaded; payload = (settings of normal and careful mode, GPU facts).
 MESSAGE_READY: Final = "ready"
-# Engine process message: the engine could not be built; payload = error text.
+# Engine process message: the engine could not be built; payload = (error text, GPU facts).
 MESSAGE_START_FAILED: Final = "start_failed"
 # Engine process message: a job finished; payload = the transcript as a dict.
 MESSAGE_OK: Final = "ok"
@@ -14,6 +14,31 @@ MESSAGE_OK: Final = "ok"
 MESSAGE_ERROR: Final = "error"
 # Seconds the engine process gets to exit before it is killed.
 STOP_TIMEOUT_S: Final = 30.0
+
+# GPU probe built in the engine process ("module:callable"): NVML, read through ctypes.
+GPU_PROBE_FACTORY: Final = "transcribe_worker.engine.gpu:NvmlProbe"
+# Seconds between two readings of the device memory in use while a job's engine step runs.
+GPU_SAMPLE_INTERVAL_S: Final = 0.5
+# Seconds the engine waits for the memory sampler thread to stop after a step.
+GPU_SAMPLER_STOP_TIMEOUT_S: Final = 5.0
+# NVML shared library; the NVIDIA container runtime mounts it into the container.
+NVML_LIBRARY: Final = "libnvidia-ml.so.1"
+# NVML return code of a successful call (`NVML_SUCCESS`).
+NVML_SUCCESS: Final = 0
+# Index of the GPU whose figures are read (a pod of this app has one GPU).
+NVML_DEVICE_INDEX: Final = 0
+# Buffer size for an NVML device name (`NVML_DEVICE_NAME_V2_BUFFER_SIZE`).
+NVML_NAME_BUFFER_SIZE: Final = 96
+# Buffer size for the NVML driver version (`NVML_SYSTEM_DRIVER_VERSION_BUFFER_SIZE`).
+NVML_DRIVER_BUFFER_SIZE: Final = 80
+# NVML encodes a CUDA version as major * 1000 + minor * 10 (12080 is 12.8).
+NVML_CUDA_MAJOR_FACTOR: Final = 1000
+# Divisor of the minor part of an NVML CUDA version (see NVML_CUDA_MAJOR_FACTOR).
+NVML_CUDA_MINOR_FACTOR: Final = 10
+# Text of an unknown GPU figure in the log.
+UNKNOWN: Final = "unknown"
+# Bytes per MiB, the unit of the GPU memory figures in the log.
+BYTES_PER_MIB: Final = 1024**2
 
 # Fake engine: prefix of a scripted fake audio file (anything else is "speech").
 FAKE_SCRIPT_PREFIX: Final = b"FAKE:"
@@ -41,6 +66,14 @@ FAKE_BROKEN_FLAG_ENV: Final = "TRANSCRIBE_FAKE_BROKEN_FLAG"
 FAKE_QUIT_DELAY_S: Final = 0.1
 # Fake engine: seconds the "hang" script sleeps.
 FAKE_HANG_S: Final = 3600.0
+# Fake GPU probe built in the engine process by the flow tests ("module:callable").
+FAKE_GPU_PROBE_FACTORY: Final = "transcribe_worker.engine.fake_gpu:FakeGpuProbe"
+# Fake GPU probe: the device name it reports.
+FAKE_GPU_NAME: Final = "Fake GPU"
+# Fake GPU probe: the total memory it reports, in MiB.
+FAKE_GPU_MEMORY_TOTAL_MIB: Final = 24564.0
+# Fake GPU probe: the memory in use it reports at every reading, in MiB.
+FAKE_GPU_MEMORY_USED_MIB: Final = 4321.0
 
 # Engine name recorded in EngineInfo; also the distribution whose installed version is recorded.
 ENGINE_NAME: Final = "whisperx"
