@@ -526,12 +526,36 @@ and two actors.
 - **The deadline**: until a claim is recorded, a multi-queue run uses the name deadline alone
   (the rule for a pod never seen running), since `first_running_at` may be another pod's; once
   recorded, the desktop deadline runs from the claimant's `first_running_at`.
-- **Stopping the rest**: once the claimant is settled, the desktop cancels every recorded queued
-  pod still waiting and terminates every other live pod under the run's name, each verified
-  (the queued-stop and `stopping.stop_named_pods` rules). Before that, nothing of the run is
-  stopped: a pod deployed meanwhile either claims (after a release) or loses and ends itself.
-  This uses a new `halting.cancel_losing_queue`, which, unlike `cancel_waiting_queue`, never
-  re-points the run (no `on_deployed`): the run follows the claimant only.
+- **Stopping the rest**: once the claimant is settled, the claimant itself cancels the other
+  queued pods of the run ("The owner cancels the rest" below). The desktop is the backstop: it
+  cancels every recorded queued pod still waiting and terminates every other live pod under the
+  run's name, each verified (the queued-stop and `stopping.stop_named_pods` rules). Before that,
+  nothing of the run is stopped: a pod deployed meanwhile either claims (after a release) or
+  loses and ends itself. This uses a new `halting.cancel_losing_queue`, which, unlike
+  `cancel_waiting_queue`, never re-points the run (no `on_deployed`): the run follows the
+  claimant only.
+- **The owner cancels the rest** (A39 (d)). Once the claimant is settled (its engine ready,
+  after the GPU self-test; A39 (e)'s other answer moves this to right after the claim), a
+  claimant of a multi-queue run (`TRANSCRIBE_HANDOFF=true`) tries once to cancel the run's
+  other queued pods, best effort:
+  - Strictly this run: it reads its own pod (`GET /v2/pods/{RUNPOD_POD_ID}`) for the run's pod
+    name, lists `GET /v2/queued-pods`, and cancels (`DELETE /v2/queued-pods/{id}`) only those
+    whose name equals that name exactly and whose status is `QUEUED`. The worker does not know
+    the desktop's records; the name, which carries the run id, is the run's identity. A pod or
+    queued pod of another run on the same account (a later A29 run, another computer's run)
+    has another name and is never touched. Deployed losers are not touched either: they end
+    themselves at their claim.
+  - Every attempt is logged in `worker.log`: "cancelling queued pod {id} of run {run_id}:
+    {outcome}" (`cancelled`, `refused` with the HTTP status, `failed` with the error code), and
+    one line with the counts. Ids and statuses only, no response bodies.
+  - It runs in the worker's child, in a new `pipeline/competitors.py`, through the entry's
+    `ApiSession` rules (the pod-scoped key sent only to `api.runpod.io`, no redirects, error
+    messages without request or response data), within `COMPETITOR_CANCEL_BUDGET_S` (60 s);
+    nothing it does fails or delays the run beyond that budget.
+  - Whether the pod-scoped key may read the pod and list and cancel queued pods is not
+    verified (`research/runpod.md` "Items to test" 12). If it may not, the worker logs the
+    refusal once ("the pod key may not cancel queued pods; the desktop does it") and goes on,
+    and the desktop's cancel above and the reaper do it as before.
 - **The end**: the run becomes final only while no recorded queued pod can still deploy and no
   live pod carries its name (today's invariant, over all of them). So `end_run`, the deadline
   stop (`halting.stop_run`) and `cancel_worker` first stop the rest as above; an unverified
@@ -593,9 +617,11 @@ and two actors.
 - A loser stuck before Python (an image pull failure, a crash loop) never reaches its claim.
   The reaper ends it at the name deadline, as it ends a single pod today (architecture §5.2,
   layer 4); the risk is today's, once per queued pod.
-- Queued pods still `QUEUED` after the owner finished keep waiting until `expiresAt` and block
-  Start meanwhile; each may still deploy and cost a loser's start-up. The app's next refresh
-  stops them (the run is still open by the invariant).
+- The owner cancels the other queued pods once it is settled ("The owner cancels the rest"),
+  so with the app closed they no longer wait until `expiresAt`. Only a pod that deploys before
+  that cancel is a loser. If the pod key may not cancel them, they keep waiting until
+  `expiresAt` and block Start meanwhile, each may still deploy and cost a loser's start-up, and
+  the app's next refresh stops them (the run is still open by the invariant).
 - A dead claimant's stale `status.json` ends its lease's protection on other computers as a
   dead worker's does today (`runs/leases.py`), until the app releases the run. A later claimant
   skips a batch removed meanwhile (§3.9 "Run scope"). Accepted: no billing or double-work risk.
@@ -616,18 +642,14 @@ and two actors.
   With more than one GPU checked, A3b adds the losers' bound to it: the sum of the checked GPUs'
   prices except the lowest, × `LOSER_STARTUP_S` (5 min). The low end is unchanged (no loser).
 
-### What A39 changes
+### A39
 
-The rules above follow A39's proposed defaults (`questions-for-architect.md`). Another answer
-changes them as follows:
-
-- (a) Without round 1, every launch with more than one GPU checked goes straight to round 2.
-- (b) A cap limits round 2 to the first N checked GPUs, and the losers' bound (above) to N − 1
-  pods.
-- (c) Per-GPU expiries need one name deadline per queued pod instead of one per run.
-- (d) The owner's own cancel needs queued-pod access for the pod-scoped key, and shrinks the
-  app-closed waste above.
-- (e) Stopping the rest at the first deploy removes the release and the hand-off.
+The rules above follow the architect's answers to A39 (a) to (d) (requirements "Cloud GPU types
+and Community Cloud"): round 1 stays, every checked GPU is queued (no cap besides the checked
+set), every queued create uses the launch's one `expiresAt`, and the owner pod cancels the
+run's other queued pods. For A39 (e) the rules follow its proposed default; its other
+answer, stopping the rest at the first deploy, removes the release and the hand-off and moves
+the owner's cancel to right after its claim.
 
 ### Risks of A3b
 
@@ -1179,9 +1201,14 @@ its estimate (A5).
       failure releases; `engine_ready` is set in the status once the engine is ready;
     - the entry (`entry/supervisor.py`) terminates the pod at once on exactly
       `EXIT_CLAIM_LOST`, also with `KEEP_POD_ALIVE`;
-    - constants `CLAIM_BUDGET_S` and `EXIT_CLAIM_LOST` (87) (`pipeline/constants.py`; the
-      entry's copy of the exit code in `entry/constants.py`, as the entry imports no app
-      module);
+    - a new `pipeline/competitors.py` (A39 (d)): the own pod read for the run's pod name, the
+      queued-pod list, the cancel of only the `QUEUED` queued pods with exactly that name,
+      once the claimant is settled and only with `TRANSCRIBE_HANDOFF=true`, within
+      `COMPETITOR_CANCEL_BUDGET_S`; the Runpod calls through the entry's `ApiSession` rules;
+      the `worker.log` line per attempt and the summary line; a refusal logged once;
+    - constants `COMPETITOR_CANCEL_BUDGET_S`, `CLAIM_BUDGET_S` and `EXIT_CLAIM_LOST` (87)
+      (`pipeline/constants.py`; the entry's copy of the exit code in `entry/constants.py`, as
+      the entry imports no app module);
     - `release-worker.yml`: the `schema-<major>-claim` tag in the tag loops and the digest
       count check (today three digests);
     - `scripts/smoke_worker_image.py`: asserts that the run wrote `claim.json` with the local
@@ -1251,6 +1278,13 @@ its estimate (A5).
       - without it (a single pod), the same failure writes today's final `failed` status with
         its error and keeps the claim; a failed backup restore or an unreadable lease keeps the
         claim; a failure after `engine_ready` keeps the claim; `engine_ready` is in the status;
+      - the owner's cancel (fake Runpod API): once `engine_ready`, only the `QUEUED` queued
+        pods named exactly as the run's pod are cancelled; a queued pod and a pod of another
+        run under a different name (also one whose name differs only in its deadline) are
+        never touched, nor a deployed loser; each attempt and its outcome is a `worker.log`
+        line; a `401` or `403` is logged once and the run goes on; a slow API ends the cancel
+        at `COMPETITOR_CANCEL_BUDGET_S` and the run goes on; without `TRANSCRIBE_HANDOFF` no
+        Runpod call is made; nothing is cancelled before `engine_ready`;
     - one test with the real `S3ObjectStore` over moto and two claimants of one run: one owns
       it, the other gets `412` through `IfNoneMatch` and loses;
     - `RunClaim` contract tests: the schema snapshot, an invalid claim and another major are

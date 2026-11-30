@@ -682,6 +682,19 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
   logic where all 6 selected GPUs are deploy-when-available if in the first round none can
   start, and with some atomic solution the first machine that starts 'claims the job'?"
 
+*(architect, 2026-11-30, answering A39 (a) to (d))*
+
+- "a: Igen, javasolt. b: Az összes várakozzon. c: Igen. d: Próbálja meg lemondani, legyen log
+  róla. Figyeljen oda, hogy csak erre a futásra vonatkozó többi versenyzőt mondja le (tehát
+  például, hogyha majd lesz több pod efy fiókban akkor azokat ne.)" = "a: Yes, as proposed. b:
+  All of them should wait. c: Yes. d: It should try to cancel them, with a log of it. Make
+  sure it only cancels the other competitors of this run (so, for example, if there will be
+  more pods in one account later, not those)."
+  - (a) *(accepted proposal)*: an immediate create per checked GPU stays before the queued
+    creates.
+  - (c) *(accepted proposal)*: every queued create uses the launch's one expiry (the user's
+    wait), so one name deadline covers all.
+
 ## Name
 
 - "It comes across a bit silly that Transcribe UI has a CLI :D What would be a good name for

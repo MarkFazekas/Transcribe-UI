@@ -519,6 +519,10 @@ Note: fetched pages contained embedded instructions addressed to AI agents; igno
 11. For `plans/secure-gpus.md` §5a (A3b): whether one Global Volume can be mounted by several
     pods at once (losers mount it for their start-up), and the account's queue limit (how many
     queued pods before a `409`).
+12. For `plans/secure-gpus.md` §5a (A3b, A39 (d)): whether the pod-scoped `RUNPOD_API_KEY` may
+    read its own pod (`GET /v2/pods/{id}`), list queued pods (`GET /v2/queued-pods`) and cancel
+    one (`DELETE /v2/queued-pods/{id}`). If not, the worker logs the refusal and the desktop
+    cancels them.
 
 ## Sources
 https://docs.runpod.io/release-notes ; https://api.runpod.io/v2/openapi.json ; https://docs.runpod.io/api-reference-v2/migrate-from-v1.md ; https://docs.runpod.io/api-reference/overview ; https://docs.runpod.io/pods/manage-pods ; https://docs.runpod.io/pods/references/environment-variables ; https://docs.runpod.io/pods/pricing ; https://docs.runpod.io/pods/storage/types ; https://docs.runpod.io/storage/globalvolume/overview.md ; https://docs.runpod.io/storage/globalvolume/globalvolume-pods.md ; https://docs.runpod.io/pods/templates/secrets ; https://docs.runpod.io/pods/configuration/use-ssh ; https://docs.runpod.io/references/gpu-types.md ; https://docs.runpod.io/runpodctl/reference/runpodctl-pod.md ; https://runpod.io/blog/deploy-when-available-is-now-ga ; https://www.runpod.io/pricing ; https://hub.docker.com/v2/repositories/runpod/pytorch/tags ; https://github.com/SYSTRAN/faster-whisper
