@@ -33,6 +33,8 @@ POD_ENV = MappingProxyType(
     {"RUNPOD_POD_ID": "pod123", "RUNPOD_DC_ID": "EU-RO-1", "RUNPOD_GPU_COUNT": "1", "CUDA_VERSION": "12.8.1"},
 )
 VRAM_MIB = 24564
+# Seconds of the GPU self-test.
+SELF_TEST_S = 0.75
 A5000 = GpuFacts(
     name="NVIDIA RTX A5000",
     compute_capability="8.6",
@@ -40,6 +42,7 @@ A5000 = GpuFacts(
     driver="570.124.06",
     cuda_driver="12.8",
     runtime={"torch": "2.8.0+cu128", "torch_cuda": "12.8"},
+    self_test_s=SELF_TEST_S,
 )
 HOUR_S = 3600
 HALF_HOUR_S = 1800
@@ -102,7 +105,7 @@ def test_summary_line_from_phase_data() -> None:
 
     assert line == (
         f'pricing summary: run_id={RUN_ID} pod_id=pod123 gpu="NVIDIA RTX A5000" cc=8.6 vram_total_mib=24564 '
-        "driver=570.124.06 driver_cuda=12.8 torch_cuda=12.8 dc=EU-RO-1 "
+        "driver=570.124.06 driver_cuda=12.8 torch_cuda=12.8 dc=EU-RO-1 self_test_s=0.8 "
         "jobs=4 engine_jobs=3 careful_jobs=1 audio_s=7200.0 busy_s=300.0 pace=24.00 gpu_share=0.96 wait_s=2.5 "
         "timeline_from=entry worker_start_s=3.0 engine_ready_s=44.5 first_job_s=45.0 last_job_end_s=403.0 "
         "end_s=423.0 gpu_mem_peak_mib_normal=10240 gpu_mem_peak_mib_careful=unknown "
@@ -136,7 +139,7 @@ def test_summary_when_failing_before_first_job() -> None:
 
     assert line.startswith(
         f"pricing summary: run_id={RUN_ID} pod_id=unknown gpu=unknown cc=unknown vram_total_mib=unknown "
-        "driver=unknown driver_cuda=unknown torch_cuda=unknown dc=unknown "
+        "driver=unknown driver_cuda=unknown torch_cuda=unknown dc=unknown self_test_s=unknown "
         "jobs=0 engine_jobs=0 careful_jobs=0 audio_s=0.0 busy_s=0.0 pace=unknown gpu_share=unknown ",
     )
     assert (

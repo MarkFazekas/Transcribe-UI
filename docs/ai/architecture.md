@@ -3631,7 +3631,14 @@ pods-only key is passed as a Runpod secret.
   - At each engine start the parent logs `GPU:` the name, compute capability, total memory, the
     driver's version and the newest CUDA version it supports (NVML), and the runtime the engine
     reports (torch, the CUDA it was built for, cuDNN, CTranslate2, the device name torch sees).
-    A start that fails still reports the GPU (a GPU the image has no kernels for fails there).
+    A start that fails still reports the GPU.
+  - GPU self-test: right after the models load, the engine process runs the GPU kernels once on
+    a second of silence (`Transcriber.self_test`: a CTranslate2 decode without the VAD, which
+    would drop silence before the GPU, and a torch/cuDNN convolution as the aligners use) and
+    logs its duration in the `GPU:` line (`self_test_s` in the summary). If it fails (e.g. a GPU
+    architecture the wheels have no kernels for, such as missing sm_120 code), the engine start
+    fails ("GPU self-test failed: ..."), so the run fails at once (exit 1, no results written)
+    instead of failing every job one by one. It runs at every engine start.
   - While a job's engine step runs, a daemon thread in the engine process (`engine/sampler.py`)
     reads NVML's device-wide memory in use at the step's start, every 0.5 s and at its end
     (device-wide includes CTranslate2's allocations, which torch's counters miss; a reading only
@@ -3653,7 +3660,7 @@ pods-only key is passed as a Runpod secret.
     the Runpod system log (the desktop's pod times cover it).
   - The run ends with one grep-able line (`pipeline/pricing.py`; logfmt: a value with a space or
     quote is quoted, an unknown one is `unknown`; nothing in it fails the run):
-    `pricing summary: run_id pod_id gpu cc vram_total_mib driver driver_cuda torch_cuda dc jobs
+    `pricing summary: run_id pod_id gpu cc vram_total_mib driver driver_cuda torch_cuda dc self_test_s jobs
     engine_jobs careful_jobs audio_s busy_s pace gpu_share wait_s timeline_from worker_start_s
     engine_ready_s first_job_s last_job_end_s end_s gpu_mem_peak_mib_normal
     gpu_mem_peak_mib_careful`, then per mode `<mode>_audio_s`, `<mode>_busy_s`, `<mode>_pace`

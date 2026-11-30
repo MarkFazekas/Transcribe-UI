@@ -533,3 +533,6 @@ starttime
 rpartition
 vram
 getppid
+numpy
+nn
+conv1d

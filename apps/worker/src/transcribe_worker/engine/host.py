@@ -10,6 +10,7 @@ log"): its facts come with the "ready" message, each job's peak memory with its 
 import importlib
 import logging
 import multiprocessing
+import time
 from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -194,7 +195,12 @@ def serve(conn: Connection, factory: str, gpu_probe: str) -> None:
         failure = (describe(error), probe.facts().model_dump())
         conn.send((MESSAGE_START_FAILED, failure))
         return
-    gpu = probe.facts().model_copy(update={"runtime": _runtime_of(transcriber)})
+    self_test_s, problem = _self_test(transcriber)
+    update = {"runtime": _runtime_of(transcriber), "self_test_s": self_test_s}
+    gpu = probe.facts().model_copy(update=update)
+    if problem is not None:
+        conn.send((MESSAGE_START_FAILED, (problem, gpu.model_dump())))
+        return
     conn.send((MESSAGE_READY, (settings, gpu.model_dump())))
     sampler = MemorySampler(probe.memory_used_mib, GPU_SAMPLE_INTERVAL_S, GPU_SAMPLER_STOP_TIMEOUT_S)
     while True:
@@ -250,6 +256,19 @@ def _probe(factory: str) -> GpuProbe:
         logger.warning("GPU probe %s could not be built", factory, exc_info=True)
         return unavailable_probe(describe(error))
     return probe
+
+
+def _self_test(transcriber: Transcriber) -> tuple[float, str | None]:
+    """Run the engine's GPU self-test; return its seconds and, when it failed, why."""
+    started = time.perf_counter()
+    try:
+        transcriber.self_test()
+    except Exception as error:
+        logger.exception("GPU self-test failed")
+        problem: str | None = f"GPU self-test failed: {describe(error)}"
+    else:
+        problem = None
+    return time.perf_counter() - started, problem
 
 
 def _runtime_of(transcriber: Transcriber) -> dict[str, str]:

@@ -124,6 +124,28 @@ class WhisperXTranscriber:
             "torch_device": torch.cuda.get_device_name(0),
         }
 
+    def self_test(self) -> None:
+        """Decode a second of silence with CTranslate2 and run a convolution through torch on the GPU.
+
+        The decode skips the VAD (which would drop silence before the GPU), so the encoder and the
+        decoder kernels run; the convolution covers torch and cuDNN, which the aligners use. A GPU
+        whose architecture the wheels have no kernels for fails here instead of in every job.
+        """
+        silence = torch.zeros(constants.SAMPLE_RATE_HZ * constants.SELF_TEST_SECONDS).numpy()
+        segments, _ = self._model.transcribe(
+            silence,
+            language=constants.SELF_TEST_LANGUAGE,
+            beam_size=1,
+            temperature=0,
+            vad_filter=False,
+            condition_on_previous_text=False,
+        )
+        list(segments)  # a lazy generator: the decode runs here
+        signal = torch.zeros(1, 1, constants.SAMPLE_RATE_HZ, device=constants.DEVICE)
+        kernel = torch.ones(1, 1, constants.SELF_TEST_KERNEL_SIZE, device=constants.DEVICE)
+        torch.nn.functional.conv1d(signal, kernel).sum().item()
+        torch.cuda.synchronize()
+
     def transcribe(self, audio: Path, language: str, *, careful: bool) -> Transcript:
         """Transcribe a 16 kHz mono WAV file in the given (forced) language."""
         clock = PhaseClock()

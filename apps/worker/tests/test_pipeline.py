@@ -582,8 +582,10 @@ def test_gpu_lines_are_logged(
         careful: "careful mode, 5 s of audio, peak GPU memory 4321 MiB",
         normal: "normal mode, 5 s of audio, peak GPU memory 4321 MiB",
     }
-    gpu_line = "GPU: Fake GPU, compute capability 8.6, 24564 MiB total, driver 570.0 (CUDA 12.8); runtime: fake 1"
-    assert gpu_line in logged_by(caplog, HOST_LOGGER)
+    gpu_line = "GPU: Fake GPU, compute capability 8.6, 24564 MiB total, driver 570.0 (CUDA 12.8); runtime: fake 1; "
+    assert [line.startswith(f"{gpu_line}self-test ") for line in logged_by(caplog, HOST_LOGGER) if "GPU:" in line] == [
+        True
+    ]
     assert "pod environment: RUNPOD_POD_ID='pod-test', RUNPOD_DC_ID='EU-RO-1'" in logged_by(caplog, POD_LOGGER)
     assert FAKE_SECRET not in caplog.text
 
@@ -629,7 +631,7 @@ def test_pricing_summary_of_a_run_without_engine(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A run whose engine never starts still ends with the summary (and the GPU); what it never reached is `unknown`."""
-    put_batch(store, BATCH_A, ONE_SPEECH)
+    put_batch(store, BATCH_A, [SPEECH_SOURCE])
     broken_flag = config.work_dir / "broken"
     broken_flag.parent.mkdir(parents=True)
     broken_flag.touch()
@@ -642,6 +644,27 @@ def test_pricing_summary_of_a_run_without_engine(
     assert ' gpu="Fake GPU" ' in summary  # the failed start still reported the GPU
     assert " jobs=0 engine_jobs=0 careful_jobs=0 audio_s=0.0 busy_s=0.0 pace=unknown " in summary
     assert " engine_ready_s=unknown first_job_s=unknown last_job_end_s=unknown end_s=" in summary
+
+
+def test_a_failing_gpu_self_test_stops_the_run(
+    run_once: Callable[[], int],
+    store: S3ObjectStore,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A GPU the engine's kernels do not run on fails at the engine's start, not job by job; the GPU is logged."""
+    job_id = put_batch(store, BATCH_A, [SPEECH_SOURCE])[0]
+    monkeypatch.setenv(engine_constants.FAKE_SELF_TEST_FAIL_ENV, "1")
+
+    with caplog.at_level(logging.INFO):
+        assert run_once() == EXIT_FAILED
+
+    failure = "engine did not start: GPU self-test failed: FakeError: CUDA error: no kernel image is available"
+    assert failure in caplog.text
+    assert store.read(layout.result_json_key(BATCH_A, job_id, ENGLISH)) is None
+    assert ' gpu="Fake GPU" ' in pricing_summary(caplog)
+    gpu_lines = [line for line in logged_by(caplog, HOST_LOGGER) if line.startswith("GPU: Fake GPU")]
+    assert gpu_lines
 
 
 def test_phase_times_stay_out_of_results(store: S3ObjectStore, config: WorkerConfig) -> None:

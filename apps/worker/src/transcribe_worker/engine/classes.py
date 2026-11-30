@@ -85,3 +85,5 @@ class GpuFacts(EngineModel):
     nvml_error: str | None = None
     # Versions the engine reports (torch, the CUDA it was built for, cuDNN, CTranslate2).
     runtime: dict[str, str] = Field(default_factory=dict)
+    # Seconds the engine's GPU self-test took at its start; None when it did not run.
+    self_test_s: NonNegativeFloat | None = None

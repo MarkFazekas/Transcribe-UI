@@ -132,6 +132,7 @@ def _gpu_figures(figures: RunFigures) -> list[tuple[str, Figure]]:
         ("driver_cuda", gpu.cuda_driver),
         ("torch_cuda", gpu.runtime.get("torch_cuda")),
         ("dc", host.setting(ENV_DATA_CENTER)),
+        ("self_test_s", _tenths(gpu.self_test_s)),
     ]
 
 

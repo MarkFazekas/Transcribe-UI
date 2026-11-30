@@ -62,6 +62,8 @@ FAKE_LOOP_COUNT: Final = 12
 FAKE_CRASH_EXIT_CODE: Final = 70
 # Fake engine: environment variable naming a file whose existence makes the engine fail to start.
 FAKE_BROKEN_FLAG_ENV: Final = "TRANSCRIBE_FAKE_BROKEN_FLAG"
+# Fake engine: environment variable whose value "1" makes the GPU self-test fail (an unsupported GPU).
+FAKE_SELF_TEST_FAIL_ENV: Final = "TRANSCRIBE_FAKE_SELF_TEST_FAIL"
 # Fake engine: seconds after its answer at which the "quit" script ends the engine process.
 FAKE_QUIT_DELAY_S: Final = 0.1
 # Fake engine: seconds the "hang" script sleeps.
@@ -138,6 +140,12 @@ WHISPERX_VAD_OPTIONS: Final[Mapping[str, float]] = MappingProxyType(
 DOWNLOAD_TIMEOUT_S: Final = 300
 # Sample rate of the audio the engine receives (16 kHz mono, as Whisper needs).
 SAMPLE_RATE_HZ: Final = 16000
+# Seconds of silence the GPU self-test at the engine's start decodes (a few seconds in all).
+SELF_TEST_SECONDS: Final = 1
+# Language the GPU self-test decodes in (forced, so no detection runs).
+SELF_TEST_LANGUAGE: Final = "en"
+# Samples of the convolution the GPU self-test runs through torch (cuDNN, as the aligners use it).
+SELF_TEST_KERNEL_SIZE: Final = 10
 # Seconds of silence the VAD self-check of the image smoke test runs on.
 VAD_CHECK_SECONDS: Final = 2
 # Attempts to download a pinned archive at image build (rate limits, server and connection errors retried).

@@ -76,6 +76,8 @@ def describe_gpu(gpu: GpuFacts) -> str:
     capability = _known(gpu.compute_capability)
     device = f"{_known(gpu.name)}, compute capability {capability}, {total} total"
     text = f"{device}, driver {driver} (CUDA {cuda}); runtime: {runtime}"
+    if gpu.self_test_s is not None:
+        text = f"{text}; self-test {gpu.self_test_s:.1f} s"
     if gpu.nvml_error:
         return f"{text}; NVML: {gpu.nvml_error}"
     return text

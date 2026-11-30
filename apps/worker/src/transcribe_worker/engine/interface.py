@@ -20,6 +20,13 @@ class Transcriber(Protocol):
     def runtime(self) -> dict[str, str]:
         """Return the versions of the stack it runs on (name -> version; log only)."""
 
+    def self_test(self) -> None:
+        """Run the GPU kernels the jobs need once on a little silence (a few seconds).
+
+        Raises:
+            Exception: The GPU cannot run them (e.g. no kernels for its architecture); no job could.
+        """
+
     def transcribe(self, audio: Path, language: str, *, careful: bool) -> Transcript:
         """Transcribe a 16 kHz mono WAV file in the given (forced) language.
 
