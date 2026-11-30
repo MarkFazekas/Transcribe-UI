@@ -4074,26 +4074,11 @@ next step are in `docs/ai/status.md`.
 - **M8.11** (part of M8, `plans/m8.md`; **(built)**): worker pod start-up: the image is
   published with zstd layers and without the duplicate Hungarian alignment weights (§5.1).
   The architect's next Runpod run verifies it.
-- **M9** (not planned yet; no plan file; requirements "Architecture and code quality", S3
-  compatibility): storage on S3-compatible services beyond Cloudflare R2. Comes before MCP.
-  - Today only R2 is built and tested. Both sides sign with the region `auto`, which AWS S3
-    does not accept: the desktop (`storage/constants.py` `R2_REGION`, used by
-    `storage/client.py`) and the worker (`pipeline/constants.py` `R2_REGION`). The
-    conditional write (`If-None-Match: *`), used by the desktop (`storage/r2.py`) and the worker
-    (`pipeline/storage.py`), is not supported by every S3-compatible provider. The set-up wizard, the help texts and the README speak of R2,
-    with an R2 example endpoint.
-  - Scope: a configurable region on both sides. It has to reach the worker, which today gets
-    four Runpod secrets plus its environment: a new credential field, a `store_credentials`
-    change and a worker contract and image bump.
-  - The `r2_*` credential names, keyring entries and `R2_*` environment variables: rename or
-    alias them.
-  - The endpoint validator accepts only an https URL with a host, so a plain-http local MinIO
-    is refused: decide whether to allow it.
-  - The `r2_*` error codes and their texts (`i18n/error_texts.py`); provider-neutral texts and
-    README.
-  - A check that the provider supports the conditional write, else a clear error.
-  - Flow tests against moto with a region other than `auto`.
-  - A README note on egress costs (R2 has none; AWS S3 bills the pod's download of the audio).
+- **M9** (planned in `plans/s3-compat.md`; requirements "Architecture and code quality", S3
+  compatibility): storage on S3-compatible services beyond Cloudflare R2 (B2, AWS S3 and
+  others), with R2 kept as the default. Today only R2 is built and tested: both sides sign
+  with the region `auto`, and the worker's result marker needs `If-None-Match: *`. Comes before
+  MCP. Open questions A30-A34.
 - **Several GPU types on Secure Cloud** (planned in `plans/secure-gpus.md`; waits on
   A35–A37): an ordered list of candidate GPU types (RTX A5000, then RTX A4500 once the GPU
   memory gate passes), one create per candidate and then the queue, per-GPU estimates, and the
