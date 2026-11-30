@@ -23,18 +23,17 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 
 ## In progress
 
-- Navigation PR 2 (M8.15, `plans/m8.md`): the Cloud split (Felhő with Korábbi futások, Más gépek
-  feladatai and Felhőgépek), download as the step-5 page, duplicate progress removed, Q38 edit
-  selection until the upload, Q39 open at step 2 after create, Q48 maintenance on step 5, the
-  removal of "Összes feladat" and "Vissza a feladathoz", Q47 cost range 0.03-0.1 and T15
-  display names everywhere (moved from PR 1).
-- Navigation PR 1 (M8.14, #93) is merged: 5-step job flow, clickable step bar, sidebar with the
-  unfinished jobs and the open job's steps, action rows, auto-check on step 2, step-3 per-file
-  upload page, auto-advance after the upload, T1 last folder, T12 dialogs fit their content and
-  T13 typical remaining time. M8.14 and M8.15 get **(built)** in architecture §10 once the architect
-  confirms the navigation model.
-- The desktop pre-release 0.1.0+20261130.ea36a70 contains PR 1; it is the build for the
-  architect to click through next (the architect tested 0.1.0+20261130.ee9010c before).
+- Navigation PRs 1 and 2 (M8.14, #93; M8.15, #96, `plans/m8.md`) are merged: the 5-step job
+  flow with a clickable step bar and sidebar; the Cloud split into sections (current run,
+  Earlier runs, Other computers' jobs, Cloud machines); download as the step-5 page (tabs
+  Download subtitles / Results); one progress per view; Q38 edit selection until the upload
+  (the save waits for a running check); Q39 Create/Save open step 2 and check; Q48 Delete on
+  steps 1-2 and maintenance on step 5; "All jobs" removed; Q47 cost range 0.03-0.1; T15 job
+  display names everywhere. M8.14 and M8.15 get **(built)** in architecture §10 once the
+  architect confirms the navigation model.
+- The desktop pre-release 0.1.0+20261130.3c00ea3 contains both navigation PRs; it is the build
+  for the architect to click through next (replacing ea36a70).
+- A follow-up of deferred review lows (GUI) from #86-#96 is in progress.
 - The worker logs the per-phase times of each job (aligner, load, asr, align, wait, build,
   upload, plus a run total; #90, #94). The phases use a monotonic clock and are kept on upload
   and build failures; release-worker for 81f758c is green. The next Runpod run's worker log
@@ -47,8 +46,7 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 
 ## Waiting on the architect
 
-- Confirmation of the GUI navigation model, after clicking through ea36a70 (PR 1) and later
-  PR 2.
+- Confirmation of the GUI navigation model, after clicking through 3c00ea3 (both navigation PRs).
 - The go for the next approved Runpod run from the desktop app (the architect present; one
   run at a time). It verifies the worker image of M8.9 and M8.11: careful mode only by the
   user's choice and the clearer worker log (M8.9), the zstd image pull (a shorter extraction
