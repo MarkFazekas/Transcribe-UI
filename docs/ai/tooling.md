@@ -669,7 +669,7 @@ manylinux image's bare CPython):
   is a failure, not a hang.
 
 Desktop release (`scripts/release_desktop.py`, `release_desktop_notes.py`,
-`release_desktop_classes.py`, `release_desktop_decide.py`, `release_desktop_github.py`,
+`release_desktop_classes.py`, `release_desktop_decide.py` (the decisions), `release_desktop_github.py` (the rounds),
 `release_desktop_gh.py`; standard library only, run with `uv run --no-project`):
 
 - Both commands release the checked-out commit: the version
@@ -678,40 +678,37 @@ Desktop release (`scripts/release_desktop.py`, `release_desktop_notes.py`,
   by tag, shows them in time order; seconds, because two merges can land in one minute), the
   title `Transcribe-UI <version>`. They check that `--assets` holds exactly the files of a release,
   each a non-empty regular file: both files of Windows and of Linux, and both or neither of each
-  macOS platform (a macOS leg may get no runner; architect, 2026-11-30: "macOS: partial
-  release"; the log then has a `::warning::` naming the missing platforms), download the pinned FFmpeg source tarball from its first URL (`urls[0]`,
-  A25) into `build/release/source` and check its SHA-256, and render the notes
+  macOS platform (a macOS leg may get no runner or fail; architect, 2026-11-30: "macOS:
+  partial release"; the log then has a `::warning::` naming the missing platforms, "their
+  builds did not finish or failed": a real macOS regression looks the same as a leg without
+  a runner, so check the run's macOS legs), download the pinned FFmpeg source tarball from its
+  first URL (`urls[0]`, A25) into `build/release/source` and check its SHA-256, and render the notes
   (`apps/desktop/packaging/release-notes.md`, `string.Template` placeholders; a missing value
   fails) into `build/release/notes.md`: the platforms the release lacks (a list under the
-  downloads' introduction that points to the releases page, where earlier releases have them;
-  nothing for a full release), the files with their SHA-256, the minimum OS versions,
+  downloads' introduction, "their builds did not finish or failed", that points to the
+  releases page, where earlier releases have them; nothing for a full release), the files with their SHA-256, the minimum OS versions,
   the first start per OS, the Linux libraries of `apps/desktop/packaging/linux-packages.txt` (the
   list `linux-floor` installs), the known limits, the licence summary and why the FFmpeg
-  tarball is attached, with the configure line of each platform the release has and the zlib source
-  (`build_ffmpeg_pins.py`). `check` stops there (renders the notes locally, for example over
+  tarball is attached, with the configure line of each platform the release has and the zlib
+  source (`build_ffmpeg_pins.py`). `check` stops there (renders the notes locally, for example over
   dummy files); `publish --dry-run` also reads GitHub and says what it would do (a failed read
   is retried like a publication's). A preparation error (a missing file, git, the manifest, the
   template) is one message, not a traceback.
 - `publish` uploads the files (nine for a full release: the eight and the tarball) with
   `gh release create --target <commit> --notes-file ... --latest` (a normal release, marked as
   the latest, so the README's `/releases/latest/download/` links of Windows and Linux serve it;
-  the macOS rows point to the releases page, since the latest release may lack them). It converges on a re-run: each round reads the releases
-  with the tag (drafts included) and the tag. A published release on a tag of the commit with every Windows, Linux and source file,
-  nothing else but whole macOS platforms, all uploaded, where GitHub's SHA-256 of every file
-  equals the one the notes' table states, ends the job unchanged when it has every file of this
-  run (a macOS platform this run lacks stays). When it lacks a macOS platform this run has, and
-  every published file has this run's SHA-256 (a re-run of the failed jobs reuses the other
-  legs' artifacts), the notes are first replaced by this run's (`gh release edit
-  --notes-file`, which states every published file too) and then the new files uploaded
-  (`gh release upload --clobber`, replacing a half-uploaded one), and the next round verifies
-  the result; if its files are of another build (a full re-run builds new bytes), it stays as
-  it is with a `::warning::`, since this run's notes would not match them. Drafts with the tag
-  are deleted. No published
-  release means every draft with the tag is deleted and the release created (a tag of the
-  commit left without a release is reused). A published release without a Windows, Linux or
-  source file, with another file, with part of a macOS platform this run lacks, an unfinished
-  upload (except of a file this run uploads again), a SHA-256 that differs from the notes, notes that give a file's SHA-256
-  twice or not at all (only the downloads table counts, read line by line, so CRLF line ends
+  the macOS rows point to the releases page, since the latest release may lack them). It
+  converges on a re-run: each round reads the releases with the tag (drafts included) and the
+  tag. A published release on a tag of the commit with every Windows, Linux and source file,
+  nothing else but macOS files, all uploaded, where GitHub's SHA-256 of every file equals the
+  one the notes' table states, ends the job unchanged (drafts with the tag are deleted). That
+  holds also when it lacks files this run built (a re-run whose macOS leg now finished): a
+  published release is never changed, the log gets a `::warning::` "This run built <files>;
+  the published release is left unchanged", and the next commit's release is complete. No
+  published release means every draft with the tag is deleted and the release created (a tag
+  of the commit left without a release is reused). A published release without a Windows,
+  Linux or source file, with another file, an unfinished upload, a SHA-256 that differs from
+  the notes, notes that give a file's SHA-256 twice or not at all (only the downloads table counts, read line by line, so CRLF line ends
   from GitHub's web editor do not matter), or a tag on another commit, fails the job without a
   change, whichever run published it. A failed round (a GitHub error, a create that failed or
   ran past 10 minutes and was killed, or an uploaded file GitHub gives no SHA-256 of yet) is
@@ -720,8 +717,7 @@ Desktop release (`scripts/release_desktop.py`, `release_desktop_notes.py`,
   job fails with the last round's error when that round fails too. A
   release an earlier run published keeps that run's files (a re-run builds new bytes), and the
   log says which of this run's files differ. Each `gh api` call may take 60 s: the worst case
-  is about 43 minutes (with the notes' edit of an added platform) plus 60 s per draft deleted,
-  inside the job's 75.
+  is about 40 minutes plus 60 s per draft deleted, inside the job's 75.
 - The notes' golden file is `scripts/tests/golden/release-notes.md` (fake pins, so a version bump
   does not change it); regenerate it with `UPDATE_SNAPSHOTS=1`.
 

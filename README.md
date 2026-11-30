@@ -95,8 +95,8 @@ The links below download the files of the
 [latest release](https://github.com/MarkFazekas/Transcribe-UI/releases/latest); older ones are
 on the [releases page](https://github.com/MarkFazekas/Transcribe-UI/releases). Each release has
 two files per system, the app with its window and the command line; they run as they are, with
-no installer. A release may lack the macOS files when their build did not finish (its notes
-say so), so take those from the newest release on the releases page that lists them:
+no installer. A release may lack the macOS files when their build did not finish or failed (its
+notes say so), so take those from the newest release on the releases page that lists them:
 
 | System | App (GUI) | Command line (CLI) |
 |---|---|---|

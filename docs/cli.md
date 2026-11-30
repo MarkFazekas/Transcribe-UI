@@ -14,8 +14,8 @@ The command line is a separate executable for each system, a file of the
 - macOS, Intel: `transcribe-ui-macos-x64-cli`
 - Linux: [`transcribe-ui-linux-x64-cli`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-linux-x64-cli)
 
-A release may lack the macOS files when their build did not finish (its notes say so), so take
-those from the newest release on the
+A release may lack the macOS files when their build did not finish or failed (its notes say so),
+so take those from the newest release on the
 [releases page](https://github.com/MarkFazekas/Transcribe-UI/releases) that lists them.
 
 The file runs as it is, with no installer. The release notes have the first-start steps: on

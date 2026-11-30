@@ -2,36 +2,31 @@
 
 Used by `scripts/release_desktop.py publish`. Each round reads the releases with the tag (drafts
 included) and the tag itself, and does what `release_desktop_decide.py` decides: nothing (the
-release is published with the expected files), add the files of a macOS platform the release
-lacks, create the release (after deleting the drafts with the tag), or refuse (a human looks).
-
-- A create is `gh release create`: a draft, the uploads, then the publication, which creates the
-  tag on the commit, or reuses a tag of the commit left without a release (gh deletes a release
-  whose publication reported an error).
-- An addition first replaces the notes with this run's, then uploads the new files, so every
-  uploaded file's SHA-256 is always in the notes; notes that state a file not uploaded yet are
-  what the next round completes. The next round checks the result like any release.
+release is published; files this run has that it lacks are only named in a warning), create the
+release after deleting the drafts with the tag, or refuse (a human looks). A create is
+`gh release create`: a draft, the uploads, then the publication, which creates the tag on the
+commit, or reuses a tag of the commit left without a release (gh deletes a release whose
+publication reported an error). A published release is never changed.
 
 The tag's format comes from `build_desktop.py` of the released commit itself, so a run never
 meets a release of its own commit under an older format of the tag.
 
-A failed round (a GitHub error, a create or upload that failed or timed out, or an uploaded
-file GitHub gives no SHA-256 of yet, which it may fill in a little after the upload) is
-followed by a pause and a new round, which starts from what GitHub then shows, so a create
-that succeeded on GitHub but reported a failure is not repeated; when the last round still
-fails, the job fails with its error. A dry run reads with the same rounds and pauses. Worst
-case of a publication: 3 x (2 reads x 60 s + 60 s for the notes + 600 s of uploads) + 100 s of
-pauses + 2 x 60 s, about 43 minutes plus 60 s per draft deleted (the publish job allows 75).
-Standard library only.
+A failed round (a GitHub error, a create that failed or timed out, or an uploaded file GitHub
+gives no SHA-256 of yet, which it may fill in a little after the upload) is followed by a pause
+and a new round, which starts from what GitHub then shows, so a create that succeeded on GitHub
+but reported a failure is not repeated; when the last round still fails, the job fails with its
+error. A dry run reads with the same rounds and pauses. Worst case of a publication: 3 x (2
+reads x 60 s + 600 s create) + 100 s of pauses + 2 x 60 s, about 40 minutes plus 60 s per draft
+deleted (the publish job allows 75). Standard library only.
 """
 
 from collections.abc import Callable
 from functools import partial
 
 from release_desktop_classes import GitHub, GitHubError, Log, Pause, Release, ReleaseRequest
-from release_desktop_decide import DIGEST_PREFIX, Create, Decision, Done, Extend, Refuse, decide, unverified_files
+from release_desktop_decide import DIGEST_PREFIX, Create, Decision, Done, Refuse, decide, unverified_files
 
-# Rounds that may create the release (or add files to it); after the last one a final round only reads the result.
+# Rounds that may create the release; after the last one a final round only reads the result.
 CREATE_ROUNDS = 3
 # Seconds to wait after each create round before reading GitHub again.
 PAUSES_S = (10, 30, 60)
@@ -46,11 +41,11 @@ def read_and_decide(github: GitHub, request: ReleaseRequest) -> Decision:
 
     Raises:
         GitHubError: A GitHub call failed.
-        PendingDigestError: The release exists but GitHub gives no SHA-256 of a file yet.
+        PendingDigestError: The release is done but GitHub gives no SHA-256 of a file yet.
     """
     releases = github.releases(request.tag)
     decision = decide(releases, github.tag_commit(request.tag), request)
-    if isinstance(decision, Done | Extend):
+    if isinstance(decision, Done):
         pending = unverified_files(decision.release)
         if pending:
             msg = f"GitHub gives no SHA-256 of {', '.join(pending)} yet, so it cannot be checked against the notes"
@@ -70,48 +65,21 @@ def log_rebuilt_files(release: Release, request: ReleaseRequest, log: Log) -> No
         log(f"Published by an earlier run; the files stay, this run's build of these differs: {names}")
 
 
-def left_out_warning(decision: Done, tag: str) -> str:
-    """Return why the release keeps lacking files this run has."""
+def left_out_warning(decision: Done) -> str:
+    """Return the warning about files this run built that the published release lacks."""
     names = ", ".join(decision.left_out)
-    return (
-        f"The release {tag} lacks {names}, which this run built; they are not added, since the release's "
-        "other files are of another build, which this run's notes would not match"
-    )
+    return f"This run built {names}; the published release is left unchanged"
 
 
-def describe(decision: Done | Extend | Create, tag: str) -> str:
+def describe(decision: Done | Create, tag: str) -> str:
     """Return what a round would do, for a dry run."""
     drafts = ""
     if decision.drafts:
         drafts = f"; it would delete the drafts {list(decision.drafts)}"
-    if isinstance(decision, Extend):
-        return f"The release {tag} would get this run's notes, then {', '.join(decision.files)}{drafts}"
     if isinstance(decision, Done):
-        left_out = f". {left_out_warning(decision, tag)}" if decision.left_out else ""
+        left_out = f". {left_out_warning(decision)}" if decision.left_out else ""
         return f"The release {tag} is already published with the expected files{drafts}{left_out}"
     return f"The release {tag} would be created{drafts}"
-
-
-def _finish(decision: Done, request: ReleaseRequest, log: Log) -> list[str]:
-    """Log the published release (and the files it keeps lacking); return no problems."""
-    log(f"The release {request.tag} is published with the expected files")
-    if decision.left_out:
-        log(f"::warning::{left_out_warning(decision, request.tag)}")
-    log_rebuilt_files(decision.release, request, log)
-    return []
-
-
-def _not_done(decision: Extend | Create, tag: str) -> str:
-    if isinstance(decision, Extend):
-        return f"the release {tag} still lacks {', '.join(decision.files)} after {CREATE_ROUNDS} attempts"
-    return f"the release {tag} is not published after {CREATE_ROUNDS} attempts"
-
-
-def _extend(github: GitHub, request: ReleaseRequest, decision: Extend, log: Log) -> None:
-    """Replace the notes with this run's (they state every published file too), then upload the new files."""
-    log(f"Adding {', '.join(decision.files)} to the release {request.tag}, after this run's notes")
-    github.edit_notes(request)
-    github.upload_files(request, decision.files)
 
 
 def run_round(github: GitHub, request: ReleaseRequest, *, may_create: bool, log: Log) -> list[str] | None:
@@ -127,14 +95,15 @@ def run_round(github: GitHub, request: ReleaseRequest, *, may_create: bool, log:
         log(f"Deleting the draft release {draft} with the tag {request.tag}")
         github.delete_release(draft)
     if isinstance(decision, Done):
-        return _finish(decision, request, log)
+        log(f"The release {request.tag} is published with the expected files")
+        if decision.left_out:
+            log(f"::warning::{left_out_warning(decision)}")
+        log_rebuilt_files(decision.release, request, log)
+        return []
     if not may_create:
-        return [_not_done(decision, request.tag)]
-    if isinstance(decision, Extend):
-        _extend(github, request, decision, log)
-    else:
-        log(f"Creating the release {request.tag}")
-        github.create_release(request)
+        return [f"the release {request.tag} is not published after {CREATE_ROUNDS} attempts"]
+    log(f"Creating the release {request.tag}")
+    github.create_release(request)
     return None
 
 

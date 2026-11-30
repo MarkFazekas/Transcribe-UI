@@ -16,9 +16,9 @@ from build_ffmpeg_steps import tool
 from release_desktop_classes import Asset, GitHubError, Log, Release, ReleaseRequest
 from release_desktop_github import check_only, publish
 
-# Seconds a `gh api` call (or `gh release edit`) may take.
+# Seconds a `gh api` call may take.
 API_TIMEOUT_S = 60
-# Seconds `gh release create` (uploads included: nine files, a few hundred MB) or `gh release upload` may take.
+# Seconds `gh release create` may take, uploads included (nine files, a few hundred MB).
 CREATE_TIMEOUT_S = 600
 # Releases per page when listing.
 PAGE_SIZE = 100
@@ -112,23 +112,6 @@ def create_command(gh: str, repository: str, request: ReleaseRequest) -> list[st
     return command
 
 
-def edit_notes_command(gh: str, repository: str, request: ReleaseRequest) -> list[str]:
-    """Return the `gh release edit` command that replaces the release's notes (nothing else changes)."""
-    notes = ["--notes-file", str(request.notes)]
-    return [gh, "release", "edit", request.tag, "--repo", repository, *notes]
-
-
-def upload_command(gh: str, repository: str, request: ReleaseRequest, names: Sequence[str]) -> list[str]:
-    """Return the `gh release upload` command of the named files of the request.
-
-    `--clobber` replaces a file of the same name, which can only be a half-uploaded one: the
-    publication uploads only files the release lacks or has not fully uploaded.
-    """
-    chosen = [path for path in request.files if path.name in names]
-    files = [str(path) for path in chosen]
-    return [gh, "release", "upload", request.tag, *files, "--repo", repository, "--clobber"]
-
-
 def finished(command: Sequence[str], what: str, *, timeout_s: float, capture: bool) -> str:
     """Run a gh command; return its standard output ("" when not captured, so it shows in the log).
 
@@ -188,25 +171,6 @@ class GhCli:
         sys.stdout.flush()
         command = create_command(self.gh, self.repository, request)
         finished(command, "gh release create", timeout_s=CREATE_TIMEOUT_S, capture=False)
-
-    def edit_notes(self, request: ReleaseRequest) -> None:
-        """Replace the published release's notes with the request's (its latest mark and title stay).
-
-        Raises:
-            GitHubError: gh failed or did not finish in time.
-        """
-        command = edit_notes_command(self.gh, self.repository, request)
-        finished(command, "gh release edit", timeout_s=API_TIMEOUT_S, capture=True)
-
-    def upload_files(self, request: ReleaseRequest, names: Sequence[str]) -> None:
-        """Upload the named files to the published release with `gh release upload`, its output in the log.
-
-        Raises:
-            GitHubError: gh failed or did not finish in time (it was killed; a file may be half-uploaded).
-        """
-        sys.stdout.flush()
-        command = upload_command(self.gh, self.repository, request, names)
-        finished(command, "gh release upload", timeout_s=CREATE_TIMEOUT_S, capture=False)
 
     def _api(self, arguments: Sequence[str]) -> object:
         """Return the JSON answer of `gh api` (None for an empty one).

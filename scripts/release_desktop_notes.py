@@ -73,7 +73,7 @@ class NotesFacts:
     zlib: Source
     # The configure arguments of each platform's FFmpeg build, in the release's platform order.
     configure: Mapping[Platform, Sequence[str]]
-    # The platforms whose files this release lacks (their build did not finish).
+    # The platforms whose files this release lacks (their build did not finish or failed).
     missing: tuple[Platform, ...] = ()
 
 
@@ -158,9 +158,9 @@ def missing_note(missing: Sequence[Platform], repository: str) -> str:
         return ""
     listed = "\n".join(f"- {PLATFORM_LABELS[target]}" for target in missing)
     paragraph = (
-        "This release has no files for the systems below, since their builds did not finish. Earlier releases "
-        f"on the [releases page]({repository}/releases) have them: the newest one that lists their files is the "
-        "latest build for that system."
+        "This release has no files for the systems below, since their builds did not finish or failed. "
+        f"Earlier releases on the [releases page]({repository}/releases) have them: the newest one that lists "
+        "their files is the latest build for that system."
     )
     return f"\n\n{paragraph}\n\n{listed}"
 

@@ -1,14 +1,13 @@
 """Publishing a desktop release so that re-runs converge, over a fake GitHub (docs/ai/plans/m8.md, M8.5 tests)."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
-from functools import partial
 from pathlib import Path
 from types import MappingProxyType
 
 import pytest
 from release_desktop_classes import Asset, GitHubError, Release, ReleaseRequest
-from release_desktop_decide import Create, Done, Extend, Refuse, decide
+from release_desktop_decide import Create, Done, Refuse, decide
 from release_desktop_github import CREATE_ROUNDS, PAUSES_S, check_only, publish
 from release_desktop_notes import Download, downloads_table
 
@@ -43,7 +42,7 @@ MACOS = ("transcribe-ui-macos-arm64-gui.dmg", "transcribe-ui-macos-arm64-cli")
 FULL_DIGESTS = MappingProxyType({**DIGESTS, MACOS[0]: "d" * SHA256_HEX, MACOS[1]: "e" * SHA256_HEX})
 # A run whose macOS leg delivered nothing: the release may lack the platform.
 PARTIAL = replace(REQUEST, optional=(MACOS,))
-# A run with the macOS files too (a re-run of the failed leg).
+# A run with the macOS files too (a re-run whose macOS leg now finished).
 FULL = replace(PARTIAL, files=tuple(Path("/release") / name for name in FULL_DIGESTS), digests=FULL_DIGESTS)
 # What a create does on the fake: publish; fail without a trace; fail leaving a draft; publish
 # and still report a failure; or leave the tag without a release and fail (gh deletes a release
@@ -53,12 +52,6 @@ PUBLISHES, FAILS, LEAVES_DRAFT, PUBLISHES_THEN_FAILS = "publishes", "fails", "le
 LEAVES_TAG = "leaves the tag"
 # The fake's record of a create.
 CREATE = "create"
-# The fake's record of a replacement of the notes.
-EDIT_NOTES = "edit notes"
-# The fake's record of an upload of the macOS files.
-UPLOAD_MACOS = f"upload {', '.join(MACOS)}"
-# What an upload does on the fake: upload every file, or leave the first one half-uploaded and fail.
-UPLOADS, HALF_UPLOADS = "uploads", "half uploads"
 # The id the fake gives the first release it creates.
 FIRST_CREATED_ID = 101
 
@@ -96,8 +89,6 @@ class FakeGitHub:
     pending_reads: int = 0
     # What GitHub reports as the SHA-256 of created files (None: the uploaded ones).
     reported_digests: Mapping[str, str] | None = None
-    # What each upload does (`UPLOADS`, `HALF_UPLOADS` or `FAILS`).
-    uploads: list[str] = field(default_factory=list)
     request: ReleaseRequest = REQUEST
     calls: list[str] = field(default_factory=list)
     pauses: list[float] = field(default_factory=list)
@@ -141,25 +132,6 @@ class FakeGitHub:
             msg = f"upload failed ({effect})"
             raise GitHubError(msg)
 
-    def edit_notes(self, request: ReleaseRequest) -> None:
-        """Give the published release notes stating the request's files."""
-        self.calls.append(EDIT_NOTES)
-        self._replace_published(lambda release: replace(release, body=_notes(request.digests)))
-
-    def upload_files(self, request: ReleaseRequest, names: Sequence[str]) -> None:
-        """Do what the next planned upload does: each named file replaces any of the same name."""
-        self.calls.append(f"upload {', '.join(names)}")
-        effect = self.uploads.pop(0)
-        if effect == FAILS:
-            msg = "upload failed"
-            raise GitHubError(msg)
-        states = {names[0]: "open"} if effect == HALF_UPLOADS else dict.fromkeys(names, "uploaded")
-        added = tuple(Asset(name, state, f"sha256:{request.digests[name]}") for name, state in states.items())
-        self._replace_published(partial(_with_assets, added=added))
-        if effect == HALF_UPLOADS:
-            msg = "upload killed"
-            raise GitHubError(msg)
-
     def publish(self) -> list[str]:
         """Publish the release on this fake; return the problems."""
         return publish(self, self.request, pause=self.pauses.append, log=self.logged.append)
@@ -167,22 +139,6 @@ class FakeGitHub:
     def check(self) -> list[str]:
         """Run a dry run on this fake; return the problems."""
         return check_only(self, self.request, pause=self.pauses.append, log=self.logged.append)
-
-    def published_files(self) -> dict[str, str | None]:
-        """Return the published release's files and GitHub's SHA-256 of each."""
-        published = [release for release in self.stored if not release.draft]
-        assert len(published) == 1
-        return {asset.name: asset.digest for asset in published[0].assets}
-
-    def _replace_published(self, change: Callable[[Release], Release]) -> None:
-        self.stored = [release if release.draft else change(release) for release in self.stored]
-
-
-def _with_assets(release: Release, added: tuple[Asset, ...]) -> Release:
-    """Return the release with the added files, each replacing any of the same name."""
-    names = {asset.name for asset in added}
-    kept = tuple(asset for asset in release.assets if asset.name not in names)
-    return replace(release, assets=(*kept, *added))
 
 
 @dataclass(frozen=True)
@@ -225,11 +181,6 @@ def _unverifiable() -> Scenario:
     names = ", ".join(DIGESTS)
     problem = f"the last round for {TAG} failed: GitHub gives no SHA-256 of {names} yet, so it cannot be checked against the notes"
     return Scenario(github, (), PAUSES_S, (problem,))
-
-
-def _partial_release(uploads: list[str]) -> FakeGitHub:
-    """Return GitHub with the release published without the macOS files, and a run that has them."""
-    return FakeGitHub(stored=[_published()], tag=COMMIT, uploads=uploads, request=FULL)
 
 
 # The publication scenarios, by name (each builds a fresh fake).
@@ -293,32 +244,11 @@ SCENARIOS: Mapping[str, Callable[[], Scenario]] = MappingProxyType(
         "unfinished file": _unfinished,
         # A run whose macOS leg delivered nothing publishes the release without that platform.
         "release without a platform": lambda: Scenario(FakeGitHub(creates=[PUBLISHES], request=PARTIAL), (CREATE,)),
-        # A re-run of the failed leg (the other files the same) adds the platform, after notes that state it.
-        "re-run adds the platform": lambda: Scenario(_partial_release(uploads=[UPLOADS]), (EDIT_NOTES, UPLOAD_MACOS)),
-        # A failed upload costs a round: the notes (already this run's) and the upload are done again ...
-        "failed upload": lambda: Scenario(
-            _partial_release(uploads=[FAILS, UPLOADS]),
-            (EDIT_NOTES, UPLOAD_MACOS, EDIT_NOTES, UPLOAD_MACOS),
-            PAUSES_S[:2],
+        # A re-run whose macOS leg now finished leaves the published release unchanged (with a warning).
+        "re-run with the platform": lambda: Scenario(
+            FakeGitHub(stored=[_published()], tag=COMMIT, request=FULL), (), ()
         ),
-        # ... and a half-uploaded file is uploaded again with the one still missing.
-        "half-uploaded file": lambda: Scenario(
-            _partial_release(uploads=[HALF_UPLOADS, UPLOADS]),
-            (EDIT_NOTES, UPLOAD_MACOS, EDIT_NOTES, UPLOAD_MACOS),
-            PAUSES_S[:2],
-        ),
-        # Uploads that keep failing fail the job after the planned rounds.
-        "upload keeps failing": lambda: Scenario(
-            _partial_release(uploads=[FAILS for _ in range(CREATE_ROUNDS)]),
-            tuple(call for _ in range(CREATE_ROUNDS) for call in (EDIT_NOTES, UPLOAD_MACOS)),
-            PAUSES_S,
-            (f"the release {TAG} still lacks {', '.join(MACOS)} after {CREATE_ROUNDS} attempts",),
-        ),
-        # A full re-run built other bytes, which its notes would state: the release stays as it is.
-        "full re-run cannot add": lambda: Scenario(
-            FakeGitHub(stored=[_published(digests=OTHER_DIGESTS)], tag=COMMIT, request=FULL), (), ()
-        ),
-        # A re-run that lacks a platform the release has keeps the release as it is.
+        # A re-run that lacks a platform the release has leaves it unchanged too.
         "re-run without the platform": lambda: Scenario(
             FakeGitHub(stored=[_published(digests=FULL_DIGESTS)], tag=COMMIT, request=PARTIAL), (), ()
         ),
@@ -411,62 +341,27 @@ def test_a_dry_run_reports_a_corrupted_release() -> None:
     assert not github.pauses
 
 
-def test_an_added_platform_is_verified() -> None:
-    """After the re-run of the failed leg the release has every file, each SHA-256 as its notes state."""
-    github = _partial_release(uploads=[UPLOADS])
+def test_files_left_out_are_a_warning() -> None:
+    """A re-run that built files the published release lacks changes nothing and says so as a warning annotation."""
+    github = FakeGitHub(stored=[_published()], tag=COMMIT, request=FULL)
     assert not github.publish()
-    assert github.published_files() == {name: f"sha256:{digest}" for name, digest in FULL_DIGESTS.items()}
-    assert decide(github.stored, COMMIT, FULL) == Done(github.stored[0], ())
+    warning = f"::warning::This run built {', '.join(MACOS)}; the published release is left unchanged"
+    assert warning in github.logged
+    assert decide(github.stored, COMMIT, FULL) == Done(github.stored[0], (), MACOS)
 
 
-def test_a_full_re_run_warns_what_it_cannot_add() -> None:
-    """A release of another build keeps lacking the platform; the log says why, as a warning annotation."""
-    github = FakeGitHub(stored=[_published(digests=OTHER_DIGESTS)], tag=COMMIT, request=FULL)
-    assert not github.publish()
-    warnings = [line for line in github.logged if line.startswith("::warning::")]
-    assert len(warnings) == 1
-    assert ", ".join(MACOS) in warnings[0]
-
-
-def test_a_dry_run_says_what_it_would_add() -> None:
-    """The dry run of a re-run that has the missing platform names its files and changes nothing."""
-    github = _partial_release(uploads=[])
+def test_a_dry_run_names_the_files_left_out() -> None:
+    """The dry run of such a re-run says the same, changing nothing."""
+    github = FakeGitHub(stored=[_published()], tag=COMMIT, request=FULL)
     assert not github.check()
-    assert github.logged == [f"The release {TAG} would get this run's notes, then {', '.join(MACOS)}"]
+    left_out = f"This run built {', '.join(MACOS)}; the published release is left unchanged"
+    assert github.logged == [f"The release {TAG} is already published with the expected files. {left_out}"]
     assert not github.calls
 
 
-@pytest.mark.parametrize(
-    ("stored", "run", "problem"),
-    [
-        # Only part of a platform this run lacks: neither completed nor ignored.
-        (
-            _with_assets(_published(), (Asset(MACOS[0], "uploaded", f"sha256:{FULL_DIGESTS[MACOS[0]]}"),)),
-            PARTIAL,
-            f"the release {TAG} has {MACOS[0]} without the rest of its platform",
-        ),
-        # A required file is never optional.
-        (
-            _published(digests=MappingProxyType({SOURCE: DIGESTS[SOURCE]})),
-            FULL,
-            f"the release {TAG} lacks transcribe-ui-linux-x64-cli",
-        ),
-        # Only a file this run uploads again may be half-uploaded.
-        (
-            _with_assets(_published(), (Asset(MACOS[0], "open"),)),
-            PARTIAL,
-            f"the release {TAG} has {MACOS[0]} in the state open",
-        ),
-    ],
-)
-def test_partial_release_refusals(stored: Release, run: ReleaseRequest, problem: str) -> None:
-    """A release whose platforms are not whole, or that lacks a required file, is refused."""
-    decision = decide([stored], COMMIT, run)
+def test_a_required_file_is_never_optional() -> None:
+    """A release without a Windows or Linux file is refused, whichever macOS platforms it has."""
+    published = _published(digests=MappingProxyType({SOURCE: DIGESTS[SOURCE]}))
+    decision = decide([published], COMMIT, FULL)
     assert isinstance(decision, Refuse)
-    assert problem in decision.problems
-
-
-def test_a_partial_release_gets_the_missing_files() -> None:
-    """A published release of this run's build that lacks the optional platform gets its files."""
-    published = _published()
-    assert decide([published], COMMIT, FULL) == Extend(published, MACOS, ())
+    assert f"the release {TAG} lacks transcribe-ui-linux-x64-cli" in decision.problems

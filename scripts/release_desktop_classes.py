@@ -5,7 +5,7 @@ Shared by `scripts/release_desktop.py`, `release_desktop_decide.py` (the publica
 CLI). Standard library only.
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -72,9 +72,3 @@ class GitHub(Protocol):
 
     def create_release(self, request: ReleaseRequest) -> None:
         """Create and publish the release with its files."""
-
-    def edit_notes(self, request: ReleaseRequest) -> None:
-        """Replace the notes of the published release with the request's."""
-
-    def upload_files(self, request: ReleaseRequest, names: Sequence[str]) -> None:
-        """Upload the named files of the request to the published release, replacing any of the same name."""

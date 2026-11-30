@@ -10,15 +10,15 @@ Both commands release the checked-out commit: its stamped version and tag
 (`scripts/build_desktop.py stamp`). They check that DIR holds exactly the files of a release,
 `transcribe-ui-<os>-<arch>-<variant>[.exe]` and the macOS GUI's `.dmg` (the build legs'
 artifacts), each a non-empty file: both files of Windows and Linux, and both or neither of each
-macOS platform (a macOS build leg may not finish; architect, 2026-11-30: "macOS: partial
-release"); download the pinned FFmpeg source tarball from its first URL and check its SHA-256
+macOS platform (a macOS build leg may not finish or may fail; architect, 2026-11-30: "macOS:
+partial release"); download the pinned FFmpeg source tarball from its first URL and check its SHA-256
 (A25: it is published with the files, as the LGPL source of the bundled ffmpeg); and write the
 release notes (`release_desktop_notes.py`, naming the platforms the release lacks) to FILE
 (default `build/release/notes.md`). `publish` then publishes the release, titled
 `Transcribe-UI <version>`, with the files (nine when no platform is missing) and the notes,
 marked as the latest release, such that a re-run converges (`release_desktop_github.py`; a
-re-run that has a platform's files the release lacks adds them); with `--dry-run` it only reads
-GitHub and says what it would do.
+published release is never changed); with `--dry-run` it only reads GitHub and says what it
+would do.
 """
 
 import argparse
@@ -57,8 +57,8 @@ TITLE_PREFIX = "Transcribe-UI"
 PREPARE_ERRORS = (RuntimeError, OSError, subprocess.CalledProcessError, KeyError, TypeError, ValueError)
 # The order of the variants in the notes' table of files.
 NOTES_VARIANTS: tuple[Variant, ...] = ("gui", "cli")
-# The platforms a release may lack as a whole: their build legs may get no runner (architect,
-# 2026-11-30: "macOS: partial release"). Windows and Linux are in every release.
+# The platforms a release may lack as a whole: their build legs may get no runner or fail
+# (architect, 2026-11-30: "macOS: partial release"). Windows and Linux are in every release.
 OPTIONAL_PLATFORMS: tuple[Platform, ...] = tuple(target for target in PLATFORMS if system_of(target) == "macos")
 
 
@@ -233,7 +233,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     _log(f"{request.title}: {count} files checked, the notes are in {request.notes}")
     missing = missing_platforms(request)
     if missing:
-        _log(f"::warning::This release has no files for {'; '.join(missing)} (their builds did not finish)")
+        _log(f"::warning::This release has no files for {'; '.join(missing)} (their builds did not finish or failed)")
     if args.command == "check":
         return 0
     problems = run_on_github(args.repo, request, dry_run=args.dry_run, log=_log)

@@ -469,12 +469,11 @@ jobs:
   publish:
     # On main only (a push, or a dispatch on main): the release of the commit, tag
     # `desktop-<YYYYMMDD>-<HHMMSS>-<short sha>`, the checked files and the FFmpeg source tarball,
-    # marked as the latest release. A re-run converges: a published release with these files ends
-    # the job unchanged; one that lacks a macOS platform this run has gets its files when its
-    # other files are this run's (a re-run of the failed jobs reuses the other legs' files; after a
-    # full re-run, which builds other bytes, it stays as it is, with a warning); a draft left by a
-    # failed upload is deleted and the release created again; anything else fails without a
-    # change (a human looks). Every published file's SHA-256 on GitHub must equal the one its
+    # marked as the latest release. A re-run converges: a published release with the expected
+    # files ends the job unchanged (one that lacks a macOS platform this run has too, with a
+    # warning: a published release is never changed, and the next commit's release is complete);
+    # a draft left by a failed upload is deleted and the release created again; anything else
+    # fails without a change (a human looks). Every published file's SHA-256 on GitHub must equal the one its
     # notes state, whichever run published it. The only job with `contents: write`; the
     # `desktop-release` environment allows only main. `release-check` also runs after failed
     # build legs, so its success is checked here explicitly (the default condition would skip
