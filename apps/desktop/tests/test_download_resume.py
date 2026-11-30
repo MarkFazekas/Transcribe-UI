@@ -9,7 +9,7 @@ import os
 import shutil
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -42,7 +42,7 @@ from transcribe_contracts.layout import result_srt_key
 from transcribe_ui.api.classes import ProgressEvent
 from transcribe_ui.api.ports import CancelFlag
 from transcribe_ui.placement import download, writer
-from transcribe_ui.placement.constants import STALE_TEMP_S
+from transcribe_ui.placement.constants import STALE_TEMP_S, TEMP_GLOB, TEMP_NAME_LENGTH
 
 # The mirror strategy with empty results included: three files written, the failed job skipped.
 MIRROR = placement("mirror", include_empty=True)
@@ -114,6 +114,39 @@ class RefuseFilm:
         return written
 
 
+@dataclass
+class RecordStaged:
+    """Stands in for the temp file write: writes it and records the temp file's name."""
+
+    real: object
+    names: list[str] = field(default_factory=list)
+
+    def __call__(self, target: Path, body: bytes) -> Path:
+        """Write the temp file and record its name."""
+        assert callable(self.real)
+        staged = self.real(target, body)
+        assert isinstance(staged, Path)
+        self.names.append(staged.name)
+        return staged
+
+
+def _make_stale(path: Path, *, link: bool = False) -> None:
+    stale = time.time() - STALE_TEMP_S - 1
+    os.utime(path, (stale, stale), follow_symlinks=not link)
+
+
+def _stale_link(link: Path, to: Path) -> bool:
+    """Plant a link whose own time is stale; return False where the OS cannot."""
+    if os.utime not in os.supports_follow_symlinks:
+        return False
+    try:
+        link.symlink_to(to)
+    except OSError:
+        return False
+    _make_stale(link, link=True)
+    return True
+
+
 def _failures(document: dict[str, object]) -> list[tuple[object, ...]]:
     download = document["download"]
     assert isinstance(download, dict)
@@ -153,6 +186,34 @@ def test_kill_between_temp_file_and_replace(world: RunsWorld, monkeypatch: pytes
         os.utime(leftover, (stale, stale))
     assert _mirror(leg) == expected_outcomes(podcast="place")
     assert ((leg.root / FILM_TARGET).read_bytes(), temp_files(leg.root)) == (SUBTITLE, [])
+
+
+def test_cleanup_removes_only_stale_temp_files(world: RunsWorld, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Placing a file removes the folder's stale temp files; fresh, upper-case, other-length, folder and link ones stay."""
+    leg = world.leg
+    film = leg.root / FILM_TARGET
+    folder = film.parent
+    folder.mkdir(parents=True)
+    removed = [folder / "~1a2b3c.tmp", folder / "Film.en.srt.0a1b2c.tmp"]
+    kept = [folder / "~0a1b2c.tmp", folder / "~0D1E2F.tmp", folder / "~abc.tmp"]
+    for path in (*removed, *kept):
+        path.write_bytes(b"partial")
+    kept.append(folder / "~2b3c4d.tmp")
+    kept[-1].mkdir()
+    for path in (*removed, *kept[1:]):
+        _make_stale(path)
+    if _stale_link(folder / "~3c4d5e.tmp", film):
+        kept.append(folder / "~3c4d5e.tmp")
+    recorder = RecordStaged(getattr(writer, STAGED))
+    monkeypatch.setattr(writer, STAGED, recorder)
+    _mirror(leg)
+    left = {entry.name for entry in folder.iterdir()}
+    assert (left & {path.name for path in removed}, {path.name for path in kept} - left) == (set(), set())
+    assert film.read_bytes() == SUBTITLE
+    assert recorder.names
+    # Posix paths match case-sensitively, as the cleanup does.
+    assert all(PurePosixPath(name).full_match(TEMP_GLOB) for name in recorder.names)
+    assert {len(name) for name in recorder.names} == {TEMP_NAME_LENGTH}
 
 
 def test_kill_before_the_outcome_is_recorded(world: RunsWorld, monkeypatch: pytest.MonkeyPatch) -> None:

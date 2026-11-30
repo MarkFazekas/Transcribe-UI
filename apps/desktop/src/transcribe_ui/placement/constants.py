@@ -27,7 +27,7 @@ WINDOWS_MAX_PATH_LENGTH: Final = 259
 WINDOWS_MAX_FOLDER_LENGTH: Final = 247
 # Prefix of the temp file a subtitle is written to before it is moved into place (`~<token>.tmp`).
 TEMP_PREFIX: Final = "~"
-# Suffix of that temp file (`run_download`).
+# Suffix of that temp file.
 TEMP_SUFFIX: Final = ".tmp"
 # Lowercase hex characters of the random token that makes each temp file's name unique.
 TEMP_TOKEN_LENGTH: Final = 6
@@ -47,7 +47,7 @@ NEW_FILE_FLAGS: Final = os.O_WRONLY | os.O_CREAT | os.O_EXCL
 TEMP_FLAGS: Final = NEW_FILE_FLAGS | OPEN_BINARY | OPEN_NO_FOLLOW
 # Permissions of a new temp file before the umask, as for any new file.
 TEMP_MODE: Final = 0o666
-# Seconds after which a temp file of a target counts as left by a killed download and is removed.
+# Seconds after which a temp file in a target's folder counts as left by a killed download and is removed.
 STALE_TEMP_S: Final = 600
 # Most rounds of collision renaming; each round changes at least one name, so it ends earlier.
 MAX_COLLISION_ROUNDS: Final = 64

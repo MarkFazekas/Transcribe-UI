@@ -74,7 +74,10 @@ def test_windows_path_of_max_path_fits() -> None:
 
 
 def test_windows_temp_file_fits_any_writable_folder() -> None:
-    """The temp file's path fits MAX_PATH in any folder Windows can create; a folder over 247 is too long."""
+    """The temp file's path fits MAX_PATH in any folder Windows can create; a folder over 247 is too long.
+
+    `test_cleanup_removes_only_stale_temp_files` checks that the written temp names are TEMP_NAME_LENGTH long.
+    """
     assert WINDOWS_MAX_FOLDER_LENGTH + len(BACKSLASH) + TEMP_NAME_LENGTH <= WINDOWS_MAX_PATH_LENGTH
     names = TargetNames(windows_rules())
     folder = windows_path(f"D:/{'f' * (WINDOWS_MAX_FOLDER_LENGTH - len('D:/'))}")

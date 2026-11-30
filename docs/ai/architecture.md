@@ -2263,9 +2263,10 @@ database):
 - **Interruptions.** A cancel, a failure or a kill keeps the outcomes recorded so far. Sending the
   request again plans anew: files placed before are existing targets (skipped unless overwriting,
   so their jobs get their outcome then). A temp file a hard kill left behind is removed by the
-  next write into the same folder once it is 10 minutes old (`STALE_TEMP_S`; a younger one may be
-  another download's): names matching `~` + 6 lowercase hex + `.tmp` (case-sensitively, also on
-  Windows), and the target's `<name>.<token>.tmp` that earlier versions wrote.
+  next subtitle placement into that folder that writes a file, once it is 10 minutes old
+  (`STALE_TEMP_S`; a younger one may be another download's): regular files named `~` + 6
+  lowercase hex + `.tmp` (case-sensitively, also on Windows), and the target's
+  `<name>.<token>.tmp` that earlier versions wrote.
 - **Custom plan files.** `import_custom_plan` opens `plan_path` without waiting (`O_NONBLOCK`) and
   reads it only when it is a regular file (else `custom_plan_unreadable`, reason `not_a_file`: a
   FIFO would block under the batch lock), at most 32 MiB (reason `too_large`); a leading UTF-8
