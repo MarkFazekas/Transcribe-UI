@@ -25,6 +25,10 @@ Background for most items: `docs/ai/architecture.md` and `docs/ai/research/`.
     deadline covers all. Proposed default: yes.
   - (d) The owner pod does not cancel the other queued pods itself (the pod-scoped key's scope
     is unverified); the app's next refresh and the reaper do. Proposed default: yes.
+  - (e) The desktop cancels the other queued pods only once the claimant's engine is ready, so
+    a claimant failing on its GPU releases the run to another queued GPU, app open or not.
+    Proposed default: yes. The alternative: cancel at the first deploy (now and then one loser
+    start-up less, but one bad GPU fails the run while the app is open).
 - **A30 (deferred, not now; M9, S3 compatibility).** Names once storage is not only R2
   (`plans/s3-compat.md` §1 "Names").
   - Options: (a) only the texts change; (b) the texts and the public API (credential names in

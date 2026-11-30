@@ -671,14 +671,11 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
   have our own measurement too. As we try the GPUs, we can update the list. It should go on a
   page reachable from the README."
 
-*(architect, 2026-11-30, on learning that a pod create takes one GPU type)*
+*(architect, 2026-11-30)*
 
 - "Bakker igazad van, Azt hittem, hogy ki lehet jelölni, hogy több GPU közül deploy when
   available" = "Damn, you're right. I thought you could mark deploy-when-available over several
   GPUs."
-
-*(architect, 2026-11-30)*
-
 - "Nem tudunk olyan gép választó logikát csinálni, hogy mind a 6 kiválasztott deploy when
   available, hogyha az első körben nincs olyan amelyik el tudna indulni és valami atomic
   megoldással az első elinduló gép "befoglalja a feladatot"?" = "Can't we make a machine-choice

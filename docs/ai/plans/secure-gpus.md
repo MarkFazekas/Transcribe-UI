@@ -315,6 +315,10 @@ machine that starts claim the job atomically. Two pods may still deploy, but the
 itself before it does any work. With only the cheapest checked (the default), nothing changes:
 one queued create, as in A3.
 
+A run with more than one recorded queued pod, or with more than one live pod under its name, is
+called a *multi-queue run* below; every rule of this section that differs from today applies
+only to such a run.
+
 ### Rounds
 
 - **Round 1** is A3's immediate steps, unchanged: each checked candidate in the plan's order,
@@ -327,9 +331,9 @@ one queued create, as in A3.
   goes without `queue` applies to each.
 - A queued create tries to deploy first (`research/runpod.md` §2), so a round-2 create may
   answer `201`. That ends the sequence (`outcome` `pod`), and the launch at once cancels the
-  queued pods round 2 already made (cheaper GPUs that answered `202`), each verified as on the
-  cancel path below. A cancel that does not verify leaves them recorded on the run, and the
-  refresh finishes it.
+  queued pods round 2 already made (cheaper GPUs that answered `202`) with the loser cancel
+  below. A cancel that does not verify leaves them recorded on the run, and the refresh
+  finishes it.
 - Per create in round 2:
   - `202`: the queued-pod id and its GPU are recorded (`launch_attempts` and the run's queued
     pods, in one write), and round 2 goes on;
@@ -348,47 +352,96 @@ one queued create, as in A3.
 - The answer: `outcome` `queued` with every queued pod (id and GPU type, in the plan's order);
   `queued_pod_id` stays the first one's.
 
+### Only a claim-capable image
+
+- The template pins `WORKER_IMAGE`, the rolling tag `schema-<major>` (`runpod/constants.py`),
+  and `RunClaim` is a contracts minor, so that tag does not change, hosts may hold an older
+  image under it, and the template changes only through `setup_cloud`. A new desktop could then
+  queue seven pods whose image never claims: two workers.
+- So the worker's release workflow also pushes the tag `schema-<major>.<minor>` (the contracts
+  version it was built with), and A3b's desktop pins `WORKER_IMAGE` to the first minor with the
+  claim. The new tag string makes `cloud_setup_status` report the template `outdated` (its
+  image differs), and `launch_worker` refuses with `cloud_setup_outdated` until `setup_cloud`
+  has moved it: every pod of an A3b launch runs a claiming image, and no host can serve a stale
+  image under a tag it has never seen.
+- The fallback, should a pod still not claim: in a multi-queue run, a `status.json` without a
+  `claim.json` means a worker that does not claim. The desktop then treats the pod that
+  `status.json` names (its `pod_id`) as the claimant: it cancels the other queued pods (the
+  loser cancel below), stops the other live pods under the run's name, and logs "the worker
+  image does not claim runs". The conditional result writes (architecture §4) keep the first
+  result of each job if two such workers ran for a while.
+
 ### The claim (worker)
 
 - The object: `runs/<run_id>/claim.json`, a new contract `RunClaim` (`packages/contracts`, a
-  minor version): `pod_id` (`RUNPOD_POD_ID`), `gpu` (the NVML device name, read in the child
-  through A1's NVML reader, which opens no CUDA context; `unknown` without NVML) and
-  `claimed_at` (the worker's clock, UTC; information only).
-- When: the child's first R2 action, at the start of `run_worker`, before `start_status` (the
-  first `status.json`), the lease read, the backup restore, the first log upload and the engine
-  start (the model download and load). Every pod claims, also a round-1 pod and a run's single
-  queued pod: one code path, and with one pod the put simply succeeds.
-- How: the conditional put `write_new` (`pipeline/storage.py`, `If-None-Match: *`; R2 supports
-  it, and the desktop's `storage/r2.py` uses the same call):
-  - `True`: this pod owns the run; it logs "claimed run {run_id} on {gpu}" and goes on as today;
+  minor version): `pod_id` (non-empty, `[A-Za-z0-9]+`, Runpod's id shape), `gpu` (the NVML
+  device name, read in the child through A1's NVML reader, which opens no CUDA context;
+  `unknown` without NVML) and `claimed_at` (the worker's clock, UTC; information only).
+  `RUNPOD_POD_ID` missing or not of that shape: the claim path fails (logged, `EXIT_FAILED`,
+  nothing written), so two processes without an id can never both own a run.
+- The order at the start of `run_worker`, before `start_status` (the first `status.json`), the
+  backup restore, the first log upload and the engine start (the model download and load):
+  1. **The lease** (`runs/<run_id>/launch.json`, one `GET`). Missing: the run is over (its end
+     deleted the lease, §3.9 "Lease removal"); the pod logs "run {run_id} is over" to the
+     container log, writes nothing in R2 and exits `EXIT_CLAIM_LOST`. So a pod that starts after
+     the run was final leaves no orphan `claim.json`, `status.json` (which the activity check
+     would count, `runs/heartbeats.py`) or `worker.log`. Unreadable: today's `RunLeaseError`
+     path, after the claim.
+  2. **The claim**: the conditional put `write_new` (`pipeline/storage.py`, `If-None-Match: *`;
+     R2 supports it, and the desktop's `storage/r2.py` uses the same call).
+- The answers to the put:
+  - `True`: this pod owns the run; it logs "claimed run {run_id} on {gpu}" and goes on;
   - `False` (`412`): the worker reads the claim. When its `pod_id` is this pod's, the pod owns
     the run: botocore retried a put whose first answer was lost (the ambiguity `storage/r2.py`
     `write_new` documents), or Runpod restarted this pod's container (§5.2). Another pod's id
-    means the claim is lost;
+    means the claim is lost. A missing claim (released by a failed claimant, below, or deleted
+    by the run's collection) sends the worker back to step 1: the lease read tells the two
+    apart;
   - an unreadable claim (invalid, another major) counts as lost: a second worker is worse than
     a run that has to be started again;
   - an error that is not a `412` (a timeout, a `5xx` after botocore's retries, a dropped
     connection) is ambiguous: the worker reads the claim. Its own id means it owns the run,
-    another pod's id means the claim is lost, and a missing claim is put again (conditionally,
-    so a second put is safe). This repeats with backoff until `CLAIM_BUDGET_S` (300 s) after
-    the first attempt.
+    another pod's id means the claim is lost, and a missing claim goes back to step 1 (the put
+    is conditional, so a second one is safe).
+  - Steps 1 and 2 repeat with backoff until `CLAIM_BUDGET_S` (300 s) after the first attempt.
 - R2 unreachable for the whole budget: the child logs "could not claim run {run_id}: R2 is
-  unreachable", writes nothing and exits `EXIT_FAILED`; the entry ends the pod as for any failed
-  run (test mode keeps it until the deadline, as today). Such a pod fails today too: it cannot
-  read the lease. With the app closed, another queued pod of the run may still deploy and
-  claim; with the app open the others were cancelled at the first deploy (below), so the run
-  ends `failed` (`pod_gone`), as a failed worker does today.
+  unreachable", writes nothing more and exits `EXIT_FAILED`; the entry ends the pod as for any
+  failed run. If a put landed but every answer and read-back failed, `claim.json` names this
+  dead pod. Its release (below) needs R2 too, so it may fail as well: the other queued pods
+  then lose to a dead claimant and end themselves, and the run has no worker. With the app
+  open, the desktop sees the claimant gone while the claim still names it and ends the run
+  (below); with it closed, the run waits for the user. Accepted as rare: it needs R2 to fail
+  for minutes exactly during one pod's claim, and today's single pod fails in the same outage.
 - A lost claim: the child logs "run {run_id} is claimed by pod {pod_id} ({gpu}) since
   {claimed_at}; this pod ({gpu}) ends itself" to the container log only (Runpod's console). It
-  writes nothing in R2: no `status.json` (it would replace the owner's heartbeat), no
-  `worker.log` (the owner's key), no backup read. It exits with the new `EXIT_CLAIM_LOST` (2),
-  and the entry, on that code, terminates the pod at once through the existing path
+  writes nothing in R2 (no `status.json`, which would replace the owner's heartbeat; no
+  `worker.log`, the owner's key) and nothing in its backup folder. It exits with the new
+  `EXIT_CLAIM_LOST` (87, an otherwise unused code next to the existing 70, 124 and 143), and
+  the entry, on exactly that code, terminates the pod at once through the existing path
   (`entry/supervisor.py` `terminate_until_gone` with the pod-scoped key, `entry/pod_api.py`),
-  even with `KEEP_POD_ALIVE`: test mode keeps only the owner.
-- A pod of an older image does not claim. So the worker part is released first (the image
-  published by the usual workflow), and the desktop part, which sends more than one queued
-  create, comes after it.
-- Its cost: one conditional `PUT` (Class A) and at most a few reads per pod.
+  even with `KEEP_POD_ALIVE`: test mode keeps only the owner. Every other code keeps today's
+  behaviour, so an unrelated failure still keeps a test pod.
+- **Release on an early failure.** A claimant that fails before its engine is ready (models
+  loaded and the GPU self-test passed, §4) gives the run back, so another queued pod can take
+  it: an engine start failure, a self-test failure (the named risk of the PRO 4500), the
+  backup restore failing. In this order:
+  1. it finishes as today: the final `failed` `status.json` and its log;
+  2. it copies its log to `runs/<run_id>/released-<pod_id>.log`, since the next claimant
+     replaces `worker.log`;
+  3. last, it releases: it reads the claim and deletes it only when the claim still names this
+     pod. The claim is create-only, so no other pod can write it while it exists, and the read
+     and the delete cannot race another claimant: one can only claim after the delete. A
+     conditional delete (`If-Match` on the read's ETag) would add nothing and is not
+     guaranteed on R2. The release is the last R2 write, so the failed pod's status cannot
+     overwrite the next claimant's;
+  4. it exits `EXIT_FAILED` (the entry ends the pod as today; test mode keeps it).
+  A release that fails (R2) is logged; the case above (a dead claimant) then applies. After
+  the engine is ready the claim is kept: a later failure fails the run as today.
+- The worker's `RunStatus` gains `engine_ready` (default false; contracts minor), set when the
+  engine is ready, so the desktop can tell that the claimant is past its release window.
+- Every pod claims, also a round-1 pod and a run's single queued pod: one code path, and with
+  one pod the put simply succeeds.
+- Its cost: one lease `GET`, one conditional `PUT` (Class A) and at most a few reads per pod.
 
 ### The desktop
 
@@ -397,31 +450,62 @@ one queued create, as in A3.
     written with each `202` in the same write as its `launch_attempts` entry. The paths that
     follow, cancel and settle a queued pod (below) take the list instead of the single
     `queued_pod_id`, which stays the first one's for the run list.
-  - `claimed_pod_id`, `claimed_gpu` and `claimed_at` from the claim, all optional.
-- Following (`refresh_status` step 1, `runs/following.py`):
-  - A `queued` run follows each of its queued pods by today's rules for one. It stays `queued`
-    while any of them is `QUEUED`. A queued pod that ended without a pod (`CANCELLED`,
-    `EXPIRED`, `FAILED`, or gone by the settle rule) stops counting; the run ends
-    (`queue_ended`) only when every one has.
-  - The first deploy: a queued pod that reads `DEPLOYED` with a `podId`, or a pod listed under
-    the run's name, makes the run `running` and followed on that pod (today's rule). The run's
-    queued pods that still read `QUEUED` are cancelled right away, each verified as a queued
-    stop (`halting.cancel_waiting_queue`'s rule, per queued pod). It does not wait for the
-    claim, which comes 4–5 min after the deploy: every queued pod deploying meanwhile would be
-    a loser's start-up cost. A deployed pod that fails before its claim then fails the run, as
-    a single pod does today.
-  - Several pods already deployed (two deploys between two refreshes): none is terminated
-    before the claim decides; the run follows the first.
-  - The claim: while a `running` run recorded more than one queued pod, or sees more than one
-    live pod under its name, and has no `claimed_pod_id`, each refresh reads
-    `runs/<run_id>/claim.json` (one `GET`; missing: no claim yet; an R2 failure or an
-    unreadable claim: logged, read again at the next refresh). When it names a pod, the run
-    records it. If the run follows another pod, it switches to the claimant: it drops the old
-    pod's facts (A2's rule for a follow change), and `first_running_at` comes from the
-    claimant's reads, so the desktop deadline runs from the claimant's start. Every other live
-    pod under the run's name is then terminated, verified (`stopping.stop_named_pods`), as a
-    backup to its own termination.
-  - A run with a single queued pod (today's) reads no claim.
+  - `claimed_pod_id`, `claimed_gpu` and `claimed_at` from the claim, all optional, and
+    cleared when the claim is released.
+- **The claim comes first.** In `refresh_status` step 1, a multi-queue run reads
+  `runs/<run_id>/claim.json` (one `GET`) before any gone, end or deadline decision about it,
+  and while it is open the claim decides which pod is the run's:
+  - The claim names a pod listed under the run's name: the run follows that pod. If it
+    followed another, it switches: it drops the old pod's facts (A2's rule for a follow
+    change), and `first_running_at` comes from the claimant's reads. The other live pods
+    under the run's name are terminated, verified (`stopping.stop_named_pods`), as a backup to
+    their own termination.
+  - The claim names a pod not listed under the run's name (list lag after a deploy): the run
+    records the claim but follows only a pod listed under its name, so an id read from R2 is
+    never sent to `/pods/{id}` unchecked. It is not ended meanwhile, whatever its followed pod
+    shows. The claimant normally appears within `DEPLOY_SETTLE_S`; one that does not is
+    logged, the run's `stop_error` says so, and the run stays open until its name deadline,
+    when the deadline stop ends everything under its name.
+  - No claim yet: the run follows the first deployed pod (today's rule). If that pod is gone
+    while another of the run's queued pods still waits or another live pod carries its name,
+    the run is not ended: it follows that pod instead, or goes back to `queued`. It ends, as
+    today, only when nothing of it is left.
+  - The claim names the followed pod, and that pod is gone: the run ends as today (`end_run`),
+    after the loser cancel of every queued pod still waiting and the stop of every other live
+    pod under its name.
+  - The claim was released (missing again, `claimed_pod_id` recorded before): the claim is
+    cleared on the run; another pod under the name or a queued pod still waiting carries the
+    run on (followed, or the run goes back to `queued`); with neither, it ends as today with
+    the released pod's report.
+  - The claim cannot be read (an R2 failure or an unreadable claim): logged, and no gone or end
+    decision is made for that run in this refresh; the deadline stop still applies.
+  - The desktop deadline: until the claim is recorded, a multi-queue run uses the name deadline
+    alone (the rule for a pod never seen running), since `first_running_at` may be another
+    pod's. Once recorded, it runs from the claimant's `first_running_at`.
+  - Example (the laptop sleeps): A and B deploy, B claims, A loses and terminates. On wake the
+    run follows A, which reads `TERMINATED`; the claim read comes first, names B, and the run
+    switches to B instead of ending with `pod_gone`. So its lease stays, and no other computer
+    can start a second worker.
+- A run with a single queued pod (today's) reads no claim, and every rule stays as today.
+- `queued` runs: a multi-queue run in `queued` follows each queued pod by today's rules for
+  one. It stays `queued` while any of them is `QUEUED`; a queued pod that ended without a pod
+  (`CANCELLED`, `EXPIRED`, `FAILED`, or gone by the settle rule) stops counting; the run ends
+  (`queue_ended`) only when every one has.
+- **When the others are cancelled.** The desktop cancels the queued pods still waiting once the
+  claimant is past its release window: its `status.json` (`pod_id` the claimant's) shows
+  `engine_ready`, or is final `finished`. Not at the first deploy: a claimant that fails
+  before its engine is ready releases the run, and the waiting queued pods then carry it on to
+  another GPU, with the app open or closed alike. The price: a queued pod that deploys during
+  the claimant's start-up and engine start (about 5–7 min) is a loser (about $0.02 to $0.07,
+  below). Open point 5 is the alternative.
+- **The loser cancel** (`halting.cancel_losing_queue`, new; used here, after a round-2 `201`
+  and by the end path): it cancels each queued pod still waiting, each verified by today's
+  queued-stop reading (a read shows it ended, or it is gone by the settle rule). Unlike
+  `cancel_waiting_queue`, it never re-points the run (no `on_deployed`). A queued pod that
+  deployed between the read and the cancel leaves its pod to the claim: that pod is stopped
+  (verified, through `stop_named_pods`) only when a recorded claim names another pod, and
+  otherwise is left alone (it claims and wins, or loses and ends itself). So no deployed pod is
+  stopped before the claim decides.
 - The activity check (`check_activity`): unchanged. Every queued pod is named `transcribe-ui-*`
   and counts until it ends, so Start stays refused on every computer while any of them waits,
   and the refusal names the run.
@@ -429,26 +513,27 @@ one queued create, as in A3.
   lease older than the window stays live while any of them is in the lists. The window bounds
   the last create's send whatever the number of creates (§5), so 1580 s still holds.
 - Deadlines: one name deadline for all (the same `expiresAt`). A loser that deploys just before
-  `expiresAt` is still inside it and ends itself at its claim. The desktop deadline follows the
-  claimant (above).
+  `expiresAt` is still inside it and ends itself at its claim.
 - The reaper (`reaper.yml`): unchanged. It cancels each `QUEUED` queued pod and terminates each
   pod past the shared name deadline; the queues expire long before that.
 - Cancel (`cancel_worker`) and the deadline stop (`halting.stop_run`): every recorded queued pod
-  is cancelled, each verified by today's rules (a read shows it ended, the pod it names is
-  stopped, or it is gone by the settle rule), then the followed pod is stopped and every other
-  live pod under the run's name (`stop_named_pods`). Every one is tried when one fails;
-  unverified ones stay recorded and the answer is `stop_unverified`. So the invariant holds: a
-  run becomes final only while no queued pod of it can still deploy and no live pod carries
-  its name.
+  is cancelled (here deployed pods are stopped too: the run itself ends), each verified by
+  today's rules, then the followed pod is stopped and every other live pod under the run's name
+  (`stop_named_pods`). Every one is tried when one fails; unverified ones stay recorded and the
+  answer is `stop_unverified`. So the invariant holds: a run becomes final only while no queued
+  pod of it can still deploy and no live pod carries its name.
 - Resolving (`resolve_launching`, and the launch's lookup after an ambiguous create): every
   queued pod listed under the run's name is adopted, not only one; a pod under the name wins,
   as today.
-- `reconcile_cloud`: live losers are entries of the open run (`role` `current`); after the run's
-  end they are stragglers, as today.
-- Collection: `runs/lingering.py` already waits while any live pod or queued pod carries the
-  run's name, so `claim.json` is deleted with `runs/<run_id>/` only when none can start. A pod
-  that still started later would claim, find no lease (deleted at the run's end) and process
-  nothing: today's straggler.
+- `reconcile_cloud` (`runs/reconcile.py`, `runs/entries.py`): a live pod or queued pod under the
+  name of an open run is an entry of that run (`role` `current`), losers included; after the
+  run's end they are stragglers, as today.
+- Collection (`runs/lingering.py`): `straggler_listed` excludes the run's pod and queued pod
+  today; it also excludes every recorded queued pod (their end is verified by the end path),
+  and still waits for any other live pod or queued pod under the run's name. So `claim.json` is
+  deleted with `runs/<run_id>/` only when nothing of the run can start; a pod that still
+  started later finds no lease and writes nothing (above). Collection also keeps each
+  `released-<pod_id>.log` as `<log dir>/worker-<run_id>-<pod_id>.log`.
 - The Cloud page and the CLI: `RunProgress.queued_gpu_names`, the display names of the queued
   pods still waiting, in the plan's order. The run panel (A4) shows "Waiting for a machine:
   queued on 3 GPU types (RTX A4500, RTX A5000, RTX A4000)"; with one, today's text.
@@ -456,15 +541,17 @@ one queued create, as in A3.
   `launch step:` line with status `202` and its queued-pod id). Each loser pod the desktop
   stops or sees end logs a `loser pod:` line (pod id, GPU, its price, its time from creation to
   the end when known). The desktop's `pricing summary:` adds `queued_gpus` (the number of
-  queued creates), `losers` and `loser_cost_usd` (`unknown` when a loser was not seen, for
-  example while the app was closed); `pod_s` and `cost_usd` stay the claimant's.
+  queued creates), `losers`, `loser_cost_usd` (`unknown` when a loser was not seen, for example
+  while the app was closed) and `released` (claims given back); `pod_s` and `cost_usd` stay the
+  claimant's.
 
 ### The app closed
 
-- A queued pod that deploys while the app is closed starts, claims, gets `412` and ends itself.
-  It costs its price for the start-up until the claim: the image pull and container start (4
-  min 17 s in the A5000 run, `docs/gpus.md`), the child's start, the claim and the terminate
-  call; about 5 min. Billing is per second (`research/runpod.md` §12).
+- A queued pod that deploys while the app is closed starts, reads the lease, claims, gets `412`
+  and ends itself. It costs its price for the start-up until the claim: the image pull and
+  container start (4 min 17 s in the A5000 run, `docs/gpus.md`), the child's start, the lease
+  read, the claim and the terminate call; about 5 min. Billing is per second
+  (`research/runpod.md` §12).
 - Per loser at 5 min, with the prices of `docs/gpus.md` (2026-11-30):
   - RTX A4500 and RTX A4000 ($0.25/h): about $0.021;
   - RTX A5000 ($0.27/h): about $0.023;
@@ -474,10 +561,13 @@ one queued create, as in A3.
   - RTX 4090 ($0.89/h): about $0.074.
 - Each queued pod deploys at most once, so a run has at most one loser per checked GPU other
   than the owner's. The worst case, all seven checked and a $0.25/h GPU winning, is six losers
-  at $2.91/h together: about $0.24 per run. A slower start-up scales it (10 min doubles it).
+  at $2.91/h together: about $0.24 per run. A slower start-up scales it (10 min doubles it). A
+  released claim does not add a pod: the next claimant is one of the queued pods.
+- A claimant that fails before its engine is ready releases the run, and the next queued pod
+  to deploy claims it: the run moves to another GPU without the app.
 - A loser stuck before Python (an image pull failure, a crash loop) never reaches its claim.
-  The reaper ends it at the name deadline, as it ends a single pod today (§5.2 of the
-  architecture, layer 4); the risk is today's, once per queued pod.
+  The reaper ends it at the name deadline, as it ends a single pod today (architecture §5.2,
+  layer 4); the risk is today's, once per queued pod.
 - Queued pods still `QUEUED` after the owner finished keep waiting until `expiresAt` and block
   Start meanwhile; each may still deploy and cost a loser's start-up. The app's next refresh
   cancels them (the run is still open by the invariant). Open point 4 is the alternative.
@@ -517,6 +607,10 @@ one queued create, as in A3.
    not in A3b. Whether the pod-scoped key may read and cancel queued pods is unverified
    (`research/runpod.md` "Items to test" 1 covers only its own pod), the reaper and the app's
    next refresh cover them, and their cost is bounded above.
+5. **When the desktop cancels the other queued pods.** Default: once the claimant's engine is
+   ready (above), so a claimant failing on its GPU hands the run to another, app open or not.
+   The alternative: at the first deploy, which saves a loser start-up now and then but lets one
+   bad GPU fail the run while the app is open.
 
 ### Risks of A3b
 
@@ -525,9 +619,10 @@ one queued create, as in A3.
   (`research/runpod.md` §3, "Items to test" 11). If it refuses, a later deploy fails (its queued
   pod `FAILED` or its pod `ERROR`), which does not harm the owner.
 - **The account's queue limit** is not documented; a `409` keeps what was queued (above).
-- **An older worker image** would not claim: hence the release order above.
-- **A deployed pod that fails before its claim** fails the run with the app open (the others
-  were cancelled at the first deploy). That is today's single-pod risk.
+- **An image that does not claim**: excluded by the pinned tag; the `status.json` fallback
+  covers the rest (above).
+- **A dead claimant** (a claim that landed while R2 failed, and could not be released): the run
+  has no worker and ends; the user starts again (above).
 
 ## 6. Time, cost and limits
 
@@ -1047,69 +1142,121 @@ its estimate (A5).
   - After A2. **High effort** (launch failure handling, CLAUDE.md "Effort"). Size: M.
 - **A3b Queue on every checked GPU, first start claims the run** (worker, desktop backend and
   CLI; §5a)
-  - Two PRs, the worker's first: its image must be published before a desktop sends more than
-    one queued create (an older image does not claim).
+  - Two PRs, the worker's first: its image, under the new `schema-<major>.<minor>` tag, must be
+    published before the desktop that pins that tag (§5a "Only a claim-capable image").
   - Worker:
-    - `RunClaim` in `packages/contracts` (a minor version) and its key
-      `runs/<run_id>/claim.json` in the contracts' layout;
-    - a new `pipeline/claim.py`: the conditional put, the read-back on `412` and on an
-      ambiguous error, the retry until `CLAIM_BUDGET_S`, an unreadable claim counted as lost;
-    - `run_worker` claims before `start_status`; a lost claim writes nothing in R2 and returns
-      `EXIT_CLAIM_LOST`;
-    - the entry (`entry/supervisor.py`) terminates the pod at once on `EXIT_CLAIM_LOST`, also
-      with `KEEP_POD_ALIVE`;
-    - constants `CLAIM_BUDGET_S` and `EXIT_CLAIM_LOST` (`pipeline/constants.py`; the entry's
-      copy of the exit code in `entry/constants.py`, as the entry imports no app module).
+    - `RunClaim` in `packages/contracts` (a minor version; `pod_id` non-empty `[A-Za-z0-9]+`)
+      and its key `runs/<run_id>/claim.json` in the contracts' layout; `RunStatus.engine_ready`
+      (default false);
+    - a new `pipeline/claim.py`: the lease read first (missing: the run is over, nothing
+      written), the conditional put, the read-back on `412` and on an ambiguous error, a
+      missing claim back to the lease read, the retry until `CLAIM_BUDGET_S`, an unreadable
+      claim counted as lost, a missing or malformed `RUNPOD_POD_ID` failing the claim; the
+      release (read, then delete only the own claim) as the last R2 write of a failure before
+      the engine is ready, after the final status and the `released-<pod_id>.log` copy;
+    - `run_worker` claims before `start_status`; a lost claim or an ended run writes nothing in
+      R2 or the backup folder and returns `EXIT_CLAIM_LOST`; `engine_ready` is set in the
+      status once the engine is ready;
+    - the entry (`entry/supervisor.py`) terminates the pod at once on exactly
+      `EXIT_CLAIM_LOST`, also with `KEEP_POD_ALIVE`;
+    - constants `CLAIM_BUDGET_S` and `EXIT_CLAIM_LOST` (87) (`pipeline/constants.py`; the
+      entry's copy of the exit code in `entry/constants.py`, as the entry imports no app
+      module);
+    - the release workflow also pushes `schema-<major>.<minor>`.
   - Desktop:
-    - `creating.py`, `starting.py`: round 2 and its outcome rules; the launch's cancel of round
+    - `runpod/constants.py`: `WORKER_IMAGE` pins `schema-<major>.<minor>` (the template then
+      reads `outdated` until `setup_cloud`);
+    - `creating.py`, `starting.py`: round 2 and its outcome rules; the loser cancel of round
       2's queued pods after a `201`;
     - the payload: `queued_pods`, `claimed_pod_id`, `claimed_gpu`, `claimed_at`, optional;
     - `settling.py`, the launch lookup: adopt every queued pod under the run's name;
-    - `following.py`, `refreshing.py`: the run follows several queued pods, the first deploy
-      cancels the ones still `QUEUED`, the claim read and the switch to the claimant, the
-      other live pods under the name stopped;
-    - `halting.py`, `stopping.py`, `cancel.py`, `straggler_stops.py`: every recorded queued pod
-      cancelled and verified;
+    - `following.py`, `refreshing.py`, `ending.py`: the claim read before any gone, end or
+      deadline decision of a multi-queue run; following only a claimant listed under the run's
+      name; the switch to the claimant; a released claim carried on by another pod or queued
+      pod; the name deadline alone until the claim is recorded; the `status.json` fallback for
+      a worker that does not claim; the loser cancel once the claimant's `engine_ready`;
+    - `halting.py`: the new `cancel_losing_queue` (never re-points the run, stops a deployed
+      pod only when a recorded claim names another); `stopping.py`, `cancel.py`,
+      `straggler_stops.py`: every recorded queued pod cancelled and verified on the run's end;
+    - `reconcile.py`, `entries.py`: losers of an open run are its entries (`current`);
+    - `lingering.py`: `straggler_listed` also excludes every recorded queued pod;
+    - `collect.py`, `worker_logs.py`: each `released-<pod_id>.log` kept as
+      `worker-<run_id>-<pod_id>.log`;
     - `progress.py`: `RunProgress.queued_gpu_names`;
     - `estimate.py`: the losers' bound in the overall range's high end (`LOSER_STARTUP_S`);
     - `pricing.py`, `pricing_summary.py`: the `launch step:` lines of round 2, the `loser pod:`
-      lines and the summary's `queued_gpus`, `losers`, `loser_cost_usd`;
+      lines and the summary's `queued_gpus`, `losers`, `loser_cost_usd`, `released`;
     - the confirmation `launch_gpu_cost`'s changed sentence and the CLI catalog text, in
       English and Hungarian.
   - Docs:
     - architecture §3.7: "Pod name" and "Single worker at a time" (one run, possibly several
-      queued pods, one worker by the claim), "Launch" step 5, "Resolving a `launching` run",
-      "Cancel", "Monitoring" step 1, "Pricing log";
-    - architecture §4 (the R2 layout: `claim.json`), §5.2 (`EXIT_CLAIM_LOST` ends the pod also
-      in test mode), §5.3 (the claim before Discover);
+      queued pods, one worker by the claim), the cloud setup (the pinned tag), "Launch" step 5,
+      "Resolving a `launching` run", "Cancel", "Reconcile and stragglers", "Monitoring" steps
+      1, 2 and 4, "Pricing log";
+    - architecture §4 (the R2 layout: `claim.json`, `released-<pod_id>.log`), §5.1 (the
+      `schema-<major>.<minor>` tag), §5.2 (`EXIT_CLAIM_LOST` ends the pod also in test mode),
+      §5.3 (the lease read and the claim before Discover, the release, `engine_ready`);
     - `docs/cli.md` (`queued_pods`, `queued_gpu_names`);
     - `research/runpod.md` "Items to test" 11, once checked.
   - Tests:
-    - worker (fake store and fake pod API): a claim put succeeds and the run goes on; a `412`
-      with another pod's claim exits `EXIT_CLAIM_LOST` with nothing written in R2 and the
-      entry terminates the pod, also with `KEEP_POD_ALIVE`; a `412` with this pod's claim goes
-      on (a botocore retry, a restarted container); an ambiguous error then this pod's claim
-      goes on; an ambiguous error then no claim puts again; R2 unreachable until
-      `CLAIM_BUDGET_S` exits `EXIT_FAILED` with nothing written; an unreadable claim is lost;
+    - worker (fake store and fake pod API):
+      - a claim put succeeds and the run goes on;
+      - a `412` with another pod's claim exits `EXIT_CLAIM_LOST`, with nothing written to R2
+        or the backup folder, and the entry terminates the pod, also with `KEEP_POD_ALIVE`;
+        another failure code with `KEEP_POD_ALIVE` still keeps the pod;
+      - a `412` with this pod's claim goes on (a botocore retry, a restarted container);
+      - an ambiguous error then this pod's claim goes on; then no claim goes back to the lease
+        read and puts again;
+      - a `412` then a missing claim with the lease gone writes nothing and exits
+        `EXIT_CLAIM_LOST`; with the lease there, it claims;
+      - a missing lease at the start writes nothing and exits `EXIT_CLAIM_LOST`;
+      - R2 unreachable until `CLAIM_BUDGET_S` exits `EXIT_FAILED` with nothing written;
+      - an unreadable claim is lost; a missing or malformed `RUNPOD_POD_ID` fails the claim;
+      - an engine start or self-test failure after the claim writes the final status and the
+        released log, then deletes the claim (only its own), in that order; a failure after
+        `engine_ready` keeps the claim; `engine_ready` is in the status;
+    - one test with the real `S3ObjectStore` over the existing S3 double (moto) and two
+      claimants of one run: one owns it, the other gets `412` through `IfNoneMatch` and loses;
+    - `RunClaim` contract tests: the schema snapshot, an invalid claim and another major are
+      unreadable, `pod_id` rejects empty and non-alphanumeric ids;
     - desktop launch (fake Runpod transport): all seven checked, round 1 all `400` → seven
       queued creates in the plan's order, `outcome` `queued` with seven queued pods; a `201` on
       round 2's third create after two `202`s → those two cancelled and verified; a `409` after
       two `202`s → `queued` on two; a `409` on the first queued create → A3's mapping; the
       budget cutting round 2 after one `202`; an ambiguous create in round 2 adopts every queued
-      pod under the name; only the cheapest checked sends today's single queued body;
-    - desktop refresh and stops: a queued run stays `queued` while one of several is `QUEUED`
-      and ends `queue_ended` only when all ended; the first `DEPLOYED` makes the run `running`
-      and cancels the others still `QUEUED`; two deployed pods, the claim naming the second:
-      the run switches to it (facts dropped, `first_running_at` the claimant's) and the first
-      is terminated, verified; a missing or unreadable claim is read again at the next
-      refresh; a single-queued-pod run reads no claim; `cancel_worker` and the deadline stop
-      cancel every queued pod and leave the run open while one is unverified; the activity
-      check refuses Start while any queued pod waits; collection waits while a loser is live;
-      `queued_gpu_names`; the overall range's high end with the losers' bound; the pricing
-      summary's loser fields; a stored payload without the new fields loads.
+      pod under the name; only the cheapest checked sends today's single queued body; a
+      template on the rolling tag reads `outdated` and the launch is refused;
+    - desktop refresh, the claim order:
+      - gone before the claim: the followed pod `TERMINATED`, another queued pod waiting, no
+        claim yet → the run is not ended and follows or waits for the other;
+      - sleep and wake: A and B deployed, A `TERMINATED`, the claim names B → the run switches
+        to B (facts dropped, `first_running_at` B's), is not ended, and its lease stays;
+      - a claim naming a pod not yet listed → the run is not ended and does not send its id to
+        `/pods/{id}`; once listed, it switches; never listed → `stop_error`, open until the
+        name deadline;
+      - a claim that cannot be read → no end decision in that refresh;
+      - a released claim with a queued pod still waiting → back to `queued`; with nothing left
+        → ended with the released pod's report;
+      - the claim naming the gone followed pod → ended, after the queued pods are cancelled;
+      - until the claim is recorded, the deadline is the name deadline;
+    - desktop refresh and stops, the rest: a queued run stays `queued` while one of several is
+      `QUEUED` and ends `queue_ended` only when all ended; the loser cancel waits for the
+      claimant's `engine_ready` (or a final `finished`), then cancels the waiting queued pods;
+      a queued pod that deploys during the loser cancel neither re-points the run nor is
+      stopped before a claim names another pod; a `status.json` without `claim.json` in a
+      multi-queue run cancels the others; a single-queued-pod run reads no claim;
+      `cancel_worker` and the deadline stop cancel every queued pod and leave the run open while
+      one is unverified; the activity check refuses Start while any queued pod waits;
+      `reconcile_cloud` lists losers as `current` entries of the open run;
+    - collection: `straggler_listed` ignores the recorded queued pods and still waits for
+      another live pod under the name; `collect_run_objects` deletes `claim.json`; a
+      `released-<pod_id>.log` is kept; the heartbeat (`runs/heartbeats.py`) and lease listings
+      ignore `claim.json`;
+    - the rest: `queued_gpu_names`; the overall range's high end with the losers' bound; the
+      pricing summary's loser fields; a stored payload without the new fields loads.
     The parity goldens and the schema snapshots are updated.
   - After A3. **High effort** (desktop and worker concurrency and failure handling, CLAUDE.md
-    "Effort"). Size: L (worker S, desktop M to L).
+    "Effort"). Size: L (worker M, desktop L).
 - **A4 GUI** (after A3b)
   - Scope:
     - the start dialog's "GPUs" section (§7): the rows in the response's order, the
@@ -1148,8 +1295,8 @@ its estimate (A5).
 
 Order: A1 and A2 in parallel first (they share no file; the pricing log is useful before any
 new GPU is tried); A3 after A2 (the pod parser and payload); A3b after A3 (its worker PR
-first); A4 after A3b; A5 after each GPU's first run. So: A3 (in progress, unchanged) → A3b →
-A4 → A5. Parallel machines (A29) come after this GPU chooser (requirements "Runpod control",
+first); A4 after A3b; A5 after each GPU's first run. So: A3 → A3b → A4 →
+A5. Parallel machines (A29) come after this GPU chooser (requirements "Runpod control",
 A29, 2026-11-30). `docs/human/requirements.md` "Deployed app (worker)" ("Pod: RTX A5000") is the
 earlier human input; the A35 answer in "Cloud GPU types and Community Cloud" supersedes it.
 
