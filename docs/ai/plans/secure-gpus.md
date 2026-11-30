@@ -463,7 +463,8 @@ and two actors.
   fails on its GPU before it is settled: an engine start failure (a model load included) or a
   GPU self-test failure (the named risk of the PRO 4500). Every other run fails as today, with
   its final `failed` `status.json` and error text, since no queued pod could take over; so a
-  single pod, and every A3 desktop that a claiming image reaches, see no change. Before step 1
+  single pod, and every A3 desktop that a claiming image reaches, see no change except the
+  added diagnostic (below). Before step 1
   it stops the heartbeat thread and waits for its upload in flight; if that does not end
   within `THREAD_STOP_TIMEOUT_S`, it skips the release (a late heartbeat could otherwise
   recreate `status.json` after step 2), and the desktop's release below applies. The release
@@ -596,10 +597,13 @@ and two actors.
 - Collection (`runs/collect.py`, `runs/lingering.py`): `straggler_listed` also excludes every
   recorded queued pod (their end is verified by the end path) and still waits for any other
   live pod or queued pod under the name. It deletes `claim.json` last (after the listing's
-  other objects), so a pod that started meanwhile finds no lease and writes nothing. It keeps
-  each `released-<pod_id>.log` as `<log dir>/worker-<run_id>-<pod_id>.log` and each
-  `released-<pod_id>.json` in the payload's `released` list; a `<pod_id>` not matching
-  `[A-Za-z0-9]+` is skipped (logged), so no key becomes an arbitrary file name.
+  other objects), so a pod that started meanwhile finds no lease and writes nothing. The
+  `released-` listing and its records run before that delete loop (`collect.py`). The released
+  logs keep `worker_logs.py`'s numbering: the run's `worker.log` first (`worker-<run_id>.log`,
+  the one the **Worker log** button opens), then each `released-<pod_id>.log` in claim order
+  through `keep_log` (`worker-<run_id>-<n>.log` from 2, with its same-bytes rule); no pod id
+  goes into a log's name. A run that ended with no `worker.log` (nothing took over) keeps its
+  last released log as `worker-<run_id>.log`.
 - The Cloud page and the CLI: `RunProgress.queued_gpu_names`, the display names of the queued
   pods still waiting, in the plan's order. The run panel (A4) shows "Waiting for a machine:
   queued on 3 GPU types (RTX A4500, RTX A5000, RTX A4000)"; with one, today's text.
@@ -613,66 +617,85 @@ and two actors.
 
 ### The released GPUs and the GPU report
 
-The architect (A39 (e) and its addendum, requirements "Cloud GPU types and Community Cloud"):
-"we should know about the one whose self-test failed", and, since a faulty GPU should never
-happen with Runpod's image and a compatible CUDA, a failure that happens anyway should leave a
-record that can go back to development through feedback from the interface. Every pod that
-released the run is recorded and shown on the surfaces that exist, with one line per release,
-and a GPU failure leaves a durable diagnostic report.
+Every pod that released the run is recorded and shown with one line (A39 (e)), and a GPU
+failure leaves a durable diagnostic report that the user can send as feedback (Q49).
 
-- **Recorded**: the payload's `released` list, one entry per `released-<pod_id>.json`: the pod
-  id, the GPU type id (from the recorded queued pod whose `podId` is that pod, else the pod's
-  recorded `gpu_type_id`, else none), the claim's GPU name (NVML), `reason`, the error text
-  and `claimed_at`, in claim order. The desktop lists `runs/<run_id>/released-` (one `LIST`)
-  whenever it records a new claim or a release (its own, or a claim found missing), and once
-  more at collection, so a release that happened while the app was closed is recorded too.
+- **Recorded** (the payload is the single source of truth): the `released` list, one entry per
+  `released-<pod_id>.json`, in claim order: the pod id, the GPU type id, the claim's GPU name
+  (NVML), `reason`, the error text, `claimed_at`, and the release status's `diagnostic`. The
+  desktop lists `runs/<run_id>/released-` (one `LIST`) whenever it records a new claim or a
+  release (its own, or a claim found missing), and once more at collection, so a release that
+  happened while the app was closed is recorded too.
+  - The GPU type id: from the run's `queued_pods` entry whose deployed pod is that pod (the
+    desktop records a queued pod's `podId` on its entry when a read shows it), else from the
+    `launch_attempts` entry whose `201` returned that pod; the per-pod fields cannot serve, as
+    the switch to a claimant clears them. Its display name is the catalog's (the candidate's
+    name); without a type id, the claim's NVML name; without that, "an unknown GPU". Both
+    halves of a hand-off line use these names.
 - **Worker log**: the releasing pod logs the failure as today (A1's self-test line, or the
   engine's error) and then "released run {run_id} on {gpu}: {reason}". The next claimant lists
   the `released-` reports after its claim and logs one line per release ("run {run_id} was
-  released by pod {pod_id} on {gpu}: {reason}: {error}"), so its `worker.log` tells the whole
-  story.
-- **The Cloud page and the CLI**: `RunProgress.handoffs` (and the same field on the run list's
-  item), one per release in claim order: the GPU's display name, the reason and the GPU that
-  took over (the next claimant's, or none). The run panel and the run's details (A4) show one
-  line each, for example "RTX PRO 4500 failed its GPU self-test; the run moved to RTX A5000.";
-  for `engine_start` "... could not start the transcription engine; ...", for `died` "The
-  machine on ... stopped before it was ready; ...". When no other GPU took over, the line ends
-  "no other GPU took over", and the run ends `failed` with that error, as a failed run shows it
-  today. English and Hungarian texts.
-- **The diagnostic block** (`GpuDiagnostic`, contracts, the same minor): the worker fills it
-  on an engine start or GPU self-test failure, in a handoff run and in a single-pod run alike,
-  from what it already logs (A1's `GpuFacts` and runtime versions, the self-test, the pricing
-  log's facts). Each field is `None` when unknown:
+  released by pod {pod_id} on {gpu}: {reason}"), so its `worker.log` tells the whole story.
+- **The Cloud page and the CLI**: `RunProgress.handoffs`, one per release in claim order, with
+  the GPU's display name, the reason and a state. `RunProgress` only: the run history's rows
+  are built from `RunProgress` too (`gui/cloud/display.py`), so the run list needs no field of
+  its own. The run panel and the run history (A4) show one line each, by state:
+  - **moved**: "RTX PRO 4500 failed its GPU self-test; the run moved to RTX A5000.";
+  - **waiting** (queued pods of the run still wait): "RTX PRO 4500 failed its GPU self-test;
+    waiting for another GPU.";
+  - **ended** (the run is final and nothing took over): "RTX PRO 4500 failed its GPU
+    self-test; no other GPU took over." The run then ends `failed` with that error, as a
+    failed run shows it today.
+  "No other GPU took over" shows only for a final run, never while a queued pod waits. For
+  `engine_start` the first half reads "RTX PRO 4500 could not start the transcription engine",
+  for `died` "The machine on RTX PRO 4500 stopped before it was ready". English and Hungarian
+  texts.
+- **The diagnostic** (`RunStatus.diagnostic`, a new optional field of the same contracts
+  minor; the only place it lives in the contracts: a release carries it inside
+  `RunRelease.status`, a single-pod run in its final status). A validator allows it only when
+  `state` is `failed`, as the `error` rule does (`transcribe_contracts/classes.py`). The worker
+  fills it on a model load or GPU self-test failure, in a handoff run and a single-pod run
+  alike. It is an allow-list of these fields, each `None` when unknown, and nothing else (never
+  `os.environ`, never request or response data):
   - the pod id and the time;
   - the GPU name (NVML) and its compute capability;
   - the driver and the CUDA version it supports;
   - the torch, CUDA build, cuDNN and CTranslate2 versions (`GpuFacts.runtime`, when the engine
-    got that far);
-  - the image tag and build revision, baked into the image as environment variables at build
-    time (the digest is not visible inside the pod and stays `None`);
+    got that far), the contracts schema version and the base image's `CUDA_VERSION` (already
+    logged, `LOGGED_ENVIRONMENT`); no image tag or digest, which the worker does not know;
   - `stage`: `model_load`, `self_test_decode` or `self_test_torch` (the self-test's two
     steps, §4);
   - the error and a traceback summary (exception types and the last frames' file, line and
-    function, at most `DIAGNOSTIC_FRAMES_MAX` frames, no locals or arguments).
-  The desktop adds the GPU type id (from the recorded queued pod or the pod's facts). It
-  travels in `RunRelease.diagnostic` (handoff run) or in the final `RunStatus.diagnostic`, a
-  new optional field (single-pod run, kept in the payload's `final_status` as today).
-- **Kept locally**: the desktop records the block in the run's payload with its release (or
-  the final status), so it survives collection, which deletes the `released-` objects. When it
-  records one, it also writes the report as `<log dir>/gpu-report-<run_id>-<pod_id>.txt` (a
-  plain text rendering, written whole and never over another, as the worker logs are), and one
-  `gpu failure:` line to the app log with the GPU, the stage and the error.
-- **The interface**: the existing pattern is the run history's **Worker log** row button, which
-  opens the kept worker log with the system's viewer (architecture §3.1). The smallest addition
-  reuses it: a **GPU report** row button on a run with a kept report opens that file the same
-  way, and the viewer lets the user copy or save it to send as feedback; the run panel's
-  release line refers to it ("... see GPU report"). The CLI's run list item and
-  `RunProgress` give the paths (`gpu_reports`, like `worker_log`). The button's name and place
-  are product question Q49 (with this as its proposed default).
+    function, at most `DIAGNOSTIC_FRAMES_MAX` (10) frames, no locals or arguments).
+  A desktop-built release (`died`) has no diagnostic.
+- **Secrets**: the error and the frames pass a small sanitizer, `pipeline/diagnostic.py`
+  `sanitized`, also used for the failed status's `error` on this path (today's
+  `describe_error` text, "Type: message"): it bounds the text to `DIAGNOSTIC_TEXT_MAX` (2000)
+  characters, drops URL query strings, replaces `Authorization`/`Bearer` values and
+  `key=`/`secret=`/`token=`-like values with `[redacted]`, and replaces every occurrence of the
+  worker's secret values (the `R2_*` credentials and `RUNPOD_API_KEY`, which the config holds)
+  with `[redacted]`.
+- **The report file**: a rendering of the payload, written in collection (`collect._collect`,
+  so an `OSError` is retried at the next refresh by `_collected`'s handling), not when a
+  release is recorded. For each diagnostic in `released` and in `final_status`, the desktop
+  writes `<log dir>/gpu-report-<run_id>-<pod_id>.txt` when it is missing:
+  - only when `<pod_id>` matches `[A-Za-z0-9]+`, whatever its source (`RunStatus.pod_id` is
+    only non-empty text); otherwise no file, and the skip is logged;
+  - rendered deterministically from the payload (no "now"), with control and bidi characters
+    stripped from every worker-supplied text first (`runs/gpu_reports.py`);
+  - written atomically through a temp file and published never over another file, by the
+    helper `worker_logs.py` already uses, moved into a shared function there (`publish_once`)
+    rather than copied;
+  - its path recorded in the payload's `gpu_reports`, given as `RunProgress.gpu_reports`.
+  The app log gets one pointer line per report, "gpu report: {gpu} {reason}: {path}", never
+  its content. The button appears once the run is collected, as the Worker log button does.
+- **The interface** (Q49): a **GPU report** button in the run
+  history's row, next to **Worker log**, shown only when the run has a kept report; it opens
+  the file with the system's viewer, as Worker log does, where the user can copy or save it.
+  With several reports, it opens the first and the others sit next to it in the log folder.
 - **A5**: a release is an expected-rare incident and a diagnostic record for development, not
   a tuning signal: it is not fed into A5's pace data, and no per-GPU failure count is kept.
-  A5's manual update of `docs/gpus.md` may note a GPU whose self-test failed, as it notes a
-  measured pace.
+  A5's manual update of `docs/gpus.md` may note a GPU whose self-test failed.
 
 ### The app closed
 
@@ -719,14 +742,6 @@ and a GPU failure leaves a durable diagnostic report.
 - The overall cost range (§6): its high end is already the largest of the checked GPUs' highs.
   With more than one GPU checked, A3b adds the losers' bound to it: the sum of the checked GPUs'
   prices except the lowest, × `LOSER_STARTUP_S` (5 min). The low end is unchanged (no loser).
-
-### A39
-
-The rules above follow the architect's answers to A39 (requirements "Cloud GPU types and
-Community Cloud"): round 1 stays, every checked GPU is queued (no cap besides the checked set),
-every queued create uses the launch's one `expiresAt`, the owner pod cancels the run's other
-queued pods, and the rest is cancelled after the claimant's GPU self-test, with the released
-GPUs recorded and shown.
 
 ### Risks of A3b
 
@@ -1285,14 +1300,16 @@ its estimate (A5).
       `TRANSCRIBE_HANDOFF=true`, within `COMPETITOR_CANCEL_BUDGET_S`; the Runpod calls through
       the imported `entry/pod_api.ApiSession`; the `worker.log` line per attempt and the
       summary line; a refusal logged once;
-    - `RunRelease` in `packages/contracts` (`claim`, `reason`, `status`, `diagnostic`) and
-      `GpuDiagnostic` (§5a "The released GPUs and the GPU report"), with
-      `RunStatus.diagnostic` optional; the release writes it; the claimant lists the
+    - `RunRelease` in `packages/contracts` (`claim`, `reason`, `status`) and the optional
+      `RunStatus.diagnostic` with its validator (only with `state` `failed`; §5a "The released
+      GPUs and the GPU report"); the release writes it; the claimant lists the
       `released-` reports after its claim and logs one line each;
-    - `engine/host.py`, `pipeline/runner.py`: the diagnostic block filled on a model load or
-      self-test failure (the stage, the error, the traceback summary bounded by
-      `DIAGNOSTIC_FRAMES_MAX`), in a handoff and a single-pod run alike; the Dockerfile bakes
-      the image tag and build revision into environment variables;
+    - `engine/host.py`, `pipeline/runner.py`: the diagnostic filled on a model load or
+      self-test failure (the allow-listed fields, the stage, the error, the traceback summary
+      bounded by `DIAGNOSTIC_FRAMES_MAX`), in a handoff and a single-pod run alike;
+    - `pipeline/diagnostic.py` (new): `sanitized` (`DIAGNOSTIC_TEXT_MAX`, URL queries dropped,
+      key-like values and the worker's secret values redacted), used for the diagnostic and
+      for the failed status's `error` on this path;
     - constants `COMPETITOR_CANCEL_BUDGET_S`, `CLAIM_BUDGET_S` and `EXIT_CLAIM_LOST` (87)
       (`pipeline/constants.py`; the entry's copy of the exit code in `entry/constants.py`, as
       the entry imports no app module);
@@ -1323,18 +1340,21 @@ its estimate (A5).
       but their behaviour after a release is tested;
     - `reconcile.py`, `entries.py`: losers of an open run are its entries (`current`);
     - `lingering.py`: `straggler_listed` also excludes every recorded queued pod;
-    - `collect.py`, `worker_logs.py`: `claim.json` deleted last; the released logs and reports
-      kept, with `<pod_id>` checked against `[A-Za-z0-9]+`;
-    - `progress.py`, `listing.py`: `RunProgress.queued_gpu_names`; `handoffs` on the progress
-      and the run list's item (§5a "The released GPUs and the GPU report"), with their
-      English and Hungarian texts; `gpu_reports` (the kept report paths) on both;
+    - `collect.py`, `worker_logs.py`: the `released-` listing before the delete loop;
+      `claim.json` deleted last; the released logs kept on `keep_log`'s numbering after the
+      run's `worker.log`; the report files written in `_collect`; `worker_logs.py`'s temp-file
+      and never-over-another publishing moved into a shared `publish_once`;
+    - `progress.py`: `RunProgress.queued_gpu_names`, `handoffs` (with their three states,
+      §5a "The released GPUs and the GPU report") and `gpu_reports` (the kept report paths),
+      with their English and Hungarian texts; the run list needs no new field (its rows are
+      `RunProgress`);
     - `worker.py`, `collect.py`: the `released-` listing into the payload's `released` list
       when a claim or a release is recorded, and at collection; the last release by
-      `claim.claimed_at`;
-    - `runs/gpu_reports.py` (new): the diagnostic block kept in the payload with its release or
-      final status, the GPU type id added, the text report written once to
-      `<log dir>/gpu-report-<run_id>-<pod_id>.txt` (the `worker_logs.py` way: whole, never over
-      another), and the app log's `gpu failure:` line;
+      `claim.claimed_at`; a queued pod's `podId` recorded on its `queued_pods` entry when read;
+    - `runs/gpu_reports.py` (new): the GPU type id of a released pod (from `queued_pods` or
+      `launch_attempts`), the deterministic text rendering of a diagnostic from the payload
+      with control and bidi characters stripped, the file name only for a pod id matching
+      `[A-Za-z0-9]+`, and the app log's one-line pointer;
     - `estimate.py`: the losers' bound in the overall range's high end (`LOSER_STARTUP_S`);
     - `pricing.py`, `pricing_summary.py`: the `launch step:` lines of round 2, the `loser pod:`
       lines and the summary's `queued_gpus`, `losers`, `loser_cost_usd`, `released`;
@@ -1352,7 +1372,7 @@ its estimate (A5).
       run's queued pods) and §3.7 "Cancel" (the owner's cancel before the desktop's backstop);
       the places that say the pod-scoped key only deletes its own pod (two in §3.6, §5.2's
       closing paragraph, §7's first approved run, §10's M4 item) are updated;
-    - `docs/cli.md` (`queued_pods`, `queued_gpu_names`, `handoffs`);
+    - `docs/cli.md` (`queued_pods`, `queued_gpu_names`, `handoffs`, `gpu_reports`);
     - `research/runpod.md` "Items to test" 11 and 12, once checked.
   - Tests:
     - worker (fake store and fake pod API):
@@ -1444,34 +1464,47 @@ its estimate (A5).
         one with the latest `claim.claimed_at`;
       - a dead claimant that never wrote `status.json` → the desktop's released report is
         built with "the machine stopped before it was ready";
-    - desktop stops: a queued run stays `queued` while one of several is `QUEUED` and, without
-      a release, ends `queue_ended` only when all ended; nothing is stopped before the
-      claimant is settled; once `engine_ready` (or a final `finished`), every waiting queued
-      pod is cancelled and
-      every other live pod terminated, verified; a queued pod that deploys during that cancel
-      does not re-point the run; `cancel_worker` and the deadline stop stop everything and
-      leave the run open while one stop is unverified; `cancel_queued_pod` on one queued pod
-      keeps the run open while another waits; `terminate_pod` on an unsettled claimant leads to
-      the desktop's release; the activity check refuses Start while any queued pod waits;
-      `reconcile_cloud` lists losers as `current` entries of the open run;
+    - desktop stops: a queued run stays `queued` while one of several is `QUEUED` and, without a
+      release, ends `queue_ended` only when all ended; nothing is stopped before the claimant is
+      settled; once `engine_ready` (or a final `finished`), every waiting queued pod is
+      cancelled and every other live pod terminated, verified; a queued pod that deploys during
+      that cancel does not re-point the run; `cancel_worker` and the deadline stop stop
+      everything and leave the run open while one stop is unverified; `cancel_queued_pod` on one
+      queued pod keeps the run open while another waits; `terminate_pod` on an unsettled
+      claimant leads to the desktop's release; the activity check refuses Start while any queued
+      pod waits; `reconcile_cloud` lists losers as `current` entries of the open run;
     - collection: `straggler_listed` ignores the recorded queued pods and still waits for
       another live pod under the name; `claim.json` is deleted last; released logs and reports
-      are kept, and a `released-` key with a malformed pod id is skipped;
+      are kept, and a `released-` key with a malformed pod id is skipped; released logs keep
+      `keep_log`'s numbering after the run's `worker.log` (an all-digit pod id cannot collide
+      with a number), and the same bytes are not kept twice;
     - the rest: `queued_gpu_names`; the overall range's high end with the losers' bound; the
       pricing summary's loser fields and `released`; the released GPUs: a released
       claimant's GPU, reason and error are recorded in `released` and shown in `handoffs`; a
       hand-off after a self-test failure shows both pods' GPUs ("... failed its GPU self-test;
       the run moved to ..."); a release while the app was closed is recorded from the
-      `released-` listing; a release with no other GPU taking over shows "no other GPU took
-      over" and the run ends `failed` with that error; the last release is chosen by
+      `released-` listing; the three hand-off states: "moved to" the claimant's GPU,
+      "waiting for another GPU" while a queued pod waits (never "no other GPU took over"
+      then), and "no other GPU took over" once the run is final, ending `failed` with that
+      error; the released GPU's type id comes from `queued_pods` or `launch_attempts` after the
+      claimant switch, with the NVML name or "an unknown GPU" as the fallbacks, and both halves
+      use catalog names; the last release is chosen by
       `claimed_at`, a desktop-built report takes the desktop's now as `updated_at`; the next
       claimant's `worker.log` has one line per earlier release; the GPU report: a self-test
-      failure's diagnostic block (stage, versions, error, traceback summary) is recorded in
-      the payload in a handoff run and in a single-pod run, survives collection (the payload
-      and the report file are still there after `runs/<run_id>/` is deleted), is written to
-      the log dir once and to the app log, and its path is in `gpu_reports`; the worker fills
-      the block from fake GPU facts with an unknown digest and a bounded traceback; a stored
-      payload without the new fields loads.
+      failure's diagnostic (stage, versions, error, traceback summary) is recorded in the
+      payload in a handoff run and in a single-pod run, and survives collection (the payload
+      and the report file remain after `runs/<run_id>/` is deleted); the file is written in
+      collection, once, deterministically (a second collection writes nothing); a file write
+      that fails once is written at the next refresh; a diagnostic whose pod id does not match
+      `[A-Za-z0-9]+` gets no file and a logged skip; control and bidi characters are stripped
+      from the file; the app log has only the pointer line; its path is in `gpu_reports`;
+      the worker fills the diagnostic from fake GPU facts with a bounded traceback and error;
+    - secrets: an error that contains a fake `R2_*` secret and a fake `RUNPOD_API_KEY` value,
+      a URL with a query string and an `Authorization: Bearer` text leaves none of them in the
+      diagnostic, the status's `error`, the report file or the app log;
+    - contracts: `RunStatus.diagnostic` is refused unless `state` is `failed`; a new desktop
+      reading an old worker's final status (no diagnostic) shows no report and does not fail;
+      a stored payload without the new fields loads.
     The parity goldens and the schema snapshots are updated.
   - After A3. **High effort** (desktop and worker concurrency and failure handling, CLAUDE.md
     "Effort"). Size: L (worker M, desktop L).
@@ -1486,10 +1519,9 @@ its estimate (A5).
     - the dialog's changed notices naming the GPUs (§7);
     - the plan section's cost line as the overall range;
     - the run panel's GPU, its "queued on N GPU types" line, and one line per release
-      ("RTX PRO 4500 failed its GPU self-test; the run moved to RTX A5000.", A3b, §5a "The
-      released GPUs and the GPU report"), also in the run's details; the run history's
-      **GPU report** row button beside **Worker log**, opening the kept report with the
-      system's viewer (product question Q49);
+      in its state (moved, waiting, ended; A3b, §5a "The released GPUs and the GPU report"),
+      also in the run history; the run history's **GPU report** row button beside **Worker
+      log** (Q49), opening the kept report with the system's viewer;
     - A3b's line below the grid (§5a "The cost question");
     - the Hungarian texts, and the screenshots of those pages.
   - Docs: architecture §3.1 "Cloud" (the start dialog, the cost question, the run panel).
@@ -1506,8 +1538,8 @@ its estimate (A5).
       that names the GPUs;
     - the boxes are disabled while launching;
     - a failed `get_recent_gpus` plans with the cheapest only;
-    - the run panel's GPU text, and the release lines from `handoffs` (with and without a
-      GPU that took over);
+    - the run panel's GPU text, and the release lines from `handoffs` in each of the three
+      states;
     - the **GPU report** button shows only on a run with a kept report and opens it with the
       system's viewer (the open call recorded, as the Worker log button's test does).
   - Size: M.
