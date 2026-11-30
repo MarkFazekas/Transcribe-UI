@@ -410,10 +410,14 @@ the queued pods still waiting).
   2. **The claim**: a conditional put of `runs/<run_id>/claim.json` (`write_new`,
      `pipeline/storage.py`, `If-None-Match: *`; R2 supports it, and the desktop's
      `storage/r2.py` uses the same call). The object is a new contract `RunClaim`
-     (`packages/contracts`, a minor version): `pod_id` (the worker's `config.pod_id`, which is
-     `RUNPOD_POD_ID` or `local` outside Runpod; non-empty, `[A-Za-z0-9]+`, so a malformed id
-     fails the claim), `gpu` (the NVML device name through A1's NVML reader, which opens no
-     CUDA context; `unknown` without NVML) and `claimed_at` (the worker's clock, UTC).
+     (`packages/contracts` `claims.py`, schema 1.3; with `schema_version` and `run_id`, like
+     every stored object, so the reader checks it against its key): `pod_id` (the worker's
+     `config.pod_id`, which is `RUNPOD_POD_ID` or `local` outside Runpod; non-empty,
+     `[A-Za-z0-9]+`, so a malformed id fails the claim: `EXIT_FAILED`, nothing written), `gpu`
+     (the NVML device name through A1's NVML reader, read in the worker's main process, since
+     NVML opens no CUDA context; `unknown` without NVML, which every reader treats as a missing
+     name: `RunClaim.gpu_name` is then None, and the worker logs "an unknown GPU") and
+     `claimed_at` (the worker's clock, UTC).
 - The put's answers:
   - `True`: this pod owns the run, logs "claimed run {run_id} on {gpu}" and goes on;
   - `False` (`412`) or an ambiguous error (a timeout, a `5xx` after botocore's retries, a
@@ -455,15 +459,20 @@ and two actors.
      now; without any `status.json`, a status the desktop builds with the same error, the
      claimant's `pod_id`, `claimed_at` as its start, the desktop's now as `updated_at`, the
      run's name deadline and no jobs done. Its log goes to
-     `runs/<run_id>/released-<pod_id>.log`. Both are written with the conditional put, so an
-     existing one is never overwritten; a missing source (no log yet) is skipped. The next
-     claimant writes `status.json` and `worker.log` anew;
-  2. `status.json` is deleted (already missing: nothing to do). Without it the run looks like a
+     `runs/<run_id>/released-<pod_id>.log` (the worker copies its local log file, the desktop
+     the run's `worker.log`). Both are written with the conditional put, so an existing one is
+     never overwritten; a missing source (no log yet) is skipped. The next claimant writes
+     `status.json` and `worker.log` anew;
+  2. `status.json` is deleted, then `worker.log` (already missing: nothing to do), so a run
+     that nothing takes over has no stale `worker.log` for collection to keep first; the
+     released log holds it. Without `status.json` the run looks like a
      queued run that has not started: the lease keeps counting (`runs/leases.py` `_ended`
      sees no final or stale status) and no stale `failed` heartbeat counts
      (`runs/heartbeats.py`), so cleanup and the withdrawal keep protecting the batches, and no
      frontend shows the released pod's `failed`;
-  3. last, `claim.json` is deleted, only when a read shows that it still names this claimant.
+  3. last, `claim.json` is deleted, only when a read shows that it still names this claimant
+     (`RunRelease` is `claims.py` too: `reason` and the diagnostic's `stage` are open sets of
+     lower-case names, so a later value does not make the object unreadable).
      The claim can only be created, never replaced, so no other pod can have written it while
      it exists, and nobody can claim before this delete. A conditional delete would add
      nothing. Already missing: nothing to do.
@@ -476,13 +485,16 @@ and two actors.
   it stops the heartbeat thread and waits for its upload in flight; if that does not end
   within `THREAD_STOP_TIMEOUT_S`, it skips the release (a late heartbeat could otherwise
   recreate `status.json` after step 2), and the desktop's release below applies. The release
-  path, skipped or failed included, never calls `StatusReporter.finish` (`pipeline/status.py`,
-  `runner._finish`): its final report is the released one, and a skipped or failed release
+  path, skipped or failed included, never calls `StatusReporter.finish` (`pipeline/status.py`;
+  `pipeline/ending.py` `close_run` releases instead): its final report is the released one, and a skipped or failed release
   leaves a non-final `status.json`, which the desktop reads as a dead claimant, never as a
   deliberate run-wide failure. It then exits `EXIT_FAILED` (the entry ends the pod; test mode
   keeps it, as today). Run-wide failures (an unreadable lease, a failed backup restore, R2
   failing) keep the claim: the run fails as today, since every other pod would fail the same
-  way. The worker's `ObjectStore` (`pipeline/storage.py`) and its fake gain `delete`.
+  way. The worker's `ObjectStore` (`pipeline/storage.py`) and its fake gain `delete`. The
+  worker tries its release `RELEASE_ATTEMPTS` (3) times; it logs "releasing run {run_id} on
+  {gpu}: {reason}" before step 1 (so the released log holds it) and "released run ..." after
+  step 3.
 - **By the desktop**, when the claimant died before it was settled and could not release
   itself (the child killed by its timeout or a signal, out of memory, a lost host, or the
   skipped release above): the claimant is verified gone (the `KnownPod` rules), its
@@ -562,8 +574,8 @@ and two actors.
     run's identity. A pod or queued pod of another run on the same account (a later A29 run,
     another computer's run) has another name and is never touched. Deployed losers are not
     touched either: they end themselves at their claim.
-  - It runs in a background thread, so transcription starts at once; `runner._finish` waits for
-    it at most until its budget ends. A queued create the launch sends after the pass (the
+  - It runs in a background thread, so transcription starts at once; the run's end
+    (`pipeline/ending.py` `close_run`) waits for it at most until its budget ends. A queued create the launch sends after the pass (the
     launch's sequence may still be running) is left to the desktop's backstop and the
     reaper.
   - Every attempt is logged in `worker.log`: "cancelling queued pod {id} of run {run_id}:
@@ -642,7 +654,9 @@ failure leaves a durable diagnostic report that the user can send as feedback (Q
     name); without a type id, the claim's NVML name; without that, "an unknown GPU". Both
     halves of a hand-off line use these names.
 - **Worker log**: the releasing pod logs the failure as today (A1's self-test line, or the
-  engine's error) and then "released run {run_id} on {gpu}: {reason}". The next claimant lists
+  engine's error), then "releasing run {run_id} on {gpu}: {reason}" (before the log is copied,
+  so the released log ends with it) and, once done, "released run {run_id} on {gpu}:
+  {reason}". The next claimant lists
   the `released-` reports after its claim and logs one line per release ("run {run_id} was
   released by pod {pod_id} on {gpu}: {reason}"), so its `worker.log` tells the whole story.
 - **The Cloud page and the CLI**: `RunProgress.handoffs`, one per release in claim order, with
@@ -684,16 +698,26 @@ failure leaves a durable diagnostic report that the user can send as feedback (Q
   `(MESSAGE_START_FAILED, describe(error))`, a bare string; the parent's traceback is only its
   own raise, and the runtime versions travel only in `ReadyReport`, so they are missing on a
   first-start failure. So:
-  - the start-failed message becomes a model, `StartFailure` (`engine/classes.py`): the stage,
-    the sanitized error, the child's own bounded frames and the runtime versions, read before
-    the model load and the self-test, so they are known whatever fails;
-  - the self-test (`whisperx_engine.py`, today one call that runs the decode and the torch
-    step) reports which step failed (`self_test_decode` or `self_test_torch`); a failure
-    while loading the models is `model_load`;
-  - the parent (`EngineProcess.start`) raises `EngineStartError` carrying that model, and
-    `run_worker` builds the diagnostic from it with the GPU facts.
-- **Secrets**: the error and the frames pass a small sanitizer, `pipeline/diagnostic.py`
-  `sanitized`, also used for the failed status's `error` on this path (today's
+  - the start-failed message becomes a model, `StartFailure` (`engine/classes.py`, built in
+    `engine/failure.py`): the stage, the sanitized error, the child's own bounded frames
+    (`DiagnosticFrame` of the contracts) and the runtime versions. The versions come from a
+    module-level reader of the engine module (`runtime_versions()` of the factory's module,
+    `engine/failure.py` `read_runtime`), called inside the start's `try` before the models
+    load; it never raises (any failure, an `ImportError` included, is returned as
+    `{"error": ...}`), so an import error cannot end the child without a `StartFailure`;
+  - the self-test is two `Transcriber` methods, `self_test_decode` and `self_test_torch`, run
+    in that order by the engine process (`engine/startup.py`), so the failing one is the
+    stage (`self_test_decode` or `self_test_torch`); a failure while loading the models is
+    `model_load`;
+  - the parent (`EngineProcess.start`) raises `EngineStartError` carrying that model, its
+    message built from the model's (sanitized) `error` only, and keeps the model's runtime
+    versions in its GPU facts. A start that timed out, died or could not be spawned carries no
+    model: `run_worker` still builds a diagnostic, with the stage `unknown`, the parent's GPU
+    facts and runtime versions, the parent's exception types, no frames and the sanitized
+    message (`pipeline/diagnostic.py`).
+- **Secrets**: the error and the frames pass a small sanitizer, `engine/sanitize.py`
+  `sanitized` (in `engine`, which never imports `pipeline`, so the engine process uses it
+  too), also used for the failed status's `error` on this path (today's
   `describe_error` text, "Type: message"): it bounds the text to `DIAGNOSTIC_TEXT_MAX` (2000)
   characters, drops URL query strings, replaces `Authorization`/`Bearer` values and
   `key=`/`secret=`/`token=`-like values with `[redacted]`, and replaces every occurrence of the
@@ -702,7 +726,11 @@ failure leaves a durable diagnostic report that the user can send as feedback (Q
   already reads and from `RUNPOD_API_KEY`, which `EntryConfig` reads (today `from_env` takes
   only `pod_id` and `max_runtime_s` from it); nothing reads `os.environ` ad hoc. Values shorter
   than `REDACT_MIN_CHARS` (8), the empty one included, are skipped, since replacing them would
-  mangle the text. The engine process gets the same values for its side of the sanitizer.
+  mangle the text; a missing `RUNPOD_API_KEY` (None) is skipped too. `redacted_values` is a
+  `tuple[SecretStr, ...]` with `Field(repr=False, exclude=True)` and an empty default, so it
+  is in no repr and no dump. The engine process gets the same values through
+  `EngineProcess.__init__` and the spawned `serve`'s arguments (pickled over the spawn pipe),
+  never in its argv or environment.
 - **The report file**: a rendering of the payload, written in collection (`collect._collect`,
   so an `OSError` is retried at the next refresh by `_collected`'s handling), not when a
   release is recorded. For each diagnostic in `released` and in `final_status`, once per pod
@@ -1326,10 +1354,10 @@ its estimate (A5).
   CLI; §5a)
   - Two PRs, the worker's first: its image, under the new `schema-<major>-claim` tag, must be
     published before the desktop whose template pins that tag (§5a "Only a claiming image").
-  - Worker:
-    - `RunClaim` in `packages/contracts` (a minor version; `pod_id` non-empty `[A-Za-z0-9]+`),
-      its key `runs/<run_id>/claim.json` and the `released-<pod_id>` keys in the contracts'
-      layout; `RunStatus.engine_ready` (default false);
+  - Worker **(built)**:
+    - `RunClaim` in `packages/contracts` (schema 1.3, `claims.py`; `pod_id` non-empty
+      `[A-Za-z0-9]+`), its key `runs/<run_id>/claim.json` and the `released-<pod_id>` keys in
+      `claim_layout.py`; `RunStatus.engine_ready` (default false);
     - a new `pipeline/claim.py`: the lease read first (missing: the run is over, nothing
       written), the conditional put with `config.pod_id`, the read-back on `412` and on an
       ambiguous error, a missing claim back to the lease read, the retry until
@@ -1355,24 +1383,27 @@ its estimate (A5).
       `RunStatus.diagnostic` with its validator (only with `state` `failed`; §5a "The released
       GPUs and the GPU report"); the release writes it; the claimant lists the
       `released-` reports after its claim and logs one line each;
-    - `engine/classes.py`, `engine/host.py`, `engine/whisperx_engine.py`: the `StartFailure`
+    - `engine/classes.py`, `engine/host.py`, `engine/startup.py` (the child's start, moved
+      out of `host.py`), `engine/failure.py`, `engine/whisperx_engine.py`: the `StartFailure`
       model on the pipe (stage, sanitized error, bounded child frames, runtime read before the
-      model load), the self-test reporting its failing step, `EngineStartError` carrying it;
-    - `pipeline/runner.py`, `pipeline/status.py`: the diagnostic built on a model load or
-      self-test failure, in a handoff and a single-pod run alike; `finish` gains the
-      diagnostic (today it takes only the error) and a stop-the-heartbeat-and-wait method for
-      the release; `runner._finish`, which calls `finish` unconditionally today, skips it on
-      the release path;
+      model load by the never-raising `runtime_versions` reader), the self-test's two steps,
+      `EngineStartError` carrying the model;
+    - `pipeline/work.py` (the run's work, moved out of `runner.py`), `pipeline/ending.py`,
+      `pipeline/diagnostic.py` (new), `pipeline/status.py`: the diagnostic built on a model
+      load or self-test failure, in a handoff and a single-pod run alike; `finish` gains the
+      diagnostic (today it takes only the error) and `stop_for_release` stops the heartbeat
+      and waits for its upload; the run's end publishes the final status or, on the release
+      path, releases without it;
     - `pipeline/config.py`: `WorkerConfig.redacted_values` from the R2 credentials and the
       entry's `RUNPOD_API_KEY`, values under `REDACT_MIN_CHARS` skipped;
-    - `pipeline/diagnostic.py` (new): `sanitized` (`DIAGNOSTIC_TEXT_MAX`, URL queries dropped,
-      key-like values and the worker's secret values redacted), used for the diagnostic and
-      for the failed status's `error` on this path;
+    - `engine/sanitize.py` (new): `sanitized` (`DIAGNOSTIC_TEXT_MAX`, URL queries dropped,
+      key-like values and the worker's secret values redacted), used in the engine process,
+      for the diagnostic and for the failed status's `error` on this path;
     - constants `COMPETITOR_CANCEL_BUDGET_S`, `CLAIM_BUDGET_S` and `EXIT_CLAIM_LOST` (87)
       (`pipeline/constants.py`; the entry's copy of the exit code in `entry/constants.py`, as
       the entry imports no app module);
     - `release-worker.yml`: the `schema-<major>-claim` tag in the tag loops and the digest
-      count check (today three digests);
+      count check (four digests);
     - `scripts/smoke_worker_image.py`: asserts that the run wrote `claim.json` with the local
       pod id.
   - Desktop:

@@ -2305,7 +2305,8 @@ database):
   (`NoKeyringError`: headless Linux, WSL) or fails (locked, D-Bus or Windows API errors) is
   reported and skipped, so the environment still serves. Development uses an uncommitted
   `.env`. The optional pods-only terminate key (plan m5 §1 "Runpod keys") is added only if M4
-  shows the pod-scoped key cannot delete its own pod.
+  shows the pod-scoped key cannot delete its own pod (from A3b the pod-scoped key is also used
+  by the worker to cancel its run's other queued pods, §5.2).
 - Requests (all DB-free):
   - `store_credentials`: any subset of the five, keys and secrets as `SecretStr`, at least
     one. Endpoint: an ASCII `https` URL with only a host (and port), stored without a trailing
@@ -2395,7 +2396,9 @@ database):
   `secrets:read`, `secrets:write`, `volumes:read`, `volumes:write` (only `setup_cloud` writes
   templates, secrets and volumes) and `catalog:read` (GPU price). A 403 names the missing scope
   (`runpod_key_missing_scope`); a 401 is `runpod_key_rejected`. A separate pods-only terminate
-  key for the pod exists only if M4 shows the pod-scoped key cannot delete its own pod.
+  key for the pod exists only if M4 shows the pod-scoped key cannot delete its own pod (the
+  worker of a multi-queue run also reads its pod and cancels its run's queued pods with it,
+  §5.2).
 - The Runpod requests take the API key (and `setup_cloud` the R2 credentials) from this
   credential store (`Ports.credentials`: keyring first, then the environment). `setup_cloud`
   checks all five first, so one `credentials_missing` names every missing one.
@@ -3452,12 +3455,18 @@ batch_metadata/<batch_id>.json            manifest, written by desktop only, las
 runs/<run_id>/status.json                 heartbeat + progress, overwritten by the worker every ~30 s
 runs/<run_id>/worker.log                  worker log, uploaded periodically and before terminate
 runs/<run_id>/launch.json                 the run's lease (1.1): the batches it may process, written by the launching desktop
+runs/<run_id>/claim.json                  the run's claim (1.3): the pod that owns the run, created once (If-None-Match: *)
+runs/<run_id>/released-<pod_id>.json      release report (1.3) of a claimant that gave the run back, written once
+runs/<run_id>/released-<pod_id>.log       that claimant's log (1.3), written once
 ```
 
 - Single-writer rule: every object has exactly one writer (desktop or worker), so no
   read-modify-write races exist. `runs/<run_id>/` is worker-written except `launch.json`, which
   only the launching desktop writes (and deletes once the run is final); collection deletes
-  both.
+  both. `claim.json` is created by the first pod of the run that starts and can only be
+  created, never replaced; only that pod's release (or the run's collection) deletes it. A
+  `released-<pod_id>.*` pair is written once, by the releasing worker, or by the desktop for
+  a claimant that died (plans/secure-gpus.md §5a).
 - Versioning of the 1.1 additions (the lease, `uploaded_by`): no major bump; §3.9 "Run scope"
   gives the reason.
 - Result write order: `.srt` first, then `.json` with `If-None-Match: *` (R2 conditional PUT),
@@ -3490,9 +3499,26 @@ byte per character; None under 100 characters). The worker reports; the desktop 
 ignores the field (unknown fields are ignored) and reads 1.2 (same major); a 1.1 worker writes no
 checks, so nothing is advised for its results.
 
-Implementation: `packages/contracts` (`classes.py` models, `layout.py` key builders/parsers,
-`reading.py`). Readers always go through `reading.read_*(key, body)` (`read_run_lease` for the
-lease): it refuses another major version before validation (`UnsupportedSchemaError`) and checks
+Run claim and releases (1.3, `claims.py`; plans/secure-gpus.md §5a): `RunClaim`
+(`schema_version`, `run_id`, `pod_id` of letters and digits only, `gpu` (the NVML name;
+`unknown`, which readers treat as a missing name, `RunClaim.gpu_name`), `claimed_at`) and
+`RunRelease` (`schema_version`, `claim`, `reason` (an open set: `self_test`, `engine_start`,
+`died`), `status`: the claimant's `failed` status; its run and pod id must be the claim's).
+`RunStatus` gains `engine_ready` (default false: the engine started and passed its GPU
+self-test on this pod) and the optional `diagnostic` (`diagnostic.py` `GpuDiagnostic`, only
+in a `failed` status): the pod id and time, `stage` (an open set: `model_load`,
+`self_test_decode`, `self_test_torch`, `unknown`), the GPU name, compute capability, driver
+and the CUDA version it supports, the runtime versions, the contracts version, the image's
+`CUDA_VERSION`, the sanitized error, the exception types and at most 10 frames (file, line,
+function); every string, the frames and the runtime map are bounded, so a status read from R2
+cannot bloat the desktop's payload. An older desktop ignores the new fields; a 1.2 status reads
+as not ready, without a diagnostic.
+
+Implementation: `packages/contracts` (`classes.py` models, `claims.py` and `diagnostic.py` for
+the 1.3 run models, `base.py` for the base model and shared field types, `layout.py` key
+builders/parsers, `claim_layout.py` for the claim and release keys, `reading.py`). Readers
+always go through `reading.read_*(key, body)` (`read_run_lease` for the lease,
+`read_run_claim`, `read_run_release`): it refuses another major version before validation (`UnsupportedSchemaError`) and checks
 that the object's batch / item / language / run id matches its key. Stored objects accept any well-formed language code (forward
 compatibility); the Whisper language set is enforced where the desktop app builds requests.
 
@@ -3542,7 +3568,10 @@ How names are compared (sidecar stems, selection paths) is the path-flavour rule
   "Tini is not running as PID 1"). Both base images are pinned by digest.
 - The CI image build frees runner disk space first (the image is roughly 10 GB).
 - Published to public Docker Hub as `markfazekasgh/transcribe-ui-worker` by CI with tags
-  `sha-<short>`, `latest` and `schema-<contracts major>`, as an OCI image with zstd layers
+  `sha-<short>`, `latest`, `schema-<contracts major>` and `schema-<contracts major>-claim` (the
+  claiming image, which a desktop from A3b on pins through its own template, so no host can
+  hold a non-claiming image under it; plans/secure-gpus.md §5a "Only a claiming image"), as an
+  OCI image with zstd layers
   (A26): Docker unpacks them about 2.5 times faster than gzip with Go's decompressor
   (`research/runpod.md` §11), and pulls them from Docker Engine 23.0.0 on. `docker push` is not
   used: the push job copies the smoke-tested image from the Docker daemon with `skopeo copy
@@ -3551,8 +3580,8 @@ How names are compared (sidecar stems, selection paths) is the path-flavour rule
   back and fails unless every layer is zstd and the image is the smoke-tested one (same layer
   DiffIDs and run settings: entrypoint, command, environment, user, working folder and labels;
   skopeo rewrites the config as an OCI config, so its digest is not the Docker image id). Only
-  then do `schema-<major>` and `latest` move to the same manifest (`--preserve-digests`), and
-  all three tags are read back again: same checks, one digest. The build job runs the same
+  then do `schema-<major>`, `schema-<major>-claim` and `latest` move to the same manifest
+  (`--preserve-digests`), and all four tags are read back again: same checks, one digest. The build job runs the same
   conversion and checks into a local OCI layout on every run, pull requests included. The pushed
   digest is new (skopeo compresses the daemon's uncompressed layers and rewrites the config);
   nothing pins it. The desktop app uses the `schema-<major>` tag of the contracts version it was
@@ -3581,6 +3610,10 @@ reset the watchdog. Further rules (implemented in `apps/worker/.../entry/`, cove
 tests):
 - The entry keeps its own deadline: the child is killed at `MAX_RUNTIME_S`, and in test mode
   the entry terminates the pod itself at the deadline or as soon as the watchdog has died.
+- A child that exits with exactly `EXIT_CLAIM_LOST` (87; the entry keeps its own copy,
+  `CLAIM_LOST_EXIT_CODE`) found its run claimed by another pod or over and wrote nothing: the
+  entry terminates the pod at once, also with `KEEP_POD_ALIVE`. Every other code keeps test
+  mode as before.
 - SIGTERM/SIGINT/SIGHUP end the run phase through `finally`; from the termination phase on
   they are ignored, so a repeated SIGTERM cannot interrupt it.
 - Any error during a terminate attempt is retried, never propagated.
@@ -3637,14 +3670,30 @@ The entry module is deliberately tiny and stdlib-only, so an import error in the
 prevent termination; a CI test runs it inside the built image against a fake API. Whether the
 pod-scoped `RUNPOD_API_KEY` may delete its own pod is checked at the first approved run (§7);
 if not, a separate
-pods-only key is passed as a Runpod secret.
+pods-only key is passed as a Runpod secret. In a multi-queue run (§5.3 "Claim") the worker's
+child also uses that key, through the entry's `ApiSession`, to read its own pod and to list and
+cancel the run's other queued pods; whether the pod-scoped key may do that is not verified
+(`research/runpod.md` "Items to test" 12), and a refusal is only logged once.
 
 ### 5.3 Pipeline
 
+- Claim (plans/secure-gpus.md §5a, `pipeline/claim.py`), before anything is written (the first
+  status, the backup restore, the engine start): the lease is read (missing: the run is over;
+  the pod logs it, writes nothing in R2 or its backup folder and exits `EXIT_CLAIM_LOST`), then
+  `runs/<run_id>/claim.json` is put with `If-None-Match: *` (`config.pod_id`, the NVML GPU
+  name read in the worker's process, the time). A `412` or an ambiguous answer reads the claim
+  back: this pod's (a lost answer, a restarted container) goes on; another pod's or an
+  unreadable one is lost (logged with the owner's pod, GPU and claim time; nothing written;
+  `EXIT_CLAIM_LOST`); a missing one goes back to the lease. R2 failures retry with a capped
+  backoff until `CLAIM_BUDGET_S` (300 s), then the run fails (`EXIT_FAILED`) with nothing
+  written. A pod id that is not letters and digits cannot claim (`EXIT_FAILED`). Every pod
+  claims, a single pod too. The claimant then logs one line per earlier release of the run
+  (`released-*.json`, in claim order).
 - Discover (A21, §3.9 "Run scope"): read `runs/<run_id>/launch.json` and load the manifests of
-  the batches it lists, skipping those with `_done.json` (`pipeline/plan.py`). Without a
-  readable lease the run processes nothing and fails (`RunLeaseError`; the entry then ends the
-  pod); a listed batch whose manifest is gone is skipped. Backups are restored only for the
+  the batches it lists, skipping those with `_done.json` (`pipeline/plan.py`). With an
+  unreadable lease the run processes nothing and fails (`RunLeaseError`; the entry then ends
+  the pod; a missing lease already ended the pod at its claim); a listed batch whose manifest
+  is gone is skipped. Backups are restored only for the
   listed batches' pending jobs.
 - Order: all pending jobs of the run are sorted by language, then batch, then item, so the
   per-language alignment model is loaded once per language (the previous one is released and
@@ -3760,7 +3809,25 @@ pods-only key is passed as a Runpod secret.
   last job (and nothing left for the next run): exit 0, and the entry terminates the pod.
 - Run status: `status.json` and the JSON-lines log are uploaded at start, on every job change
   and every 30 s (`starting` → `transcribing` → `finished`, or `failed` with the error when the
-  run itself fails, e.g. R2 unreachable).
+  run itself fails, e.g. R2 unreachable). `engine_ready` is set (and published at once) when
+  the engine started and passed its GPU self-test. An engine that could not start (a model load
+  or a self-test failure, a start that timed out or died) adds a `diagnostic` to the failed
+  status (`pipeline/diagnostic.py`), and that status's error is sanitized.
+- Release (multi-queue runs only, `TRANSCRIBE_HANDOFF=true`; plans/secure-gpus.md §5a "The
+  release", `pipeline/ending.py`): a claimant whose engine start or GPU self-test fails before
+  `engine_ready` gives the run back instead of publishing a final status: it stops the heartbeat
+  and waits for its upload in flight (not ended within `THREAD_STOP_TIMEOUT_S`: no release, the
+  non-final status stays for the desktop), writes `released-<pod_id>.json` (the claim, the
+  reason, the failed status with its diagnostic) and `.log` with conditional puts, deletes
+  `status.json` and `worker.log`, and last deletes the claim if it still names this pod. Every
+  step is idempotent; up to 3 attempts. Run-wide failures (an unreadable lease, a failed backup
+  restore, R2) and failures after `engine_ready` keep the claim and fail as before.
+- Owner's cancel (multi-queue runs only, `pipeline/competitors.py`): once the status with
+  `engine_ready` is in R2, a background thread reads the own pod's name (it must parse to this
+  run's id), lists `GET /v2/queued-pods` (all pages) and cancels only the `QUEUED` queued pods
+  named exactly so, never the one this pod deployed from; each attempt and a summary are logged,
+  a 401/403 once; within `COMPETITOR_CANCEL_BUDGET_S` (60 s), and nothing it does fails the
+  run (the desktop and the reaper cancel what it leaves).
 - Disk use (`pipeline/audio.py`): total, used and free GB of `/` and of the work folder's
   filesystem are logged at start, after each batch's language pass (the audio cache at its
   fullest) and at the end, so a Runpod run shows whether the image counts toward the container
@@ -3782,12 +3849,18 @@ pods-only key is passed as a Runpod secret.
     (`engine/gpu.py`) reads NVML (`libnvidia-ml.so.1`, mounted by the NVIDIA container runtime)
     through `ctypes`, so no new dependency. Without NVML (CI, the image smoke test) every figure
     is unknown, the line says why, and nothing fails; the same holds for a single call the driver
-    lacks or refuses.
+    lacks or refuses. The run's claim reads the GPU name through the same probe in the worker's
+    process (NVML opens no CUDA context).
   - At each engine start the engine process first sends the NVML facts, before the models load,
     so a start that dies or hangs still names the GPU; the parent logs them as `GPU:` (name,
     compute capability, total memory, the driver's version and the newest CUDA version it
     supports). A probe that cannot be built or whose facts raise gives unknown figures with the
-    reason. When the engine is ready the parent logs `engine runtime:` the versions it reports
+    reason. The runtime versions are read next, before the models load, by the engine module's
+    `runtime_versions()` (`engine/failure.py` `read_runtime`, which never raises), so a failed
+    start reports them too: it sends a `StartFailure` (`engine/startup.py`: the stage, the
+    sanitized error, the child's last 10 frames, the versions), which `EngineStartError`
+    carries (its message is the report's error). When the engine is ready the parent logs
+    `engine runtime:` the versions it reports
     (torch, the CUDA it was built for, cuDNN, CTranslate2, the device name torch sees; each read
     on its own, so one failure loses only that one), then `GPU self-test passed in ... s`. The
     wait for "ready" gets what is left of the one start limit, and a start that hangs fails with
@@ -3802,8 +3875,9 @@ pods-only key is passed as a Runpod secret.
     during the {start|job} ({error type, or what it is})"). Any other failure that ends a start
     early (also Ctrl+C) kills the engine before it is raised.
   - GPU self-test: right after the models load, the engine process runs CTranslate2's Whisper
-    encoder and decoder on a second of silence (`Transcriber.self_test`; without the VAD, which
-    would drop silence before the GPU) and one torch convolution. If it fails (e.g. a GPU
+    encoder and decoder on a second of silence (`Transcriber.self_test_decode`; without the VAD,
+    which would drop silence before the GPU), then one torch convolution
+    (`Transcriber.self_test_torch`). If it fails (e.g. a GPU
     architecture the wheels have no kernels for, such as missing sm_120 code), the engine start
     fails ("GPU self-test failed on {GPU name} (sm_{cc}) after ... s: {error}; the image may not
     support this GPU"), so the run fails at once (exit 1, no results
@@ -3848,8 +3922,17 @@ pods-only key is passed as a Runpod secret.
   `R2_ENDPOINT_URL`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and optional
   `TRANSCRIBE_BACKUP_DIR` (default `/workspace/backups`), `TRANSCRIBE_WORK_DIR` (default
   `/tmp/transcribe-worker`: audio cache, decoded audio, log), `TRANSCRIBE_AUDIO_CACHE_GB`
-  (default 20), `TRANSCRIBE_ENGINE` (`whisperx`, or `fake` for the image smoke test), plus the
-  entry's `RUNPOD_POD_ID` and `MAX_RUNTIME_S` (the status deadline).
+  (default 20), `TRANSCRIBE_ENGINE` (`whisperx`, or `fake` for the image smoke test),
+  `TRANSCRIBE_HANDOFF` (`true` in every pod of a multi-queue run: the release and the owner's
+  cancel), plus the entry's `RUNPOD_POD_ID`, `MAX_RUNTIME_S` (the status deadline),
+  `RUNPOD_API_KEY` and `RUNPOD_API_BASE_URL` (the owner's cancel).
+- Secrets in a GPU diagnostic (`engine/sanitize.py` `sanitized`, used in the engine process and
+  by the run): the text is bounded to 2000 characters, URL query strings are dropped,
+  Authorization, bearer and key-like values (`key=`, `"secret": ...`, `X-Api-Key: ...`) are
+  replaced with `[redacted]`, and so is every value of `WorkerConfig.redacted_values` (the R2
+  credentials and `RUNPOD_API_KEY`, those of at least 8 characters; `SecretStr`, in no repr or
+  dump). The engine process gets them as arguments of its spawned `serve`, never in argv or
+  its environment.
 
 ### 5.4 Credentials in the pod
 
@@ -4026,7 +4109,8 @@ Few unit tests; mostly regression and flow tests:
   short Hungarian and English clip on the pod, started from an interactive SSH session (the
   proxied SSH has no SCP/SFTP; `POST /v2/pods/{id}/exec` is the non-interactive alternative).
 - **First approved Runpod run** (only with the architect present, one check at a time)
-  verifies what the docs leave open: the pod-scoped key may delete its own pod; `queue`
+  verifies what the docs leave open: the pod-scoped key may delete its own pod (and, for A3b,
+  read its pod and list and cancel queued pods, `research/runpod.md` "Items to test" 12); `queue`
   works on the account together with a Global Volume; `{{ RUNPOD_SECRET_x }}` resolves in the
   pod's env; the CUDA 12.8 image runs on a host whose driver reports CUDA 13.x; proxied
   basic SSH is available; an exiting PID 1 restarts the container.
@@ -4244,7 +4328,8 @@ next step are in `docs/ai/status.md`.
 - **M3** (built): Cloud safety net: the external reaper (§5.2 layer 4, §8).
 - **M4**: First approved Runpod run, worker only, with the architect present: the checks of
   §7 "First approved Runpod run" (whether the pod-scoped key deletes its own pod decides if a
-  separate pods-only key is passed, §5.2; PID 1 restart behaviour; these include items 1-4 of
+  separate pods-only key is passed, §5.2, and whether it may cancel the run's queued pods
+  decides if the worker's own cancel of A3b works; PID 1 restart behaviour; these include items 1-4 of
   `research/runpod.md` "Items to test with a real key"). Deferred until everything else works
   (architect); it still needs the architect present and their go. The architect's runs from
   the desktop app (requirements "Careful mode and the worker log" and "Layout, tables and the
