@@ -721,7 +721,8 @@ failure leaves a durable diagnostic report that the user can send as feedback (Q
   `sanitized` (in `engine`, which never imports `pipeline`, so the engine process uses it
   too), also used for the failed status's `error` on this path (today's
   `describe_error` text, "Type: message"): it bounds the text to `DIAGNOSTIC_TEXT_MAX` (2000)
-  characters, drops URL query strings, replaces `Authorization`/`Bearer` values and
+  characters, drops URL query strings, replaces URL user information (`user:password@`),
+  `Authorization`/`Bearer` values and
   `key=`/`secret=`/`token=`-like values with `[redacted]`, and replaces every occurrence of the
   worker's secret values with `[redacted]`. Those values come from one place: `WorkerConfig`
   gains `redacted_values`, filled in `WorkerConfig.from_env` from the R2 credentials it
@@ -1401,7 +1402,8 @@ its estimate (A5).
     - `pipeline/config.py`: `WorkerConfig.redacted_values` from the R2 credentials and the
       entry's `RUNPOD_API_KEY`, values under `REDACT_MIN_CHARS` skipped;
     - `engine/sanitize.py` (new): `sanitized` (`DIAGNOSTIC_TEXT_MAX`, URL queries dropped,
-      key-like values and the worker's secret values redacted), used in the engine process,
+      URL user information and key-like values and the worker's secret values redacted), used in
+      the engine process,
       for the diagnostic and for the failed status's `error` on this path;
     - constants `COMPETITOR_CANCEL_BUDGET_S`, `CLAIM_BUDGET_S` and `EXIT_CLAIM_LOST` (87)
       (`pipeline/constants.py`; the entry's copy of the exit code in `entry/constants.py`, as

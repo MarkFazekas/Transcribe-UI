@@ -3694,9 +3694,9 @@ cancel the run's other queued pods; whether the pod-scoped key may do that is no
   backoff, the waits cut so that no attempt starts later than `CLAIM_BUDGET_S` (300 s) after
   the first; then the run fails (`EXIT_FAILED`) with nothing written. The budget is checked
   between attempts: an attempt's R2 calls are bounded by the R2 client's own retries and
-  timeouts, so giving up can come later. A pod id that is not letters and digits cannot claim (`EXIT_FAILED`). Every pod
-  claims, a single pod too. The claimant then logs one line per earlier release of the run
-  (`released-*.json`, in claim order).
+  timeouts, so giving up can come later. A pod id that is not letters and digits cannot claim
+  (`EXIT_FAILED`). Every pod claims, a single pod too. The claimant then logs one line per
+  earlier release of the run (`released-*.json`, in claim order).
 - Discover (A21, §3.9 "Run scope"): read `runs/<run_id>/launch.json` and load the manifests of
   the batches it lists, skipping those with `_done.json` (`pipeline/plan.py`). With an
   unreadable lease the run processes nothing and fails (`RunLeaseError`; the entry then ends
@@ -3836,8 +3836,9 @@ cancel the run's other queued pods; whether the pod-scoped key may do that is no
   failures after `engine_ready` keep the claim and fail as before.
 - Owner's cancel (multi-queue runs only, `pipeline/competitors.py`): once the status with
   `engine_ready` is in R2, a background thread reads the own pod's name (it must parse to this
-  run's id), lists `GET /v2/queued-pods` (at most `MAX_PAGES`, 20 pages; more is logged, and
-  the queued pods on them are cancelled) and cancels only the `QUEUED` queued pods named exactly
+  run's id), lists `GET /v2/queued-pods` (at most `MAX_PAGES`, 20 pages; more is logged; the
+  competitors on the pages read are cancelled, any beyond are left to the desktop and the
+  reaper) and cancels only the `QUEUED` queued pods named exactly
   so, whose id fits `ITEM_ID_PATTERN`, never the one this pod deployed from; each attempt and a
   summary are logged, a 401/403 once (no call after it), any other failed cancel counted and the
   next one tried, a list that fails or cannot be read logged once; within

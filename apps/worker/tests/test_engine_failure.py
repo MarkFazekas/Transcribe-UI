@@ -7,6 +7,7 @@ versions read before the models load. The secrets come from the real child confi
 """
 
 import logging
+import time
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
@@ -40,6 +41,8 @@ from transcribe_worker.pipeline.config import WorkerConfig
 FAKE_FACTORY = "transcribe_worker.engine.fake:FakeTranscriber"
 MISSING_FACTORY = "transcribe_worker.engine.no_such_engine:Engine"
 NOW = datetime.fromisoformat("2026-11-30T12:00:00+00:00")
+# Repetitions of "a." in the long-token test: 100 000 characters.
+LONG_TOKEN_PAIRS = 50_000
 # Fake secrets of the test environment: an R2 key pair and a pod key, all long enough to be hidden.
 R2_KEY_ID = "r2-key-id-0123456789abcdef"
 R2_SECRET = "r2-secret-ABCDEFGHIJKLMNOP"  # noqa: S105 - a fake credential
@@ -218,6 +221,15 @@ def test_short_or_missing_secrets_change_nothing(tmp_path: Path) -> None:
 def test_url_credentials_are_hidden(text: str, expected: str) -> None:
     """A URL's user information (up to the authority's last "@") is replaced; the scheme and host stay."""
     assert sanitized(text, ()) == expected
+
+
+def test_a_long_scheme_like_token_is_fast() -> None:
+    """A long dotted token without "://" costs linear time (the scheme part is bounded)."""
+    text = "a." * LONG_TOKEN_PAIRS
+    started = time.monotonic()
+    cleaned = sanitized(text, (), limit=len(text))
+    assert time.monotonic() - started < 2  # noqa: PLR2004  # generous bound; quadratic time takes minutes
+    assert cleaned == text
 
 
 def test_the_config_never_shows_the_secrets(tmp_path: Path) -> None:
