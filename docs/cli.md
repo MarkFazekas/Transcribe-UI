@@ -576,6 +576,20 @@ cannot be read.
 {"action": "reset_settings"}
 ```
 
+### `get_recent_folder`
+
+Returns the folder last chosen to scan (no database): the folder of the last
+[`scan_tree`](#scan_tree) sent with `remember` that succeeded, on this computer. A frontend opens
+its folder picker there. The folder is kept in the data folder, apart from the settings.
+
+- Request fields: none besides `action`.
+- Response: `folder`, the folder, or `null` when none was kept or it is no folder any more (a
+  deleted folder, an unplugged drive, a network share that cannot be reached).
+
+```json
+{"action": "get_recent_folder"}
+```
+
 ### `store_credentials`
 
 Stores credentials in the keyring (no database). Fields you leave out keep what is stored. The
@@ -805,7 +819,9 @@ media file (`srt`, `vtt`, `ass`, `ssa`, `sub`) belongs to it by name: `film.en.s
 `film.mkv`, with the language read from the name (`language` is `null` when it cannot be
 recognised) and `forced` set for a forced subtitle.
 
-- Request fields: `root`, `video_extensions`, `audio_extensions`, `include_hidden`, as above.
+- Request fields: `root`, `video_extensions`, `audio_extensions`, `include_hidden`, as above, and
+  `remember` (default `false`): once the scan succeeded, keep `root` as the folder last chosen
+  ([`get_recent_folder`](#get_recent_folder)). The GUI sends it for a folder the user chose.
 - Response: `scan_id`; `root` and `path_flavor` (`posix` or `windows`); `folders`, in depth-first
   order, each with `name`, `path` and the index of its `parent` (the root has index 0 and parent
   `null`; folders without media files are left out); `files`, grouped by folder, each with `name`,

@@ -119,6 +119,8 @@ class RunPayload(FrozenModel):
     transcribing_since: AwareDatetime | None = None
     remaining_estimate_s: NonNegativeInt | None = None
     estimated_finish_at: AwareDatetime | None = None
+    # The remaining time follows the worker's measured pace; False: the typical pace before the first result.
+    remaining_measured: bool = False
 
     def known_pod(self) -> KnownPod | None:
         """Return the run's pod with what is known of its sightings (None without a pod id).

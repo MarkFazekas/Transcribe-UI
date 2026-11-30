@@ -10,6 +10,7 @@ from transcribe_ui.state.constants import (
     APP_DIR_NAME,
     DATABASE_FILE_NAME,
     INSTALLATION_ID_FILE_NAME,
+    RECENT_FOLDER_FILE_NAME,
     ROOT_CACHE_FOLDER,
     ROOT_CONFIG_FOLDER,
     ROOT_DATA_FOLDER,
@@ -61,6 +62,11 @@ class AppPaths:
     def installation_id_file(self) -> Path:
         """Return the file holding this installation's id (Q35)."""
         return self.data_dir / INSTALLATION_ID_FILE_NAME
+
+    @property
+    def recent_folder_file(self) -> Path:
+        """Return the file holding the folder a scan last remembered (T1)."""
+        return self.data_dir / RECENT_FOLDER_FILE_NAME
 
     @property
     def writer_lock_file(self) -> Path:

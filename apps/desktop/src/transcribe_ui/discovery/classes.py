@@ -72,6 +72,16 @@ class ScanTreeRequest(ScanSpec):
     """List the media files below a folder with their sidecar subtitles; changes nothing."""
 
     action: Literal["scan_tree"]
+    remember: bool = Field(
+        default=False,
+        description="Keep the folder as the one last chosen (`get_recent_folder`) once the scan succeeded.",
+    )
+
+
+class GetRecentFolderRequest(FrozenModel):
+    """Ask for the folder last chosen to scan (`scan_tree` with `remember`); needs no database."""
+
+    action: Literal["get_recent_folder"]
 
 
 class SubtitleFilter(FrozenModel):
@@ -251,3 +261,11 @@ class PreviewSelectionResponse(FrozenModel):
     folders: tuple[FolderSelection, ...]
     counts: SelectionCounts
     warnings: tuple[ScanWarning, ...]
+
+
+class GetRecentFolderResponse(FrozenModel):
+    """The folder last chosen to scan; None when none was, or it is no folder any more (gone, unplugged)."""
+
+    status: Literal["ok"] = "ok"
+    action: Literal["get_recent_folder"] = "get_recent_folder"
+    folder: LocalPath | None

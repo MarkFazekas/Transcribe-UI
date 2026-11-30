@@ -94,14 +94,21 @@ def stop_label(stage: RunStage) -> str:
     return tr("Stop waiting") if stage in WAITING_RUN_STAGES else tr("Stop")
 
 
-def countdown_text(finish_at: datetime | None, now: datetime) -> str:
-    """Return the remaining time to `finish_at`, counted down; "finishing" at 0, never negative; "" when unknown."""
+def countdown_text(finish_at: datetime | None, now: datetime, *, measured: bool = True) -> str:
+    """Return the remaining time to `finish_at`, counted down; "finishing" at 0, never negative; "" when unknown.
+
+    Before the run's first result (`measured` False) the time is the typical pace's: "about …
+    (estimate)" (requirements T13).
+    """
     if finish_at is None:
         return ""
     remaining = (finish_at - now).total_seconds()
     if remaining <= 0:
         return tr("Finishing")
-    return tr("{duration} left").format(duration=format_duration(remaining))
+    duration = format_duration(remaining)
+    if not measured:
+        return tr("about {duration} left (estimate)").format(duration=duration)
+    return tr("{duration} left").format(duration=duration)
 
 
 def _current_file(worker: WorkerProgress | None) -> tuple[str, str | None]:

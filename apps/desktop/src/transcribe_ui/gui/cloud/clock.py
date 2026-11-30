@@ -59,7 +59,7 @@ class RunClock:
         if cost is not None:
             self._cost = max(self._cost, cost)
             cost_text = money(self._cost)
-        return countdown_text(finish, now), elapsed_text, cost_text
+        return countdown_text(finish, now, measured=progress.remaining_measured), elapsed_text, cost_text
 
     def _follow(self, run_id: str) -> None:
         """Start afresh for another run."""

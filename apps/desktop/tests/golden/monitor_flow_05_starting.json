@@ -37,8 +37,9 @@
         "stop_error": null,
         "worker_log": null,
         "progress_fraction": 0.0,
-        "remaining_estimate_s": 2832,
-        "estimated_finish_at": "2026-11-27T12:48:12Z",
+        "remaining_estimate_s": 657,
+        "estimated_finish_at": "2026-11-27T12:11:57Z",
+        "remaining_measured": false,
         "downloadable_batches": []
       }
     ],

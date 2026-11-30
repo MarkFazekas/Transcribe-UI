@@ -45,7 +45,8 @@
       "wv"
     ],
     "include_hidden": false,
-    "action": "scan_tree"
+    "action": "scan_tree",
+    "remember": true
   },
   {
     "action": "preview_selection",

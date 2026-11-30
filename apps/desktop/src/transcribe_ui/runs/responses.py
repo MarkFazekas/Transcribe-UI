@@ -202,6 +202,9 @@ class RunProgress(FrozenModel):
     # Processing time left as of `refreshed_at`, and that time plus it (UTC); None when unknown or final.
     remaining_estimate_s: NonNegativeInt | None = None
     estimated_finish_at: AwareDatetime | None = None
+    # Whether the remaining time follows the worker's measured pace (False before the run's first
+    # result: the typical pace, an estimate; requirements T13).
+    remaining_measured: bool = False
     # Once the run is final: its covered batches of this computer whose subtitles can be downloaded
     # now (`plan_download` allowed, `subtitles_ready`), in the run's order; empty while it is not
     # final. `list_runs` fills it for the newest final run only (the one the Cloud page can show).

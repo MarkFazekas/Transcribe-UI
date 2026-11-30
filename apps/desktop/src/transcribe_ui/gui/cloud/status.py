@@ -33,7 +33,7 @@ def _run_item(runs: RunList, now: datetime) -> StatusItem | None:
     if current is None or is_final(current):
         return None
     stage = code_text("run_stage", current.stage)
-    remaining = countdown_text(current.estimated_finish_at, now)
+    remaining = countdown_text(current.estimated_finish_at, now, measured=current.remaining_measured)
     text = tr("Cloud: {stage}").format(stage=stage)
     if remaining:
         text = tr("Cloud: {stage}, {remaining}").format(stage=stage, remaining=remaining)

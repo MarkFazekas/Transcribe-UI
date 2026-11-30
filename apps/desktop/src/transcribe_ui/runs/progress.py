@@ -145,6 +145,7 @@ def _progress(state: LocalState, stored: StoredRun, downloads: tuple[RunDownload
         worker_log=str(log) if kept_log else None,
         progress_fraction=payload.progress_fraction,
         remaining_estimate_s=payload.remaining_estimate_s,
+        remaining_measured=payload.remaining_measured,
         estimated_finish_at=payload.estimated_finish_at,
         downloadable_batches=downloads,
     )
