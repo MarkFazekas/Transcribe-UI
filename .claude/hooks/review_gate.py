@@ -7,7 +7,7 @@ Modes:
              reviewed yet, ask Claude to run the `code-reviewer` sub-agent before finishing.
 
 The fingerprint covers HEAD (so commits made during the turn count as changes), the status
-and the contents of every changed file. A HEAD that moved during the turn and is already an
+and the contents of every changed file. A HEAD that is already an
 ancestor of `origin/main` (e.g. after `git pull --ff-only`) is not this turn's work: it is
 replaced by a fixed placeholder in the fingerprint and the committed diff since the turn start
 is not listed, so only uncommitted and untracked files count. No request is made for an empty
@@ -140,9 +140,9 @@ def _review_instruction(paths: list[str]) -> str:
     )
 
 
-def _fingerprint_head(repo: _Repo, head: str, previous: str | None) -> str:
-    """Return HEAD, or a placeholder when it moved since `previous` onto merged history."""
-    if head != previous and repo.is_merged(head):
+def _fingerprint_head(repo: _Repo, head: str) -> str:
+    """Return HEAD, or a placeholder when it is already merged into `origin/main`."""
+    if repo.is_merged(head):
         return PUSHED_HEAD
     return head
 
@@ -159,7 +159,7 @@ def _run(mode: str, hook_input: dict[str, Any]) -> str | None:
     state = _load_state(state_file)
     head = repo.head()
     base_head = state.get("base_head")
-    fingerprint_head = _fingerprint_head(repo, head, None if mode == "start" else base_head)
+    fingerprint_head = _fingerprint_head(repo, head)
     dirty = repo.changed_paths(None)
     if mode == "start":
         state["base_head"] = head

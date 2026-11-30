@@ -362,10 +362,10 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
 `uv run --no-project`):
 
 - `UserPromptSubmit` stores a fingerprint of HEAD and all changed/untracked files. A HEAD
-  that moved during the turn and is already an ancestor of `origin/main` (e.g. after
+  that is already an ancestor of `origin/main` (e.g. after
   `git pull --ff-only`) is replaced by a fixed placeholder in the fingerprint and its commits
   are not listed; local or pushed-feature-branch commits and uncommitted changes still count.
-- `Stop` compares; if anything changed this turn and that change-set was not reviewed yet, it
+- `Stop` compares (no request when the changed-file list is empty); if anything changed this turn and that change-set was not reviewed yet, it
   returns `additionalContext` that makes Claude run the `code-reviewer` sub-agent
   (`.claude/agents/code-reviewer.md`, read-only tools) and address high/medium findings.
 - `stop_hook_active` and the stored "reviewed" fingerprint prevent loops. State is kept under
