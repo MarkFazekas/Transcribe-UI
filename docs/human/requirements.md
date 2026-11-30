@@ -627,6 +627,16 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
   total: general S3 compatibility; support for several GPUs on Secure Cloud; Community Cloud
   support. Let's open GitHub issues for them."
 
+*(architect, 2026-11-30, answering A36)*
+
+- "Több GPU-típus Secure Cloudon — Legyen olyan, hogy checkbox-szal lehessen kiválasztani
+  GPU-kat, a legolcsóbb legyen legfölül és az mindig legyen kiválasztva és legyen odaírva
+  melléjük, hogy 100 órányi hanganyag leiratozása átlagosan mennyibe kerül és a becsült össz
+  költség is" = "Several GPU types on Secure Cloud — The GPUs should be selectable with
+  checkboxes; the cheapest should be at the top and always selected, and next to each it should
+  say how much transcribing 100 hours of audio costs on average, and the estimated total cost
+  too."
+
 ## Name
 
 - "It comes across a bit silly that Transcribe UI has a CLI :D What would be a good name for
