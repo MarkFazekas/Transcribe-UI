@@ -18,7 +18,8 @@
           "covered_batch_ids": [
             "batch_20261127_130000"
           ],
-          "created_at": "2026-11-27T12:00:00Z"
+          "created_at": "2026-11-27T12:00:00Z",
+          "queued_pods": []
         },
         "stage": "transcribing",
         "pod_status": "RUNNING",
@@ -53,7 +54,10 @@
         "remaining_estimate_s": 386,
         "estimated_finish_at": "2026-11-27T12:26:26Z",
         "remaining_measured": false,
-        "downloadable_batches": []
+        "downloadable_batches": [],
+        "queued_gpu_names": [],
+        "failed_gpus": [],
+        "gpu_reports": []
       }
     ],
     "batches": [

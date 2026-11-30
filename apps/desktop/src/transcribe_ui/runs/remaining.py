@@ -57,7 +57,7 @@ from transcribe_ui.runs.followed_jobs import FollowedJobs, followed_jobs
 from transcribe_ui.runs.manifests import total_duration
 from transcribe_ui.runs.payloads import RunPayload
 from transcribe_ui.runs.records import load_run, payload_of, update_run
-from transcribe_ui.runs.refreshing import Refreshed
+from transcribe_ui.runs.refreshed import Refreshed
 from transcribe_ui.runs.worker import WorkerReport
 from transcribe_ui.storage.r2 import ObjectStore
 

@@ -114,8 +114,9 @@ def _broken(*_args: object) -> None:
     raise RuntimeError
 
 
-def _attempt(status: int | None) -> LaunchAttempt:
-    """Return the launch step on the fake's GPU at its catalog price, answered with this status."""
+def _attempt(status: int | None, created: tuple[str | None, str | None]) -> LaunchAttempt:
+    """Return the launch step on the fake's GPU at its catalog price, answered with this status (`created`: its pod and queued pod)."""
+    pod_id, queued_pod_id = created
     return LaunchAttempt(
         gpu_type_id=FAKE_GPU_ID,
         price_per_hour_usd=FAKE_GPU_PRICE,
@@ -124,6 +125,8 @@ def _attempt(status: int | None) -> LaunchAttempt:
         speed_source="derived",
         http_status=status,
         queued=True,
+        pod_id=pod_id,
+        queued_pod_id=queued_pod_id,
     )
 
 
@@ -150,8 +153,13 @@ def test_launch_step_kept_and_logged(
         world.cloud.api.fail(POST, PODS, failure)
     launch_confirmed(world)
     run_id = run_ids(world)[0]
-    assert run_row(world, run_id)[1].launch_attempts == (_attempt(status),)
+    payload = run_row(world, run_id)[1]
+    # Only an answer names what it created (a lost one does not, though the lookup adopted it).
+    pod_id = payload.pod_id if status else None
+    queued_pod_id = payload.queued_pod_id if status else None
+    assert payload.launch_attempts == (_attempt(status, (pod_id, queued_pod_id)),)
     expected = {"run_id": run_id, **STEP_FIELDS, "http_status": "unknown" if status is None else str(status)}
+    expected["queued_pod_id"] = queued_pod_id or "unknown"
     assert logged_lines(caplog, STEP_LOGGER, STEP_PREFIX) == [expected]
 
 
@@ -215,6 +223,8 @@ def test_summary_of_a_finished_run(world: RunsWorld, caplog: pytest.LogCaptureFi
         "unknown_batches": "0",
         "wall_pace": f"{audio_s / WORK.total_seconds():.2f}",
         "speed_factor": "0.93",
+        "queued_gpus": "",
+        "failed_gpus": "",
         "worker_log": str(worker_log_path(world.ports.state.paths.log_dir, run_id)),
     }
     assert _summaries(caplog) == [expected]
@@ -280,7 +290,7 @@ def test_no_second_summary_for_a_retried_collection(world: RunsWorld, caplog: py
     run_id = launch_run(world).run_id
     write_log(world.store, run_id)
     set_run_status(world, "cancelled", run_id)
-    assert collect_run_objects(world.ports.state, FailingDeletes(), world.now()) == ()
+    assert not collect_run_objects(world.ports.state, FailingDeletes(), world.now())
     refresh(world)
     assert run_row(world, run_id)[1].objects_collected
     assert [line["run_id"] for line in _summaries(caplog)] == [run_id]

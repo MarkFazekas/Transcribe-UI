@@ -49,7 +49,7 @@ GET_APP_INFO_JSON = '{"action": "get_app_info"}'
 BATCH_ID = "batch_20261127_120000"
 COMPOSING: Final = "composing"
 REVIEWING: Final = "reviewing"
-HEAD = "a3f9c2e17b64"
+HEAD = "a52c55c870cf"
 UNKNOWN_REVISION = "ffffffffffff"
 EXPECTED_TABLES = frozenset(
     (

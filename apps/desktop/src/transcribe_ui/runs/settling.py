@@ -20,7 +20,9 @@ from transcribe_ui.runs.constants import (
     LAUNCH_SETTLE_S,
 )
 from transcribe_ui.runs.errors import LaunchUnresolvedError, runpod_call
+from transcribe_ui.runs.payloads import RunPayload
 from transcribe_ui.runs.pricing import switched_pod
+from transcribe_ui.runs.queue_records import merged_by_name, waiting
 from transcribe_ui.runs.records import PayloadChanges, load_run, payload_of, read_run, update_run
 from transcribe_ui.runs.responses import RunInfo
 from transcribe_ui.state.models import RunStatus
@@ -169,12 +171,7 @@ def resolve_launching(state: LocalState, run_id: str, listed: Listed, now: datet
         settle_from = max(moment for moment in sent if moment is not None)
     found = find_by_name(name, listed)
     if found is not None:
-        # Found: an empty lookup recorded before no longer counts.
-        changes = {**found.changes(), "first_empty_lookup_at": None}
-        if found.status in FINAL_RUN_STATUSES:
-            # A queued pod found ended (cancelled, expired or failed) without a pod.
-            changes = {**changes, "ended_at": now, "end_reason": "queue_ended"}
-        return update_run(state, run_id, now, found.status, changes)
+        return _adopt(state, (run_id, name, payload), listed, found, now)
     first = payload.first_empty_lookup_at
     if now - settle_from < SETTLE:
         return read_run(state, run_id)  # too early: the pod may not be listed yet
@@ -183,6 +180,54 @@ def resolve_launching(state: LocalState, run_id: str, listed: Listed, now: datet
     if now - first >= LOOKUP_GAP:
         return update_run(state, run_id, now, "launch_failed", {"ended_at": now, "end_reason": "launch_failed"})
     return read_run(state, run_id)
+
+
+def _adopt(
+    state: LocalState,
+    run: tuple[str, str, RunPayload],
+    listed: Listed,
+    found: Adoption,
+    now: datetime,
+) -> RunInfo:
+    """Adopt what the run's name shows; an empty lookup recorded before no longer counts."""
+    run_id, _name, payload = run
+    if payload.multi_queue:
+        return _adopt_every_queued(state, run, listed, found, now)
+    changes = {**found.changes(), "first_empty_lookup_at": None}
+    if found.status in FINAL_RUN_STATUSES:
+        # A queued pod found ended (cancelled, expired or failed) without a pod.
+        changes = {**changes, "ended_at": now, "end_reason": "queue_ended"}
+    return update_run(state, run_id, now, found.status, changes)
+
+
+def _adopt_every_queued(
+    state: LocalState,
+    run: tuple[str, str, RunPayload],
+    listed: Listed,
+    found: Adoption,
+    now: datetime,
+) -> RunInfo:
+    """Adopt what a multi-queue run's name shows: every queued pod under it, and a pod (which wins), as found.
+
+    The run stays open while any of its queued pods may still deploy, even when the first one
+    listed has ended; it keeps its first recorded queued pod as `queued_pod_id`.
+    """
+    run_id, name, payload = run
+    records = merged_by_name(payload.queued_pods, listed.queued, name)
+    # A pod the run recorded already (a queued pod that named one at once) is never dropped for
+    # a queued pod found without one; the refresh decides about that pod.
+    keeps_pod = found.pod_id is None and payload.pod_id is not None
+    adopted = {} if keeps_pod else found.changes()
+    changes: dict[str, object] = {**adopted, "first_empty_lookup_at": None, "queued_pods": records}
+    first = [entry.queued_pod_id for entry in records[:1]]
+    changes["queued_pod_id"] = payload.queued_pod_id or next(iter(first), None)
+    status = "running" if keeps_pod else found.status
+    if status in FINAL_RUN_STATUSES and waiting(records):
+        status = "queued"
+    elif status in FINAL_RUN_STATUSES:
+        # Every queued pod under the name ended without a pod.
+        changes.update({"ended_at": now, "end_reason": "queue_ended"})
+    return update_run(state, run_id, now, status, changes)
 
 
 def resolve_for_stop(state: LocalState, pods: PodsApi, run_id: str, now: datetime) -> RunInfo:

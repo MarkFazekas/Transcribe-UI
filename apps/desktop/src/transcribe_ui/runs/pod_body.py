@@ -100,8 +100,8 @@ def name_run(run_id: str, now: datetime, wait_s: int, max_runtime_s: int) -> Nam
 def create_body(run: NewRun, setup: CloudSetup, gpu_type_id: str, *, queued: bool) -> CreatePod:
     """Return the `POST /pods` body of one launch step: the template (which pins the image), GPU, disk, volume, env.
 
-    Every step's body is the same but for the GPU type and, on the queued step only, `queue`
-    (with the launch's `expiresAt`, so the pod name's deadline holds whichever step creates the pod).
+    Every step's body is the same but for the GPU type and, on a queued step only, `queue` (with
+    the launch's `expiresAt`, so the pod name's deadline holds whichever step creates the pod).
     """
     payload = run.payload
     keep_alive = launch_settings.ENV_TRUE if payload.test_mode else launch_settings.ENV_FALSE

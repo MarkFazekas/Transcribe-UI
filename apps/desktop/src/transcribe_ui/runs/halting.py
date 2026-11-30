@@ -19,6 +19,7 @@ from transcribe_ui.runpod.pods import PodsApi
 from transcribe_ui.runpod.wire import QueuedPod
 from transcribe_ui.runs.constants import IGNORED_QUEUED_POD_STATUSES, QUEUED_POD_KIND
 from transcribe_ui.runs.errors import LaunchUnresolvedError, StopUnverifiedError
+from transcribe_ui.runs.losing import stop_rest
 from transcribe_ui.runs.records import read_payload, read_run, update_run
 from transcribe_ui.runs.stopping import (
     KnownPod,
@@ -55,6 +56,8 @@ def stop_run(state: LocalState, pods: PodsApi, run_id: str, clock: Clock) -> str
         StopUnverifiedError: The stop was sent but does not show yet.
         DomainError: A Runpod call failed.
     """
+    if read_payload(state, run_id).multi_queue:
+        return _stop_multi_queue_run(state, pods, run_id, clock)
     name = read_run(state, run_id).pod_name
     stopped, own_error = _attempt(partial(_stop_recorded, state, pods, run_id, clock))
     skip = set(stopped or ())
@@ -222,3 +225,31 @@ def _stop_queued_pod(pods: PodsApi, entry: QueuedPod, skip: frozenset[str], cloc
         hooks.on_deployed(deployed, frozenset((pod_id,)))
     stop_pod(pods, deployed, clock, hooks.on_seen)
     return (pod_id,)
+
+
+def _stop_multi_queue_run(state: LocalState, pods: PodsApi, run_id: str, clock: Clock) -> str | None:
+    """Stop a multi-queue run: the pod it follows, then every queued pod and every other pod of it, verified.
+
+    Nothing is re-pointed (the run follows its claimant only); every stop is tried and the first
+    error raised afterwards.
+
+    Raises:
+        LaunchUnresolvedError: The run knows neither a pod nor a queued pod.
+        StopUnverifiedError: A stop was sent but does not show yet.
+        DomainError: A Runpod call failed.
+    """
+    payload = read_payload(state, run_id)
+    pod = payload.known_pod()
+    if pod is None and not payload.queued_pods:
+        raise LaunchUnresolvedError(run_id)
+    own_error = None
+    if pod is not None:
+        seen = partial(mark_seen, state, run_id, clock)
+        _own, own_error = _attempt(partial(terminate_verified, pods, pod, clock, seen))
+    keep = None if pod is None else pod.pod_id
+    stop_others = partial(stop_rest, state, pods, run_id, clock, keep)
+    _rest, rest_error = _attempt(stop_others)
+    first_error = own_error or rest_error
+    if first_error is not None:
+        raise first_error
+    return keep

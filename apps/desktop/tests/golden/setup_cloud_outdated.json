@@ -41,7 +41,7 @@
       },
       {
         "kind": "template",
-        "name": "transcribe-ui-worker-schema-1",
+        "name": "transcribe-ui-worker-schema-1-claim",
         "object_id": "tpl7919",
         "outcome": "updated",
         "duplicates_removed": 0

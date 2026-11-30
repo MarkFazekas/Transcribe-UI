@@ -12,11 +12,11 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-from transcribe_ui.runs.constants import PRICING_PREFIX, SECONDS_PER_HOUR, SUMMARY_COST_DECIMALS
+from transcribe_ui.runs.constants import PRICING_PREFIX, PRICING_UNKNOWN, SECONDS_PER_HOUR, SUMMARY_COST_DECIMALS
 from transcribe_ui.runs.elapsed import elapsed_s
 from transcribe_ui.runs.followed_jobs import FollowedJobs, followed_jobs
 from transcribe_ui.runs.manifests import total_duration
-from transcribe_ui.runs.payloads import LaunchAttempt, RunPayload
+from transcribe_ui.runs.payloads import FailedPodRecord, LaunchAttempt, RunPayload
 from transcribe_ui.runs.pricing import Pairs, log_line
 from transcribe_ui.runs.records import read_payload, update_run
 from transcribe_ui.runs.worker_logs import worker_log_path
@@ -26,13 +26,17 @@ logger = logging.getLogger(__name__)
 
 
 def log_pricing_summary(state: LocalState, run_id: str, now: datetime) -> None:
-    """Log the run's pricing summary once (none for a run without a pod), then record that it was logged.
+    """Log the run's pricing summary once (none for a run that never had a pod), then record that it was logged.
+
+    A multi-queue run whose GPUs all failed may follow no pod at its end, yet had pods: its
+    failed GPUs are logged all the same.
 
     Best effort: a failure to build it is logged and the collection goes on (the summary is then
     not tried again).
     """
     payload = read_payload(state, run_id)
-    if payload.pod_id is None or payload.pricing_logged:
+    had_pod = payload.pod_recorded_at is not None or bool(payload.failed_pods)
+    if payload.pricing_logged or not had_pod:
         return
     try:
         line = _summary(state, run_id, payload)
@@ -83,9 +87,21 @@ def pricing_line(run_id: str, payload: RunPayload, jobs: FollowedJobs, worker_lo
         ("cost_usd", _cost_usd(pod_s, payload.price_per_hour_usd)),
         *_result_figures(payload, jobs),
         ("speed_factor", _speed_factor(payload)),
+        *_queue_figures(payload),
         ("worker_log", None if worker_log is None else str(worker_log)),
     ]
     return log_line(PRICING_PREFIX, pairs)
+
+
+def _queue_figures(payload: RunPayload) -> Pairs:
+    """Return the queued pods' GPUs, and each GPU that failed before any claim as `<gpu>:<reason>`, in order.
+
+    The pod's figures above (`pod_s`, `cost_usd`) are the claimant's: following it reset them.
+    """
+    queued = [entry.gpu_type_id or PRICING_UNKNOWN for entry in payload.queued_pods]
+    failed = [_failed_text(entry) for entry in payload.failed_pods]
+    queued_gpus = ",".join(queued)
+    return [("queued_gpus", queued_gpus), ("failed_gpus", " ".join(failed))]
 
 
 def _result_figures(payload: RunPayload, jobs: FollowedJobs) -> Pairs:
@@ -147,3 +163,9 @@ def _tenths(seconds: float | None) -> str | None:
 def _ratio(part: float, whole: float | None) -> str | None:
     """Return `part / whole` with two decimals, or None when `whole` is unknown or zero."""
     return f"{part / whole:.2f}" if whole else None
+
+
+def _failed_text(entry: FailedPodRecord) -> str:
+    """Return a failed GPU as `<gpu>:<reason>`: its GPU type id, else the name its worker read, else `unknown`."""
+    gpu = entry.gpu_type_id or entry.diagnostic.gpu_name or PRICING_UNKNOWN
+    return f"{gpu}:{entry.reason}"

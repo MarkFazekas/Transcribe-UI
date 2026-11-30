@@ -770,7 +770,7 @@ console. Needs all five credentials and a Runpod key with write permission.
     {"kind": "global_volume", "name": "transcribe-ui-backups", "object_id": "gsb_7919", "outcome": "created", "duplicates_removed": 0},
     {"kind": "secret", "name": "transcribe_ui_r2_endpoint_url", "object_id": "sec7919", "outcome": "created", "duplicates_removed": 0},
     "… 3 more secrets",
-    {"kind": "template", "name": "transcribe-ui-worker-schema-1", "object_id": "tpl7919", "outcome": "created", "duplicates_removed": 0}
+    {"kind": "template", "name": "transcribe-ui-worker-schema-1-claim", "object_id": "tpl7919", "outcome": "created", "duplicates_removed": 0}
   ]
 }
 ```
@@ -794,7 +794,7 @@ database). It needs the Runpod API key.
   "status": "ok",
   "action": "cloud_setup_status",
   "ready": false,
-  "worker_image": "markfazekasgh/transcribe-ui-worker:schema-1",
+  "worker_image": "markfazekasgh/transcribe-ui-worker:schema-1-claim",
   "cloud_objects": [
     {"kind": "global_volume", "name": "transcribe-ui-backups", "state": "missing", "object_id": null, "outdated_fields": []},
     "… 5 more"
@@ -1538,7 +1538,11 @@ began (2 minutes for the immediate ones), and when that time ran out before any 
   `unconfirmed` (Runpod's answer was lost; [`refresh_status`](#refresh_status) or
   [`reconcile_cloud`](#reconcile_cloud) settles it) or `ended`; `adopted`; `run`: `run_id`,
   `status`, `pod_name`, `pod_id`, `queued_pod_id`, `test_mode`, `max_runtime_s`,
-  `queue_expires_at`, `name_deadline`, `covered_batch_ids`, `created_at`.
+  `queue_expires_at`, `name_deadline`, `covered_batch_ids`, `created_at`, `queued_pods`. When
+  no checked GPU is free, the start queues on every checked GPU and the first machine to start
+  takes the run: `queued_pods` lists each queued request (`queued_pod_id`, and `gpu_type_id`,
+  the GPU it waits for; `null` for one found by the run's name after a lost answer) in the
+  plan's order, and `queued_pod_id` is the first one's.
 - Confirmations:
   - `launch_plan` (field `confirm_fingerprint`, `set_to` the plan's fingerprint):
     `details.plan` is the current plan, `details.changed` says whether it differs from the plan
@@ -1586,7 +1590,8 @@ began (2 minutes for the immediate ones), and when that time ran out before any 
     "queue_expires_at": "2026-11-28T13:00:00Z",
     "name_deadline": "2026-11-28T14:50:00Z",
     "covered_batch_ids": ["batch_20261128_101500"],
-    "created_at": "2026-11-28T12:00:00Z"
+    "created_at": "2026-11-28T12:00:00Z",
+    "queued_pods": []
   }
 }
 ```
@@ -1615,7 +1620,14 @@ read).
   count from the machine's creation (`pod_created_at`) at its `price_per_hour_usd` up to
   `elapsed_until`: the run's end, else this refresh. `gpu_name` is the GPU the machine got (its
   display name, such as `RTX A4500`, or its Runpod id when it is not one of the seven; `null`
-  until Runpod reported it). The response is a
+  until Runpod reported it). `queued_gpu_names` names the GPUs the run still waits for (empty
+  once it is final). `failed_gpus` has one entry per machine whose GPU failed before any
+  machine took the run (in order): its `gpu_name` (`null` when unknown) and the `reason`
+  (`self_test`: its GPU self-test failed; `engine_start`: the transcription engine could not
+  start; other values may come later); the run's other queued machines keep waiting. `gpu_reports`
+  lists the GPU report files kept in the log folder (once the run's cloud objects were
+  collected, while each file exists): what the worker knew when its engine could not start on
+  the GPU, to send as feedback. The response is a
   snapshot: it does not count on afterwards (the window counts a run that is not final on each second from `pod_created_at`
   by the same rule; a script can do the same). A final run shows nothing live: `pod_status` is
   `null`, the worker has no `current` job, and a worker that had not reported its end shows the
@@ -1655,6 +1667,11 @@ read).
       "downloadable_batches": [
         {"batch_id": "batch_20261128_101500", "name": "20261128_media", "created_at": "2026-11-28T10:15:00Z", "files": 6, "languages": ["en"]}
       ],
+      "queued_gpu_names": [],
+      "failed_gpus": [
+        {"gpu_name": "RTX PRO 4500", "reason": "self_test"}
+      ],
+      "gpu_reports": ["/home/user/.local/state/Transcribe-UI/log/gpu-report-01M8EE0VG0SF0HC9WMQZPAKEPH-pod5838.txt"],
       "…": "…"
     }
   ],

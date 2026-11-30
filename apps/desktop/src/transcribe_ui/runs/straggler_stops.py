@@ -11,7 +11,10 @@ from transcribe_ui.runpod.constants import POD_TERMINATED
 from transcribe_ui.runpod.pods import PodsApi
 from transcribe_ui.runpod.wire import Pod, QueuedPod
 from transcribe_ui.runs.errors import runpod_call
-from transcribe_ui.runs.records import open_run_id, read_run, update_run
+from transcribe_ui.runs.payloads import QueuedPodRecord, RunPayload
+from transcribe_ui.runs.queue_records import read_entry
+from transcribe_ui.runs.records import open_run_id, read_payload, read_run, update_run
+from transcribe_ui.runs.responses import RunInfo
 from transcribe_ui.runs.settling import (
     Listed,
     deployed_pod_changes,
@@ -25,6 +28,11 @@ from transcribe_ui.runs.stopped import end_stopped_run, last_report
 from transcribe_ui.runs.stopping import KnownPod, QueuedStopped, cancel_queued_verified, terminate_verified
 from transcribe_ui.runs.worker import WorkerReport
 from transcribe_ui.state.models import RunStatus
+
+# A recorded queued pod and its listing (None: not listed).
+type EntryRead = tuple[QueuedPodRecord, QueuedPod | None]
+# Ids of pods and queued pods.
+type Ids = frozenset[str]
 
 
 def stop_app_pod(context: RequestContext, pods: PodsApi, run_id: str | None, pod: Pod) -> RunStatus | None:
@@ -41,7 +49,9 @@ def stop_app_pod(context: RequestContext, pods: PodsApi, run_id: str | None, pod
     """
     worker = _report_of_open_run(context, run_id)
     pod_id = pod.pod_id
-    adopt_deployed(context, pods, run_id, pod_id)
+    if not _of_multi_queue_run(context, run_id):
+        # A multi-queue run follows its claimant only (`runs/multi_queue.py`): nothing is re-pointed.
+        adopt_deployed(context, pods, run_id, pod_id)
     stopped_now = pod.status != POD_TERMINATED
     if stopped_now:
         terminate_verified(pods, KnownPod(pod_id, seen=True), context.ports.clock)
@@ -78,6 +88,12 @@ def stop_app_queued_pod(
     return stopped, end_stopped_run(context, run_id, stop, worker, stopped_now=stopped_now)
 
 
+def _of_multi_queue_run(context: RequestContext, run_id: str | None) -> bool:
+    """Return whether the id names an open local multi-queue run."""
+    open_id = open_run_id(context.ports.state, run_id)
+    return open_id is not None and read_payload(context.ports.state, open_id).multi_queue
+
+
 def _report_of_open_run(context: RequestContext, run_id: str | None) -> WorkerReport | None:
     """Return the worker report of an open local run (best effort); None for no run or a final one."""
     open_id = open_run_id(context.ports.state, run_id)
@@ -102,6 +118,16 @@ def _follow_other_named(context: RequestContext, pods: PodsApi, run_id: str | No
         return False
     run = read_run(state, open_id)
     listed = Listed(runpod_call(pods.list_pods), runpod_call(pods.list_queued_pods))
+    payload = read_payload(state, open_id)
+    if payload.multi_queue:
+        return multi_queue_left(payload, listed, run.pod_name, stopped)
+    return _follow_another(context, run, listed, stopped)
+
+
+def _follow_another(context: RequestContext, run: RunInfo, listed: Listed, stopped: frozenset[str]) -> bool:
+    """Keep a run open on what of it may still bill (see `_follow_other_named`); return whether it stays open."""
+    state = context.ports.state
+    open_id = run.run_id
     followed = run.pod_id
     if followed is not None and followed not in stopped:
         # Not stopped and not listed `TERMINATED` (live, or not listed yet): kept; whether it is
@@ -119,3 +145,35 @@ def _follow_other_named(context: RequestContext, pods: PodsApi, run_id: str | No
         update_run(state, open_id, now, "running", deployed_pod_changes(deployed))
         return True
     return queue_waiting(listed, run.queued_pod_id)
+
+
+def multi_queue_left(payload: RunPayload, listed: Listed, name: str, stopped: frozenset[str]) -> bool:
+    """Return whether something of a multi-queue run may still bill or deploy besides what was stopped.
+
+    Another live pod under its name, a recorded queued pod not read ended (listed `QUEUED`, or
+    not listed: fail closed), or a pod one of them deployed that was not stopped and is not listed
+    `TERMINATED`. Nothing is re-pointed: `refresh_status` follows the claimant, or releases the
+    run when the stopped pod was a claimant not yet settled.
+    """
+    if live_pod_named(listed, name, stopped) is not None:
+        return True
+    terminated = {pod.pod_id for pod in listed.pods if pod.status == POD_TERMINATED}
+    gone = stopped | terminated
+    by_id = {entry.queued_pod_id: entry for entry in listed.queued}
+    reads = [(entry, by_id.get(entry.queued_pod_id)) for entry in payload.queued_pods]
+    return any(_entry_left(read, stopped, gone) for read in reads)
+
+
+def _entry_left(read: EntryRead, stopped: Ids, gone: Ids) -> bool:
+    """Return whether a recorded queued pod (with its listing) may still deploy, or its pod may still bill.
+
+    `stopped`: what this stop stopped; `gone`: that and the pods listed `TERMINATED`.
+    """
+    entry, found = read
+    if entry.queued_pod_id in stopped or entry.ended:
+        return False
+    current = entry if found is None else read_entry(entry, found)
+    pod_id = current.pod_id
+    if pod_id is None:
+        return not current.ended
+    return pod_id not in gone
