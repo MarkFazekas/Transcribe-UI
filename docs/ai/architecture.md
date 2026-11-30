@@ -3628,17 +3628,22 @@ pods-only key is passed as a Runpod secret.
     through `ctypes`, so no new dependency. Without NVML (CI, the image smoke test) every figure
     is unknown, the line says why, and nothing fails; the same holds for a single call the driver
     lacks or refuses.
-  - At each engine start the parent logs `GPU:` the name, compute capability, total memory, the
-    driver's version and the newest CUDA version it supports (NVML), and the runtime the engine
-    reports (torch, the CUDA it was built for, cuDNN, CTranslate2, the device name torch sees).
-    A start that fails still reports the GPU.
-  - GPU self-test: right after the models load, the engine process runs the GPU kernels once on
-    a second of silence (`Transcriber.self_test`: a CTranslate2 decode without the VAD, which
-    would drop silence before the GPU, and a torch/cuDNN convolution as the aligners use) and
-    logs its duration in the `GPU:` line (`self_test_s` in the summary). If it fails (e.g. a GPU
+  - At each engine start the engine process first sends the NVML facts, before the models load,
+    so a start that dies or hangs still names the GPU; the parent logs them as `GPU:` (name,
+    compute capability, total memory, the driver's version and the newest CUDA version it
+    supports). A probe that cannot be built or whose facts raise gives unknown figures with the
+    reason. When the engine is ready the parent logs `engine runtime:` the versions it reports
+    (torch, the CUDA it was built for, cuDNN, CTranslate2, the device name torch sees; each read
+    on its own, so one failure loses only that one) and the GPU self-test's duration.
+  - GPU self-test: right after the models load, the engine process runs CTranslate2's Whisper
+    encoder and decoder on a second of silence (`Transcriber.self_test`; without the VAD, which
+    would drop silence before the GPU) and one torch convolution. If it fails (e.g. a GPU
     architecture the wheels have no kernels for, such as missing sm_120 code), the engine start
-    fails ("GPU self-test failed: ..."), so the run fails at once (exit 1, no results written)
-    instead of failing every job one by one. It runs at every engine start.
+    fails ("GPU self-test failed after ... s: ..."), so the run fails at once (exit 1, no results
+    written) instead of failing every job one by one; it runs at every engine start, so a GPU
+    fault that kills the engine mid-run stops the run at the restart. The image smoke test checks
+    on the CPU that its decode options bind to the installed `WhisperModel.transcribe`, its
+    convolution runs and the runtime versions read, so an API change fails CI, not every pod.
   - While a job's engine step runs, a daemon thread in the engine process (`engine/sampler.py`)
     reads NVML's device-wide memory in use at the step's start, every 0.5 s and at its end
     (device-wide includes CTranslate2's allocations, which torch's counters miss; a reading only

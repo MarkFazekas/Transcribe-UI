@@ -33,7 +33,7 @@ from whisperx.asr import WhisperModel
 from transcribe_contracts.classes import EngineInfo
 from transcribe_worker.engine import constants
 from transcribe_worker.engine.classes import Transcript
-from transcribe_worker.engine.convert import PhaseClock, finish_transcript, same_text
+from transcribe_worker.engine.convert import PhaseClock, collect_runtime, finish_transcript, same_text
 from transcribe_worker.engine.silero import build_vad
 
 logger = logging.getLogger(__name__)
@@ -115,35 +115,28 @@ class WhisperXTranscriber:
         """Return the versions of the GPU stack and the device as torch sees it (log only).
 
         Read in the engine process, which already holds the CUDA context, so no second one starts.
+        Each is read on its own: one that fails does not lose the others.
         """
-        return {
-            "torch": torch.__version__,
-            "torch_cuda": str(torch.version.cuda),
-            "cudnn": str(torch.backends.cudnn.version()),
-            "ctranslate2": ctranslate2.__version__,
-            "torch_device": torch.cuda.get_device_name(0),
-        }
+        return collect_runtime(
+            {
+                "torch": lambda: torch.__version__,
+                "torch_cuda": lambda: torch.version.cuda,
+                "cudnn": torch.backends.cudnn.version,
+                "ctranslate2": lambda: ctranslate2.__version__,
+                "torch_device": lambda: torch.cuda.get_device_name(0),
+            },
+        )
 
     def self_test(self) -> None:
-        """Decode a second of silence with CTranslate2 and run a convolution through torch on the GPU.
+        """Run CTranslate2's Whisper encoder and decoder on a second of silence, and one torch convolution.
 
-        The decode skips the VAD (which would drop silence before the GPU), so the encoder and the
-        decoder kernels run; the convolution covers torch and cuDNN, which the aligners use. A GPU
-        whose architecture the wheels have no kernels for fails here instead of in every job.
+        The decode skips the VAD (which would drop silence before the GPU). A GPU whose
+        architecture the wheels have no kernels for fails here instead of in every job.
         """
         silence = torch.zeros(constants.SAMPLE_RATE_HZ * constants.SELF_TEST_SECONDS).numpy()
-        segments, _ = self._model.transcribe(
-            silence,
-            language=constants.SELF_TEST_LANGUAGE,
-            beam_size=1,
-            temperature=0,
-            vad_filter=False,
-            condition_on_previous_text=False,
-        )
+        segments, _ = self._model.transcribe(silence, **self_test_options())
         list(segments)  # a lazy generator: the decode runs here
-        signal = torch.zeros(1, 1, constants.SAMPLE_RATE_HZ, device=constants.DEVICE)
-        kernel = torch.ones(1, 1, constants.SELF_TEST_KERNEL_SIZE, device=constants.DEVICE)
-        torch.nn.functional.conv1d(signal, kernel).sum().item()
+        self_test_convolution(constants.DEVICE)
         torch.cuda.synchronize()
 
     def transcribe(self, audio: Path, language: str, *, careful: bool) -> Transcript:
@@ -211,6 +204,25 @@ class WhisperXTranscriber:
         self._aligner = None
         gc.collect()
         torch.cuda.empty_cache()
+
+
+def self_test_options() -> dict[str, object]:
+    """Return the `WhisperModel.transcribe` options of the GPU self-test (the image smoke test checks them)."""
+    return {
+        "language": constants.SELF_TEST_LANGUAGE,
+        "beam_size": 1,
+        "temperature": 0,
+        "vad_filter": False,
+        "condition_on_previous_text": False,
+    }
+
+
+def self_test_convolution(device: str) -> float:
+    """Run one convolution over a second of silence on `device` (the image smoke test runs it on the CPU)."""
+    signal = torch.zeros(1, 1, constants.SAMPLE_RATE_HZ, device=device)
+    kernel = torch.ones(1, 1, constants.SELF_TEST_KERNEL_SIZE, device=device)
+    total: float = torch.nn.functional.conv1d(signal, kernel).sum().item()
+    return total
 
 
 def _as_mapping(segment: DecodedSegment) -> dict[str, object]:

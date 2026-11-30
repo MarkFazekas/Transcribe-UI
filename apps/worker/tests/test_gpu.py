@@ -13,7 +13,14 @@ from types import MappingProxyType, SimpleNamespace
 import pytest
 
 from transcribe_worker.engine.classes import GpuFacts, PhaseTimes, Transcript
-from transcribe_worker.engine.gpu import NvmlMemory, NvmlProbe, cuda_version, describe_gpu, unavailable_probe
+from transcribe_worker.engine.gpu import (
+    NvmlMemory,
+    NvmlProbe,
+    cuda_version,
+    describe_gpu,
+    describe_runtime,
+    unavailable_probe,
+)
 from transcribe_worker.engine.host import with_peak
 from transcribe_worker.engine.sampler import MemorySampler, PeakMemory
 
@@ -36,6 +43,8 @@ WANTED_READINGS = 3
 # Each reading of `counting_reader` is this many MiB above the previous one.
 READING_STEP_MIB = 100
 PEAK_MIB = 1234.5
+# Seconds of the GPU self-test in the runtime line.
+SELF_TEST_S = 1.25
 NO_THREADS: tuple[threading.Thread, ...] = ()
 
 
@@ -175,15 +184,17 @@ def test_nvml_cuda_versions(encoded: int, version: str) -> None:
     assert cuda_version(encoded) == version
 
 
-def test_gpu_line_names_every_figure() -> None:
-    """The start line shows the GPU, the driver and the runtime versions the engine reported."""
+def test_gpu_lines_name_every_figure() -> None:
+    """The GPU line shows the GPU and the driver; the runtime line the engine's versions and self-test time."""
     runtime = {"torch": "2.8.0+cu128", "torch_cuda": "12.8"}
-    facts = NvmlProbe(fake_nvml).facts().model_copy(update={"runtime": runtime})
+    facts = NvmlProbe(fake_nvml).facts().model_copy(update={"runtime": runtime, "self_test_s": SELF_TEST_S})
 
-    assert describe_gpu(facts) == (
-        "NVIDIA RTX A5000, compute capability 8.6, 24564 MiB total, driver 570.124.06 (CUDA 13.0); "
-        "runtime: torch 2.8.0+cu128, torch_cuda 12.8"
+    assert (
+        describe_gpu(facts)
+        == "NVIDIA RTX A5000, compute capability 8.6, 24564 MiB total, driver 570.124.06 (CUDA 13.0)"
     )
+    assert describe_runtime(facts) == "torch 2.8.0+cu128, torch_cuda 12.8; GPU self-test 1.2 s"
+    assert describe_runtime(GpuFacts()) == "unknown; GPU self-test unknown"
 
 
 def sampler_threads() -> tuple[threading.Thread, ...]:

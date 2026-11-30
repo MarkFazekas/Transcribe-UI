@@ -192,4 +192,4 @@ def test_the_engine_process_drops_the_notice() -> None:
         stack.callback(whisperx_asr.removeFilter, drop_language_notice)
         serve(connection, FAKE_FACTORY, FAKE_GPU_PROBE_FACTORY)  # type: ignore[arg-type]  # a duck-typed pipe end
         assert drop_language_notice in whisperx_asr.filters
-    assert [message[0] for message in connection.sent if isinstance(message, tuple)] == ["ready"]
+    assert [message[0] for message in connection.sent if isinstance(message, tuple)] == ["gpu", "ready"]

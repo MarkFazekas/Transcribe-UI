@@ -69,18 +69,22 @@ def describe_error(error: BaseException) -> str:
 def describe_gpu(gpu: GpuFacts) -> str:
     """Return the GPU facts as one log text; an unknown figure reads 'unknown'."""
     total = UNKNOWN if gpu.memory_total_mib is None else f"{gpu.memory_total_mib:.0f} MiB"
-    versions = [" ".join(entry) for entry in gpu.runtime.items()]
-    runtime = ", ".join(versions) or UNKNOWN
     driver = _known(gpu.driver)
     cuda = _known(gpu.cuda_driver)
     capability = _known(gpu.compute_capability)
     device = f"{_known(gpu.name)}, compute capability {capability}, {total} total"
-    text = f"{device}, driver {driver} (CUDA {cuda}); runtime: {runtime}"
-    if gpu.self_test_s is not None:
-        text = f"{text}; self-test {gpu.self_test_s:.1f} s"
+    text = f"{device}, driver {driver} (CUDA {cuda})"
     if gpu.nvml_error:
         return f"{text}; NVML: {gpu.nvml_error}"
     return text
+
+
+def describe_runtime(gpu: GpuFacts) -> str:
+    """Return the engine's runtime versions and its GPU self-test time as one log text."""
+    versions = [" ".join(entry) for entry in gpu.runtime.items()]
+    runtime = ", ".join(versions) or UNKNOWN
+    test = UNKNOWN if gpu.self_test_s is None else f"{gpu.self_test_s:.1f} s"
+    return f"{runtime}; GPU self-test {test}"
 
 
 def cuda_version(encoded: int) -> str:

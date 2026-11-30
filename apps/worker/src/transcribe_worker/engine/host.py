@@ -24,6 +24,7 @@ from transcribe_worker.engine.constants import (
     GPU_SAMPLE_INTERVAL_S,
     GPU_SAMPLER_STOP_TIMEOUT_S,
     MESSAGE_ERROR,
+    MESSAGE_GPU,
     MESSAGE_OK,
     MESSAGE_READY,
     MESSAGE_START_FAILED,
@@ -31,7 +32,7 @@ from transcribe_worker.engine.constants import (
     STOP_TIMEOUT_S,
     WHISPERX_ASR_LOGGER,
 )
-from transcribe_worker.engine.gpu import describe_gpu, unavailable_probe
+from transcribe_worker.engine.gpu import describe_error, describe_gpu, describe_runtime, unavailable_probe
 from transcribe_worker.engine.interface import GpuProbe, Transcriber
 from transcribe_worker.engine.sampler import MemorySampler, PeakMemory
 
@@ -39,6 +40,9 @@ if TYPE_CHECKING:
     from multiprocessing.process import BaseProcess
 
 logger = logging.getLogger(__name__)
+
+# The "ready" message's payload: settings of normal and careful mode, runtime versions, self-test seconds.
+type ReadyPayload = tuple[list[dict[str, Any]], dict[str, str], float]
 
 
 class EngineError(Exception):
@@ -83,20 +87,19 @@ class EngineProcess:
         child_conn.close()
         self._process = process
         self._conn = parent_conn
+        deadline = time.monotonic() + self._start_timeout_s
         kind, payload = self._receive(self._start_timeout_s, "start")
-        if kind == MESSAGE_START_FAILED:
-            # The GPU facts still come: a start can fail because of the GPU (no kernel image for it).
-            payload, gpu = payload
-            self._note_gpu(gpu)
+        if kind == MESSAGE_GPU:
+            # Sent before the models load, so a start that dies or hangs still names the GPU.
+            self._gpu = GpuFacts.model_validate(payload)
+            logger.info("GPU: %s", describe_gpu(self._gpu))
+            remaining_s = max(0, deadline - time.monotonic())
+            kind, payload = self._receive(remaining_s, "start")
         if kind != MESSAGE_READY:
             self._kill()
             msg = f"engine did not start: {payload}"
             raise EngineStartError(msg)
-        modes, gpu = payload
-        settings = (EngineInfo.model_validate(mode) for mode in modes)
-        self._settings = dict(zip((False, True), settings, strict=True))
-        logger.info("engine ready: %s", self._settings[False].model_dump())
-        self._note_gpu(gpu)
+        self._ready(payload)
 
     @property
     def gpu(self) -> GpuFacts | None:
@@ -145,10 +148,15 @@ class EngineProcess:
             self._process.join(STOP_TIMEOUT_S)
         self._kill()
 
-    def _note_gpu(self, gpu: object) -> None:
-        """Keep and log the GPU facts the engine process reported."""
-        self._gpu = GpuFacts.model_validate(gpu)
-        logger.info("GPU: %s", describe_gpu(self._gpu))
+    def _ready(self, payload: ReadyPayload) -> None:
+        """Keep the settings, runtime versions and self-test time of a started engine, and log them."""
+        modes, runtime, self_test_s = payload
+        settings = (EngineInfo.model_validate(mode) for mode in modes)
+        self._settings = dict(zip((False, True), settings, strict=True))
+        logger.info("engine ready: %s", self._settings[False].model_dump())
+        update = {"runtime": runtime, "self_test_s": self_test_s}
+        self._gpu = (self._gpu or GpuFacts()).model_copy(update=update)
+        logger.info("engine runtime: %s", describe_runtime(self._gpu))
 
     def _receive(self, timeout_s: float, what: str) -> tuple[str, Any]:
         assert self._conn is not None  # only called while a process runs
@@ -188,20 +196,18 @@ def serve(conn: Connection, factory: str, gpu_probe: str) -> None:
     logging.basicConfig(level=logging.INFO)
     logging.getLogger(WHISPERX_ASR_LOGGER).addFilter(drop_language_notice)
     probe = _probe(gpu_probe)
+    conn.send((MESSAGE_GPU, _facts(probe).model_dump()))
     try:
         transcriber = _build(factory)
         settings = _settings_of(transcriber)
     except Exception as error:  # noqa: BLE001 - any start failure is reported to the parent
-        failure = (describe(error), probe.facts().model_dump())
-        conn.send((MESSAGE_START_FAILED, failure))
+        conn.send((MESSAGE_START_FAILED, describe(error)))
         return
     self_test_s, problem = _self_test(transcriber)
-    update = {"runtime": _runtime_of(transcriber), "self_test_s": self_test_s}
-    gpu = probe.facts().model_copy(update=update)
     if problem is not None:
-        conn.send((MESSAGE_START_FAILED, (problem, gpu.model_dump())))
+        conn.send((MESSAGE_START_FAILED, problem))
         return
-    conn.send((MESSAGE_READY, (settings, gpu.model_dump())))
+    conn.send((MESSAGE_READY, (settings, _runtime_of(transcriber), self_test_s)))
     sampler = MemorySampler(probe.memory_used_mib, GPU_SAMPLE_INTERVAL_S, GPU_SAMPLER_STOP_TIMEOUT_S)
     while True:
         request = conn.recv()
@@ -254,7 +260,7 @@ def _probe(factory: str) -> GpuProbe:
         probe: GpuProbe = _build_object(factory)
     except Exception as error:
         logger.warning("GPU probe %s could not be built", factory, exc_info=True)
-        return unavailable_probe(describe(error))
+        return unavailable_probe(describe_error(error))
     return probe
 
 
@@ -265,10 +271,17 @@ def _self_test(transcriber: Transcriber) -> tuple[float, str | None]:
         transcriber.self_test()
     except Exception as error:
         logger.exception("GPU self-test failed")
-        problem: str | None = f"GPU self-test failed: {describe(error)}"
-    else:
-        problem = None
-    return time.perf_counter() - started, problem
+        spent_s = time.perf_counter() - started
+        return spent_s, f"GPU self-test failed after {spent_s:.1f} s: {describe(error)}"
+    return time.perf_counter() - started, None
+
+
+def _facts(probe: GpuProbe) -> GpuFacts:
+    """Return the probe's GPU facts; a failure becomes the reason instead (the GPU log never stops the engine)."""
+    try:
+        return probe.facts()
+    except Exception as error:  # noqa: BLE001 - the GPU log must never stop the engine
+        return GpuFacts(nvml_error=describe_error(error))
 
 
 def _runtime_of(transcriber: Transcriber) -> dict[str, str]:

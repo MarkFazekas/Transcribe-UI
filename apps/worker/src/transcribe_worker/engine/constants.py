@@ -4,9 +4,12 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Final
 
-# Engine process message: models loaded; payload = (settings of normal and careful mode, GPU facts).
+# Engine process message, sent first: the GPU facts NVML gives (so a start that dies still logs the GPU).
+MESSAGE_GPU: Final = "gpu"
+# Engine process message: models loaded and the GPU self-test passed; payload = (settings of normal
+# and careful mode, runtime versions, self-test seconds).
 MESSAGE_READY: Final = "ready"
-# Engine process message: the engine could not be built; payload = (error text, GPU facts).
+# Engine process message: the engine could not be built or its GPU self-test failed; payload = error text.
 MESSAGE_START_FAILED: Final = "start_failed"
 # Engine process message: a job finished; payload = the transcript as a dict.
 MESSAGE_OK: Final = "ok"
@@ -62,8 +65,8 @@ FAKE_LOOP_COUNT: Final = 12
 FAKE_CRASH_EXIT_CODE: Final = 70
 # Fake engine: environment variable naming a file whose existence makes the engine fail to start.
 FAKE_BROKEN_FLAG_ENV: Final = "TRANSCRIBE_FAKE_BROKEN_FLAG"
-# Fake engine: environment variable whose value "1" makes the GPU self-test fail (an unsupported GPU).
-FAKE_SELF_TEST_FAIL_ENV: Final = "TRANSCRIBE_FAKE_SELF_TEST_FAIL"
+# Fake engine: environment variable naming a file whose existence makes the GPU self-test fail.
+FAKE_SELF_TEST_FAIL_FLAG_ENV: Final = "TRANSCRIBE_FAKE_SELF_TEST_FAIL_FLAG"
 # Fake engine: seconds after its answer at which the "quit" script ends the engine process.
 FAKE_QUIT_DELAY_S: Final = 0.1
 # Fake engine: seconds the "hang" script sleeps.

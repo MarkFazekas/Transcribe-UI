@@ -8,6 +8,7 @@ import errno
 import itertools
 import json
 import logging
+import shlex
 import shutil
 import sys
 import wave
@@ -97,6 +98,36 @@ NORMAL_GPU = "; normal mode, 5 s of audio, peak GPU memory 4321 MiB"
 HOST_LOGGER = "transcribe_worker.engine.host"
 PRICING_LOGGER = "transcribe_worker.pipeline.pricing"
 POD_LOGGER = "transcribe_worker.pipeline.pod"
+# The pricing summary of a careful and a normal job on the fake engine and probe, its times left out.
+SUMMARY_FIELDS = MappingProxyType(
+    {
+        "run_id": RUN_ID,
+        "pod_id": "pod-test",
+        "gpu": "Fake GPU",
+        "cc": "8.6",
+        "vram_total_mib": "24564",
+        "driver": "570.0",
+        "driver_cuda": "12.8",
+        "torch_cuda": "unknown",
+        "dc": "EU-RO-1",
+        "jobs": "2",
+        "engine_jobs": "2",
+        "careful_jobs": "1",
+        "audio_s": "10.0",
+        "busy_s": "11.0",
+        "pace": "0.91",
+        "timeline_from": "worker",
+        "worker_start_s": "unknown",
+        "gpu_mem_peak_mib_normal": "4321",
+        "gpu_mem_peak_mib_careful": "4321",
+        "normal_audio_s": "5.0",
+        "normal_busy_s": "5.5",
+        "normal_pace": "0.91",
+        "careful_audio_s": "5.0",
+        "careful_busy_s": "5.5",
+        "careful_pace": "0.91",
+    },
+)
 
 
 class OutageError(ConnectionError):
@@ -582,10 +613,10 @@ def test_gpu_lines_are_logged(
         careful: "careful mode, 5 s of audio, peak GPU memory 4321 MiB",
         normal: "normal mode, 5 s of audio, peak GPU memory 4321 MiB",
     }
-    gpu_line = "GPU: Fake GPU, compute capability 8.6, 24564 MiB total, driver 570.0 (CUDA 12.8); runtime: fake 1; "
-    assert [line.startswith(f"{gpu_line}self-test ") for line in logged_by(caplog, HOST_LOGGER) if "GPU:" in line] == [
-        True
-    ]
+    host_lines = logged_by(caplog, HOST_LOGGER)
+    assert "GPU: Fake GPU, compute capability 8.6, 24564 MiB total, driver 570.0 (CUDA 12.8)" in host_lines
+    runtime_lines = [line for line in host_lines if line.startswith("engine runtime: ")]
+    assert [line.startswith("engine runtime: fake 1; GPU self-test ") for line in runtime_lines] == [True]
     assert "pod environment: RUNPOD_POD_ID='pod-test', RUNPOD_DC_ID='EU-RO-1'" in logged_by(caplog, POD_LOGGER)
     assert FAKE_SECRET not in caplog.text
 
@@ -606,17 +637,11 @@ def test_pricing_summary_is_logged(
     """
     run_careful_and_normal(store, config, caplog, tmp_path)
 
-    summary = pricing_summary(caplog)
-    expected = (
-        f'pricing summary: run_id={RUN_ID} pod_id=pod-test gpu="Fake GPU" cc=8.6 vram_total_mib=24564 ',
-        " driver=570.0 driver_cuda=12.8 torch_cuda=unknown dc=EU-RO-1 ",
-        " jobs=2 engine_jobs=2 careful_jobs=1 audio_s=10.0 busy_s=11.0 pace=0.91 ",
-        " timeline_from=worker worker_start_s=unknown engine_ready_s=",
-        " gpu_mem_peak_mib_normal=4321 gpu_mem_peak_mib_careful=4321 ",
-        " normal_audio_s=5.0 normal_busy_s=5.5 normal_pace=0.91 careful_audio_s=5.0 careful_busy_s=5.5 careful_pace=0.91",
-    )
-    missing = [part for part in expected if part not in summary]
-    assert not missing, summary
+    pairs = (pair.split("=", 1) for pair in shlex.split(pricing_summary(caplog).removeprefix("pricing summary: ")))
+    fields = dict(pairs)
+    # The times depend on how often the run reads the clock; test_pricing.py pins their format.
+    timed = ("self_test_s", "wait_s", "gpu_share", "engine_ready_s", "first_job_s", "last_job_end_s", "end_s")
+    assert {key: field for key, field in fields.items() if key not in timed} == SUMMARY_FIELDS
     points = [message.split(" at ")[0] for message in logged_by(caplog, PRICING_LOGGER) if " at " in message]
     assert points == [
         f"timeline: {point}" for point in ("engine ready", "first job start", "last job end", "worker end")
@@ -649,22 +674,43 @@ def test_pricing_summary_of_a_run_without_engine(
 def test_a_failing_gpu_self_test_stops_the_run(
     run_once: Callable[[], int],
     store: S3ObjectStore,
+    config: WorkerConfig,
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A GPU the engine's kernels do not run on fails at the engine's start, not job by job; the GPU is logged."""
     job_id = put_batch(store, BATCH_A, [SPEECH_SOURCE])[0]
-    monkeypatch.setenv(engine_constants.FAKE_SELF_TEST_FAIL_ENV, "1")
+    flag = config.work_dir / "gpu-broken"
+    flag.parent.mkdir(parents=True)
+    flag.touch()
+    monkeypatch.setenv(engine_constants.FAKE_SELF_TEST_FAIL_FLAG_ENV, str(flag))
 
     with caplog.at_level(logging.INFO):
         assert run_once() == EXIT_FAILED
 
-    failure = "engine did not start: GPU self-test failed: FakeError: CUDA error: no kernel image is available"
-    assert failure in caplog.text
+    assert "engine did not start: GPU self-test failed after " in caplog.text
     assert store.read(layout.result_json_key(BATCH_A, job_id, ENGLISH)) is None
     assert ' gpu="Fake GPU" ' in pricing_summary(caplog)
     gpu_lines = [line for line in logged_by(caplog, HOST_LOGGER) if line.startswith("GPU: Fake GPU")]
-    assert gpu_lines
+    assert len(gpu_lines) == 1
+
+
+def test_a_gpu_fault_mid_run_stops_at_the_restart(
+    run_once: Callable[[], int],
+    store: S3ObjectStore,
+    config: WorkerConfig,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The engine dies and its GPU self-test then fails at the restart: the run stops, later jobs stay open."""
+    monkeypatch.setenv(engine_constants.FAKE_SELF_TEST_FAIL_FLAG_ENV, str(config.work_dir / "gpu-broken"))
+    faulting, pending = put_batch(store, BATCH_A, [Source(b"FAKE:gpufail"), SPEECH_SOURCE])
+
+    assert run_once() == EXIT_FAILED
+
+    assert read_result(store, BATCH_A, faulting).status == FAILED
+    assert store.read(layout.result_json_key(BATCH_A, pending, ENGLISH)) is None
+    assert "engine did not start: GPU self-test failed after " in caplog.text
 
 
 def test_phase_times_stay_out_of_results(store: S3ObjectStore, config: WorkerConfig) -> None:
@@ -994,7 +1040,7 @@ def test_engine_gone_while_idle_fails_one_job(tmp_path: Path, request: pytest.Fi
     script.write_bytes(SPEECH)
     quitting = tmp_path / "quit.wav"
     quitting.write_bytes(b"FAKE:quit")
-    engine = EngineProcess(ENGINE_FACTORIES["fake"], ENGINE_START_TIMEOUT_S)
+    engine = EngineProcess(ENGINE_FACTORIES["fake"], ENGINE_START_TIMEOUT_S, engine_constants.FAKE_GPU_PROBE_FACTORY)
     request.addfinalizer(engine.close)  # closed also when an assertion fails
     engine.transcribe(quitting, ENGLISH, careful=False, timeout_s=ENGINE_START_TIMEOUT_S)
     process = engine._process  # noqa: SLF001, WPS437 - the engine's child process, to wait for its death

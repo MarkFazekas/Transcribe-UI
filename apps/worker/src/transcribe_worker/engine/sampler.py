@@ -66,6 +66,8 @@ class MemorySampler:
         """
         stop = threading.Event()
         thread: threading.Thread | None = None
+        # The first reading runs on the engine's own thread; an NVML call that hangs there is
+        # bounded by the job timeout, which kills the engine process.
         if peak.sample(self._read):
             thread = threading.Thread(
                 target=self._sample_until,
@@ -92,4 +94,5 @@ class MemorySampler:
         if thread.is_alive():
             logger.warning("GPU memory sampler did not stop within %.0f s", self._stop_timeout_s)
         else:
-            peak.sample(self._read)  # the last reading, at the step's end
+            # The last reading, at the step's end, also on the engine's thread (bounded by the job timeout).
+            peak.sample(self._read)

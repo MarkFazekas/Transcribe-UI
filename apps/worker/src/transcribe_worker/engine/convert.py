@@ -1,4 +1,4 @@
-"""Conversion of WhisperX result segments into a Transcript, and the phase stopwatch (pure; no GPU stack imports).
+"""Conversion of WhisperX result segments into a Transcript, the phase stopwatch and the runtime versions (pure).
 
 WhisperX returns one mapping per segment, `{"start", "end", "text"}` from transcription and,
 after alignment, also `"words"`: `{"word", "start"?, "end"?, "score"?}` per word, where a word
@@ -76,6 +76,22 @@ def finish_transcript(
         aligned=aligned_segments is not None,
         phases=clock.phases(0 if aligned_segments is None else aligned_segments),
     )
+
+
+# Reads one runtime version (e.g. `torch.__version__`).
+type VersionReader = Callable[[], object]
+
+
+def collect_runtime(readers: Mapping[str, VersionReader]) -> dict[str, str]:
+    """Return each reader's version; a reader that fails gives its error, the others still count."""
+    return {name: _version(read) for name, read in readers.items()}
+
+
+def _version(read: VersionReader) -> str:
+    try:
+        return str(read())
+    except Exception as error:  # noqa: BLE001 - one unreadable version must not lose the others
+        return f"error: {type(error).__name__}: {error}"
 
 
 def _segment(raw: Mapping[str, object]) -> Segment | None:

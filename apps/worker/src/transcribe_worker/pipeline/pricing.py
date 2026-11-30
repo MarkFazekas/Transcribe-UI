@@ -19,7 +19,7 @@ from transcribe_worker.pipeline.constants import (
     ENV_DATA_CENTER,
     PRICING_PREFIX,
     PRICING_QUOTED_CHARS,
-    PRICING_UNKNOWN,
+    UNKNOWN_FIGURE,
 )
 from transcribe_worker.pipeline.pod import HostFacts
 from transcribe_worker.pipeline.process import ModeTotals, PhaseTotals
@@ -189,7 +189,7 @@ def _ratio(part: float, whole: float) -> str | None:
 def _format(figure: Figure) -> str:
     """Return a logfmt value: unknown as `unknown`, a text with a space, quote, `=` or control character quoted."""
     if figure is None:
-        return PRICING_UNKNOWN
+        return UNKNOWN_FIGURE
     text = str(figure)
     quoted = any(_needs_quotes(char) for char in text)
     plain = text.isprintable() and not quoted

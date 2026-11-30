@@ -15,7 +15,7 @@ from typing import Protocol, get_args
 from transcribe_contracts.classes import EngineInfo, JobResult, JobStatus, TranscriptChecks, TranscriptionMode
 from transcribe_worker.engine.classes import PhaseTimes, Transcript
 from transcribe_worker.engine.host import EngineError, EngineStartError, describe
-from transcribe_worker.pipeline.constants import CAREFUL_TIMEOUT_FACTOR, JOB_TIMEOUT_PER_AUDIO_S
+from transcribe_worker.pipeline.constants import CAREFUL_TIMEOUT_FACTOR, JOB_TIMEOUT_PER_AUDIO_S, UNKNOWN_FIGURE
 from transcribe_worker.pipeline.plan import PlannedJob
 from transcribe_worker.subtitles import srt as srt_format
 from transcribe_worker.subtitles.cues import build_cues
@@ -104,7 +104,7 @@ class PhaseTotals:
 
     def add_engine(self, key: str, phases: PhaseTimes, mode: TranscriptionMode, audio_s: float) -> None:
         """Log and add the engine phases of one job: aligner load, audio load, VAD+decode, alignment, GPU memory."""
-        peak = "unknown" if phases.peak_memory_mib is None else f"{phases.peak_memory_mib:.0f} MiB"
+        peak = UNKNOWN_FIGURE if phases.peak_memory_mib is None else f"{phases.peak_memory_mib:.0f} MiB"
         logger.info(
             "job %s engine phases: aligner %.1f s, load %.1f s, asr %.1f s, align %.1f s (%d segments); "
             "%s mode, %.0f s of audio, peak GPU memory %s",

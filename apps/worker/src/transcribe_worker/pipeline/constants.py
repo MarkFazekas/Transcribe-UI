@@ -5,6 +5,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
+from transcribe_worker.entry.constants import ENV_POD_ID
+
 # Environment variable: ULID of this run, chosen by the desktop app (generated when missing).
 ENV_RUN_ID: Final = "TRANSCRIBE_RUN_ID"
 # Environment variable: R2 S3 API endpoint (`https://<account>.r2.cloudflarestorage.com`).
@@ -24,11 +26,13 @@ ENV_AUDIO_CACHE_GB: Final = "TRANSCRIBE_AUDIO_CACHE_GB"
 # Environment variable: engine to load ("whisperx"; "fake" for the image smoke test).
 ENV_ENGINE: Final = "TRANSCRIBE_ENGINE"
 
+# Environment variable: the pod's data center (`dc` in the pricing summary).
+ENV_DATA_CENTER: Final = "RUNPOD_DC_ID"
 # Pod environment variables logged at the start of a run. An allowlist: the environment also
 # holds RUNPOD_API_KEY and the R2 secrets. Runpod documents no variable for the GPU type.
 LOGGED_ENVIRONMENT: Final = (
-    "RUNPOD_POD_ID",
-    "RUNPOD_DC_ID",
+    ENV_POD_ID,
+    ENV_DATA_CENTER,
     "RUNPOD_POD_HOSTNAME",
     "RUNPOD_GPU_COUNT",
     "RUNPOD_CPU_COUNT",
@@ -36,8 +40,6 @@ LOGGED_ENVIRONMENT: Final = (
 )
 # Characters kept of a logged environment value (set outside the app).
 LOGGED_ENVIRONMENT_CHARS: Final = 80
-# Environment variable: the pod's data center (`dc` in the pricing line).
-ENV_DATA_CENTER: Final = "RUNPOD_DC_ID"
 # Root of the proc file system (the entry's age is read from it).
 PROC_ROOT: Final = Path("/proc")
 # Index of `starttime` (field 22 of /proc/<pid>/stat) among the fields after the ")" of the command name.
@@ -46,8 +48,8 @@ PROC_STAT_START_INDEX: Final = 19
 PRICING_PREFIX: Final = "pricing summary:"
 # Characters that make a pricing summary value quoted (with any white space; logfmt).
 PRICING_QUOTED_CHARS: Final = frozenset('"=\\')
-# Value of an unknown figure in the pricing summary.
-PRICING_UNKNOWN: Final = "unknown"
+# Value of an unknown figure in the log lines and the pricing summary.
+UNKNOWN_FIGURE: Final = "unknown"
 
 # Default backup folder: the Global Volume mount.
 DEFAULT_BACKUP_DIR: Final = "/workspace/backups"
