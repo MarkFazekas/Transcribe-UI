@@ -32,6 +32,11 @@ type JsonBody = dict[str, str] | None
 class PodApiError(Exception):
     """A Runpod API call failed (network error, unexpected HTTP status, unknown pod)."""
 
+    def __init__(self, message: str, status: int | None = None) -> None:
+        """Keep the message and, for an HTTP error answer, its status code."""
+        super().__init__(message)
+        self.status = status
+
 
 class PodApi(Protocol):
     """The pod operations the entry and the watchdog need."""
@@ -85,6 +90,7 @@ class ApiSession:
         body: JsonBody = None,
         *,
         what: str = "pod",
+        timeout_s: float = HTTP_TIMEOUT_S,
     ) -> bytes | None:
         """Send one request; return the body, or None on 404.
 
@@ -93,22 +99,24 @@ class ApiSession:
             path: Path below the base URL (with a leading slash and any query string).
             body: JSON body, or None for no body.
             what: Short label of the target, used in error messages.
+            timeout_s: Socket timeout of the request.
 
         Raises:
-            PodApiError: Network or protocol error, or an HTTP status other than 2xx and 404.
+            PodApiError: Network or protocol error, or an HTTP status other than 2xx and 404
+                (its `status` then carries the code).
         """
         payload = None if body is None else json.dumps(body).encode()
         headers = {"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"}
         url = f"{self._base_url}{path}"
         try:
             request = Request(url, data=payload, headers=headers, method=method)  # noqa: S310 - URL checked
-            with self._opener.open(request, timeout=HTTP_TIMEOUT_S) as response:
+            with self._opener.open(request, timeout=timeout_s) as response:
                 response_body: bytes = response.read()
         except HTTPError as error:
             if error.code == HTTP_NOT_FOUND:
                 return None
             msg = f"{method} {what}: HTTP {error.code}"
-            raise PodApiError(msg) from None
+            raise PodApiError(msg, error.code) from None
         except (OSError, HTTPException, ValueError) as error:  # network, protocol, header encoding
             # Only the type: messages may echo request data, and the chain stays out of logs.
             msg = f"{method} {what}: {type(error).__name__}"

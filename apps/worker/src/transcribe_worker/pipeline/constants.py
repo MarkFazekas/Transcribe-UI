@@ -5,7 +5,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
-from transcribe_worker.entry.constants import ENV_POD_ID
+from transcribe_worker.entry.constants import CLAIM_LOST_EXIT_CODE, ENV_POD_ID
 
 # Environment variable: ULID of this run, chosen by the desktop app (generated when missing).
 ENV_RUN_ID: Final = "TRANSCRIBE_RUN_ID"
@@ -25,9 +25,15 @@ ENV_WORK_DIR: Final = "TRANSCRIBE_WORK_DIR"
 ENV_AUDIO_CACHE_GB: Final = "TRANSCRIBE_AUDIO_CACHE_GB"
 # Environment variable: engine to load ("whisperx"; "fake" for the image smoke test).
 ENV_ENGINE: Final = "TRANSCRIBE_ENGINE"
+# Environment variable: "true" in every pod of a run queued on several GPUs (a multi-queue run).
+# Its claimant releases the run on an engine start or self-test failure, and cancels the run's
+# other queued pods once it is ready (plans/secure-gpus.md, "Queue on every checked GPU").
+ENV_HANDOFF: Final = "TRANSCRIBE_HANDOFF"
 
 # Environment variable: the pod's data center (`dc` in the pricing summary).
 ENV_DATA_CENTER: Final = "RUNPOD_DC_ID"
+# Environment variable: the base image's CUDA version (logged, and in a GPU diagnostic).
+IMAGE_CUDA_VARIABLE: Final = "CUDA_VERSION"
 # Pod environment variables logged at the start of a run. An allowlist: the environment also
 # holds RUNPOD_API_KEY and the R2 secrets. Runpod documents no variable for the GPU type.
 LOGGED_ENVIRONMENT: Final = (
@@ -36,7 +42,7 @@ LOGGED_ENVIRONMENT: Final = (
     "RUNPOD_POD_HOSTNAME",
     "RUNPOD_GPU_COUNT",
     "RUNPOD_CPU_COUNT",
-    "CUDA_VERSION",
+    IMAGE_CUDA_VARIABLE,
 )
 # Characters kept of a logged environment value (set outside the app).
 LOGGED_ENVIRONMENT_CHARS: Final = 80
@@ -128,3 +134,24 @@ LOG_FILE_NAME: Final = "worker.log"
 EXIT_OK: Final = 0
 # Exit code of a run that could not work (configuration, storage or engine start failure).
 EXIT_FAILED: Final = 1
+# Exit code of a pod whose run is claimed by another pod or already over; it wrote nothing, and
+# the entry terminates the pod at once, also in test mode (the entry's `CLAIM_LOST_EXIT_CODE`).
+EXIT_CLAIM_LOST: Final = CLAIM_LOST_EXIT_CODE
+
+# Seconds from the first claim attempt after which a worker that could not reach R2 gives up.
+CLAIM_BUDGET_S: Final = 300.0
+# Wait after the first failed claim attempt; doubled after each further one.
+CLAIM_RETRY_INITIAL_S: Final = 2.0
+# Longest wait between two claim attempts.
+CLAIM_RETRY_MAX_S: Final = 30.0
+# Attempts of the worker's release (each step is idempotent, so an attempt continues the last).
+RELEASE_ATTEMPTS: Final = 3
+# Wait between two release attempts.
+RELEASE_RETRY_S: Final = 5.0
+# What the logs call a GPU whose name is not known.
+UNKNOWN_GPU_TEXT: Final = "an unknown GPU"
+
+# Seconds the owner's cancel of the run's other queued pods may take, from its start (best effort).
+COMPETITOR_CANCEL_BUDGET_S: Final = 60.0
+# HTTP statuses meaning the pod-scoped key may not do this (logged once; the desktop cancels).
+HTTP_REFUSED: Final = frozenset((401, 403))

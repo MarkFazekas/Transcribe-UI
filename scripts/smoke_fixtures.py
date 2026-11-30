@@ -16,7 +16,7 @@ from transcribe_contracts.classes import AudioObject, Manifest, ManifestItem, Ru
 if TYPE_CHECKING:
     from types_boto3_s3.client import S3Client
 
-POD_ID = "pod-smoke"
+POD_ID = "podsmoke"
 BUCKET = "smoke"
 BATCH_ID = "batch_20261127_000000"
 ITEM_ID = "01JDA3Q5Z8V9K2M4N6P8R0T2W1"

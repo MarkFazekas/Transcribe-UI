@@ -5,8 +5,9 @@ A file starting with `FAKE:` is a script: `say <text>`, `silence`, `fail`, `hang
 idle), or `loop` (a repetition loop in
 normal mode, `Recovered text.` in careful mode). Any other file (real audio) yields a fixed
 sentence. The engine refuses to start while the file named by TRANSCRIBE_FAKE_BROKEN_FLAG exists,
-and its GPU self-test fails while the file named by TRANSCRIBE_FAKE_SELF_TEST_FAIL_FLAG exists
-(`gpufail` creates it and crashes, as a GPU fault mid-run would).
+and its GPU self-test fails while the file named by TRANSCRIBE_FAKE_SELF_TEST_FAIL_FLAG exists:
+its decode step, or its torch step when the file holds `torch` (`gpufail` creates it and
+crashes, as a GPU fault mid-run would).
 """
 
 import os
@@ -31,6 +32,7 @@ from transcribe_worker.engine.constants import (
     FAKE_QUIT_DELAY_S,
     FAKE_SCRIPT_PREFIX,
     FAKE_SELF_TEST_FAIL_FLAG_ENV,
+    FAKE_SELF_TEST_TORCH_MARK,
     FAKE_WORD_S,
 )
 
@@ -63,20 +65,21 @@ class FakeTranscriber:
             batch_size=1,
         )
 
-    def runtime(self) -> dict[str, str]:
-        """Return a fixed fake runtime version."""
-        return {"fake": "1"}
-
-    def self_test(self) -> None:
-        """Pass, unless the file named by TRANSCRIBE_FAKE_SELF_TEST_FAIL_FLAG exists.
+    def self_test_decode(self) -> None:
+        """Pass, unless the self-test flag file exists (and does not ask for the torch step).
 
         Raises:
-            FakeError: The self-test is asked to fail.
+            FakeError: The self-test's decode is asked to fail.
         """
-        flag = os.environ.get(FAKE_SELF_TEST_FAIL_FLAG_ENV)
-        if flag and Path(flag).exists():
-            msg = "CUDA error: no kernel image is available for execution on the device"
-            raise FakeError(msg)
+        _fail_self_test(torch_step=False)
+
+    def self_test_torch(self) -> None:
+        """Pass, unless the self-test flag file asks for the torch step to fail.
+
+        Raises:
+            FakeError: The self-test's torch step is asked to fail.
+        """
+        _fail_self_test(torch_step=True)
 
     def transcribe(self, audio: Path, language: str, *, careful: bool) -> Transcript:
         """Follow the file's script (see the module docstring)."""
@@ -87,6 +90,26 @@ class FakeTranscriber:
         command, _, argument = line.partition(" ")
         _act(command)
         return _answer(command, argument, language, careful=careful)
+
+
+def runtime_versions() -> dict[str, str]:
+    """Return a fixed fake runtime version."""
+    return {"fake": "1"}
+
+
+def _fail_self_test(*, torch_step: bool) -> None:
+    """Fail the self-test step the flag file names (an empty file: the decode).
+
+    Raises:
+        FakeError: This step is asked to fail.
+    """
+    flag = os.environ.get(FAKE_SELF_TEST_FAIL_FLAG_ENV)
+    if not flag or not Path(flag).exists():
+        return
+    asks_torch = Path(flag).read_text(encoding="utf-8").strip() == FAKE_SELF_TEST_TORCH_MARK
+    if asks_torch == torch_step:
+        msg = "CUDA error: no kernel image is available for execution on the device"
+        raise FakeError(msg)
 
 
 def _act(command: str) -> None:

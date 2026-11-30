@@ -49,6 +49,9 @@ KEEP_ALIVE_POLL_S: Final = 30.0
 MISCONFIGURED_SLEEP_S: Final = 600.0
 # Exit code recorded when the worker child is killed at the deadline (as `timeout` does).
 CHILD_TIMEOUT_EXIT_CODE: Final = 124
+# Exit code of a worker child whose run is claimed by another pod or already over: the entry
+# terminates the pod at once, also with KEEP_POD_ALIVE (the app's copy is `EXIT_CLAIM_LOST`).
+CLAIM_LOST_EXIT_CODE: Final = 87
 # Exit code of the entry when it is asked to stop by a signal (128 + SIGTERM).
 SIGTERM_EXIT_CODE: Final = 143
 # Log line format of the entry and the watchdog.

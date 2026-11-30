@@ -23,6 +23,7 @@ import pytest
 from transcribe_worker.entry.config import EntryConfig
 from transcribe_worker.entry.constants import (
     CHILD_TIMEOUT_EXIT_CODE,
+    CLAIM_LOST_EXIT_CODE,
     DEFAULT_MAX_RUNTIME_S,
     KEEP_ALIVE_POLL_S,
     MAX_RUNTIME_CEILING_S,
@@ -32,7 +33,7 @@ from transcribe_worker.entry.constants import (
 from transcribe_worker.entry.pod_api import PodApiError, RunpodPodApi, terminate_until_gone
 from transcribe_worker.entry.supervisor import EntryPorts, run_with_timeout, supervise
 from transcribe_worker.entry.watchdog import watch
-from transcribe_worker.pipeline.constants import ENV_WORK_DIR
+from transcribe_worker.pipeline.constants import ENV_WORK_DIR, EXIT_CLAIM_LOST
 
 POD_ID = "pod_test123"
 API_KEY = "test-key"
@@ -208,6 +209,32 @@ def test_keep_alive_terminates_at_the_deadline() -> None:
     polls = int(DEADLINE_S / KEEP_ALIVE_POLL_S)
     assert recorder.sleeps == [KEEP_ALIVE_POLL_S for _ in range(polls)]
     assert api.gone
+
+
+def test_a_lost_claim_ends_the_pod_at_once() -> None:
+    """A child that lost its run's claim (it never worked) ends the pod at once, also with KEEP_POD_ALIVE."""
+    api = FakePodApi()
+    recorder = Recorder(exit_code=CLAIM_LOST_EXIT_CODE)
+
+    assert supervise(_config(keep_alive=True), api, recorder.ports()) == CLAIM_LOST_EXIT_CODE
+
+    assert (recorder.sleeps, api.calls) == ([], [TERMINATE])
+
+
+@pytest.mark.parametrize("exit_code", [0, 1, CHILD_TIMEOUT_EXIT_CODE])
+def test_any_other_exit_keeps_the_pod_in_test_mode(exit_code: int) -> None:
+    """Every other exit code keeps today's test mode: the pod waits for the deadline."""
+    api = FakePodApi()
+    recorder = Recorder(exit_code=exit_code)
+
+    supervise(_config(keep_alive=True), api, recorder.ports())
+
+    assert len(recorder.sleeps) == int(DEADLINE_S / KEEP_ALIVE_POLL_S)
+
+
+def test_the_claim_lost_codes_agree() -> None:
+    """The entry's copy of the code (it imports no app module) is the worker's."""
+    assert CLAIM_LOST_EXIT_CODE == EXIT_CLAIM_LOST
 
 
 def test_keep_alive_without_watchdog_ends_at_once() -> None:

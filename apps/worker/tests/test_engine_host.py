@@ -16,7 +16,8 @@ from typing import Any
 
 import pytest
 
-from transcribe_worker.engine.classes import GpuFacts
+from transcribe_contracts.constants import STAGE_SELF_TEST_TORCH
+from transcribe_worker.engine.classes import GpuFacts, StartFailure
 from transcribe_worker.engine.constants import (
     FAKE_CRASH_EXIT_CODE,
     FAKE_GPU_PROBE_FACTORY,
@@ -36,6 +37,10 @@ FAKE_FACTORY = "transcribe_worker.engine.fake:FakeTranscriber"
 MISSING_PROBE = "transcribe_worker.engine.no_such_probe:Probe"
 # The engine host's module: its logger's name, and where the scripted context and clock go.
 HOST_MODULE = "transcribe_worker.engine.host"
+# The error of a scripted self-test failure.
+SELF_TEST_ERROR = "GPU self-test failed on Fake GPU (sm_86) after 0.1 s: FakeError: no kernel image"
+# The fake engine's runtime version name.
+FAKE_RUNTIME = "fake"
 # The engine start limit the scripted starts get.
 START_LIMIT_S = 1200.0
 # Seconds the fake clock moves per reading (the start reads it for the deadline, then for the rest).
@@ -104,7 +109,7 @@ def test_start_sends_the_gpu_first_then_ready() -> None:
 
 def test_failing_runtime_is_reported_in_its_place(monkeypatch: pytest.MonkeyPatch) -> None:
     """A runtime read that raises does not stop the engine: the error stands in for the versions."""
-    monkeypatch.setattr(FakeTranscriber, "runtime", failing)
+    monkeypatch.setattr("transcribe_worker.engine.fake.runtime_versions", failing)
 
     messages = start_messages()
 
@@ -147,7 +152,7 @@ def test_a_failing_self_test_fails_the_start(monkeypatch: pytest.MonkeyPatch, tm
     messages = start_messages()
 
     assert [kind for kind, _ in messages] == [MESSAGE_GPU, MESSAGE_START_FAILED]
-    problem: str = messages[1][1]
+    problem: str = messages[1][1]["error"]
     assert problem.startswith("GPU self-test failed on Fake GPU (sm_86) after ")
     assert problem.endswith(
         " s: FakeError: CUDA error: no kernel image is available for execution on the device; "
@@ -421,3 +426,50 @@ def test_ready_replaces_the_carried_over_values(monkeypatch: pytest.MonkeyPatch)
 
     gpu = engine.gpu or GpuFacts()
     assert (gpu.runtime, gpu.self_test_s) == ({"fake": "2"}, SELF_TEST_S * 2)
+
+
+def start_failed_message(runtime_version: str = "3") -> tuple[str, Any]:
+    """Return the "start_failed" message of a start whose self-test's torch step failed."""
+    failure = StartFailure(
+        stage=STAGE_SELF_TEST_TORCH,
+        error=SELF_TEST_ERROR,
+        exceptions=("FakeError",),
+        runtime={FAKE_RUNTIME: runtime_version},
+    )
+    return MESSAGE_START_FAILED, failure.model_dump()
+
+
+def test_a_failed_start_reaches_the_parent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first start's failure: `EngineStartError` carries the report, its text is the report's, and the versions are kept."""
+    child = ScriptedChild([gpu_message(), start_failed_message()], exit_code=None)
+    engine = scripted_engine(monkeypatch, [child])
+
+    with pytest.raises(EngineStartError) as raised:
+        engine.start()
+
+    assert str(raised.value) == f"engine did not start: {SELF_TEST_ERROR}"
+    assert raised.value.failure == StartFailure.model_validate(start_failed_message()[1])
+    gpu = engine.gpu or GpuFacts()
+    assert (gpu.name, gpu.runtime, child.killed) == ("Fake GPU", {FAKE_RUNTIME: "3"}, True)
+
+
+def test_a_start_that_dies_carries_no_report(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A child dying before any report: the error has no report (the run's diagnostic then says `unknown`)."""
+    child = ScriptedChild([gpu_message()], FAKE_CRASH_EXIT_CODE)
+    engine = scripted_engine(monkeypatch, [child])
+
+    with pytest.raises(EngineStartError) as failure:
+        engine.start()
+
+    assert failure.value.failure is None
+
+
+def test_an_unreadable_report_fails_the_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A "start_failed" payload that is not a `StartFailure` is an unreadable start message."""
+    child = ScriptedChild([gpu_message(), (MESSAGE_START_FAILED, "a bare text")], exit_code=None)
+    engine = scripted_engine(monkeypatch, [child])
+
+    with pytest.raises(EngineStartError, match=r"^engine sent an unreadable start message: ") as failure:
+        engine.start()
+
+    assert (failure.value.failure, child.killed) == (None, True)

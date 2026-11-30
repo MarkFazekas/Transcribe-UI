@@ -6,7 +6,9 @@ Standard library only (see the package docstring). Flow, architecture §5.2:
 3. when the child ends for any reason, terminate the pod and never exit while it exists
    (an exiting main process would presumably make Runpod restart the container). With
    KEEP_POD_ALIVE=true wait instead, until the deadline or until the watchdog dies, then
-   terminate. From step 3 on, termination signals are ignored so they cannot interrupt it.
+   terminate; a child that lost its run's claim (CLAIM_LOST_EXIT_CODE) ends the pod at once
+   even then, since it never worked. From step 3 on, termination signals are ignored so they
+   cannot interrupt it.
 """
 
 import logging
@@ -16,7 +18,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import FrameType
 from typing import Protocol
 
@@ -24,6 +26,7 @@ from transcribe_worker.entry.config import EntryConfig
 from transcribe_worker.entry.constants import (
     CHILD_MODULE,
     CHILD_TIMEOUT_EXIT_CODE,
+    CLAIM_LOST_EXIT_CODE,
     KEEP_ALIVE_POLL_S,
     LOG_FORMAT,
     MISCONFIGURED_SLEEP_S,
@@ -78,8 +81,16 @@ def supervise(config: EntryConfig, api: PodApi | None, ports: EntryPorts) -> int
             logger.info("worker exited with code %d", exit_code)
     finally:
         ports.shield_signals()
-        _end_pod(config, api, ports, watchdog, deadline)
+        _end_pod(_ending_config(config, exit_code), api, ports, watchdog, deadline)
     return exit_code
+
+
+def _ending_config(config: EntryConfig, exit_code: int) -> EntryConfig:
+    """Return the configuration the pod ends by: test mode is dropped when the child lost its run's claim."""
+    if config.keep_alive and exit_code == CLAIM_LOST_EXIT_CODE:
+        logger.warning("the run is claimed by another pod or over: ending the pod at once despite KEEP_POD_ALIVE")
+        return replace(config, keep_alive=False)
+    return config
 
 
 def _start_watchdog(ports: EntryPorts) -> Liveness | None:
