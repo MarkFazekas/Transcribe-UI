@@ -49,6 +49,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# A job as the engine process takes it: the audio path, the language, careful or not.
+type JobRequest = tuple[str, str, bool]
+
 
 class EngineError(Exception):
     """The engine could not transcribe a file (failure, crash, or timeout)."""
@@ -82,21 +85,15 @@ class EngineProcess:
         arguments = (child_conn, self._factory, self._gpu_probe)
         process = self._context.Process(target=serve, args=arguments)
         process.daemon = True
-        try:
-            process.start()
-        except OSError as error:
-            parent_conn.close()
-            child_conn.close()
-            msg = f"engine process could not be spawned: {describe(error)}"
-            raise EngineStartError(msg) from error
-        child_conn.close()
+        # Kept before the spawn, so whatever interrupts it (also Ctrl+C) finds the child to kill.
         self._process = process
         self._conn = parent_conn
         try:
+            _spawn(process, child_conn)
             self._await_ready()
         except BaseException:
             # Whatever ends the start early (also a log failure or Ctrl+C) leaves no engine running;
-            # a no-op when it is gone already.
+            # a no-op when it is gone already or was never spawned.
             self._kill()
             raise
 
@@ -122,20 +119,21 @@ class EngineProcess:
         if self._conn is None:
             self.start()
         assert self._conn is not None  # set by start(), which raises otherwise
+        job: JobRequest = (str(audio), language, careful)
         try:
-            self._conn.send((str(audio), language, careful))
+            self._conn.send(job)
+            # Turns its own pipe failures into an error message (the engine killed).
+            kind, payload = self._receive(timeout_s, timeout_s, "job")
         except OSError as error:
             self._kill()
             msg = f"engine process was gone before the job: {describe(error)}"
             raise EngineError(msg) from error
-        kind, payload = self._receive(timeout_s, timeout_s, "job")
-        if kind != MESSAGE_OK:
-            raise EngineError(str(payload))
-        try:
-            return Transcript.model_validate(payload)
-        except ValidationError as error:
-            msg = f"engine returned an invalid transcript: {error.error_count()} errors"
-            raise EngineError(msg) from error
+        except BaseException:
+            # Whatever interrupts the job (also Ctrl+C in the wait) leaves no engine running with
+            # a half-sent job or an unread answer.
+            self._kill()
+            raise
+        return job_transcript(kind, payload)
 
     def close(self) -> None:
         """Ask the engine process to exit, and kill it if it does not."""
@@ -221,6 +219,36 @@ class EngineProcess:
         self._conn = None
 
 
+def job_transcript(kind: str, payload: object) -> Transcript:
+    """Return the transcript a job's answer carries.
+
+    Raises:
+        EngineError: The job failed (its error), or the transcript could not be read.
+    """
+    if kind != MESSAGE_OK:
+        raise EngineError(str(payload))
+    try:
+        return Transcript.model_validate(payload)
+    except ValidationError as error:
+        msg = f"engine returned an invalid transcript: {error.error_count()} errors"
+        raise EngineError(msg) from error
+
+
+def _spawn(process: "BaseProcess", child_conn: Connection) -> None:
+    """Start the engine process; the parent's copy of the child's pipe end is closed either way.
+
+    Raises:
+        EngineStartError: The process could not be spawned.
+    """
+    try:
+        process.start()
+    except OSError as error:
+        msg = f"engine process could not be spawned: {describe(error)}"
+        raise EngineStartError(msg) from error
+    finally:
+        child_conn.close()
+
+
 def serve(conn: Connection, factory: str, gpu_probe: str) -> None:
     """Child process main loop: build the engine, then answer jobs until None arrives."""
     logging.basicConfig(level=logging.INFO)
@@ -229,7 +257,7 @@ def serve(conn: Connection, factory: str, gpu_probe: str) -> None:
     gpu = _facts(probe)
     conn.send((MESSAGE_GPU, gpu.model_dump()))
     try:
-        transcriber = _build(factory)
+        transcriber: Transcriber = _build_object(factory)
         settings = _settings_of(transcriber)
     except Exception as error:  # noqa: BLE001 - any start failure is reported to the parent
         conn.send((MESSAGE_START_FAILED, describe(error)))
@@ -246,9 +274,6 @@ def serve(conn: Connection, factory: str, gpu_probe: str) -> None:
         if request is None:
             return
         conn.send(_answer(transcriber, sampler, request))
-
-
-type JobRequest = tuple[str, str, bool]
 
 
 def drop_language_notice(record: logging.LogRecord) -> bool:
@@ -368,11 +393,6 @@ def _runtime_of(transcriber: Transcriber) -> dict[str, str]:
 
 def _settings_of(transcriber: Transcriber) -> list[dict[str, Any]]:
     return [transcriber.settings(careful=careful).model_dump() for careful in (False, True)]
-
-
-def _build(factory: str) -> Transcriber:
-    transcriber: Transcriber = _build_object(factory)
-    return transcriber
 
 
 def _build_object(factory: str) -> Any:  # noqa: ANN401 - whatever the "module:callable" path builds

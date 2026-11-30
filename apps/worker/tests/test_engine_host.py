@@ -16,12 +16,13 @@ from typing import Any
 
 import pytest
 
-from transcribe_worker.engine.classes import GpuFacts
+from transcribe_worker.engine.classes import GpuFacts, Transcript
 from transcribe_worker.engine.constants import (
     FAKE_CRASH_EXIT_CODE,
     FAKE_GPU_PROBE_FACTORY,
     FAKE_SELF_TEST_FAIL_FLAG_ENV,
     MESSAGE_GPU,
+    MESSAGE_OK,
     MESSAGE_READY,
     MESSAGE_START_FAILED,
     WHISPERX_ASR_LOGGER,
@@ -44,6 +45,13 @@ CLOCK_STEP_S = 7.0
 SELF_TEST_S = 0.5
 # A job's timeout in the scripted runs (never waited for: the scripted pipe answers at once).
 JOB_TIMEOUT_S = 60.0
+# A job's audio and language, the audio of the job after it, and what a job that worked answers.
+JOB = Path("job.wav")
+NEXT_JOB = Path("next.wav")
+LANGUAGE = "en"
+JOB_TRANSCRIPT = Transcript(language=LANGUAGE, segments=(), aligned=False)
+# The GPU name a restarted engine reports.
+RESTARTED_GPU = "Restarted GPU"
 # What the pipe gives that is no readable message, and the problem the error names: a message
 # that cannot be unpickled (its read raises), and ones that are not (kind, payload) pairs.
 UNREADABLE = MappingProxyType(
@@ -155,7 +163,7 @@ def test_a_failing_self_test_fails_the_start(monkeypatch: pytest.MonkeyPatch, tm
     )
 
 
-# A scripted message (a malformed one too), or the error its read raises (one that cannot be unpickled).
+# A scripted message (a malformed one too), or the error its read raises (one that cannot be unpickled, Ctrl+C).
 type Scripted = object
 
 
@@ -203,7 +211,7 @@ class ScriptedChild:
         """
         if self.messages:
             message = self.messages.pop(0)
-            if isinstance(message, Exception):
+            if isinstance(message, BaseException):
                 raise message
             return message
         self.exitcode = self.exit_code
@@ -266,6 +274,16 @@ def ready_message(runtime_version: str = "1", self_test_s: float = SELF_TEST_S) 
     """Return the "ready" message of a started fake engine."""
     modes = [FakeTranscriber().settings(careful=careful).model_dump() for careful in (False, True)]
     return MESSAGE_READY, {"modes": modes, "runtime": {"fake": runtime_version}, "self_test_s": self_test_s}
+
+
+def ok_message() -> tuple[str, Any]:
+    """Return the answer of a job that worked (`JOB_TRANSCRIPT`)."""
+    return MESSAGE_OK, JOB_TRANSCRIPT.model_dump()
+
+
+def interrupted() -> None:
+    """Stop as Ctrl+C does."""
+    raise KeyboardInterrupt
 
 
 def logged(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -333,19 +351,19 @@ def test_unreadable_start_message_fails_the_start(monkeypatch: pytest.MonkeyPatc
     start before it; after a bad "ready" the restart's GPU facts keep the last runtime.
     """
     first = ScriptedChild([gpu_message(), ready_message()], FAKE_CRASH_EXIT_CODE)
-    script = [bad] if bad[0] == MESSAGE_GPU else [gpu_message("Restarted GPU"), bad]
+    script = [bad] if bad[0] == MESSAGE_GPU else [gpu_message(RESTARTED_GPU), bad]
     unreadable = ScriptedChild(script, exit_code=None)
     later = ScriptedChild([gpu_message("Later GPU"), ready_message("2", SELF_TEST_S * 2)], exit_code=None)
     engine = scripted_engine(monkeypatch, [first, unreadable, later])
     engine.start()
     with pytest.raises(EngineError, match="died during the job"):
-        engine.transcribe(Path("job.wav"), "en", careful=False, timeout_s=JOB_TIMEOUT_S)
+        engine.transcribe(JOB, LANGUAGE, careful=False, timeout_s=JOB_TIMEOUT_S)
 
     with pytest.raises(EngineStartError, match=r"^engine sent an unreadable start message: "):
         engine.start()
 
     gpu = engine.gpu or GpuFacts()
-    name = "Fake GPU" if bad[0] == MESSAGE_GPU else "Restarted GPU"
+    name = "Fake GPU" if bad[0] == MESSAGE_GPU else RESTARTED_GPU
     first_runtime = ready_message()[1]["runtime"]
     assert (unreadable.killed, gpu.name, gpu.runtime, gpu.self_test_s) == (True, name, first_runtime, SELF_TEST_S)
     engine.start()
@@ -368,16 +386,46 @@ def test_unreadable_message_fails_the_start(monkeypatch: pytest.MonkeyPatch, bad
 
 @pytest.mark.parametrize(("bad", "problem"), list(UNREADABLE.values()), ids=list(UNREADABLE))
 def test_unreadable_message_fails_the_job(monkeypatch: pytest.MonkeyPatch, bad: object, problem: str) -> None:
-    """The same during a job fails the job and kills the engine (the next job starts a fresh one)."""
+    """The same during a job fails the job and kills the engine; the next job starts a fresh one."""
     child = ScriptedChild([gpu_message(), ready_message(), bad], exit_code=None)
-    engine = scripted_engine(monkeypatch, [child])
+    fresh = ScriptedChild([gpu_message(RESTARTED_GPU), ready_message(), ok_message()], exit_code=None)
+    engine = scripted_engine(monkeypatch, [child, fresh])
     engine.start()
 
     with pytest.raises(EngineError) as failure:
-        engine.transcribe(Path("job.wav"), "en", careful=False, timeout_s=JOB_TIMEOUT_S)
+        engine.transcribe(JOB, LANGUAGE, careful=False, timeout_s=JOB_TIMEOUT_S)
 
     expected = f"engine sent an unreadable message during the job ({problem})"
     assert (str(failure.value), child.killed) == (expected, True)
+    transcript = engine.transcribe(NEXT_JOB, LANGUAGE, careful=False, timeout_s=JOB_TIMEOUT_S)
+    gpu = engine.gpu or GpuFacts()
+    assert (transcript, gpu.name, fresh.messages) == (JOB_TRANSCRIPT, RESTARTED_GPU, [])
+
+
+def test_interrupted_job_kills_the_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ctrl+C while a job waits for its answer kills the engine; the next job starts a fresh one."""
+    child = ScriptedChild([gpu_message(), ready_message(), KeyboardInterrupt()], exit_code=None)
+    fresh = ScriptedChild([gpu_message(), ready_message(), ok_message()], exit_code=None)
+    engine = scripted_engine(monkeypatch, [child, fresh])
+    engine.start()
+
+    with pytest.raises(KeyboardInterrupt):
+        engine.transcribe(JOB, LANGUAGE, careful=False, timeout_s=JOB_TIMEOUT_S)
+
+    assert child.killed
+    assert engine.transcribe(NEXT_JOB, LANGUAGE, careful=False, timeout_s=JOB_TIMEOUT_S) == JOB_TRANSCRIPT
+
+
+def test_interrupted_spawn_kills_the_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ctrl+C while the engine process is being spawned still kills it (it may be running already)."""
+    child = ScriptedChild([gpu_message(), ready_message()], exit_code=None)
+    child.start = interrupted  # type: ignore[method-assign]  # the spawn is interrupted
+    engine = scripted_engine(monkeypatch, [child])
+
+    with pytest.raises(KeyboardInterrupt):
+        engine.start()
+
+    assert child.killed
 
 
 def test_any_start_failure_kills_the_engine(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -395,17 +443,17 @@ def test_any_start_failure_kills_the_engine(monkeypatch: pytest.MonkeyPatch) -> 
 def test_failed_restart_keeps_runtime_and_self_test(monkeypatch: pytest.MonkeyPatch) -> None:
     """A restart dying before "ready" keeps the last runtime and self-test time beside its new GPU facts."""
     crashing = ScriptedChild([gpu_message(), ready_message()], FAKE_CRASH_EXIT_CODE)
-    restarting = ScriptedChild([gpu_message("Restarted GPU")], FAKE_CRASH_EXIT_CODE)
+    restarting = ScriptedChild([gpu_message(RESTARTED_GPU)], FAKE_CRASH_EXIT_CODE)
     engine = scripted_engine(monkeypatch, [crashing, restarting])
     engine.start()
     with pytest.raises(EngineError, match="died during the job"):
-        engine.transcribe(Path("job.wav"), "en", careful=False, timeout_s=JOB_TIMEOUT_S)
+        engine.transcribe(JOB, LANGUAGE, careful=False, timeout_s=JOB_TIMEOUT_S)
 
     with pytest.raises(EngineStartError, match="died during the start"):
-        engine.transcribe(Path("job.wav"), "en", careful=False, timeout_s=JOB_TIMEOUT_S)
+        engine.transcribe(JOB, LANGUAGE, careful=False, timeout_s=JOB_TIMEOUT_S)
 
     gpu = engine.gpu or GpuFacts()
-    assert (gpu.name, gpu.runtime, gpu.self_test_s) == ("Restarted GPU", {"fake": "1"}, SELF_TEST_S)
+    assert (gpu.name, gpu.runtime, gpu.self_test_s) == (RESTARTED_GPU, {"fake": "1"}, SELF_TEST_S)
 
 
 def test_ready_replaces_the_carried_over_values(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -415,7 +463,7 @@ def test_ready_replaces_the_carried_over_values(monkeypatch: pytest.MonkeyPatch)
     engine = scripted_engine(monkeypatch, [first, second])
     engine.start()
     with pytest.raises(EngineError, match="died during the job"):
-        engine.transcribe(Path("job.wav"), "en", careful=False, timeout_s=JOB_TIMEOUT_S)
+        engine.transcribe(JOB, LANGUAGE, careful=False, timeout_s=JOB_TIMEOUT_S)
 
     engine.start()
 

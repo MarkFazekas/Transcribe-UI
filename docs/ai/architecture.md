@@ -3800,7 +3800,8 @@ pods-only key is passed as a Runpod secret.
     A message that cannot even be unpickled (the error is logged) or is not a (kind, payload)
     pair kills the engine too and fails the start or the job ("engine sent an unreadable message
     during the {start|job} ({error type, or what it is})"). Any other failure that ends a start
-    early (also Ctrl+C) kills the engine before it is raised.
+    early, or interrupts a job's send or wait (also Ctrl+C, during the spawn too), kills the
+    engine before it is raised.
   - GPU self-test: right after the models load, the engine process runs CTranslate2's Whisper
     encoder and decoder on a second of silence (`Transcriber.self_test`; without the VAD, which
     would drop silence before the GPU) and one torch convolution. If it fails (e.g. a GPU
