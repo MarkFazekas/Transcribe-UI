@@ -6,8 +6,11 @@ first (`existing_languages`); Confirm re-sends the same request with the confirm
 `set_to`. An error opens the window's error dialog; a saved job emits `batches_changed`, goes
 on to its check (`start_review`) and opens there, step 2, which checks the files (requirements
 Q39; Q38 for an edited job, which the edit moved back to step 1). A `start_review` that fails
-shows its error (Retry sends it again); the job stays at step 1. An answer about a job the page
-no longer shows (the user started a new job, or edits another one) only emits `batches_changed`.
+opens the job at step 1 and shows its error (Retry sends it again). An answer about a job the
+page no longer shows (the user started a new job, or edits another one) only emits
+`batches_changed`; a save answered after that does not start the check, so that job stays at
+step 1. An edited job's save waits for the job's check the user left (`AfterRelease`), which
+still holds the job's lock until it answers.
 """
 
 import logging
@@ -38,7 +41,7 @@ from transcribe_ui.gui.feedback import (
     confirmed_request,
     error_view,
 )
-from transcribe_ui.gui.selection.constants import CHECK_STEP, OPEN_STEP_SIGNAL, SAVE_KEY
+from transcribe_ui.gui.selection.constants import CHECK_STEP, FILES_STEP, OPEN_STEP_SIGNAL, SAVE_KEY
 from transcribe_ui.gui.selection.tree import Scanned
 
 logger = logging.getLogger(__name__)
@@ -47,6 +50,13 @@ logger = logging.getLogger(__name__)
 type SaveRequest = CreateBatchRequest | EditBatchRequest
 # A request the page sends: a save, or the start of the saved job's check.
 type SentRequest = SaveRequest | StartReviewRequest
+# Runs the callback once nothing of the check (step 2) runs for the job any more (its batch lock is free).
+type AfterRelease = Callable[[str, Callable[[], None]], None]
+
+
+def at_once(_batch_id: str, then: Callable[[], None]) -> None:
+    """Run `then` now: the `AfterRelease` of a window without the check page (and of tests)."""
+    then()
 
 
 class SelectionOutlet(Protocol):
@@ -60,6 +70,15 @@ class SelectionOutlet(Protocol):
 
     def show_error(self, view: ErrorView, retry: Callable[[], object] | None) -> None:
         """Show an error of an action; `retry` re-sends it (the `app_busy` fix)."""
+
+
+@dataclass(frozen=True)
+class SaveHooks:
+    """What the page does after a save of what it shows, after leaving a job's edit, and when the save's state changed."""
+
+    on_saved: Callable[[], None]
+    on_leave: Callable[[], None]
+    changed: Callable[[], None]
 
 
 @dataclass(frozen=True)
@@ -111,21 +130,23 @@ class SaveCommands:
         self,
         executor: Executor,
         outlet: SelectionOutlet,
-        on_saved: Callable[[], None],
-        on_leave: Callable[[], None],
+        hooks: SaveHooks,
+        after_release: AfterRelease = at_once,
     ) -> None:
         """Send through `executor`; signals, questions and errors go to `outlet`.
 
-        `on_saved` follows a save of what the page shows; `on_leave` follows leaving a job's edit.
+        An `edit_batch` goes out once `after_release` says the job's check let go of it.
         """
         self._channel = ExclusiveChannel(executor)
         self._outlet = outlet
-        self._on_saved = on_saved
-        self._on_leave = on_leave
+        self._hooks = hooks
+        self._after_release = after_release
         # The job being edited; None for a new job.
         self.editing: EditTarget | None = None
         # Counts the times the page left what it showed: a save sent before no longer counts.
         self._generation = 0
+        # An `edit_batch` waits for the job's check to let go of the job.
+        self._held_back = False
 
     def leave(self, *, selection_dropped: bool = True) -> None:
         """Stop editing a job: a load of it still on its way is dropped.
@@ -136,18 +157,31 @@ class SaveCommands:
         self.editing = None
         if selection_dropped:
             self._generation += 1
-        self._on_leave()
+        self._hooks.on_leave()
 
     def busy(self) -> bool:
-        """Return whether a save, or the start of its check, is in flight."""
-        return self._channel.busy(SAVE_KEY)
+        """Return whether a save, or the start of its check, is in flight (or waits for the job's check)."""
+        return self._held_back or self._channel.busy(SAVE_KEY)
 
     def send(self, request: SaveRequest) -> None:
-        """Send the save (refused while one is in flight: a double click)."""
-        self._send(request, self._generation)
+        """Send the save (refused while one is in flight: a double click).
+
+        An edited job's save waits until its check (left running when the user went back) has
+        answered: the check holds the job, and the backend would refuse the edit (`batch_busy`).
+        """
+        if self.busy():
+            return
+        generation = self._generation
+        if isinstance(request, CreateBatchRequest):
+            self._send(request, generation)
+        else:
+            self._held_back = True
+            self._after_release(request.batch_id, partial(self._send, request, generation))
+        self._hooks.changed()
 
     def _send(self, request: SentRequest, generation: int) -> None:
         """Send the save for the page as it was at `generation` (a retry keeps the first send's)."""
+        self._held_back = False
         answered = partial(self._answered, request, generation)
         self._channel.send(SAVE_KEY, request, answered)
 
@@ -158,20 +192,31 @@ class SaveCommands:
         return generation == self._generation and edited == shown
 
     def _answered(self, request: SentRequest, generation: int, response: Response) -> None:
+        """Handle an answer; only the saves ask a confirmation (`start_review` never does)."""
         current = self._current(request, generation)
-        if isinstance(response, NeedsConfirmation):
-            if current:
-                confirmed = partial(self._confirmed, request, response, generation)
-                self._outlet.confirm(confirmation_view(response), confirmed)
-        elif isinstance(response, ErrorResponse):
+        outlet = self._outlet
+        if isinstance(response, ErrorResponse):
             retry = partial(self._send, request, generation)
-            self._outlet.show_error(error_view(response), retry)
+            _failed(outlet, (request, response), retry, current=current)
+        elif isinstance(response, NeedsConfirmation):
+            self._ask(request, (response, generation), current=current)
         elif isinstance(response, CreateBatchResponse | EditBatchResponse):
             self._saved(response.batch, current=current)
         elif isinstance(response, StartReviewResponse):
-            self._review_started(response.batch.batch_id, current=current)
+            _review_started(outlet, response.batch.batch_id, current=current)
+        self._hooks.changed()
 
-    def _confirmed(self, request: SentRequest, asked: NeedsConfirmation, generation: int) -> None:
+    def _ask(self, request: SentRequest, asked: tuple[NeedsConfirmation, int], *, current: bool) -> None:
+        """Ask a save's confirmation (`asked`: the question and the page's generation) while the page shows it.
+
+        `start_review` never asks one (the backend has no confirmation for it), so nothing is asked then.
+        """
+        question, generation = asked
+        if current and isinstance(request, CreateBatchRequest | EditBatchRequest):
+            confirmed = partial(self._confirmed, request, question, generation)
+            self._outlet.confirm(confirmation_view(question), confirmed)
+
+    def _confirmed(self, request: SaveRequest, asked: NeedsConfirmation, generation: int) -> None:
         try:
             confirmed = confirmed_request(request, asked)
         except ValidationError:
@@ -186,14 +231,33 @@ class SaveCommands:
         batch_id = detail.summary.batch_id
         if current:
             self.editing = None
-            self._on_saved()
+            self._hooks.on_saved()
         self._outlet.emit(BATCHES_CHANGED_SIGNAL, (batch_id,))
         if current:
             # One at a time with the saves (the key is free once the save answered).
             self._send(StartReviewRequest(action="start_review", batch_id=batch_id), self._generation)
 
-    def _review_started(self, batch_id: str, *, current: bool) -> None:
-        """Tell the pages; open the job's check unless the user left the new job meanwhile."""
-        self._outlet.emit(BATCHES_CHANGED_SIGNAL, (batch_id,))
-        if current:
-            self._outlet.emit(OPEN_STEP_SIGNAL, batch_id, CHECK_STEP)
+
+def _review_started(outlet: SelectionOutlet, batch_id: str, *, current: bool) -> None:
+    """Tell the pages; open the job's check unless the user left the new job meanwhile."""
+    outlet.emit(BATCHES_CHANGED_SIGNAL, (batch_id,))
+    if current:
+        outlet.emit(OPEN_STEP_SIGNAL, batch_id, CHECK_STEP)
+
+
+def _failed(
+    outlet: SelectionOutlet,
+    answered: tuple[SentRequest, ErrorResponse],
+    retry: Callable[[], None],
+    *,
+    current: bool,
+) -> None:
+    """Show the error (`retry` sends the request again); a saved job whose check did not start opens at step 1.
+
+    The page started a new job after the save, so without this the user would be left on an
+    empty New job page; a user who left it meanwhile stays where they are.
+    """
+    request, response = answered
+    if isinstance(request, StartReviewRequest) and current:
+        outlet.emit(OPEN_STEP_SIGNAL, request.batch_id, FILES_STEP)
+    outlet.show_error(error_view(response), retry)

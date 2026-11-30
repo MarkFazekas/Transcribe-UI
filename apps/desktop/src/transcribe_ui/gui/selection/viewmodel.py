@@ -15,7 +15,16 @@ from transcribe_ui.gui.selection.constants import UNCHECKED
 from transcribe_ui.gui.selection.display import save_hint
 from transcribe_ui.gui.selection.editing import JobLoader, Reopened
 from transcribe_ui.gui.selection.filters import FilterInput, FilterModel
-from transcribe_ui.gui.selection.saving import Draft, SaveCommands, SaveRequest, SelectionOutlet, save_request
+from transcribe_ui.gui.selection.saving import (
+    AfterRelease,
+    Draft,
+    SaveCommands,
+    SaveHooks,
+    SaveRequest,
+    SelectionOutlet,
+    at_once,
+    save_request,
+)
 from transcribe_ui.gui.selection.scanning import ScanModel
 from transcribe_ui.gui.selection.targets import TargetModel
 from transcribe_ui.gui.selection.ticks import TickModel
@@ -26,8 +35,11 @@ from transcribe_ui.gui.viewmodel import ViewModel
 class NewJobModel(ViewModel):
     """The New job page (step 1 of a job): a new job, or an existing job's selection reopened."""
 
-    def __init__(self, executor: Executor, outlet: SelectionOutlet) -> None:
-        """Send through `executor`; signals, questions and errors go to `outlet`."""
+    def __init__(self, executor: Executor, outlet: SelectionOutlet, after_release: AfterRelease = at_once) -> None:
+        """Send through `executor`; signals, questions and errors go to `outlet`.
+
+        A save of an edited job waits for `after_release` (the job's check let go of it).
+        """
         super().__init__(executor)
         self.settings = SettingsSource(executor, self.changed)
         self.scan = ScanModel(executor, self.changed, self._scanned)
@@ -35,7 +47,8 @@ class NewJobModel(ViewModel):
         self.filters = FilterModel(executor, self.changed)
         self.targets = TargetModel(self.changed)
         self._loader = JobLoader(executor, outlet, self.settings.spec, self._reopen)
-        self.saver = SaveCommands(executor, outlet, self.start_new, self._loader.forget)
+        hooks = SaveHooks(self.start_new, self._loader.forget, self.changed)
+        self.saver = SaveCommands(executor, outlet, hooks, after_release)
 
     def choose_folder(self, root: str) -> None:
         """Scan a folder with the settings' options.

@@ -55,6 +55,7 @@ def install_review(window: "MainWindow") -> ReviewPage:
     outlet = ReviewWindowOutlet(window)
     uploads = UploadTracker(context.activity, outlet, context.job_names.label)
     model = ReviewModel(context.executor, outlet, uploads)
+    context.after_release = model.sender.after_release
     jobs = window.pages.page(PAGE_JOBS)
     if not isinstance(jobs, JobsPage):
         message = "The review page needs the Jobs page installed first."

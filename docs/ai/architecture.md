@@ -776,14 +776,19 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     `existing_languages` confirmation goes through the generic dialog; a created job emits
     `batches_changed`, the page starts a new job on the same folder with the same languages,
     and `start_review` follows on the same channel; its answer emits `batches_changed` and
-    `open_step(batch_id, "check")`, unless the user left the new job meanwhile. A failed
-    `start_review` shows the error dialog (Retry sends it again) and leaves the job at step 1.
+    `open_step(batch_id, "check")`, unless the user left the new job meanwhile (chose a folder,
+    started a new job, edits another one). A failed `start_review` opens the job at step 1
+    (`open_step(batch_id, "files")`, unless the user left) under the error dialog (Retry sends
+    it again and goes on to the check). A create or save answered after the user left sends no
+    `start_review`: that job stays at step 1.
   - Edit selection (`edit_selection`, the shell's handler): the page shows itself and sends
     `get_batch`; the stored composition gives the scan (its own options), the operations, the
     languages and each file's own languages; a job without one starts from an empty selection
     on its scan root with the settings' options and the job's languages. The step header shows
     the job's stage; "Save selection" sends `edit_batch` (also for a job in review, Q38: the
-    backend moves it back to `composing` and keeps the choices of files still selected), then
+    backend moves it back to `composing` and keeps the choices of files still selected; a check
+    of the job the user left still holds its lock until it answers, so the save waits for it,
+    `GuiContext.after_release`, the check page's `SerialSender.after_release`), then
     `start_review` as Create job does, and opens the job's check; "Start a new job instead",
     `open_new_job` and choosing a folder go back to a new job (on that folder, with an empty
     selection). Leaving the edit (or a new job's folder) drops a load of the job still on its

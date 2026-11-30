@@ -44,6 +44,8 @@ SAVE_KEY: Final = "new_job_save"
 OPEN_STEP_SIGNAL: Final = "open_step"
 # The step a created or saved job opens at: its check, which checks the files (requirements Q39).
 CHECK_STEP: Final = "check"
+# The step a saved job opens at when its check cannot start: its files (step 1).
+FILES_STEP: Final = "files"
 
 # Column of the tree with the name and the tick box.
 NAME_COLUMN: Final = 0

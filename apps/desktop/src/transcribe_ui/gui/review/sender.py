@@ -4,13 +4,18 @@ Qt-free. `review_batch`, `resolve_review` and `exclude_items` each hold the job'
 which the backend never waits for (`batch_busy`), so the page sends them one after the other.
 Reviews are latest-wins: a new review replaces a review still waiting and cancels a running one,
 whose answer is then dropped (it stops between two files; the next review continues with the
-rest). An action (Apply, Remove) waits for the call before it and is never dropped.
+rest). An action (Apply, Remove) waits for the call before it and is never dropped. Another page
+that sends a request holding the same lock (Save selection's `edit_batch`) asks `after_release`
+first: it runs once no call of this page for that job runs or waits (a dropped review holds the
+lock until it answers, so it counts until then).
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import partial
 
 from transcribe_ui.api.classes import ProgressEvent, Request, Response
+from transcribe_ui.batches.classes import ExcludeItemsRequest, ResolveReviewRequest, ReviewBatchRequest
 from transcribe_ui.gui.constants import CALL_QUEUED
 from transcribe_ui.gui.executor import CallHandle, DoneCallback, Executor, ProgressCallback, StartedCallback
 
@@ -33,6 +38,20 @@ def _is_review(queued: _Queued | None) -> bool:
     return queued is not None and queued.review
 
 
+def _started(running: _Queued | None, call: CallHandle | None) -> bool:
+    """Return whether the running call left its pool's queue (its call's state, or its started signal)."""
+    if running is None:
+        return False
+    return running.started or (call is not None and call.state != CALL_QUEUED)
+
+
+def _batch_of(request: Request) -> str | None:
+    """Return the job whose lock a request of this page holds while it runs."""
+    if isinstance(request, ReviewBatchRequest | ResolveReviewRequest | ExcludeItemsRequest):
+        return request.batch_id
+    return None
+
+
 class SerialSender:
     """Sends the page's batch requests one at a time; a newer review replaces an older one."""
 
@@ -44,6 +63,8 @@ class SerialSender:
         self._call: CallHandle | None = None
         # The running review was replaced or stopped: its answer goes nowhere.
         self._dropped = False
+        # What waits for this page to let go of a job (`after_release`).
+        self._released: list[Callable[[], None]] = []
 
     def reviewing(self, *, started_only: bool = False) -> bool:
         """Return whether a review is running or waiting (`started_only`: whether one runs on a pool thread now).
@@ -52,7 +73,7 @@ class SerialSender:
         """
         if started_only:
             # A started review holds the job's lock until it answers, even when dropped.
-            return self._review_started()
+            return _is_review(self._running) and _started(self._running, self._call)
         live = _is_review(self._running) and not self._dropped
         return live or any(queued.review for queued in self._waiting)
 
@@ -84,12 +105,25 @@ class SerialSender:
         self._waiting.insert(position, _Queued(request, on_done, None, review=False))
         running = self._running
         call = self._call
-        queued_review = _is_review(running) and not self._review_started()
+        queued_review = _is_review(running) and not _started(running, call)
         if running is not None and queued_review and call is not None and not self._dropped:
             self._waiting.append(replace(running, started=False))
             self._dropped = True
             call.cancel()
         self._next()
+
+    def after_release(self, batch_id: str, then: Callable[[], None]) -> None:
+        """Run `then` once no call of this page for the job runs or waits (at once when none does).
+
+        A started call holds the job's lock until it answers, also when dropped (a cancelled
+        review stops between two files); every call answers, so `then` follows the last of them.
+        """
+        calls = [self._running, *self._waiting]
+        pending = [queued.request for queued in calls if queued is not None]
+        if any(_batch_of(request) == batch_id for request in pending):
+            self._released.append(then)
+            return
+        then()
 
     def drop_reviews(self) -> None:
         """Drop the reviews still waiting and cancel a running one (none of them answers)."""
@@ -98,14 +132,6 @@ class SerialSender:
         if _is_review(self._running) and call is not None and not self._dropped:
             self._dropped = True
             call.cancel()
-
-    def _review_started(self) -> bool:
-        """Return whether the running review left its pool's queue (its call's state, or its started signal)."""
-        running = self._running
-        if running is None or not running.review:
-            return False
-        call = self._call
-        return running.started or (call is not None and call.state != CALL_QUEUED)
 
     def _next(self) -> None:
         if self._running is not None or not self._waiting:
@@ -145,3 +171,9 @@ class SerialSender:
         if not dropped:
             queued.on_done(response)
         self._next()
+        if self._running is None:
+            # Nothing of the page runs or waits: what waited for it to let go of a job runs now.
+            released = self._released
+            self._released = []
+            for then in released:
+                then()

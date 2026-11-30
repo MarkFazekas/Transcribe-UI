@@ -7,7 +7,7 @@ by hand, so each order the pools can produce is replayed exactly.
 from dataclasses import dataclass, field
 
 from transcribe_ui.api.classes import ErrorResponse, ProgressEvent, Request, Response
-from transcribe_ui.batches.classes import GetBatchRequest, ReviewBatchRequest
+from transcribe_ui.batches.classes import GetBatchRequest, ResolveReviewRequest, ReviewBatchRequest
 from transcribe_ui.gui.constants import CALL_DONE, CALL_QUEUED, CALL_RUNNING, CallState
 from transcribe_ui.gui.executor import (
     CallHandle,
@@ -21,6 +21,10 @@ from transcribe_ui.gui.review.sender import SerialSender
 # The batch of the requests.
 BATCH_ID = "batch_20261127_130000"
 REVIEW = ReviewBatchRequest(action="review_batch", batch_id=BATCH_ID)
+# Another job, which the page's calls do not hold.
+OTHER_BATCH_ID = "batch_20261127_130002"
+# Apply of the job's choices (an action that holds the job; built without validation: no choice is needed here).
+RESOLVE = ResolveReviewRequest.model_construct(action="resolve_review", batch_id=BATCH_ID, choices=())
 # Two actions (any request does; the sender only orders them).
 FIRST = GetBatchRequest(action="get_batch", batch_id=BATCH_ID)
 SECOND = GetBatchRequest(action="get_batch", batch_id="batch_20261127_130001")
@@ -135,3 +139,33 @@ def test_a_second_action_goes_before_the_queued_review() -> None:
     order = [call.request for call in executor.calls]
     assert (first_review.cancelled, order) == (True, [REVIEW, FIRST, SECOND, REVIEW])
     assert answers.received == ["get_batch cancelled", "get_batch cancelled", "review_batch cancelled"]
+
+
+def test_after_release_waits_for_a_dropped_review() -> None:
+    """A save waiting for the job runs once the dropped review answered, not before; another job's runs at once."""
+    sender, executor, answers = _sender()
+    released: list[str] = []
+    sender.send_review(REVIEW, answers, (_ignore, _ignore))
+    review = executor.calls[0]
+    review.start()
+    sender.drop_reviews()
+    sender.after_release(BATCH_ID, lambda: released.append(BATCH_ID))
+    sender.after_release(OTHER_BATCH_ID, lambda: released.append(OTHER_BATCH_ID))
+    waiting = list(released)
+    review.answer()
+    assert (waiting, released, answers.received) == ([OTHER_BATCH_ID], [OTHER_BATCH_ID, BATCH_ID], [])
+
+
+def test_after_release_follows_the_jobs_last_call() -> None:
+    """With an Apply waiting behind the review, the save runs only after the Apply answered too."""
+    sender, executor, answers = _sender()
+    released: list[bool] = []
+    sender.send_review(REVIEW, answers, (_ignore, _ignore))
+    review = executor.calls[0]
+    review.start()
+    sender.send_action(RESOLVE, answers)
+    sender.after_release(BATCH_ID, lambda: released.append(True))
+    review.answer(cancelled_response(REVIEW))
+    after_review = list(released)
+    executor.calls[1].answer(cancelled_response(RESOLVE))
+    assert (after_review, released) == ([], [True])
