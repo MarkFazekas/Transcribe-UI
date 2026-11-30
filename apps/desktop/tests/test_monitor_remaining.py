@@ -4,7 +4,9 @@ The seeded batch holds `FILM` (90 min) and `PODCAST` (1 min), one English job ea
 reports and results are written into moto with chosen times; the manual clock is the backend's
 (the simulated worker's runs a fixed offset ahead in some tests: the estimate uses the worker's
 times only against each other). Between refreshes the remaining time counts down, so the finish
-stays where it was.
+stays where it was. A first file slower than the typical pace never brings it to 0: at most its
+own typical time (weighted for `careful`) comes off, and a minute stays, or the work left when
+that is less.
 """
 
 from dataclasses import dataclass
@@ -233,6 +235,28 @@ def test_a_first_file_slower_than_the_typical_pace(worker: Worker) -> None:
     overrun = _reported(worker, timedelta(hours=1))
     # The film (167 s typical) runs; the podcast's 6.8 s are left, but never less than a minute.
     assert (overrun.remaining_estimate_s, overrun.remaining_measured) == (UNMEASURED_FLOOR_S, False)
+
+
+def test_a_careful_first_file_overrunning(world: RunsWorld) -> None:
+    """A `careful` first file long past its typical pace: its weighted typical time is taken off, a minute stays."""
+    make_careful(world, SEEDED_IDS[FILM])
+    worker = Worker(world, launch_run(world).run_id)
+    _reported(worker, STEP)
+    overrun = _reported(worker, timedelta(hours=1))
+    # The careful film's 501 s come off the 508 s (unweighted, its 167 s would leave 341 s).
+    assert (overrun.remaining_estimate_s, overrun.remaining_measured) == (UNMEASURED_FLOOR_S, False)
+
+
+def test_a_short_last_file_overrunning(world: RunsWorld, worker: Worker) -> None:
+    """Less than a minute of work left by the typical pace, and the file overruns it: that work stays, not a minute."""
+    worker.report()
+    world.cloud.clock.advance(STEP)
+    # A failed job sets no pace: the podcast's typical 6.8 s are left.
+    worker.done(FILM, 1, status="failed")
+    overrun = _reported(worker, STEP)
+    remaining = round(_job_runtime_s(PODCAST_SECONDS))
+    assert remaining < UNMEASURED_FLOOR_S
+    assert (overrun.remaining_estimate_s, overrun.remaining_measured) == (remaining, False)
 
 
 @pytest.mark.parametrize("offset", OFFSETS)

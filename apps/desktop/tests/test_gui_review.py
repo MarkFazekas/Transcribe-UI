@@ -380,14 +380,27 @@ def test_choices_wait_while_a_filter_change_is_checked(leg: Leg) -> None:
     assert [type(choice) for choice in area.model.editor.draft.pending()] == [ExtractChoice]
 
 
-def test_choices_wait_for_the_upload(leg: Leg) -> None:
-    """During the job's upload nothing can be chosen and the review waits; once it ended, the review runs."""
+def _uploading(leg: Leg) -> tuple[ReviewArea, DeferredExecutor, DeferredCall]:
+    """Return the view-model loaded on a deferred executor, its job's upload started and held."""
     area = _deferred(leg)
     executor = _held(area)
     executor.answer_all()
+    area.model.upload()
+    return area, executor, _pending(executor, "run_upload")
+
+
+def _upload_ended(area: ReviewArea, executor: DeferredExecutor) -> None:
+    """Bring back the `batches_changed` the end of the job's upload emitted (as the bus does), and answer all."""
+    changed = (FIRST_BATCH_ID,)
+    assert (CHANGED, (changed,)) in area.outlet.emitted
+    area.model.on_batches_changed(changed)
+    executor.answer_all()
+
+
+def test_choices_wait_for_the_upload(leg: Leg) -> None:
+    """During the job's upload nothing can be chosen and the review waits; once it ended, the review runs."""
+    area, executor, _upload = _uploading(leg)
     model = area.model
-    model.upload()
-    assert _pending(executor, "run_upload").request.action == "run_upload"
     _extract_english(area)
     model.loader.load_review()
     assert (model.editor.draft.pending(), model.loader.loaded.state, executor.pending(REVIEW)) == (
@@ -396,11 +409,21 @@ def test_choices_wait_for_the_upload(leg: Leg) -> None:
         [],
     )
     executor.answer_all()
-    # The end of the upload emits `batches_changed` (here it failed without credentials); the bus brings it back.
-    assert (CHANGED, ((FIRST_BATCH_ID,),)) in area.outlet.emitted
-    model.on_batches_changed((FIRST_BATCH_ID,))
-    executor.answer_all()
+    # The end of the upload (here it failed without credentials).
+    _upload_ended(area, executor)
     assert (model.loader.loaded.state, model.editable(), len(_rows(area, TRACKS))) == ("shown", True, 2)
+
+
+def test_a_stopped_upload_lets_the_check_run(leg: Leg) -> None:
+    """The check is entered while the job uploads; Stop ends the upload: the check runs and Start upload enables."""
+    area, executor, upload = _uploading(leg)
+    model = area.model
+    model.loader.load_review()
+    assert (model.loader.loaded.state, _buttons(area).upload_enabled) == ("waiting_upload", False)
+    model.uploads.cancel(FIRST_BATCH_ID)
+    executor.answer(upload)
+    _upload_ended(area, executor)
+    assert (model.loader.loaded.state, upload.cancelled, _buttons(area).upload_enabled) == ("shown", True, True)
 
 
 def test_hiding_during_a_review_reloads_once(leg: Leg) -> None:
