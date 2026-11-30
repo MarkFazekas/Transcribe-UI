@@ -82,14 +82,18 @@ class EngineProcess:
             EngineStartError: The engine failed to start or did not get ready in time.
         """
         parent_conn, child_conn = self._context.Pipe()
-        arguments = (child_conn, self._factory, self._gpu_probe)
-        process = self._context.Process(target=serve, args=arguments)
-        process.daemon = True
-        # Kept before the spawn, so whatever interrupts it (also Ctrl+C) finds the child to kill.
-        self._process = process
         self._conn = parent_conn
         try:
-            _spawn(process, child_conn)
+            # The parent's copy of the child's pipe end is closed whatever happens.
+            with child_conn:
+                arguments = (child_conn, self._factory, self._gpu_probe)
+                process = self._context.Process(target=serve, args=arguments)
+                process.daemon = True
+                # Kept before the spawn, so an interrupt once `start()` has a handle of the child
+                # (also late in `start()`) kills it. One earlier in `start()` cannot: that child
+                # ends at its first send, on the pipe `_kill` closed.
+                self._process = process
+                _spawn(process)
             self._await_ready()
         except BaseException:
             # Whatever ends the start early (also a log failure or Ctrl+C) leaves no engine running;
@@ -136,14 +140,15 @@ class EngineProcess:
         return job_transcript(kind, payload)
 
     def close(self) -> None:
-        """Ask the engine process to exit, and kill it if it does not."""
-        if self._conn is not None and self._process is not None:
-            try:
+        """Ask the engine process to exit, and kill it if it does not (also when the wait is interrupted)."""
+        try:
+            if self._conn is not None and self._process is not None:
                 self._conn.send(None)
-            except OSError:
-                logger.warning("engine pipe already closed")
-            self._process.join(STOP_TIMEOUT_S)
-        self._kill()
+                self._process.join(STOP_TIMEOUT_S)
+        except OSError:
+            logger.warning("engine pipe already closed")
+        finally:
+            self._kill()
 
     def _await_ready(self) -> None:
         """Wait for the started engine's GPU facts and "ready" within the one start limit.
@@ -234,19 +239,18 @@ def job_transcript(kind: str, payload: object) -> Transcript:
         raise EngineError(msg) from error
 
 
-def _spawn(process: "BaseProcess", child_conn: Connection) -> None:
-    """Start the engine process; the parent's copy of the child's pipe end is closed either way.
+def _spawn(process: "BaseProcess") -> None:
+    """Start the engine process.
 
     Raises:
-        EngineStartError: The process could not be spawned.
+        EngineStartError: The process could not be spawned (an OS error, but also a failed pickling
+            or import): no job can run, so the run stops instead of every job trying again.
     """
     try:
         process.start()
-    except OSError as error:
+    except Exception as error:
         msg = f"engine process could not be spawned: {describe(error)}"
         raise EngineStartError(msg) from error
-    finally:
-        child_conn.close()
 
 
 def serve(conn: Connection, factory: str, gpu_probe: str) -> None:

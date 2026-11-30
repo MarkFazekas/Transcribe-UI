@@ -13,8 +13,9 @@ from pydantic import (
 from transcribe_contracts.classes import RunStatus as WorkerStatus
 from transcribe_ui.api.base import FrozenModel
 from transcribe_ui.runpod.classes import GpuCandidate
+from transcribe_ui.runpod.constants import HTTP_CLIENT_ERROR, HTTP_SERVER_ERROR
 from transcribe_ui.runs.classes import CostEstimate, EndReason, ProgressFraction
-from transcribe_ui.runs.constants import CREATED_STATUSES, GPU_CANDIDATES, REFERENCE_SPEED_FACTOR
+from transcribe_ui.runs.constants import GPU_CANDIDATES, REFERENCE_SPEED_FACTOR
 from transcribe_ui.runs.stopping import KnownPod
 
 
@@ -73,6 +74,15 @@ class LaunchAttempt(BaseModel):
     http_status: int | None = None
     # Whether the last attempt sent carried `queue` (only the launch's last step can, deploy when available).
     queued: bool = False
+
+    def refused(self) -> bool:
+        """Return whether Runpod refused the request (a 4xx: nothing was created; also a step cancelled after one).
+
+        Any other kept step created a pod or queued pod (201, 202) or may have (an ambiguous
+        answer: none, a 5xx, a redirect or a 2xx with an unexpected status).
+        """
+        status = self.http_status
+        return status is not None and HTTP_CLIENT_ERROR <= status < HTTP_SERVER_ERROR
 
 
 class RunPayload(FrozenModel):
@@ -187,15 +197,15 @@ class RunPayload(FrozenModel):
     def speed_factor(self, gpus: tuple[GpuCandidate, ...]) -> float:
         """Return the speed factor of the run's GPU among the candidates (relative to the RTX A5000).
 
-        In this order: the GPU the pod reports; the GPU of the launch step that ended the sequence
-        with a pod (201), a queued pod (202, whose pod is of the GPU it was created for) or an
-        ambiguous answer (None: what the lookup by name adopted was made by that step); the first
-        (cheapest) checked candidate; else 1, that of the RTX A5000 (a run of an older version).
+        In this order: the GPU the pod reports; the GPU of the last launch step unless Runpod refused
+        it: it ended the sequence with a pod (201), a queued pod (202, whose pod is of the GPU it was
+        created for) or an ambiguous answer (no answer, a 5xx, a redirect or an unexpected status:
+        what the lookup by name adopted was made by that step); the first (cheapest) checked
+        candidate; else 1, that of the RTX A5000 (a run of an older version).
         """
         factors = {candidate.gpu_type_id: float(candidate.speed_factor) for candidate in gpus}
-        ending = {*CREATED_STATUSES, None}
         last = self.launch_attempts[-1:]
-        ended = [step.gpu_type_id for step in last if step.http_status in ending]
+        ended = [step.gpu_type_id for step in last if not step.refused()]
         first = self.gpu_candidates[:1]
         ordered = (self.gpu_type_id, *ended, *first)
         known = [factors[gpu_type] for gpu_type in ordered if gpu_type in factors]

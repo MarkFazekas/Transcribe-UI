@@ -10,9 +10,10 @@ that dies or hangs after the GPU facts is seen without waiting for a real timeou
 import logging
 import pickle
 from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
-from typing import Any
+from typing import Any, Self
 
 import pytest
 
@@ -45,6 +46,8 @@ CLOCK_STEP_S = 7.0
 SELF_TEST_S = 0.5
 # A job's timeout in the scripted runs (never waited for: the scripted pipe answers at once).
 JOB_TIMEOUT_S = 60.0
+# The exit code of a process SIGKILL ended.
+KILLED_EXIT_CODE = -9
 # A job's audio and language, the audio of the job after it, and what a job that worked answers.
 JOB = Path("job.wav")
 NEXT_JOB = Path("next.wav")
@@ -167,11 +170,42 @@ def test_a_failing_self_test_fails_the_start(monkeypatch: pytest.MonkeyPatch, tm
 type Scripted = object
 
 
+@dataclass
+class Script:
+    """What a scripted child does besides its messages: the errors its spawn and its sends raise, its pipe's closes."""
+
+    start_error: BaseException | None = None
+    send_error: BaseException | None = None
+    # Closes of the parent's pipe end, and of the parent's copy of the child's end.
+    parent_closes: int = 0
+    child_closes: int = 0
+
+
+@dataclass(frozen=True)
+class ChildEnd:
+    """The parent's copy of the child's end of a scripted pipe: only its closes count."""
+
+    script: Script
+
+    def __enter__(self) -> Self:
+        """Return the pipe end, closed on leaving."""
+        return self
+
+    def __exit__(self, *_exc_info: object) -> None:
+        """Close it."""
+        self.close()
+
+    def close(self) -> None:
+        """Count a close."""
+        self.script.child_closes += 1
+
+
 class ScriptedChild:
     """A scripted engine process and the parent's end of its pipe: it sends its messages, then dies or hangs.
 
     `exit_code` None means it hangs after its last message (the parent's wait times out);
-    otherwise it dies with that exit code (the parent reads the end of the pipe).
+    otherwise it dies with that exit code (the parent reads the end of the pipe). Its `script`
+    names the errors its spawn and its sends raise, and counts the closes of its pipe ends.
     """
 
     def __init__(self, messages: Iterable[Scripted], exit_code: int | None) -> None:
@@ -181,19 +215,25 @@ class ScriptedChild:
         self.exitcode: int | None = None
         self.daemon = False
         self.waits: list[float] = []
-        self.killed = False
+        self.script = Script()
+
+    @property
+    def killed(self) -> bool:
+        """Return whether the process was killed."""
+        return self.exitcode == KILLED_EXIT_CODE
 
     def start(self) -> None:
-        """Start (nothing to do)."""
+        """Start (nothing to do), or raise the scripted spawn error."""
+        if self.script.start_error is not None:
+            raise self.script.start_error
 
     def is_alive(self) -> bool:
         """Return whether the process has not exited."""
         return self.exitcode is None
 
     def kill(self) -> None:
-        """Exit as SIGKILL ends a process, and remember that it was killed."""
-        self.killed = True
-        self.exitcode = -9
+        """Exit as SIGKILL ends a process."""
+        self.exitcode = KILLED_EXIT_CODE
 
     def join(self, timeout: float | None = None) -> None:
         """Return at once: the scripted process ends only through `recv` or `kill`."""
@@ -217,11 +257,14 @@ class ScriptedChild:
         self.exitcode = self.exit_code
         raise EOFError
 
-    def send(self, message: object) -> None:
-        """Take a job or the stop message (the script does not depend on it)."""
+    def send(self, _message: object) -> None:
+        """Take a job or the stop message (the script does not depend on it), or raise the scripted send error."""
+        if self.script.send_error is not None:
+            raise self.script.send_error
 
     def close(self) -> None:
-        """Close the pipe end (nothing to do)."""
+        """Count a close of the parent's pipe end."""
+        self.script.parent_closes += 1
 
 
 class ScriptedContext:
@@ -232,10 +275,10 @@ class ScriptedContext:
         self._children = children
         self._current: ScriptedChild | None = None
 
-    def Pipe(self) -> tuple[ScriptedChild, ScriptedChild]:  # noqa: N802 - mirrors multiprocessing's name
-        """Return the next child as both pipe ends (the parent's end is the one that counts)."""
+    def Pipe(self) -> tuple[ScriptedChild, ChildEnd]:  # noqa: N802 - mirrors multiprocessing's name
+        """Return the next child as the parent's pipe end, and its child's end."""
         self._current = self._children.pop(0)
-        return self._current, self._current
+        return self._current, ChildEnd(self._current.script)
 
     def Process(self, **_options: object) -> ScriptedChild:  # noqa: N802 - mirrors multiprocessing's name
         """Return the child the last `Pipe` belongs to (its target and arguments do not matter)."""
@@ -274,6 +317,11 @@ def ready_message(runtime_version: str = "1", self_test_s: float = SELF_TEST_S) 
     """Return the "ready" message of a started fake engine."""
     modes = [FakeTranscriber().settings(careful=careful).model_dump() for careful in (False, True)]
     return MESSAGE_READY, {"modes": modes, "runtime": {"fake": runtime_version}, "self_test_s": self_test_s}
+
+
+def start_script() -> list[Scripted]:
+    """Return the messages of a start that gets ready."""
+    return [gpu_message(), ready_message()]
 
 
 def ok_message() -> tuple[str, Any]:
@@ -416,16 +464,74 @@ def test_interrupted_job_kills_the_engine(monkeypatch: pytest.MonkeyPatch) -> No
     assert engine.transcribe(NEXT_JOB, LANGUAGE, careful=False, timeout_s=JOB_TIMEOUT_S) == JOB_TRANSCRIPT
 
 
-def test_interrupted_spawn_kills_the_engine(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ctrl+C while the engine process is being spawned still kills it (it may be running already)."""
-    child = ScriptedChild([gpu_message(), ready_message()], exit_code=None)
-    child.start = interrupted  # type: ignore[method-assign]  # the spawn is interrupted
+def test_interrupted_spawn_kills_a_known_child(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ctrl+C late in the spawn, once the child has a handle (the scripted one always has), kills it; both ends close."""
+    child = ScriptedChild(start_script(), exit_code=None)
+    child.script.start_error = KeyboardInterrupt()
     engine = scripted_engine(monkeypatch, [child])
 
     with pytest.raises(KeyboardInterrupt):
         engine.start()
 
-    assert child.killed
+    assert (child.killed, child.script.child_closes, child.script.parent_closes) == (True, 1, 1)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [OSError("no memory"), ValueError("bad start method"), pickle.PicklingError("cannot pickle")],
+    ids=["os", "value", "pickling"],
+)
+def test_failed_spawn_fails_the_start(monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
+    """Any failure of the spawn is an engine start failure (the run stops); both pipe ends are closed."""
+    child = ScriptedChild(start_script(), exit_code=None)
+    child.script.start_error = error
+    engine = scripted_engine(monkeypatch, [child])
+
+    with pytest.raises(EngineStartError) as failure:
+        engine.start()
+
+    expected = f"engine process could not be spawned: {type(error).__name__}: {error}"
+    assert (str(failure.value), child.script.child_closes, child.script.parent_closes) == (expected, 1, 1)
+
+
+def test_gone_engine_fails_the_job(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A job the pipe cannot take (the engine is gone) fails, and the engine is killed."""
+    child = ScriptedChild(start_script(), exit_code=None)
+    engine = scripted_engine(monkeypatch, [child])
+    engine.start()
+    assert (child.script.child_closes, child.script.parent_closes) == (1, 0)
+    child.script.send_error = BrokenPipeError("gone")
+
+    with pytest.raises(EngineError) as failure:
+        engine.transcribe(JOB, LANGUAGE, careful=False, timeout_s=JOB_TIMEOUT_S)
+
+    expected = "engine process was gone before the job: BrokenPipeError: gone"
+    assert (str(failure.value), child.killed, child.script.parent_closes) == (expected, True, 1)
+
+
+@dataclass(frozen=True)
+class InterruptedJoin:
+    """A child's join that Ctrl+C interrupts while the child runs (the kill's own wait returns)."""
+
+    child: ScriptedChild
+
+    def __call__(self, _timeout: float | None = None) -> None:
+        """Stop as Ctrl+C does, unless the child was killed."""
+        if not self.child.killed:
+            interrupted()
+
+
+def test_interrupted_close_kills_the_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ctrl+C while the close waits for the engine to exit still kills it."""
+    child = ScriptedChild(start_script(), exit_code=None)
+    engine = scripted_engine(monkeypatch, [child])
+    engine.start()
+    monkeypatch.setattr(child, "join", InterruptedJoin(child))
+
+    with pytest.raises(KeyboardInterrupt):
+        engine.close()
+
+    assert (child.killed, child.script.parent_closes) == (True, 1)
 
 
 def test_any_start_failure_kills_the_engine(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -28,6 +28,9 @@ from transcribe_ui.runs.responses import GetRecentGpusResponse, LaunchWorkerResp
 
 # The answer Runpod gives when the account has no balance (ends the launch at once).
 NO_BALANCE = 402
+# The answers Runpod gives for no access to a GPU's pool, and for a server error after a create took effect.
+FORBIDDEN = 403
+BAD_GATEWAY = 502
 # Open brackets enough to exhaust the JSON reader's recursion.
 NESTING = 100_000
 # The path of the pod list and the pod create.
@@ -121,6 +124,22 @@ def test_speed_factor_of_the_run(ready: RunsWorld) -> None:
     assert first.speed_factor(gpus) == SPEEDS[A4000]
     older = first.model_copy(update={"gpu_candidates": ()})
     assert older.speed_factor(gpus) == REFERENCE_SPEED_FACTOR
+
+
+def test_speed_factor_after_a_server_error_adoption(ready: RunsWorld) -> None:
+    """A 502 after the A5000's create took effect (the cheapest refused access): the pod is adopted, that step counts.
+
+    A refused last step does not: the factor is then the first checked candidate's.
+    """
+    ready.cloud.api.fail("POST", PODS_PATH, Failure(status=FORBIDDEN), Failure(status_after=BAD_GATEWAY))
+    launched = ok_as(launch_on(ready, (A5000,)), LaunchWorkerResponse)
+    payload = run_row(ready, launched.run.run_id)[1]
+    kept = [(step.gpu_type_id, step.http_status) for step in payload.launch_attempts]
+    assert (launched.outcome, launched.adopted, kept) == ("pod", True, [(A4500, FORBIDDEN), (A5000, BAD_GATEWAY)])
+    unread = payload.model_copy(update={"gpu_type_id": None})
+    assert unread.speed_factor(GPU_CANDIDATES) == SPEEDS[A5000]
+    refused = unread.model_copy(update={"launch_attempts": payload.launch_attempts[:1]})
+    assert refused.speed_factor(GPU_CANDIDATES) == SPEEDS[A4500]
 
 
 def test_a_stored_payload_without_the_new_fields_loads(ready: RunsWorld) -> None:

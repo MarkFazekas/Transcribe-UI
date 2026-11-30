@@ -697,7 +697,8 @@ the owner's cancel to right after its claim.
   this order:
   1. the GPU of the step that answered `201`, or of the queued step whose pod deployed (from
      `launch_attempts`; the queued pod's GPU is the one it was created for), or of the step
-     whose ambiguous answer ended the sequence (what the lookup adopted was made by it);
+     whose ambiguous answer (none, a 5xx, an unexpected status) ended the sequence (what the
+     lookup adopted was made by it): the last step unless it was refused (a 4xx);
   2. the first (cheapest) checked candidate. The launch keeps the order in the run:
      `insert_run` (`runs/starting.py`) writes `gpu_candidates`, the checked ids in the plan's
      order, into the payload before the first send (`launch_attempts` exists only after a

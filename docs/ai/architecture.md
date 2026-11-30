@@ -3057,8 +3057,9 @@ database):
       launch, scaled by 0.03 / 0.2 / the speed factor as a whole, an approximation: the number of
       those jobs is not kept); measurements in `research/runpod-run-2026-11-30.md`. The speed
       factor (`RunPayload.speed_factor`, plans/secure-gpus.md §6) is that of the GPU the pod
-      reports, else of the launch step that ended the sequence with 201, 202 or an ambiguous
-      answer (what its lookup adopted was made by that step), else of the first checked
+      reports, else of the last launch step unless it was refused (a 4xx; otherwise it ended
+      the sequence with 201, 202 or an ambiguous answer, none, a 5xx or an unexpected status,
+      and what its lookup adopted was made by that step), else of the first checked
       candidate (`gpu_candidates`), else 1 (a run of an older version);
       `RunProgress.remaining_measured` says whether the pace was measured;
     - time on the file in progress, on the worker's clock (only differences of the worker's own
@@ -3804,9 +3805,11 @@ pods-only key is passed as a Runpod secret.
     kept) fails the start and kills the engine ("engine sent an unreadable start message: ...").
     A message that cannot even be unpickled (the error is logged) or is not a (kind, payload)
     pair kills the engine too and fails the start or the job ("engine sent an unreadable message
-    during the {start|job} ({error type, or what it is})"). Any other failure that ends a start
-    early, or interrupts a job's send or wait (also Ctrl+C, during the spawn too), kills the
-    engine before it is raised.
+    during the {start|job} ({error type, or what it is})"). Any failure of the spawn itself (an
+    OS error, a failed pickling or import) is an engine start failure, so the run stops. Any
+    other failure that ends a start early, or interrupts a job's send or wait or the close's wait
+    (also Ctrl+C), kills the engine before it is raised; an interrupt inside the spawn before the
+    child has a handle cannot, and that child ends at its first send on the closed pipe.
   - GPU self-test: right after the models load, the engine process runs CTranslate2's Whisper
     encoder and decoder on a second of silence (`Transcriber.self_test`; without the VAD, which
     would drop silence before the GPU) and one torch convolution. If it fails (e.g. a GPU
