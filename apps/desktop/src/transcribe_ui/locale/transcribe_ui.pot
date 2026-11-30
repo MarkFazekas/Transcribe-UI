@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 21:17+0100\n"
+"POT-Creation-Date: 2026-11-30 02:31+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -394,6 +394,7 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cloud/sections.py
 #: src/transcribe_ui/gui/settings/cloud_view.py
+#: src/transcribe_ui/i18n/state_texts.py
 msgid "Check"
 msgstr ""
 
@@ -610,6 +611,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/jobs/display.py
 msgid "Continue to review"
+msgstr ""
+
+#: src/transcribe_ui/i18n/code_texts.py
+msgid "Copying in the cloud"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/sections.py
@@ -899,6 +904,10 @@ msgstr ""
 msgid "Extract all shown"
 msgstr ""
 
+#: src/transcribe_ui/i18n/state_texts.py
+msgid "Extract audio and upload"
+msgstr ""
+
 #: src/transcribe_ui/gui/review/options.py
 #, python-brace-format
 msgid "Extract subtitle {number}: {stream}"
@@ -906,6 +915,14 @@ msgstr ""
 
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Extracted"
+msgstr ""
+
+#: src/transcribe_ui/i18n/code_texts.py
+msgid "Extracting audio"
+msgstr ""
+
+#: src/transcribe_ui/i18n/code_texts.py
+msgid "Extracting subtitles"
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/account_texts.py
@@ -1850,10 +1867,6 @@ msgstr ""
 msgid "Review"
 msgstr ""
 
-#: src/transcribe_ui/i18n/state_texts.py
-msgid "Review & upload"
-msgstr ""
-
 #: src/transcribe_ui/gui/review/header.py
 #, python-brace-format
 msgid "Review and upload: job {batch_id}"
@@ -2190,6 +2203,10 @@ msgstr ""
 
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Starting"
+msgstr ""
+
+#: src/transcribe_ui/i18n/code_texts.py
+msgid "Starting a file"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/start_view.py

@@ -18,10 +18,10 @@ from pathlib import Path
 from transcribe_ui.api.classes import ProgressEvent
 from transcribe_ui.batches.records import StoredItem, StoredJob
 from transcribe_ui.batches.rereview import return_item_to_review
-from transcribe_ui.upload.constants import UPLOAD_ITEM_STAGE
+from transcribe_ui.upload.constants import EXTRACT_SUBTITLE_STAGE, UPLOAD_FILE_STAGE, UPLOAD_ITEM_STAGE
 from transcribe_ui.upload.rows import Extracted, item_progress, items_to_upload, mark_uploaded, record_extraction
 from transcribe_ui.upload.sources import SourceChangedError, UploadRun, media_call, require_unchanged
-from transcribe_ui.upload.tracks import put_track
+from transcribe_ui.upload.tracks import phase_event, put_track
 
 
 @dataclass(frozen=True)
@@ -47,12 +47,19 @@ def upload_items(run: UploadRun, batch_id: str) -> ItemTally:
     extracted = 0
     for done, member in enumerate(waiting, start=1):
         context.check_cancelled()
+        path = member.payload.path
+        # The files done before this one, as `upload_item` counts them.
+        context.progress.emit(_file_event(run.action, (done - 1, total), path))
         tally = upload_item(run, member)
         uploaded += tally.uploaded
         extracted += tally.extracted
-        event = _item_event(run.action, done, total, member.payload.path)
-        context.progress.emit(event)
+        context.progress.emit(_item_event(run.action, done, total, path))
     return ItemTally(uploaded=uploaded, extracted=extracted)
+
+
+def _file_event(action: str, counts: tuple[int, int], path: str) -> ProgressEvent:
+    done, total = counts
+    return ProgressEvent(action=action, stage=UPLOAD_FILE_STAGE, completed=done, total=total, path=path)
 
 
 def _item_event(action: str, done: int, total: int, path: str) -> ProgressEvent:
@@ -97,6 +104,7 @@ def _extract(run: UploadRun, member: StoredItem, job: StoredJob) -> None:
     assert stream is not None, "a resolved extract job has a stream"
     media = context.ports.media
     source = Path(member.payload.path)
+    context.progress.emit(phase_event(run.action, EXTRACT_SUBTITLE_STAGE, member))
     srt_text = media_call(member, lambda: media.extract(source, stream, context.cancel))
     require_unchanged(member)
     record_extraction(context, member, job.row.job_id, Extracted(stream, srt_text))

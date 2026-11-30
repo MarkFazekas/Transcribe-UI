@@ -457,6 +457,7 @@ msgstr "Módosítva; még nincs alkalmazva"
 
 #: src/transcribe_ui/gui/cloud/sections.py
 #: src/transcribe_ui/gui/settings/cloud_view.py
+#: src/transcribe_ui/i18n/state_texts.py
 msgid "Check"
 msgstr "Ellenőrzés"
 
@@ -683,6 +684,10 @@ msgstr "Megerősítés"
 #: src/transcribe_ui/gui/jobs/display.py
 msgid "Continue to review"
 msgstr "Tovább az ellenőrzéshez"
+
+#: src/transcribe_ui/i18n/code_texts.py
+msgid "Copying in the cloud"
+msgstr "Másolás a felhőben"
 
 #: src/transcribe_ui/gui/cloud/sections.py
 msgid "Cost"
@@ -982,6 +987,10 @@ msgstr "Kiterjesztések pont nélkül, szóközzel elválasztva."
 msgid "Extract all shown"
 msgstr "Minden látható kinyerése"
 
+#: src/transcribe_ui/i18n/state_texts.py
+msgid "Extract audio and upload"
+msgstr "Hang kinyerése és feltöltés"
+
 #: src/transcribe_ui/gui/review/options.py
 #, python-brace-format
 msgid "Extract subtitle {number}: {stream}"
@@ -990,6 +999,14 @@ msgstr "{number}. felirat kinyerése: {stream}"
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Extracted"
 msgstr "Kinyerve"
+
+#: src/transcribe_ui/i18n/code_texts.py
+msgid "Extracting audio"
+msgstr "Hang kinyerése"
+
+#: src/transcribe_ui/i18n/code_texts.py
+msgid "Extracting subtitles"
+msgstr "Felirat kinyerése"
 
 #: src/transcribe_ui/gui/settings/account_texts.py
 #: src/transcribe_ui/gui/texts.py src/transcribe_ui/i18n/state_texts.py
@@ -1964,10 +1981,6 @@ msgstr "Bejelölt fájlok újrapróbálása"
 msgid "Review"
 msgstr "Ellenőrzés"
 
-#: src/transcribe_ui/i18n/state_texts.py
-msgid "Review & upload"
-msgstr "Ellenőrzés és feltöltés"
-
 #: src/transcribe_ui/gui/review/header.py
 #, python-brace-format
 msgid "Review and upload: job {batch_id}"
@@ -2335,6 +2348,10 @@ msgstr "Indítva"
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Starting"
 msgstr "Indul"
+
+#: src/transcribe_ui/i18n/code_texts.py
+msgid "Starting a file"
+msgstr "Fájl indítása"
 
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid ""

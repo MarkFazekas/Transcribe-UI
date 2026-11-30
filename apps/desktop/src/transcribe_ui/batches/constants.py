@@ -145,12 +145,13 @@ JOB_STATUSES: Final = frozenset((JOB_PENDING, JOB_EXTRACTED, JOB_OK, "no_speech"
 # Statuses of a job whose subtitle can be placed.
 SUBTITLE_STATUSES: Final = frozenset((JOB_OK, JOB_EXTRACTED))
 
-# The step of the guided flow a batch is at (`BatchSummary.stage`), by its phase (plan m6 §1 "Layout").
+# The step of the guided flow a batch is at (`BatchSummary.stage`), by its phase (plan m8 §M8.14;
+# an `uploading` batch with files back in review is at `STAGE_BACK_IN_REVIEW` instead).
 PHASE_STAGES: Final[Mapping[str, BatchStage]] = MappingProxyType(
     {
         COMPOSING: "files",
-        REVIEWING: "review_upload",
-        UPLOADING_BATCH: "review_upload",
+        REVIEWING: "check",
+        UPLOADING_BATCH: "upload",
         "ready": "transcription",
         "transcribed": "download",
         "downloaded": "done",
@@ -305,3 +306,5 @@ SOURCE_MISSING_MESSAGE: Final = "The file is gone or cannot be read; restore it,
 COVERED_BATCHES_KEY: Final = "covered_batch_ids"
 # Stage of a batch another computer removed from the cloud: nothing more happens to it here.
 STAGE_WHEN_REMOVED: Final[BatchStage] = "done"
+# Stage of an `uploading` batch whose upload sent files back to review: they are checked again first.
+STAGE_BACK_IN_REVIEW: Final[BatchStage] = "check"

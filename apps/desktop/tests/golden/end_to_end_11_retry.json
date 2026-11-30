@@ -39,10 +39,38 @@
   "events": [
     {
       "action": "create_retry_batch",
+      "stage": "upload_file",
+      "completed": 0,
+      "total": 2,
+      "path": "<root>/media/Audio/Episode.mkv"
+    },
+    {
+      "action": "create_retry_batch",
+      "stage": "copy_audio",
+      "completed": 0,
+      "total": null,
+      "path": "<root>/media/Audio/Episode.mkv"
+    },
+    {
+      "action": "create_retry_batch",
       "stage": "upload_item",
       "completed": 1,
       "total": 2,
       "path": "<root>/media/Audio/Episode.mkv"
+    },
+    {
+      "action": "create_retry_batch",
+      "stage": "upload_file",
+      "completed": 1,
+      "total": 2,
+      "path": "<root>/media/Audio/podcast.mp3"
+    },
+    {
+      "action": "create_retry_batch",
+      "stage": "copy_audio",
+      "completed": 0,
+      "total": null,
+      "path": "<root>/media/Audio/podcast.mp3"
     },
     {
       "action": "create_retry_batch",
