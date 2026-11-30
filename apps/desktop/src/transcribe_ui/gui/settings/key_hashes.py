@@ -33,3 +33,7 @@ class KeyHashes:
     def holds(self, digest: str) -> bool:
         """Return whether a key with this hash was remembered."""
         return digest in self._kept
+
+    def discard(self, digest: str) -> None:
+        """Forget a key by its hash (nothing happens if it was not remembered)."""
+        self._kept.discard(digest)

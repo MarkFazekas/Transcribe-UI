@@ -1271,8 +1271,10 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     cancels it and drops its answer, a cancelled probe (the window closing) stores nothing, and
     Test waits for it. A key Runpod rejects (401) is stored as typed, and the message of a store
     that wrote that key says so (every rejected key is remembered as a salted hash too, so the
-    warning follows the key stored). A question that arrives while the section is hidden is asked
-    once it is shown; the dialogs are deleted when closed. After a Runpod key is stored, the shared
+    warning follows the key stored), until a Test that Runpod answers for that key forgets it (a
+    rejected key is not probed again, so only a Test notices that it was let in later). A
+    question that arrives while the section is hidden is asked once it is shown; the dialogs are
+    deleted when closed. After a Runpod key is stored, the shared
     `RunpodAccess` forgets the access (unknown: nothing disabled) and probes the new key
     (`recheck`), so a failed probe never keeps an earlier key's lock-out.
   - Cloud setup: Check (`cloud_setup_status`: a row per object with its state, outdated

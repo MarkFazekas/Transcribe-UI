@@ -8,8 +8,8 @@ the backend refusing a write itself). The question dialog: Enter another key is 
 too) and empties and focuses the field; Keep read-only key then Save stores the key; a question
 that arrives while the section is hidden is asked when it is shown, and one no longer asked closes
 without an answer. A key Runpod rejects is stored as typed, and the message of a store that wrote
-that key says so (also when its field changed meanwhile, and for every key rejected), never that
-of another store (after a refused or a skipped one). The destructive button is red only where its face is painted.
+that key says so (also when its field changed meanwhile, and for every key rejected, until a Test
+accepts the key), never that of another store (after a refused or a skipped one). The destructive button is red only where its face is painted.
 """
 
 from collections.abc import Iterator
@@ -27,7 +27,7 @@ from support.runpod import READ_ONLY_SCOPES, Cloud, key_cloud
 from support.runpod_api import FAKE_API_KEY, Failure, FakeSettings
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.classes import ErrorBody, ErrorResponse
-from transcribe_ui.credentials.classes import StoreCredentialsRequest
+from transcribe_ui.credentials.classes import CheckCredentialsResponse, ServiceCheck, StoreCredentialsRequest
 from transcribe_ui.gui.accent import DestructiveButton, destructive_palette
 from transcribe_ui.gui.constants import DESTRUCTIVE_FACE, DESTRUCTIVE_TEXT
 from transcribe_ui.gui.runpod_access import RunpodAccess
@@ -43,6 +43,7 @@ OTHER_BUCKET = "another-bucket"
 PROBE = "check_runpod_key"
 STORE = "store_credentials"
 STATUS = "credentials_status"
+CHECK = "check_credentials"
 # A key the fake API does not accept (401).
 WRONG_KEY = "rpa_WRONGKEY0123456789"
 # Another key the fake API does not accept.
@@ -259,6 +260,25 @@ def test_every_rejected_key_is_named_when_stored(tmp_path: Path) -> None:
     for backend in _backend(key_cloud(read_only=False), tmp_path):
         stores = _stored_in_turn(*_deferred_accounts(backend), keys)
         assert stores == [(PROBE, True), (PROBE, True), (STORE, True)]
+
+
+def _answer_test_accepted(deferred: Deferred) -> None:
+    """Answer the held Test with Runpod accepting the typed key (the account let the key in meanwhile)."""
+    request, on_done = deferred.held.pop(deferred.actions().index(CHECK))
+    accepted = ServiceCheck(service="runpod", outcome="ok", code="runpod_ok", message="Accepted.")
+    on_done(CheckCredentialsResponse(action=request.action, checks=(accepted,)))
+
+
+def test_a_key_accepted_by_a_test_is_no_longer_named(tmp_path: Path) -> None:
+    """A rejected key stored, then typed again and accepted by Test: its next store does not warn."""
+    for backend in _backend(key_cloud(read_only=False), tmp_path):
+        deferred = Deferred(backend)
+        accounts = AccountsViewModel(deferred, Heard().hooks())
+        assert _stored_in_turn(accounts, deferred, (WRONG_KEY,)) == [(PROBE, True)]
+        accounts.type_value(RUNPOD_KEY, WRONG_KEY)
+        accounts.test()
+        _answer_test_accepted(deferred)
+        assert _stored_in_turn(accounts, deferred, (WRONG_KEY,)) == [(STORE, False)]
 
 
 def _refuse(deferred: Deferred, action: str) -> None:
