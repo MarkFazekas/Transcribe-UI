@@ -30,6 +30,16 @@ type RunStage = Literal[
     "cancelled",
     "launch_failed",
 ]
+# How a release of a run stands (plans/secure-gpus.md §5a): another GPU took the run over, the run
+# waits for one of its queued pods, or it ended with nothing taking over.
+type HandoffState = Literal["moved", "waiting", "ended"]
+
+
+class QueuedPodInfo(FrozenModel):
+    """One queued pod of a run: its id and the GPU type its create asked for (None when unknown: adopted by name)."""
+
+    queued_pod_id: str
+    gpu_type_id: str | None = None
 
 
 class RunInfo(FrozenModel):
@@ -46,6 +56,8 @@ class RunInfo(FrozenModel):
     name_deadline: AwareDatetime
     covered_batch_ids: tuple[str, ...]
     created_at: AwareDatetime
+    # Every queued pod of the run in the plan's order (several in a multi-queue run; `queued_pod_id` is the first).
+    queued_pods: tuple[QueuedPodInfo, ...] = ()
 
 
 class PlanLaunchResponse(OkResponse):
@@ -173,6 +185,19 @@ class RunDownload(FrozenModel):
     languages: tuple[str, ...]
 
 
+class RunHandoff(FrozenModel):
+    """A claimant that gave the run back (a release, plans/secure-gpus.md §5a), as the frontends show it."""
+
+    # The display name of the released GPU (None: unknown, shown as "an unknown GPU").
+    gpu_name: str | None
+    # Why: `self_test` (its GPU self-test failed), `engine_start` (the engine could not start) or
+    # `died` (the machine stopped before it was ready); an open set, a later value shown generically.
+    reason: str
+    state: HandoffState
+    # The GPU that took the run over (`moved` only; None there when unknown).
+    moved_to: str | None = None
+
+
 class RunProgress(FrozenModel):
     """A run as the last `refresh_status` left it, with what the app shows while it runs.
 
@@ -224,6 +249,12 @@ class RunProgress(FrozenModel):
     # now (`plan_download` allowed, `subtitles_ready`), in the run's order; empty while it is not
     # final. `list_runs` fills it for the newest final run only (the one the Cloud page can show).
     downloadable_batches: tuple[RunDownload, ...] = ()
+    # The display names of the GPUs the run's queued pods still wait for, in the plan's order (empty once final).
+    queued_gpu_names: tuple[str, ...] = ()
+    # Each release of the run, in claim order (a multi-queue run only).
+    handoffs: tuple[RunHandoff, ...] = ()
+    # The GPU reports kept in the user log dir (once the run's objects were collected, while the files exist).
+    gpu_reports: tuple[LocalPath, ...] = ()
 
 
 class ListRunsResponse(OkResponse):

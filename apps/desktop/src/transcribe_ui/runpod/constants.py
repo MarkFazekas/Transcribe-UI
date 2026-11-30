@@ -152,12 +152,15 @@ QUEUED_POD_STATUSES: Final = frozenset(
 # Wire name of the id field of every Runpod object.
 ID_FIELD: Final = "id"
 # Name of the worker template the cloud setup maintains (the only place naming the image); it
-# carries the contracts major, so app versions of different majors keep their own templates.
-TEMPLATE_NAME: Final = f"transcribe-ui-worker-schema-{SCHEMA_MAJOR}"
+# carries the contracts major, so app versions of different majors keep their own templates, and
+# `-claim`, so this app (whose runs a pod claims, plans/secure-gpus.md §5a) never shares a template
+# with an earlier one whose image may not claim.
+TEMPLATE_NAME: Final = f"transcribe-ui-worker-schema-{SCHEMA_MAJOR}-claim"
 # Worker image repository on Docker Hub (architecture §5.1).
 WORKER_IMAGE_REPOSITORY: Final = "markfazekasgh/transcribe-ui-worker"
-# Worker image the template pins: the tag of the contracts major the app was built with.
-WORKER_IMAGE: Final = f"{WORKER_IMAGE_REPOSITORY}:schema-{SCHEMA_MAJOR}"
+# Worker image the template pins: the claiming tag of the contracts major the app was built with
+# (first pushed with the claim and moved by every release, so no host holds a non-claiming image under it).
+WORKER_IMAGE: Final = f"{WORKER_IMAGE_REPOSITORY}:schema-{SCHEMA_MAJOR}-claim"
 # Name of the Global Volume holding the worker's result backups.
 GLOBAL_VOLUME_NAME: Final = "transcribe-ui-backups"
 

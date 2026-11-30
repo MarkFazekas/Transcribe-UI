@@ -35,11 +35,13 @@ from transcribe_ui.runpod.classes import GpuCandidate
 from transcribe_ui.runs.classes import LaunchScope
 from transcribe_ui.runs.constants import (
     COST_CONFIRM_RATIO,
+    COST_DECIMALS,
     ERROR_GPU_TYPE_UNKNOWN,
     EXPECTED_REAL_TIME_FACTOR,
     EXPECTED_STARTUP_S,
     GPU_CANDIDATES,
     HUNDRED_HOURS_AUDIO_S,
+    LOSER_STARTUP_S,
     SECONDS_PER_HOUR,
 )
 from transcribe_ui.runs.estimate import GpuChoice, launch_plan
@@ -132,13 +134,13 @@ def test_the_line_is_exact(*, price: float, above: bool, extra: int) -> None:
 
 
 def test_catalog_prices_decide_the_cheapest(ready: RunsWorld) -> None:
-    """A cheaper A5000 in the catalog comes first, is required, and is the GPU the queued step waits for."""
+    """A cheaper A5000 in the catalog comes first, is required, and is the first GPU round 2 queues for."""
     ready.cloud.settings.gpu_prices = {**FAKE_GPU_PRICES, A5000: CHEAP_A5000}
     options = plan_of(ready).gpu_options
     assert (options[0].gpu_type_id, options[0].required, options[1].gpu_type_id) == (A5000, True, A4500)
     ready.cloud.settings.capacity = False
     launch_on(ready, (A4500,))
-    assert posted_steps(ready) == [(A5000, False), (A4500, False), (A5000, True)]
+    assert posted_steps(ready) == [(A5000, False), (A4500, False), (A5000, True), (A4500, True)]
 
 
 def test_the_cheapest_is_always_checked(ready: RunsWorld) -> None:
@@ -163,13 +165,17 @@ def test_an_unknown_gpu_type_is_refused(ready: RunsWorld) -> None:
 
 
 def test_the_overall_range_spans_the_checked(ready: RunsWorld) -> None:
-    """The plan's cost runs from the least low to the largest high of the checked GPUs (in test mode too)."""
+    """The plan's cost runs from the least low to the largest high of the checked GPUs plus the losers' bound (in test mode too).
+
+    Every checked GPU but the cheapest may start as a loser and cost its start-up (`LOSER_STARTUP_S`).
+    """
     for test_mode in (False, True):
         plan = plan_of(ready, gpu_types=[RTX4090], test_mode=test_mode)
         checked = [option.cost for option in plan.gpu_options if option.checked]
+        losers_usd = FAKE_GPU_PRICES[RTX4090] * LOSER_STARTUP_S / SECONDS_PER_HOUR
         assert (plan.cost.low_usd, plan.cost.high_usd) == (
             min(cost.low_usd for cost in checked),
-            max(cost.high_usd for cost in checked),
+            round(max(cost.high_usd for cost in checked) + losers_usd, COST_DECIMALS),
         )
         assert plan.cost.price_per_hour_usd == FAKE_GPU_PRICES[A4500]
 

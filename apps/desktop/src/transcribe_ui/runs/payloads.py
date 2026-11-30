@@ -19,13 +19,26 @@ from transcribe_ui.runs.constants import GPU_CANDIDATES, REFERENCE_SPEED_FACTOR
 from transcribe_ui.runs.stopping import KnownPod
 
 
-class StoredCurrentJob(BaseModel):
+def gpu_display_name(gpu_type_id: str | None, nvml_name: str | None = None) -> str | None:
+    """Return a GPU's display name: the candidate's name of its type, else the name the worker read (NVML), else None."""
+    names = [candidate.name for candidate in GPU_CANDIDATES if candidate.gpu_type_id == gpu_type_id]
+    return names[0] if names else nvml_name
+
+
+class StoredRecord(BaseModel):
+    """Base of the stored parts of a run payload: plain fields, immutable, unknown keys ignored.
+
+    So a later change of a response or launch model never makes stored runs unreadable.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+
+class StoredCurrentJob(StoredRecord):
     """The job a stored worker report names, with its file name (None when unknown here).
 
     Plain stored fields, unknown keys ignored: mapped to `CurrentJob` when shown.
     """
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
 
     batch_id: str
     item_id: str
@@ -33,14 +46,12 @@ class StoredCurrentJob(BaseModel):
     name: str | None = None
 
 
-class StoredWorkerReport(BaseModel):
+class StoredWorkerReport(StoredRecord):
     """The worker report a refresh read, as stored in the run payload (mapped to `WorkerProgress` when shown).
 
     Plain stored fields, unknown keys ignored, so a later change of the response model does not
     make stored runs unreadable.
     """
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
 
     state: str
     updated_at: AwareDatetime | None = None
@@ -50,14 +61,12 @@ class StoredWorkerReport(BaseModel):
     error: str | None = None
 
 
-class LaunchAttempt(BaseModel):
+class LaunchAttempt(StoredRecord):
     """One pod request of the launch, as the pricing log keeps it (plans/secure-gpus.md §8).
 
     Plain stored fields, unknown keys ignored, so a later change of the launch does not make
     stored runs unreadable.
     """
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
 
     # The GPU type the request asked for (Runpod catalog id).
     gpu_type_id: str
@@ -70,10 +79,14 @@ class LaunchAttempt(BaseModel):
     speed_factor: PositiveFloat
     speed_source: str
     # The HTTP status Runpod answered (None without an answer: a timeout or a lost connection; a
-    # step cancelled during the client's retries keeps the refusal it retried, None after a failed connection).
+    # step cancelled during the client's retries keeps the last refusal it retried, None when only
+    # failed connections were retried).
     http_status: int | None = None
-    # Whether the last attempt sent carried `queue` (only the launch's last step can, deploy when available).
+    # Whether the last attempt sent carried `queue` (deploy when available; only a queued step's can).
     queued: bool = False
+    # What the answer created: the pod of a `201`, the queued pod (and a pod it named) of a `202`.
+    pod_id: str | None = None
+    queued_pod_id: str | None = None
 
     def refused(self) -> bool:
         """Return whether Runpod refused the request (a 4xx: nothing was created; also a step cancelled after one).
@@ -83,6 +96,59 @@ class LaunchAttempt(BaseModel):
         """
         status = self.http_status
         return status is not None and HTTP_CLIENT_ERROR <= status < HTTP_SERVER_ERROR
+
+
+class QueuedPodRecord(StoredRecord):
+    """One queued pod of the run (plans/secure-gpus.md §5a), as its create answer and the reads since show it.
+
+    Plain stored fields, unknown keys ignored.
+    """
+
+    queued_pod_id: str
+    # The GPU type its create asked for (None for one adopted by the run's name: the list does not say).
+    gpu_type_id: str | None = None
+    # The pod it deployed (`podId`) and when (`resolvedAt`), once a read showed them, and whether
+    # the pod list showed that pod (from then on its absence means it is gone, `KnownPod`).
+    pod_id: str | None = None
+    deployed_at: AwareDatetime | None = None
+    pod_seen: bool = False
+    # Its status as last read (None until read again after its create).
+    status: str | None = None
+    # It can no longer deploy: a read showed it ended without a pod, or it vanished after the settle time.
+    ended: bool = False
+    # When a cancel of it was first acknowledged (the settle anchor of a vanished queued pod).
+    cancel_acknowledged_at: AwareDatetime | None = None
+
+
+class ReleasedRecord(StoredRecord):
+    """A claimant that gave the run back (`runs/<run_id>/released-<pod_id>.json`), as the run keeps it.
+
+    Plain stored fields, unknown keys ignored. `status` is the release's `failed` status (its error
+    and GPU diagnostic included).
+    """
+
+    pod_id: str
+    # The GPU type its create asked for (from `queued_pods` or `launch_attempts`; None when unknown).
+    gpu_type_id: str | None = None
+    # The GPU name the worker read (NVML; None when it could not).
+    gpu_name: str | None = None
+    reason: str
+    claimed_at: AwareDatetime
+    status: WorkerStatus
+
+
+class LoserRecord(StoredRecord):
+    """A pod of the run other than its claimant, as the desktop saw it (for the pricing log, §8).
+
+    Plain stored fields, unknown keys ignored.
+    """
+
+    pod_id: str
+    gpu_type_id: str | None = None
+    price_per_hour_usd: NonNegativeFloat | None = None
+    created_at: AwareDatetime | None = None
+    # When the desktop first saw it ended (an upper bound of its end: up to one refresh late).
+    ended_at: AwareDatetime | None = None
 
 
 class RunPayload(FrozenModel):
@@ -162,6 +228,22 @@ class RunPayload(FrozenModel):
     gpu_candidates: tuple[str, ...] = ()
     # The launch's pod requests, in order, with the price and speed the plan used for each.
     launch_attempts: tuple[LaunchAttempt, ...] = ()
+    # A multi-queue run (plans/secure-gpus.md §5a): its launch planned more than one queued create, so
+    # every pod of it may hand the run over (`TRANSCRIBE_HANDOFF`); written before the first of them is sent.
+    handoff: bool = False
+    # The run's queued pods in the plan's order (`queued_pod_id` is the first one's).
+    queued_pods: tuple[QueuedPodRecord, ...] = ()
+    # The claimant (`runs/<run_id>/claim.json`) the run follows: its pod, its GPU name (NVML; None when
+    # unknown) and when it claimed; cleared by a release. Only for a multi-queue run.
+    claimed_pod_id: str | None = None
+    claimed_gpu: str | None = None
+    claimed_at: AwareDatetime | None = None
+    # Every claimant that released the run, in claim order (merged by pod id, never replaced).
+    released: tuple[ReleasedRecord, ...] = ()
+    # The run's pods other than its claimant the desktop saw (the pricing log's losers).
+    losers: tuple[LoserRecord, ...] = ()
+    # The GPU reports kept in the log dir (`gpu-report-<run_id>-<pod_id>.txt`), once per pod.
+    gpu_reports: tuple[str, ...] = ()
     # When `refresh_status` (or the deadline stop) saw the run end, and why.
     ended_at: AwareDatetime | None = None
     end_reason: EndReason | None = None
@@ -197,19 +279,35 @@ class RunPayload(FrozenModel):
     def speed_factor(self, gpus: tuple[GpuCandidate, ...]) -> float:
         """Return the speed factor of the run's GPU among the candidates (relative to the RTX A5000).
 
-        In this order: the GPU the pod reports; the GPU of the last launch step unless Runpod refused
-        it: it ended the sequence with a pod (201), a queued pod (202, whose pod is of the GPU it was
-        created for) or an ambiguous answer (no answer, a 5xx, a redirect or an unexpected status:
-        what the lookup by name adopted was made by that step); the first (cheapest) checked
-        candidate; else 1, that of the RTX A5000 (a run of an older version).
+        In this order: the GPU the pod reports; the GPU of the queued pod that deployed the run's
+        pod; the GPU of the only launch step Runpod did not refuse (a pod, 201; a queued pod, 202,
+        whose pod is of the GPU it was created for; or an ambiguous answer: what the lookup by name
+        adopted was made by that step), since with several (queued on several GPUs) the pod may be
+        of any of them; the first (cheapest) checked candidate; else 1, that of the RTX A5000 (a
+        run of an older version).
         """
         factors = {candidate.gpu_type_id: float(candidate.speed_factor) for candidate in gpus}
-        last = self.launch_attempts[-1:]
-        ended = [step.gpu_type_id for step in last if not step.refused()]
-        first = self.gpu_candidates[:1]
-        ordered = (self.gpu_type_id, *ended, *first)
+        created = [step.gpu_type_id for step in self.launch_attempts if not step.refused()]
+        only = created if len(created) == 1 else []
+        deployed = self.pod_gpu_type_id(self.pod_id)
+        cheapest = self.gpu_candidates[:1]
+        ordered = (self.gpu_type_id, deployed, *only, *cheapest)
         known = [factors[gpu_type] for gpu_type in ordered if gpu_type in factors]
         return known[0] if known else REFERENCE_SPEED_FACTOR
+
+    def pod_gpu_type_id(self, pod_id: str | None) -> str | None:
+        """Return the GPU type the run's create asked for the pod (None when unknown).
+
+        From the queued pod that deployed it, else from the launch step whose `201` returned it; a
+        pod read's GPU type (`gpu_type_id`) is the followed pod's only and is cleared when the run
+        follows another pod, so it cannot name an earlier pod.
+        """
+        if pod_id is None:
+            return None
+        queued = [entry.gpu_type_id for entry in self.queued_pods if entry.pod_id == pod_id]
+        created = [step.gpu_type_id for step in self.launch_attempts if step.pod_id == pod_id]
+        known = [gpu_type for gpu_type in (*queued, *created) if gpu_type is not None]
+        return known[0] if known else None
 
     def known_pod(self) -> KnownPod | None:
         """Return the run's pod with what is known of its sightings (None without a pod id).

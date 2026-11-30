@@ -22,7 +22,7 @@ from transcribe_ui.runs.adopting import Launched
 from transcribe_ui.runs.classes import GpuOption
 from transcribe_ui.runs.creating import end_launch_failed, request_pod
 from transcribe_ui.runs.errors import RunActiveError
-from transcribe_ui.runs.launch_walk import Launching, launch_steps
+from transcribe_ui.runs.launch_walk import Launching
 from transcribe_ui.runs.leases import concurrent_leases, lease_sources, write_lease
 from transcribe_ui.runs.pod_body import NewRun
 from transcribe_ui.runs.records import insert_run
@@ -70,4 +70,4 @@ def start_run(context: RequestContext, starting: Starting, run: NewRun, checked:
         end_launch_failed(ports.state, run_id, ports.clock.now())
         raise RunActiveError(lease_sources(concurrent))
     launching = Launching(ports.state, starting.pods, starting.setup, ports.clock)
-    return request_pod(launching, run, launch_steps(checked), started_at)
+    return request_pod(launching, run, checked, started_at)

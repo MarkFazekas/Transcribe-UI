@@ -101,6 +101,9 @@ def queued_stop(context: RequestContext, run_id: str | None, entry: QueuedPod) -
     target = QueuedTarget.read_from(entry)
     open_id = open_run_id(state, run_id)
     payload = None if open_id is None else read_payload(state, open_id)
+    if payload is not None and payload.handoff:
+        # A multi-queue run follows its claimant only: its refresh reads this queued pod again.
+        return target, QueuedHooks()
     if open_id is None or payload is None or payload.queued_pod_id != queued_id:
         return target, QueuedHooks(on_deployed=follow, on_seen=partial(mark_run_pod_seen, context, run_id))
     tracked = replace(

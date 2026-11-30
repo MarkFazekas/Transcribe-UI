@@ -6,7 +6,7 @@ from transcribe_contracts.classes import RunStatus as WorkerStatus
 from transcribe_contracts.errors import ContractError
 from transcribe_contracts.layout import run_status_key
 from transcribe_contracts.reading import read_run_status
-from transcribe_ui.runs.constants import UNREADABLE_STATE
+from transcribe_ui.runs.constants import FINAL_WORKER_STATES, UNREADABLE_STATE
 from transcribe_ui.runs.payloads import StoredCurrentJob, StoredWorkerReport
 from transcribe_ui.state.models import ItemRow
 from transcribe_ui.state.store import LocalState
@@ -77,3 +77,18 @@ def read_worker(store: ObjectStore, run_id: str) -> WorkerReport | None:
         return WorkerReport(read_run_status(key, body))
     except ContractError:
         return WorkerReport(None)
+
+
+def status_of_pod(report: WorkerReport | None, pod_id: str) -> WorkerStatus | None:
+    """Return the report's status when the pod wrote it (a status of another pod never counts for it)."""
+    status = None if report is None else report.status
+    if status is None or status.pod_id != pod_id:
+        return None
+    return status
+
+
+def settled(status: WorkerStatus | None) -> bool:
+    """Return whether a claimant is settled: its own status shows the engine ready or a final state."""
+    if status is None:
+        return False
+    return status.engine_ready or status.state in FINAL_WORKER_STATES

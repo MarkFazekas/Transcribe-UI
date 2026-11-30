@@ -62,7 +62,7 @@ def follow_run(state: LocalState, pods: PodsApi, run_id: str, listed: Listed, no
         run = _follow_queued(state, pods, run, listed, now)
     if _settled(run):
         return Followed(run)
-    return _follow_pod(state, pods, run, listed, now)
+    return follow_pod(state, pods, run, listed, now)
 
 
 def _settled(run: RunInfo) -> bool:
@@ -116,7 +116,12 @@ def _queue_vanished(state: LocalState, run: RunInfo, payload: RunPayload, now: d
     return update_run(state, run.run_id, now, "failed", {"ended_at": now, "end_reason": "queue_ended"})
 
 
-def _follow_pod(state: LocalState, pods: PodsApi, run: RunInfo, listed: Listed, now: datetime) -> Followed:
+def follow_pod(state: LocalState, pods: PodsApi, run: RunInfo, listed: Listed, now: datetime) -> Followed:
+    """Follow the pod the run recorded (listed, else read by id): record the sighting; whether it is gone.
+
+    Raises:
+        DomainError: A lookup by id failed.
+    """
     payload = read_payload(state, run.run_id)
     known = payload.known_pod()
     if known is None:
@@ -131,7 +136,7 @@ def _follow_pod(state: LocalState, pods: PodsApi, run: RunInfo, listed: Listed, 
         pod = read_pod_facts(pods, pod)
     if pod is None:
         return Followed(run, gone=known.gone_when_missing(now))
-    changes = _sighting(payload, pod, now)
+    changes = sighting(payload, pod, now)
     if fact_read:
         changes["pod_fact_reads"] = payload.pod_fact_reads + 1
     followed = update_run(state, run.run_id, now, changes=changes)
@@ -143,7 +148,7 @@ def _listed_pod(listed: Listed, pod_id: str) -> Pod | None:
     return found[0] if found else None
 
 
-def _sighting(payload: RunPayload, pod: Pod, now: datetime) -> dict[str, object]:
+def sighting(payload: RunPayload, pod: Pod, now: datetime) -> dict[str, object]:
     """Return what a pod read records: the sighting, the status and price, the first `RUNNING` read, new facts.
 
     With the first `RUNNING` read it records the refresh before it, which bounds when the pod

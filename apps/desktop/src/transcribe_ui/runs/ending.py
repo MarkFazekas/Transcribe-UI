@@ -28,9 +28,15 @@ if TYPE_CHECKING:
 
 
 def desktop_deadline(payload: RunPayload) -> datetime:
-    """Return the moment after which the desktop stops the run's pod."""
+    """Return the moment after which the desktop stops the run's pod.
+
+    A multi-queue run uses the name deadline alone until it follows a recorded claimant: before,
+    `first_running_at` may be a pod's that never owned the run (plans/secure-gpus.md §5a).
+    """
     first = payload.first_running_at
-    if first is None:
+    claimant = payload.claimed_pod_id
+    unclaimed = payload.handoff and (claimant is None or claimant != payload.pod_id)
+    if first is None or unclaimed:
         return payload.name_deadline
     limit = first + timedelta(seconds=payload.max_runtime_s + DESKTOP_DEADLINE_MARGIN_S)
     return min(limit, payload.name_deadline)

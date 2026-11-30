@@ -3209,13 +3209,20 @@ msgstr ""
 "Az átírandó nyelvek kiválasztásakor felkínált nyelvek. Szóidőzítés: "
 "ezeken a nyelveken a feliratok szavanként időzítettek."
 
+#: src/transcribe_ui/i18n/handoff_texts.py
+#, python-brace-format
+msgid "The machine on {gpu} stopped before it was ready"
+msgstr "a(z) {gpu} gépe leállt, mielőtt elkészült volna"
+
 #: src/transcribe_ui/i18n/launch_texts.py
 msgid ""
-"The machine starts on the first free GPU from the top, so a dearer GPU is"
-" used only when the ones above it are not free. Start anyway?"
+"The machine starts on the first free GPU from the top; if none is free, "
+"it waits for all the checked GPUs and takes the first that frees up, "
+"which may be a dearer one. Start anyway?"
 msgstr ""
-"A gép a lista tetejétől az első szabad GPU-n indul, így drágább GPU-t "
-"csak akkor használ, ha a fölötte lévők nem szabadok. Mégis elindítja?"
+"A gép a lista tetejétől az első szabad GPU-n indul; ha egyik sem szabad, "
+"mindegyik bejelölt GPU-ra vár, és az elsőt veszi, amelyik felszabadul, ez"
+" drágább is lehet. Mégis elindítja?"
 
 #: src/transcribe_ui/i18n/code_texts.py
 msgid ""
@@ -3788,6 +3795,11 @@ msgstr "Várakozás szabad felhőgépre"
 msgid "Waiting for a machine"
 msgstr "Gépre vár"
 
+#: src/transcribe_ui/i18n/handoff_texts.py
+#, python-brace-format
+msgid "Waiting for a machine: queued on {count} GPU types ({names})"
+msgstr "Gépre vár: {count} GPU-típuson áll sorban ({names})"
+
 #: src/transcribe_ui/gui/download/others_display.py
 msgid "Waiting for transcription"
 msgstr "Átírásra vár"
@@ -3901,6 +3913,10 @@ msgstr ""
 msgid "about {duration} left (estimate)"
 msgstr "kb. {duration} van hátra (becslés)"
 
+#: src/transcribe_ui/i18n/handoff_texts.py
+msgid "an unknown GPU"
+msgstr "egy ismeretlen GPU"
+
 #: src/transcribe_ui/gui/jobs/display.py
 #, python-brace-format
 msgid "and {count} more place"
@@ -4010,6 +4026,10 @@ msgstr "nem"
 msgid "no language tag"
 msgstr "nyelvcímke nélkül"
 
+#: src/transcribe_ui/i18n/handoff_texts.py
+msgid "no other GPU took over."
+msgstr "más GPU nem vette át."
+
 #: src/transcribe_ui/gui/cloud/plan_display.py
 msgid "not a job description"
 msgstr "nem feladatleírás"
@@ -4064,6 +4084,11 @@ msgstr ""
 "az R2-adatok tárolása Runpod-titkokként, hogy a pod elérje a bucketet; az"
 " app csak a titkok nevét látja, az értéküket soha."
 
+#: src/transcribe_ui/i18n/handoff_texts.py
+#, python-brace-format
+msgid "the run moved to {gpu}."
+msgstr "a futás átkerült ide: {gpu}."
+
 #: src/transcribe_ui/gui/selection/display.py
 msgid "unknown language"
 msgstr "ismeretlen nyelv"
@@ -4072,6 +4097,10 @@ msgstr "ismeretlen nyelv"
 #, python-brace-format
 msgid "unknown language ({count})"
 msgstr "ismeretlen nyelv ({count})"
+
+#: src/transcribe_ui/i18n/handoff_texts.py
+msgid "waiting for another GPU."
+msgstr "másik GPU-ra vár."
 
 #: src/transcribe_ui/gui/cloud/plan_display.py
 msgid "written by another version of the app"
@@ -4355,10 +4384,30 @@ msgstr ""
 "{file} ({language}): ezt a nevet a Windows egy eszköznek tartja fenn: "
 "{name}"
 
+#: src/transcribe_ui/i18n/handoff_texts.py
+#, python-brace-format
+msgid "{first}; {second}"
+msgstr "{first}; {second}"
+
 #: src/transcribe_ui/i18n/launch_texts.py
 #, python-brace-format
 msgid "{gpu} ${cost}, +{extra}%"
 msgstr "{gpu} ${cost}, +{extra}%"
+
+#: src/transcribe_ui/i18n/handoff_texts.py
+#, python-brace-format
+msgid "{gpu} could not start the transcription engine"
+msgstr "{gpu}: az átíró motor nem tudott elindulni"
+
+#: src/transcribe_ui/i18n/handoff_texts.py
+#, python-brace-format
+msgid "{gpu} failed its GPU self-test"
+msgstr "{gpu}: nem sikerült a GPU önellenőrzése"
+
+#: src/transcribe_ui/i18n/handoff_texts.py
+#, python-brace-format
+msgid "{gpu} gave the run back"
+msgstr "{gpu}: visszaadta a futást"
 
 #: src/transcribe_ui/i18n/formats.py
 #, python-brace-format

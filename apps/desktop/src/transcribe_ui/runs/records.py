@@ -44,6 +44,10 @@ def run_info(row: RunRow) -> RunInfo:
             "name_deadline": payload.name_deadline,
             "covered_batch_ids": payload.covered_batch_ids,
             "created_at": row.created_at,
+            "queued_pods": [
+                {"queued_pod_id": entry.queued_pod_id, "gpu_type_id": entry.gpu_type_id}
+                for entry in payload.queued_pods
+            ],
         },
     )
 

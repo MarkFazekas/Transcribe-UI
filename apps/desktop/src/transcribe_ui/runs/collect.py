@@ -1,9 +1,11 @@
 """Run objects kept locally, then deleted from R2 (plan m5 §1 "Run objects", architecture §3.7).
 
 Once a run is final (its pod is gone, or it never had one), `refresh_status` keeps the worker's
-last `status.json` in the run row (if the run's end did not already), writes `worker.log` to the
-user log dir (`runs/worker_logs.py`: whole, never over a log kept before), then deletes every
-object under `runs/<run_id>/` and marks the run collected (last). A failure is logged and leaves
+last `status.json` in the run row (if the run's end did not already), records the release
+reports it lists (a multi-queue run, merged by pod id, `runs/released.py`), writes `worker.log`
+and then each released log in claim order to the user log dir (`runs/worker_logs.py`: whole,
+never over a log kept before), writes the GPU reports (`runs/gpu_reports.py`), then deletes
+every listed object under `runs/<run_id>/`, `claim.json` last, and marks the run collected (last). A failure is logged and leaves
 the run uncollected: the next refresh tries again. After the log, a run that had a pod logs its
 pricing summary (`runs/pricing_summary.py`) once (`pricing_logged`, kept before anything is
 deleted, so neither a retried collection nor a straggler's later one logs it again).
@@ -20,13 +22,15 @@ import logging
 from collections.abc import Callable
 from datetime import datetime
 
+from transcribe_contracts.claim_layout import run_claim_key
 from transcribe_contracts.constants import RUNS_PREFIX
-from transcribe_contracts.layout import run_log_key
+from transcribe_ui.runs.gpu_reports import keep_gpu_reports
 from transcribe_ui.runs.payloads import RunPayload
 from transcribe_ui.runs.pricing_summary import log_pricing_summary
 from transcribe_ui.runs.records import read_payload, uncollected_runs, update_run
+from transcribe_ui.runs.released import record_listed_keys
 from transcribe_ui.runs.worker import read_worker, stored_report
-from transcribe_ui.runs.worker_logs import keep_log
+from transcribe_ui.runs.worker_logs import keep_run_logs
 from transcribe_ui.state.store import LocalState
 from transcribe_ui.storage.errors import StorageError
 from transcribe_ui.storage.r2 import ObjectStore
@@ -89,10 +93,16 @@ def _collect(state: LocalState, store: ObjectStore, run_id: str, now: datetime) 
             if report.status is not None:
                 changes["final_status"] = report.status
             update_run(state, run_id, now, changes=changes)
-    log = store.read(run_log_key(run_id))
-    if log is not None:
-        keep_log(state.paths.log_dir, run_id, log)
+    listed = store.list_objects(f"{RUNS_PREFIX}{run_id}/")
+    keys = [found.key for found in listed]
+    payload = record_listed_keys(store, state, (run_id, keys), now)
+    keep_run_logs(state.paths.log_dir, store, run_id, payload.released)
+    keep_gpu_reports(state, run_id, now)
     log_pricing_summary(state, run_id, now)
-    for found in store.list_objects(f"{RUNS_PREFIX}{run_id}/"):
-        store.delete(found.key)
+    claim_key = run_claim_key(run_id)
+    for key in keys:
+        if key != claim_key:
+            store.delete(key)
+    # Last: until it is gone no pod that starts now can claim (and it finds no lease anyway).
+    store.delete(claim_key)
     update_run(state, run_id, now, changes={"objects_collected": True})

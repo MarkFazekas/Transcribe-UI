@@ -11,10 +11,8 @@ run was handled, and so is a deadline stop whose Runpod call failed (recorded as
 (`runs/monitor.py`).
 """
 
-from dataclasses import dataclass
 from datetime import datetime
 
-from transcribe_ui.api.errors import CancelledError, DomainError
 from transcribe_ui.api.ports import RequestContext
 from transcribe_ui.runpod.pods import PodsApi
 from transcribe_ui.runs.cloud import LazyStore
@@ -23,7 +21,9 @@ from transcribe_ui.runs.deadline_stop import stop_past_deadline
 from transcribe_ui.runs.ending import desktop_deadline, end_run
 from transcribe_ui.runs.errors import runpod_call
 from transcribe_ui.runs.following import Followed, follow_run
+from transcribe_ui.runs.handoff import refresh_handoff
 from transcribe_ui.runs.records import open_runs, read_payload, update_run
+from transcribe_ui.runs.refreshed import Refreshed, read_report
 from transcribe_ui.runs.settling import (
     Listed,
     deployed_pod_changes,
@@ -32,25 +32,14 @@ from transcribe_ui.runs.settling import (
     queue_pod,
     queue_waiting,
 )
-from transcribe_ui.runs.worker import WorkerReport, read_worker, stored_report
+from transcribe_ui.runs.worker import stored_report
 from transcribe_ui.state.store import LocalState
 
-
-@dataclass(frozen=True)
-class Refreshed:
-    """One run after its refresh: the worker's report, a deadline stop that does not show yet, an R2 failure."""
-
-    run_id: str
-    worker: WorkerReport | None
-    stop_error: str | None = None
-    # The error to raise once every run was handled: R2 (or its credentials) kept the worker report
-    # from being read, or the deadline stop's Runpod call failed.
-    failure: DomainError | None = None
-    # Whether R2 was read for the worker report (False: not followed that far, or R2 failed).
-    read: bool = False
+# Every open run after its refresh, oldest first.
+type RunsRefreshed = list[Refreshed]
 
 
-def refresh_runs(context: RequestContext, pods: PodsApi, store: LazyStore, listed: Listed | None) -> list[Refreshed]:
+def refresh_runs(context: RequestContext, pods: PodsApi, store: LazyStore, listed: Listed | None) -> RunsRefreshed:
     """Follow every run that is not final, oldest first, by the lists read once; end or stop those whose time came.
 
     `listed` is None only when no run was open when the caller looked.
@@ -89,9 +78,7 @@ def _record(state: LocalState, refreshed: Refreshed, now: datetime) -> None:
     update_run(state, refreshed.run_id, now, changes=changes)
 
 
-def refresh_open_runs(
-    context: RequestContext, pods: PodsApi, store: LazyStore, listed: Listed | None
-) -> list[Refreshed]:
+def refresh_open_runs(context: RequestContext, pods: PodsApi, store: LazyStore, listed: Listed | None) -> RunsRefreshed:
     """Follow the open runs (`refresh_runs`); raise the first failure kept per run once every run was handled.
 
     Raises:
@@ -107,12 +94,14 @@ def refresh_open_runs(
 def _refresh_run(context: RequestContext, pods: PodsApi, store: LazyStore, run_id: str, listed: Listed) -> Refreshed:
     state = context.ports.state
     clock = context.ports.clock
+    if read_payload(state, run_id).handoff:
+        return refresh_handoff(context, (pods, store, listed), run_id)
     followed = follow_run(state, pods, run_id, listed, clock.now())
     status = followed.run.status
     if status in FINAL_RUN_STATUSES or status == "launching":
         return Refreshed(run_id, None)
     past_deadline = clock.now() >= desktop_deadline(read_payload(state, run_id))
-    worker, failure = _read_report(store, run_id)
+    worker, failure = read_report(store, run_id)
     read = failure is None
     if followed.gone and not _follow_other_pod(state, followed, listed, clock.now()):
         if read:
@@ -150,17 +139,3 @@ def _follow_other_pod(state: LocalState, followed: Followed, listed: Listed, now
         update_run(state, run.run_id, now, "running", deployed_pod_changes(deployed))
         return True
     return queue_waiting(listed, run.queued_pod_id)
-
-
-def _read_report(store: LazyStore, run_id: str) -> tuple[WorkerReport | None, DomainError | None]:
-    """Return the run's worker report, or the R2 (or R2 credentials) error that kept it from being read.
-
-    Raises:
-        CancelledError: The request was cancelled.
-    """
-    try:
-        return read_worker(store.get(), run_id), None
-    except CancelledError:
-        raise
-    except DomainError as error:
-        return None, error

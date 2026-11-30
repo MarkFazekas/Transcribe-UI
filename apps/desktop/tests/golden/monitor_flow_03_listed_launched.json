@@ -19,7 +19,13 @@
             "batch_20260101_090000",
             "batch_20261127_130000"
           ],
-          "created_at": "2026-11-27T12:00:00Z"
+          "created_at": "2026-11-27T12:00:00Z",
+          "queued_pods": [
+            {
+              "queued_pod_id": "qpod7919",
+              "gpu_type_id": "NVIDIA RTX A4500"
+            }
+          ]
         },
         "stage": "waiting",
         "pod_status": null,
@@ -41,7 +47,12 @@
         "remaining_estimate_s": null,
         "estimated_finish_at": null,
         "remaining_measured": false,
-        "downloadable_batches": []
+        "downloadable_batches": [],
+        "queued_gpu_names": [
+          "RTX A4500"
+        ],
+        "handoffs": [],
+        "gpu_reports": []
       }
     ]
   },

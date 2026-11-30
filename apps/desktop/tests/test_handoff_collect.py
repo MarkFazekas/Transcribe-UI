@@ -1,0 +1,222 @@
+"""Collecting a multi-queue run (plans/secure-gpus.md §5a "The released GPUs and the GPU report").
+
+The release reports are recorded (merged by pod id) before anything is deleted; the run's
+`worker.log` is kept first, then each released log in claim order (without a `worker.log` the last
+release's log takes the plain name); each diagnostic becomes a GPU report file, once per pod; the
+claim is deleted last. A retried collection keeps nothing twice.
+"""
+
+import logging
+from pathlib import Path
+
+import pytest
+
+from support.handoff import (
+    FINISHED,
+    NOON,
+    RELEASED_LOG,
+    HandoffRun,
+    Heartbeat,
+    StoreSteps,
+    diagnostic,
+    pod_status,
+)
+from support.launch import launch_run, ok_as, pods_of, run_row, send, set_up_cloud
+from support.monitor import LIST_RUNS, end_pod, refresh, write_log
+from support.runs import JSON_TYPE, RunsWorld, seed_ready
+from transcribe_contracts.claim_layout import released_log_key, run_claim_key
+from transcribe_contracts.layout import run_status_key
+from transcribe_ui.runpod.wire import QueuedPod
+from transcribe_ui.runs import gpu_reports as reports_module
+from transcribe_ui.runs.constants import GPU_REPORT_POINTER
+from transcribe_ui.runs.gpu_reports import GpuReport, render
+from transcribe_ui.runs.lingering import straggler_listed
+from transcribe_ui.runs.responses import ListRunsResponse
+from transcribe_ui.runs.settling import Listed
+from transcribe_ui.runs.worker_logs import worker_log_path
+
+# The claimant's own log.
+CLAIMANT_LOG = "claimant started\nclaimant finished\n"
+# A single pod's engine failure, with its GPU diagnostic.
+BOOM = Heartbeat("failed", error="RuntimeError: boom", diagnosed=True)
+# A pod id that cannot go into a file name.
+DASHED_POD = "pod-worker"
+# The run id a report is rendered for.
+RENDERED_RUN = "01M8EE0VG08BW9FC8PBW4Q3DY4"
+# A worker-supplied error with a bidi override, a line break and a terminal escape.
+TRICKY_ERROR = "evil\u202etxt.exe\nnext line\x1b[31m"
+
+
+@pytest.fixture
+def world(runs_world: RunsWorld) -> RunsWorld:
+    """The cloud set up and the seeded batch uploaded, its manifest published."""
+    set_up_cloud(runs_world)
+    seed_ready(runs_world)
+    return runs_world
+
+
+@pytest.fixture
+def run(world: RunsWorld) -> HandoffRun:
+    """A multi-queue run on the three cheapest GPUs."""
+    return HandoffRun.launched(world)
+
+
+def _released(run: HandoffRun) -> str:
+    """Let the first queued pod deploy, claim and release the run (self-test), then end; return its pod."""
+    first = run.deploy(0)
+    run.later()
+    run.release(first, run.world.now())
+    run.end(first)
+    run.later()
+    return first
+
+
+def _released_then_finished(run: HandoffRun, *, claimant_log: bool) -> str:
+    """Let the first claimant release the run (self-test), then the next finish it; return the released pod."""
+    first = _released(run)
+    second = run.deploy(1)
+    run.claim(second)
+    run.later()
+    run.report(FINISHED, second)
+    if claimant_log:
+        write_log(run.world.store, run.run_id, CLAIMANT_LOG)
+    run.end(second)
+    run.later()
+    return first
+
+
+def _log_names(log_dir: Path, run_id: str) -> list[str]:
+    return sorted(path.name for path in log_dir.glob(f"worker-{run_id}*.log"))
+
+
+def _failing_publish(*_args: object) -> None:
+    """Fail as a full disk would."""
+    raise OSError
+
+
+def _single_pod_failed(world: RunsWorld, failed_pod: str | None = None) -> str:
+    """Launch a single pod that fails with a GPU diagnostic (of `failed_pod`, its own by default) and ends; return the run."""
+    run_id = launch_run(world).run_id
+    pod_id = pods_of(world)[0][0]
+    refresh(world)
+    failed = pod_status((run_id, failed_pod or pod_id), world.now(), BOOM)
+    world.store.write(run_status_key(run_id), failed.model_dump_json().encode(), JSON_TYPE)
+    end_pod(world, pod_id)
+    refresh(world)
+    refresh(world)
+    return run_id
+
+
+def test_collection_keeps_both_logs(run: HandoffRun) -> None:
+    """The run's own log under the plain name, the released log next; nothing is left in R2."""
+    _released_then_finished(run, claimant_log=True)
+    log_dir = run.log_dir()
+    assert (run.status(), run.payload().objects_collected, run.run_keys()) == ("finished", True, [])
+    assert worker_log_path(log_dir, run.run_id).read_text() == CLAIMANT_LOG
+    assert (log_dir / f"worker-{run.run_id}-2.log").read_bytes() == RELEASED_LOG
+
+
+def test_collection_deletes_the_claim_last(run: HandoffRun, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The collection deletes the run's objects with `claim.json` last."""
+    recorded = StoreSteps(monkeypatch)
+    recorded.record()
+    _released_then_finished(run, claimant_log=True)
+    monkeypatch.undo()
+    assert recorded.deleted()[-1] == run_claim_key(run.run_id)
+
+
+def test_collection_keeps_the_gpu_report(run: HandoffRun, caplog: pytest.LogCaptureFixture) -> None:
+    """The released pod's GPU report is kept once, its path recorded and shown; the app log only points to it."""
+    caplog.set_level(logging.INFO, logger="transcribe_ui.runs.gpu_reports")
+    first = _released_then_finished(run, claimant_log=True)
+    log_dir = run.log_dir()
+    report = log_dir / f"gpu-report-{run.run_id}-{first}.txt"
+    assert (run.payload().gpu_reports, "Stage: self_test_torch" in report.read_text()) == ((str(report),), True)
+    messages = [record.getMessage() for record in caplog.records]
+    assert [text for text in messages if text.startswith(GPU_REPORT_POINTER)] == [
+        f"{GPU_REPORT_POINTER} RTX A4500 self_test: {report}",
+    ]
+    listed = ok_as(send(run.world, LIST_RUNS), ListRunsResponse)
+    shown = next(each for each in listed.runs if each.run.run_id == run.run_id)
+    assert (shown.gpu_reports, shown.worker_log) == ((str(report),), str(worker_log_path(log_dir, run.run_id)))
+
+
+def test_last_release_takes_the_plain_name(run: HandoffRun) -> None:
+    """A run nothing took over after its release keeps the released log under the plain name; nothing twice."""
+    first = _released(run)
+    run.expire(1, 2)
+    run.later()
+    log_dir = run.log_dir()
+    assert worker_log_path(log_dir, run.run_id).read_bytes() == RELEASED_LOG
+    run.world.store.write(released_log_key(run.run_id, first), RELEASED_LOG, "text/plain")
+    run.later()
+    assert _log_names(log_dir, run.run_id) == [f"worker-{run.run_id}.log"]
+
+
+def test_a_malformed_release_key_is_skipped(run: HandoffRun) -> None:
+    """A `released-` object whose pod id is not letters and digits only is not recorded, and nothing fails."""
+    run.world.store.write(f"runs/{run.run_id}/released-bad_id.json", b"{}", JSON_TYPE)
+    run.expire(0, 1, 2)
+    run.later()
+    run.later()
+    payload = run.payload()
+    assert (run.status(), payload.end_reason, payload.released, payload.objects_collected) == (
+        "failed",
+        "queue_ended",
+        (),
+        True,
+    )
+
+
+def test_a_failed_report_write_is_retried(run: HandoffRun, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A GPU report that cannot be written keeps the run uncollected; the next refresh writes it."""
+    monkeypatch.setattr(reports_module, "publish_once", _failing_publish)
+    first = _released_then_finished(run, claimant_log=False)
+    assert not run.payload().objects_collected
+    monkeypatch.undo()
+    run.later()
+    payload = run.payload()
+    report = run.log_dir() / f"gpu-report-{run.run_id}-{first}.txt"
+    assert (payload.objects_collected, payload.gpu_reports) == (True, (str(report),))
+
+
+def test_single_pod_failure_keeps_its_report(world: RunsWorld) -> None:
+    """A single pod's final `failed` status with a diagnostic: the GPU report is kept as for a release."""
+    run_id = _single_pod_failed(world)
+    payload = run_row(world, run_id)[1]
+    final = payload.final_status
+    assert final is not None
+    assert final.diagnostic is not None
+    report = world.ports.state.paths.log_dir / f"gpu-report-{run_id}-{final.pod_id}.txt"
+    assert payload.gpu_reports == (str(report),)
+
+
+def test_a_report_pod_id_must_be_a_file_name(world: RunsWorld, caplog: pytest.LogCaptureFixture) -> None:
+    """A diagnostic whose pod id is not letters and digits only gets no file; the skip is logged."""
+    run_id = _single_pod_failed(world, DASHED_POD)
+    assert not run_row(world, run_id)[1].gpu_reports
+    assert any("no GPU report" in record.getMessage() for record in caplog.records)
+
+
+def test_render_strips_control_and_bidi_characters() -> None:
+    """Every text the worker supplied is stripped of control and bidi characters; the same input gives the same text."""
+    tricky = diagnostic("pod1", NOON).model_copy(update={"error": TRICKY_ERROR})
+    report = GpuReport("pod1", "RTX A4500", "self_test", tricky)
+    text = render(RENDERED_RUN, report)
+    assert "\u202e" not in text
+    assert "\x1b" not in text
+    assert "Error: evil txt.exe next line [31m" in text
+    assert render(RENDERED_RUN, report) == text
+
+
+def test_recorded_queued_pods_are_no_stragglers(run: HandoffRun) -> None:
+    """`straggler_listed` leaves out every recorded queued pod, and still counts another one under the name."""
+    fake = run.world.cloud.api
+    entries = [QueuedPod.model_validate(entry) for entry in fake.queued_pods.listed()]
+    pod_name = entries[0].name
+    listed = Listed((), tuple(entries))
+    pods_api = None
+    assert not straggler_listed(pod_name, run.payload(), listed, pods_api, run.world.now())  # type: ignore[arg-type]
+    other = QueuedPod.model_validate(fake.queued_pods.add(pod_name))
+    with_other = Listed((), (*listed.queued, other))
+    assert straggler_listed(pod_name, run.payload(), with_other, pods_api, run.world.now())  # type: ignore[arg-type]

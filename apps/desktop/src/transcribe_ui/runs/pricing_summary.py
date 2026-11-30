@@ -12,11 +12,12 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-from transcribe_ui.runs.constants import PRICING_PREFIX, SECONDS_PER_HOUR, SUMMARY_COST_DECIMALS
+from transcribe_ui.runs.constants import PRICING_PREFIX, PRICING_UNKNOWN, SECONDS_PER_HOUR, SUMMARY_COST_DECIMALS
 from transcribe_ui.runs.elapsed import elapsed_s
 from transcribe_ui.runs.followed_jobs import FollowedJobs, followed_jobs
+from transcribe_ui.runs.losers import loser_cost_usd, losers_of
 from transcribe_ui.runs.manifests import total_duration
-from transcribe_ui.runs.payloads import LaunchAttempt, RunPayload
+from transcribe_ui.runs.payloads import LaunchAttempt, ReleasedRecord, RunPayload
 from transcribe_ui.runs.pricing import Pairs, log_line
 from transcribe_ui.runs.records import read_payload, update_run
 from transcribe_ui.runs.worker_logs import worker_log_path
@@ -83,9 +84,25 @@ def pricing_line(run_id: str, payload: RunPayload, jobs: FollowedJobs, worker_lo
         ("cost_usd", _cost_usd(pod_s, payload.price_per_hour_usd)),
         *_result_figures(payload, jobs),
         ("speed_factor", _speed_factor(payload)),
+        *_handoff_figures(payload),
         ("worker_log", None if worker_log is None else str(worker_log)),
     ]
     return log_line(PRICING_PREFIX, pairs)
+
+
+def _handoff_figures(payload: RunPayload) -> Pairs:
+    """Return the queued pods' GPUs, the losers and their cost, and each release as `<gpu>:<reason>` in claim order.
+
+    The pod's figures above (`pod_s`, `cost_usd`) are the claimant's: following it reset them.
+    """
+    queued = [entry.gpu_type_id or PRICING_UNKNOWN for entry in payload.queued_pods]
+    released = [_release_text(entry) for entry in payload.released]
+    return [
+        ("queued_gpus", ",".join(queued)),
+        ("losers", len(losers_of(payload))),
+        ("loser_cost_usd", loser_cost_usd(payload)),
+        ("released", " ".join(released)),
+    ]
 
 
 def _result_figures(payload: RunPayload, jobs: FollowedJobs) -> Pairs:
@@ -147,3 +164,9 @@ def _tenths(seconds: float | None) -> str | None:
 def _ratio(part: float, whole: float | None) -> str | None:
     """Return `part / whole` with two decimals, or None when `whole` is unknown or zero."""
     return f"{part / whole:.2f}" if whole else None
+
+
+def _release_text(entry: ReleasedRecord) -> str:
+    """Return a release as `<gpu>:<reason>`: its GPU type id, else the name its worker read, else `unknown`."""
+    gpu = entry.gpu_type_id or entry.gpu_name or PRICING_UNKNOWN
+    return f"{gpu}:{entry.reason}"

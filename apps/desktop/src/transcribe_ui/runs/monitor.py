@@ -39,7 +39,7 @@ from transcribe_ui.runs.lease_release import releasing_leases
 from transcribe_ui.runs.lingering import collect_settled, read_lists
 from transcribe_ui.runs.progress import runs_progress
 from transcribe_ui.runs.records import note_key_missing, open_runs
-from transcribe_ui.runs.refreshing import Refreshed, refresh_open_runs
+from transcribe_ui.runs.refreshing import RunsRefreshed, refresh_open_runs
 from transcribe_ui.runs.remaining import record_progress
 from transcribe_ui.runs.responses import RefreshStatusResponse
 from transcribe_ui.runs.results import check_ready_batches
@@ -81,7 +81,7 @@ def _follow_runs(
     context: RequestContext,
     client: RunpodClient | None,
     store: LazyStore,
-) -> tuple[list[Refreshed], RefreshLists]:
+) -> tuple[RunsRefreshed, RefreshLists]:
     """Follow the open runs and release the leases of those that end; without a key, note why nothing is followed.
 
     Raises:

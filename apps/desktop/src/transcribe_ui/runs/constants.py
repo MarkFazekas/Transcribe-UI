@@ -2,6 +2,7 @@
 
 import os
 from decimal import Decimal
+from types import MappingProxyType
 from typing import Final
 
 from transcribe_ui.runpod.classes import GpuCandidate
@@ -109,6 +110,9 @@ ENV_RUN_ID: Final = "TRANSCRIBE_RUN_ID"
 ENV_MAX_RUNTIME_S: Final = "MAX_RUNTIME_S"
 # Worker env variable: keep the pod until its deadline after the work (test mode).
 ENV_KEEP_POD_ALIVE: Final = "KEEP_POD_ALIVE"
+# Worker env variable: a multi-queue run, whose claimant gives the run back when its GPU fails
+# before it is ready (`transcribe_worker.pipeline.constants.ENV_HANDOFF`, plans/secure-gpus.md §5a).
+ENV_HANDOFF: Final = "TRANSCRIBE_HANDOFF"
 # Env value of a true flag.
 ENV_TRUE: Final = "true"
 # Env value of a false flag.
@@ -327,3 +331,59 @@ HOST_FACT_FIELDS: Final = ("gpu_type_id", "cuda_version", "data_center_id")
 POD_FACT_READS_MAX: Final = 3
 # Decimals of the cost in the pricing summary (finer than the cost so far shown, for refining prices).
 SUMMARY_COST_DECIMALS: Final = 4
+
+# A multi-queue run's claim and its releases (plans/secure-gpus.md §5a).
+
+# Reason of a release the desktop makes for a claimant that died before it was ready.
+RELEASE_DIED: Final = "died"
+# The error of that release's status.
+RELEASE_DIED_ERROR: Final = "the machine stopped before it was ready"
+# Content type of a release report the desktop writes.
+RELEASE_REPORT_CONTENT_TYPE: Final = "application/json"
+# Content type of a released log the desktop copies (the worker's log content type).
+RELEASE_LOG_CONTENT_TYPE: Final = "application/x-ndjson; charset=utf-8"
+# The run payload's fields of the pod it follows, with their reset values: reset when the run
+# follows another pod (its claimant, or none after a release); the caller sets the pod id.
+PER_POD_RESET: Final = MappingProxyType(
+    {
+        "gpu_type_id": None,
+        "cuda_version": None,
+        "data_center_id": None,
+        "pod_price_per_hour_usd": None,
+        "pod_fact_reads": 0,
+        "first_running_at": None,
+        "refreshed_before_running_at": None,
+        "pod_created_at": None,
+        "pod_deployed_at": None,
+        "pod_status": None,
+        "price_per_hour_usd": None,
+        "pod_seen": False,
+    },
+)
+# Prefix of the log line of a loser pod of a multi-queue run (grep-able; the pricing log, §8).
+LOSER_POD_PREFIX: Final = "loser pod:"
+# Start-up time of a loser pod until it loses the claim and ends itself (the image pull and the
+# container start, about 4 min 17 s in the A5000 run, then the lease read and the claim), in
+# seconds: the overall cost range's high end adds it for each checked GPU but the cheapest.
+LOSER_STARTUP_S: Final = 300
+# Name of a run's GPU report in the user log dir (one per released or failed pod).
+GPU_REPORT_NAME: Final = "gpu-report-{run_id}-{pod_id}.txt"
+# Prefix of the temp file a GPU report is written to before it is published.
+GPU_REPORT_TEMP_PREFIX: Final = ".gpu-report-{run_id}-"
+# A pod id that may go into a local file name (letters and digits only; matched whole).
+REPORT_POD_ID_PATTERN: Final = r"[A-Za-z0-9]+"
+# Prefix of the app log's line that points to a kept GPU report.
+GPU_REPORT_POINTER: Final = "gpu report:"
+# What a GPU without a known name is called in the logs and reports.
+UNKNOWN_GPU_TEXT: Final = "an unknown GPU"
+# Unicode categories stripped from the worker-supplied texts of a GPU report: control characters
+# (`Cc`, line breaks included) and format characters (`Cf`: the bidi controls and other invisible ones).
+STRIPPED_CATEGORIES: Final = frozenset(("Cc", "Cf"))
+# Stage prefix of a diagnostic from a GPU self-test step (its reason is then `self_test`).
+SELF_TEST_STAGE_PREFIX: Final = "self_test"
+# Reason of a single pod's GPU report whose self-test failed.
+SELF_TEST_REASON: Final = "self_test"
+# Reason of a single pod's GPU report whose engine could not start (a model load, or an unknown stage).
+ENGINE_START_REASON: Final = "engine_start"
+# The least span of a status the desktop builds for a released claimant (its deadline must follow its start).
+MIN_STATUS_SPAN_S: Final = 1

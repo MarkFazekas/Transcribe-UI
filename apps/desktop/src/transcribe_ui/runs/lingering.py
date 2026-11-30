@@ -6,8 +6,8 @@ it is live by the run-activity check's rules (`runs/pods.py`): a pod in any stat
 `TERMINATED`, or a queued pod `queued_pod_active` keeps (a `DEPLOYED` one is judged by its pod,
 looked up by id when the list does not show it, until its name deadline).
 
-The run's own recorded ids are left out: the lists were read before this refresh may have
-stopped them. Collection is housekeeping: with no open run, lists that cannot be read only put
+The run's own recorded ids are left out (its pod and every recorded queued pod): the lists were
+read before this refresh may have stopped them. Collection is housekeeping: with no open run, lists that cannot be read only put
 it off (logged), and a failed lookup counts as a straggler for that run; only open runs make a
 Runpod failure fail `refresh_status`.
 """
@@ -44,7 +44,9 @@ def straggler_listed(name: str, payload: RunPayload, listed: Listed, pods: PodsA
         return True
     by_id = {pod.pod_id: pod for pod in listed.pods}
     queued = [entry for entry in listed.queued if entry.name == name]
-    other_entries = [entry for entry in queued if entry.queued_pod_id != payload.queued_pod_id]
+    # The run's recorded queued pods (several in a multi-queue run): their end was verified by the run's end.
+    recorded = {payload.queued_pod_id, *(entry.queued_pod_id for entry in payload.queued_pods)}
+    other_entries = [entry for entry in queued if entry.queued_pod_id not in recorded]
     return any(queued_pod_active(entry, by_id, pods, now) for entry in other_entries)
 
 

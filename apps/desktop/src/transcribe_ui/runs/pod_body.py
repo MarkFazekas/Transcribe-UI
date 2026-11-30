@@ -97,11 +97,12 @@ def name_run(run_id: str, now: datetime, wait_s: int, max_runtime_s: int) -> Nam
     return NamedRun(name, expires_at, deadline if parsed is None else parsed.deadline)
 
 
-def create_body(run: NewRun, setup: CloudSetup, gpu_type_id: str, *, queued: bool) -> CreatePod:
+def create_body(run: NewRun, setup: CloudSetup, gpu_type_id: str, *, queued: bool, handoff: bool = False) -> CreatePod:
     """Return the `POST /pods` body of one launch step: the template (which pins the image), GPU, disk, volume, env.
 
-    Every step's body is the same but for the GPU type and, on the queued step only, `queue`
-    (with the launch's `expiresAt`, so the pod name's deadline holds whichever step creates the pod).
+    Every step's body is the same but for the GPU type and, on a queued step only, `queue` (with
+    the launch's `expiresAt`, so the pod name's deadline holds whichever step creates the pod)
+    and, in a multi-queue run's round 2, `TRANSCRIBE_HANDOFF=true` (plans/secure-gpus.md §5a).
     """
     payload = run.payload
     keep_alive = launch_settings.ENV_TRUE if payload.test_mode else launch_settings.ENV_FALSE
@@ -110,6 +111,8 @@ def create_body(run: NewRun, setup: CloudSetup, gpu_type_id: str, *, queued: boo
         launch_settings.ENV_MAX_RUNTIME_S: str(payload.max_runtime_s),
         launch_settings.ENV_KEEP_POD_ALIVE: keep_alive,
     }
+    if handoff:
+        env[launch_settings.ENV_HANDOFF] = launch_settings.ENV_TRUE
     gpu = GpuRequest(
         gpu_id=gpu_type_id,
         count=launch_settings.GPU_COUNT,

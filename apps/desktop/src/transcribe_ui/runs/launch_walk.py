@@ -1,14 +1,18 @@
-"""The launch sequence's steps and budget (plans/secure-gpus.md §5): which pod request comes next, and whether it may start.
+"""The launch sequence's steps and budget (plans/secure-gpus.md §5, §5a): which pod request comes next, and whether it may start.
 
-The steps: each checked GPU without `queue` (an immediate try; none with only the cheapest
-checked), then one with `queue`: the first checked GPU whose immediate step was not refused
-access (403: the account may not use that GPU's pool), so a pool the key cannot use is not the one
-the run waits for; with every one refused so, the cheapest. The budget starts just before the lease write: no
-step starts more than `LAUNCH_SEQUENCE_BUDGET_S` after it, no immediate step more than
-`IMMEDIATE_STEPS_BUDGET_S` (so slow refusals of the dearer GPUs never use up the time of the queued
-step, the only one that waits). An immediate step's `400` or `403` goes on to the next step; its
-`429` (after the client's retries) skips the remaining immediate steps; any other refusal, and the
-last step's, ends the sequence (`runs/creating.py` sends and records the steps).
+Round 1: each checked GPU without `queue` (an immediate try; none with only the cheapest checked).
+Round 2, when round 1 placed nothing: one create with `queue` per checked GPU, in the plan's order,
+leaving out those whose immediate step was refused access (403: the account may not use that
+GPU's pool), so a pool the key cannot use is never one the run waits for; with every one refused
+so, the cheapest alone. With more than one queued create planned the run is a multi-queue run
+(`handoff`): every round-2 body carries `TRANSCRIBE_HANDOFF=true` and the first pod to start claims
+the run. The budget starts just before the lease write: no step starts more than
+`LAUNCH_SEQUENCE_BUDGET_S` after it, no immediate step more than `IMMEDIATE_STEPS_BUDGET_S` (so slow
+refusals of the dearer GPUs never use up the time of round 2, the only one that waits). An
+immediate step's `400` or `403` goes on to the next step; its `429` (after the client's retries)
+skips the remaining immediate steps; any other refusal ends the sequence. A round-2 create's `400`
+or `403` goes on to the next; any other refusal (a full queue's `409`, a lasting `429` ...) ends
+round 2 (`runs/creating.py` sends and records the steps).
 """
 
 from collections.abc import Sequence
@@ -30,6 +34,9 @@ from transcribe_ui.runs.constants import (
 from transcribe_ui.runs.payloads import LaunchAttempt
 from transcribe_ui.state.store import LocalState
 
+# The checked GPUs of a launch in the plan's order (the cheapest first).
+type Checked = Sequence[GpuOption]
+
 
 @dataclass(frozen=True)
 class Launching:
@@ -43,22 +50,20 @@ class Launching:
 
 @dataclass(frozen=True)
 class Step:
-    """One pod request of the sequence: a checked GPU, as an immediate try or as the last (queued) step."""
+    """One pod request of the sequence: a checked GPU, as an immediate try (round 1) or a queued create (round 2)."""
 
-    # The GPU of an immediate step; the cheapest for the last step.
     option: GpuOption
-    last: bool
-    # The last step's candidates in the plan's order (the checked GPUs); empty for an immediate step.
-    candidates: tuple[GpuOption, ...] = ()
+    # A round-2 create (with `queue` while enough of the wait is left).
+    queued: bool
+    # A round-2 create of a multi-queue run: its body carries `TRANSCRIBE_HANDOFF=true`.
+    handoff: bool = False
 
 
-def launch_steps(checked: Sequence[GpuOption]) -> tuple[Step, ...]:
-    """Return the sequence: each checked GPU immediately (with more than one checked), then the queued step."""
-    immediate = [Step(option, last=False) for option in checked]
-    if len(immediate) == 1:  # only the cheapest: the queued step tries it first anyway
-        immediate.clear()
-    queued = Step(checked[0], last=True, candidates=tuple(checked))
-    return (*immediate, queued)
+def immediate_steps(checked: Sequence[GpuOption]) -> tuple[Step, ...]:
+    """Return round 1: each checked GPU immediately; none with only the cheapest checked (round 2 tries it first anyway)."""
+    if len(checked) == 1:
+        return ()
+    return tuple(Step(option, queued=False) for option in checked)
 
 
 @dataclass
@@ -73,41 +78,56 @@ class LaunchWalk:
     immediate_open: bool = True
     # The GPU type ids whose immediate step was refused access (403).
     forbidden: set[str] = field(default_factory=set)
+    # Queued pods round 2 made so far (each `202`): with one, the run is `queued` whatever follows.
+    queued_pods: int = 0
+    # Round 2 stopped before its last create (a refusal other than 400 or 403).
+    round_two_stopped: bool = False
 
-    def option(self, step: Step) -> GpuOption:
-        """Return the GPU the step asks for: its own; for the last step the first checked one not refused access.
+    def queued_steps(self, checked: Sequence[GpuOption]) -> tuple[Step, ...]:
+        """Return round 2: a queued create per checked GPU not refused access, in the plan's order.
 
-        With every checked GPU refused access, the cheapest (its 403 then gives the key code).
+        With every checked GPU refused access, the cheapest alone (its 403 then gives the key code).
+        More than one create makes the run a multi-queue run (`Step.handoff`).
         """
-        allowed = [option for option in step.candidates if option.gpu_type_id not in self.forbidden]
-        return allowed[0] if allowed else step.option
+        allowed = [option for option in checked if option.gpu_type_id not in self.forbidden]
+        options = allowed or list(checked[:1])
+        handoff = len(options) > 1
+        return tuple(Step(option, queued=True, handoff=handoff) for option in options)
 
     def allows(self, step: Step, now: datetime) -> bool:
         """Return whether the budget lets this step start now."""
         elapsed_s = (now - self.started_at).total_seconds()
         if elapsed_s > LAUNCH_SEQUENCE_BUDGET_S:
             return False
-        return step.last or (self.immediate_open and elapsed_s <= IMMEDIATE_STEPS_BUDGET_S)
+        return step.queued or (self.immediate_open and elapsed_s <= IMMEDIATE_STEPS_BUDGET_S)
 
     def queues(self, step: Step, expires_at: datetime, now: datetime) -> bool:
-        """Return whether an attempt of this step carries `queue`: the last step's, while `QUEUE_MIN_LEFT_S` is left.
+        """Return whether an attempt of this step carries `queue`: a round-2 create's, while `QUEUE_MIN_LEFT_S` is left.
 
         Asked before every attempt (a 429 retry builds its body again), so with less of the wait left
         an attempt goes without (an immediate try only) and `expiresAt` is never sent in the past.
         """
-        return step.last and (expires_at - now).total_seconds() >= QUEUE_MIN_LEFT_S
+        return step.queued and (expires_at - now).total_seconds() >= QUEUE_MIN_LEFT_S
 
     def goes_on(self, step: Step, error: RunpodApiError) -> bool:
-        """Return whether the sequence goes on after this refusal (a 429 closes the remaining immediate steps)."""
+        """Return whether the sequence goes on after this refusal.
+
+        Round 1: a 400 or 403 goes on, a 429 closes the remaining immediate steps (round 2 follows),
+        anything else ends the launch. Round 2: a 400 or 403 goes on to the next create; anything
+        else stops round 2 (`round_two_stopped`), and the caller decides by the queued pods made so far.
+        """
         self.refused = error
-        if step.last:
-            return False
-        if error.status == HTTP_FORBIDDEN:
+        status = error.status
+        if step.queued:
+            if status not in STEP_REFUSALS_GOING_ON:
+                self.round_two_stopped = True
+            return True
+        if status == HTTP_FORBIDDEN:
             self.forbidden.add(step.option.gpu_type_id)
-        if error.status == HTTP_TOO_MANY_REQUESTS:
+        if status == HTTP_TOO_MANY_REQUESTS:
             self.immediate_open = False
             return True
-        return error.status in STEP_REFUSALS_GOING_ON
+        return status in STEP_REFUSALS_GOING_ON
 
 
 @dataclass(frozen=True)

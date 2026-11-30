@@ -51,7 +51,7 @@ from transcribe_ui.runs.constants import (
     QUEUE_MIN_LEFT_S,
     WAIT_MIN_S,
 )
-from transcribe_ui.runs.launch_walk import LaunchWalk, Step, launch_steps
+from transcribe_ui.runs.launch_walk import LaunchWalk, Step, immediate_steps
 from transcribe_ui.runs.responses import LaunchWorkerResponse
 
 # The lease window the plan derives: 600 + 240 + 440 + 300 s.
@@ -97,12 +97,13 @@ def ready(runs_world: RunsWorld) -> RunsWorld:
 
 
 def test_immediate_share_spent_goes_to_the_queued_step(ready: RunsWorld) -> None:
-    """Past the immediate share after step 2, steps 3 to 7 are skipped and the queued step is still sent."""
+    """Past the immediate share after step 2, steps 3 to 7 are skipped and round 2 is still sent."""
     ready.cloud.settings.capacity = False
     ready.cloud.settings.on_request = AdvanceAt(ready, 2, timedelta(seconds=IMMEDIATE_STEPS_BUDGET_S) + SECOND)
     ran = launched(ready, ORDERED)
     assert isinstance(ran.response, LaunchWorkerResponse)
-    assert (ran.response.outcome, ran.steps) == ("queued", [(A4500, False), (A5000, False), (A4500, True)])
+    round_two = [(gpu_type, True) for gpu_type in ORDERED]
+    assert (ran.response.outcome, ran.steps) == ("queued", [(A4500, False), (A5000, False), *round_two])
 
 
 def test_whole_budget_spent_maps_the_last_answer(ready: RunsWorld) -> None:
@@ -170,7 +171,7 @@ def test_lease_window_covers_the_latest_create() -> None:
 def test_queue_only_while_a_minute_of_the_wait_is_left() -> None:
     """The last step carries `queue` only while at least `QUEUE_MIN_LEFT_S` of the wait is left; an immediate one never."""
     walk = LaunchWalk("run", NOON)
-    queued, immediate = Step(OPTION, last=True), Step(OPTION, last=False)
+    queued, immediate = Step(OPTION, queued=True), Step(OPTION, queued=False)
     left = timedelta(seconds=QUEUE_MIN_LEFT_S)
     assert walk.queues(queued, NOON + left, NOON)
     assert not walk.queues(queued, NOON + left - SECOND, NOON)
@@ -178,15 +179,17 @@ def test_queue_only_while_a_minute_of_the_wait_is_left() -> None:
 
 
 def test_steps_of_one_and_of_several() -> None:
-    """One checked GPU gives only the queued step; several give each one immediately, then the cheapest queued."""
-    assert [step.last for step in launch_steps([OPTION])] == [True]
-    assert [step.last for step in launch_steps([OPTION, OPTION])] == [False, False, True]
+    """One checked GPU gives only one queued create; several give each one immediately, then each one queued (handoff)."""
+    walk = LaunchWalk("run", NOON)
+    assert (immediate_steps([OPTION]), [step.handoff for step in walk.queued_steps([OPTION])]) == ((), [False])
+    assert [step.queued for step in immediate_steps([OPTION, OPTION])] == [False, False]
+    assert [step.handoff for step in walk.queued_steps([OPTION, OPTION])] == [True, True]
 
 
 def test_budget_allows_by_kind_of_step() -> None:
     """An immediate step may start until the immediate share, the queued one until the whole budget."""
     walk = LaunchWalk("run", NOON)
-    queued, immediate = Step(OPTION, last=True), Step(OPTION, last=False)
+    queued, immediate = Step(OPTION, queued=True), Step(OPTION, queued=False)
     share = NOON + timedelta(seconds=IMMEDIATE_STEPS_BUDGET_S)
     whole = NOON + timedelta(seconds=LAUNCH_SEQUENCE_BUDGET_S)
     assert (walk.allows(immediate, share), walk.allows(immediate, share + SECOND)) == (True, False)

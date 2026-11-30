@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-30 18:46+0100\n"
+"POT-Creation-Date: 2026-11-30 20:19+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2946,10 +2946,16 @@ msgid ""
 "the subtitles get word-level timing in these languages."
 msgstr ""
 
+#: src/transcribe_ui/i18n/handoff_texts.py
+#, python-brace-format
+msgid "The machine on {gpu} stopped before it was ready"
+msgstr ""
+
 #: src/transcribe_ui/i18n/launch_texts.py
 msgid ""
-"The machine starts on the first free GPU from the top, so a dearer GPU is"
-" used only when the ones above it are not free. Start anyway?"
+"The machine starts on the first free GPU from the top; if none is free, "
+"it waits for all the checked GPUs and takes the first that frees up, "
+"which may be a dearer one. Start anyway?"
 msgstr ""
 
 #: src/transcribe_ui/i18n/code_texts.py
@@ -3464,6 +3470,11 @@ msgstr ""
 msgid "Waiting for a machine"
 msgstr ""
 
+#: src/transcribe_ui/i18n/handoff_texts.py
+#, python-brace-format
+msgid "Waiting for a machine: queued on {count} GPU types ({names})"
+msgstr ""
+
 #: src/transcribe_ui/gui/download/others_display.py
 msgid "Waiting for transcription"
 msgstr ""
@@ -3564,6 +3575,10 @@ msgstr ""
 #: src/transcribe_ui/gui/cloud/display.py
 #, python-brace-format
 msgid "about {duration} left (estimate)"
+msgstr ""
+
+#: src/transcribe_ui/i18n/handoff_texts.py
+msgid "an unknown GPU"
 msgstr ""
 
 #: src/transcribe_ui/gui/jobs/display.py
@@ -3667,6 +3682,10 @@ msgstr ""
 msgid "no language tag"
 msgstr ""
 
+#: src/transcribe_ui/i18n/handoff_texts.py
+msgid "no other GPU took over."
+msgstr ""
+
 #: src/transcribe_ui/gui/cloud/plan_display.py
 msgid "not a job description"
 msgstr ""
@@ -3715,6 +3734,11 @@ msgid ""
 "the app sees only the secret names, never the values."
 msgstr ""
 
+#: src/transcribe_ui/i18n/handoff_texts.py
+#, python-brace-format
+msgid "the run moved to {gpu}."
+msgstr ""
+
 #: src/transcribe_ui/gui/selection/display.py
 msgid "unknown language"
 msgstr ""
@@ -3722,6 +3746,10 @@ msgstr ""
 #: src/transcribe_ui/gui/selection/display.py
 #, python-brace-format
 msgid "unknown language ({count})"
+msgstr ""
+
+#: src/transcribe_ui/i18n/handoff_texts.py
+msgid "waiting for another GPU."
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/plan_display.py
@@ -3983,9 +4011,29 @@ msgstr ""
 msgid "{file} ({language}): {name} is a name Windows reserves for a device."
 msgstr ""
 
+#: src/transcribe_ui/i18n/handoff_texts.py
+#, python-brace-format
+msgid "{first}; {second}"
+msgstr ""
+
 #: src/transcribe_ui/i18n/launch_texts.py
 #, python-brace-format
 msgid "{gpu} ${cost}, +{extra}%"
+msgstr ""
+
+#: src/transcribe_ui/i18n/handoff_texts.py
+#, python-brace-format
+msgid "{gpu} could not start the transcription engine"
+msgstr ""
+
+#: src/transcribe_ui/i18n/handoff_texts.py
+#, python-brace-format
+msgid "{gpu} failed its GPU self-test"
+msgstr ""
+
+#: src/transcribe_ui/i18n/handoff_texts.py
+#, python-brace-format
+msgid "{gpu} gave the run back"
 msgstr ""
 
 #: src/transcribe_ui/i18n/formats.py
