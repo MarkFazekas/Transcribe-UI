@@ -159,7 +159,7 @@ The app is free; you pay Cloudflare and Runpod directly, at their prices.
   few minutes). The app reads the current price from Runpod; it was 0.27 USD per hour in
   November 2026. Before every start the app shows the total audio length, an estimated cost
   range and the time limit, and asks you to confirm; for example, 15 h 50 min of audio was
-  estimated at 0.24 to 0.94 USD. The estimate is not a promise: the real time depends on the
+  estimated at 0.15 to 0.52 USD. The estimate is not a promise: the real time depends on the
   audio. The small Global Volume and the machine's disk are billed by Runpod too.
 - **Limits**: the machine stops itself when the work is done, and at the latest at its time
   limit (worked out from the audio, at most 24 hours), even if the app is closed. You choose how

@@ -82,7 +82,7 @@ QUOTED: Mapping[str, tuple[Quote, ...]] = MappingProxyType(
         ),
         "start": (
             Quote("18 transcriptions, 15 h 50 min of audio", "18 transcriptions in 1 job, 15 h 50 min of audio"),
-            Quote("estimated at 0.24 to 0.94 USD", "0.24 USD to 0.94 USD"),
+            Quote("estimated at 0.15 to 0.52 USD", "0.15 USD to 0.52 USD"),
         ),
         "cloud": (
             Quote("6 of 18 transcriptions done", "6/18"),
