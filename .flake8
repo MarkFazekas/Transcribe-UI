@@ -46,6 +46,8 @@ per-file-ignores =
     scripts/smoke_fixtures.py: N802
     # PyInstaller finds project hooks by their file names, `hook-<module>.py` (`WPS102`).
     apps/desktop/packaging/hooks/*: WPS102
+    # The request and response unions name every part's models, so they import every part (`WPS201`).
+    apps/desktop/src/transcribe_ui/api/classes.py: WPS201
 max_complexity = 8
 max_line_length = 120
 statistics = True

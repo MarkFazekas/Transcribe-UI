@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import PurePath
 
 from transcribe_ui.gui.download.constants import CELL_SEPARATOR, LIST_SEPARATOR, SKIPPED_OUTCOMES, StrategyChoice
+from transcribe_ui.gui.download.long_paths import plan_state
 from transcribe_ui.i18n.catalog import ntr, tr
 from transcribe_ui.i18n.formats import format_number
 from transcribe_ui.i18n.texts import code_text
@@ -142,17 +143,23 @@ def plan_summary(entries: Sequence[PlannedPlacement]) -> str:
 
 @dataclass(frozen=True)
 class PlanView:
-    """A plan as the page shows it: its rows, its errors from the catalog and its summary line."""
+    """A plan as the page shows it: its rows, its errors from the catalog, its summary line and its long-path state."""
 
     rows: tuple[PlanRow, ...]
     errors: tuple[str, ...]
     summary: str
+    # The long-path state the plan's `path_too_long` errors report, or None.
+    long_paths: str | None
 
 
 def plan_view(plan: PlacementPlan) -> PlanView:
     """Return how a plan is shown (built once per plan, not at every repaint)."""
-    summary = plan_summary(plan.entries)
-    return PlanView(rows=plan_rows(plan), errors=plan_error_texts(plan), summary=summary)
+    return PlanView(
+        rows=plan_rows(plan),
+        errors=plan_error_texts(plan),
+        summary=plan_summary(plan.entries),
+        long_paths=plan_state(plan),
+    )
 
 
 def outcome_summary(outcome: DownloadOutcome) -> str:

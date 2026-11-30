@@ -33,6 +33,7 @@ from transcribe_ui.discovery.classes import (
     ScanTreeResponse,
     check_media_extensions,
 )
+from transcribe_ui.long_paths import classes as long_path_models
 from transcribe_ui.placement import classes as placement_models
 from transcribe_ui.runpod.classes import (
     CheckRunpodKeyRequest,
@@ -175,6 +176,7 @@ type Request = Annotated[
     | SetupCloudRequest
     | CloudSetupStatusRequest
     | DeleteBackupVolumeRequest
+    | long_path_models.EnableLongPathsRequest
     | batch_requests.CreateBatchRequest
     | batch_requests.EditBatchRequest
     | batch_requests.DeleteBatchRequest
@@ -311,6 +313,7 @@ type SuccessResponse = Annotated[
     | SetupCloudResponse
     | CloudSetupStatusResponse
     | DeleteBackupVolumeResponse
+    | long_path_models.EnableLongPathsResponse
     | batch_responses.CreateBatchResponse
     | batch_responses.EditBatchResponse
     | batch_responses.DeleteBatchResponse

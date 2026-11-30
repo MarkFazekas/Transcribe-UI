@@ -11,6 +11,7 @@ a6
 actionlint
 activateitemonsingleclick
 addfile
+apartmentthreaded
 appauthor
 appname
 argtypes
@@ -48,6 +49,7 @@ codecs
 codeload
 codesign
 coeng
+coinit
 combobox
 conftest
 copyfile
@@ -153,10 +155,14 @@ headermargin
 headersection
 hhmmss
 hiddenimports
+hinstance
+hkey
 hoc
 homebrew
+hresult
 httpx
 hu
+hwnd
 i18n
 icns
 iconv
@@ -214,6 +220,8 @@ lk
 localhost
 lookups
 lpcwstr
+lpdword
+lpwstr
 lseek
 lstat
 luminance
@@ -255,6 +263,8 @@ nasm
 nblck
 ngettext
 ngram
+noasync
+nocloseprocess
 normaliser
 normcase
 normpath
@@ -266,6 +276,8 @@ nul
 nullable
 objdump
 offscreen
+ole1dde
+ole32
 ondelete
 onedir
 onnx
@@ -355,7 +367,9 @@ rgb
 rglob
 rmdir
 rowcount
+rpc
 rrggbb
+rtl
 rtx
 rtx3090
 rtx4090
@@ -373,6 +387,7 @@ setframerate
 setnchannels
 setsampwidth
 sha
+shell32
 shellcheck
 shiboken6
 shlex
@@ -416,6 +431,8 @@ tooltip
 tracebacks
 traversable
 treeviewindentation
+uac
+ubyte
 uf
 ui
 ulid
@@ -423,6 +440,7 @@ ulonglong
 und
 unhiding
 unicodedata
+uninitialize
 unittest
 unlck
 unlink
@@ -462,6 +480,7 @@ wfile
 whisperx
 windows11
 winjob
+winreg
 wintypes
 writeframes
 wronly

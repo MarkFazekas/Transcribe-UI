@@ -1839,6 +1839,11 @@ why in `renamed_by`.
   `output_not_absolute`, `no_local_sources`, a `message` and the `item_id` and `language` it is
   about). Next to `plan`, not inside it: `folder_levels`, the folder levels below the scan root,
   each with its `level`, some `names` and the number of `folders`.
+- Long paths on Windows: a target path longer than 259 characters, or a target folder longer than
+  247, is the plan error `path_too_long` unless Windows' long paths are enabled and the app was
+  started after that. Its `details.long_paths` is this computer's state: `disabled` (send
+  [`enable_long_paths`](#enable_long_paths), then restart the app; the `message` says so too),
+  `needs_restart` (long paths are enabled: restart the app), or `not_applicable`.
 - Notable errors: `batch_not_found`, `wrong_phase`.
 
 ```json
@@ -2000,6 +2005,36 @@ output folder. Nothing is written if the plan has an error. Needs the database a
 }
 ```
 
+### `enable_long_paths`
+
+Enables Windows' long paths for every program, so subtitles can be placed at paths longer than
+259 characters (no database). Windows asks for administrator rights first (the User Account
+Control prompt); the switch is the registry value `LongPathsEnabled` under
+`HKLM\SYSTEM\CurrentControlSet\Control\FileSystem`. Windows reads it when a program starts, so the
+app uses long paths only after it is restarted; then [`plan_download`](#plan_download) no longer
+reports `path_too_long` for long targets. When long paths are already enabled, or the system is
+not Windows, nothing is changed and no prompt appears.
+
+- Request fields: none.
+- Response: `state`, this computer's long-path state now: `needs_restart` (enabled; restart the
+  app), `enabled` (the app already uses them), `not_applicable` (not Windows); `changed`, whether
+  this request enabled them.
+- Notable errors: `long_paths_declined` (the administrator prompt was declined; nothing changed),
+  `long_paths_failed` (`details.reason`: a Windows error, `reg.exe`'s exit code, `timeout`).
+
+```json
+{"action": "enable_long_paths"}
+```
+
+```json
+{
+  "status": "ok",
+  "action": "enable_long_paths",
+  "state": "needs_restart",
+  "changed": true
+}
+```
+
 ### `create_retry_batch`
 
 Retries jobs that failed or found no speech, or are `careful_advised`, in a new batch with the
@@ -2149,6 +2184,8 @@ Download and cleanup:
 - `download_plan_invalid`: the placement plan has errors; run
   [`plan_download`](#plan_download) to see them.
 - `custom_plan_unreadable`, `custom_plan_unwritable`: the custom plan file.
+- `long_paths_declined`, `long_paths_failed`: [`enable_long_paths`](#enable_long_paths) did not
+  enable Windows' long paths.
 - `audio_deleted`, `retry_job_invalid`, `retry_copying`, `results_pending`,
   `manifest_unreadable`: a retry or cleanup the batch's state does not allow.
 - `batch_exists`, `adopted_batch`, `batch_removed_from_cloud`, `manifest_path_invalid`: sharing a

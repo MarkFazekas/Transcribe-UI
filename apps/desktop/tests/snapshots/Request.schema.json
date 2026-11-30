@@ -549,6 +549,22 @@
       "title": "EditBatchRequest",
       "type": "object"
     },
+    "EnableLongPathsRequest": {
+      "additionalProperties": false,
+      "description": "Switch Windows' long paths on for every program (asks for administrator rights; no database).",
+      "properties": {
+        "action": {
+          "const": "enable_long_paths",
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "EnableLongPathsRequest",
+      "type": "object"
+    },
     "EndpointUrl": {
       "type": "string"
     },
@@ -2034,6 +2050,7 @@
       "delete_backup_volume": "#/$defs/DeleteBackupVolumeRequest",
       "delete_batch": "#/$defs/DeleteBatchRequest",
       "edit_batch": "#/$defs/EditBatchRequest",
+      "enable_long_paths": "#/$defs/EnableLongPathsRequest",
       "exclude_items": "#/$defs/ExcludeItemsRequest",
       "export_custom_plan": "#/$defs/ExportCustomPlanRequest",
       "get_app_info": "#/$defs/GetAppInfoRequest",
@@ -2113,6 +2130,9 @@
     },
     {
       "$ref": "#/$defs/DeleteBackupVolumeRequest"
+    },
+    {
+      "$ref": "#/$defs/EnableLongPathsRequest"
     },
     {
       "$ref": "#/$defs/CreateBatchRequest"

@@ -955,7 +955,7 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     reached from the Cloud page and from step 4 of a job (a launch covers every uploaded job,
     so it is the same dialog).
 - **Download** (`gui/download/`; Qt-free `constants.py`, `form.py`, `display.py`,
-  `loading.py`, `export.py`, `running.py`, `viewmodel.py`, `state.py`; widgets `panels.py`,
+  `loading.py`, `export.py`, `long_paths.py`, `running.py`, `viewmodel.py`, `state.py`; widgets `panels.py`,
   `results.py`, `widgets.py`, `job_view.py`, `view.py`; file dialogs behind the `FileChooser`
   port in `chooser.py`; `outlet.py` with the Qt `Deferral`; `install.py`). The download is the
   job page's step 5 (`DownloadStepPage`, M8.15, requirements Q45; the dialog of earlier
@@ -1014,7 +1014,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     original folder was not found") and the rename reasons; a summary line counts them (the
     placed count always, the others when there are some). Plan
     errors are listed from the catalog; Download is enabled only for a plan of the current
-    choices without errors.
+    choices without errors. Next to them, Windows' long paths (`long_paths.py`, §3.5 "Long
+    paths"): "Enable long paths" while the plan's `path_too_long` errors report them off, a
+    restart note once they are on; the view holds the request's switch (`LongPathsSwitch`).
   - Download runs `run_download` (or `import_custom_plan` without `check_only`) as an
     activity keyed by the job (`running.py`), so it shows on the page with Cancel, Resume (the
     same request) and Details, and in the activity panel while the page does not show it (Q46).
@@ -2170,8 +2172,8 @@ download requests below wire it to the batches):
   (`CON_.hu.srt`). Name length is counted as the file system does: UTF-8 bytes on POSIX, UTF-16
   units on Windows. A name over 255 is `name_too_long`; on Windows a target path over 259
   UTF-16 units (MAX_PATH) or a target folder path over 247 (the 248 that folder creation
-  allows, minus the NUL) is `path_too_long`, since long paths may fail on a system without
-  long-path support. The limits count only the target: the temp file the subtitle is first
+  allows, minus the NUL) is `path_too_long`, unless this process can use long paths (below,
+  "Long paths"). The limits count only the target: the temp file the subtitle is first
   written to (`~<token>.tmp`, `TEMP_NAME_LENGTH` 11 ASCII characters, below) fits whenever the
   folder does (247 + 1 + 11 = 259). These name errors are reported for every job, whatever its
   outcome.
@@ -2199,6 +2201,41 @@ download requests below wire it to the batches):
   folder) and `duplicate_target` (compared after resolving). Jobs are keyed by item id and
   language.
 
+Long paths (`long_paths/`; requirements "Subtitle download options"):
+
+- **State.** `Ports.long_paths` (`LongPathsPort`; tests inject a fake, so no test reaches the
+  administrator prompt) answers this computer's `LongPathState`, read at every plan:
+  `enabled` when `RtlAreLongPathsEnabled` (ntdll) is true, that is Windows' switch
+  (`HKLM\SYSTEM\CurrentControlSet\Control\FileSystem` `LongPathsEnabled`) is on and the
+  executable's manifest declares `longPathAware` (PyInstaller's default manifest and python.exe's
+  do; the Windows smoke check `exe-long-paths` reads both release executables' manifests);
+  `needs_restart` when the switch is on but this process does not use it (Windows reads it at
+  process start); `disabled` when it is off; `not_applicable` off Windows (`NoLongPaths`). The
+  real port (`long_paths/windows.py`) exists only on Windows. `needs_restart` assumes a
+  long-path-aware executable (else a restart would not help), which `exe-long-paths` guarantees
+  for the release builds. `test_long_paths_windows.py` reads the real switch and, with long
+  paths in use, writes past MAX_PATH; ci switches them on for its Windows desktop leg and sets
+  `REQUIRE_LONG_PATHS=1`, so there the switch must be `enabled` and the write must run.
+- **Limits.** The download requests pass the state to the planner (`TargetNames.long_paths`):
+  only `enabled` lifts the 259/247 limits of a Windows target; the 255 per-name limit stays. A
+  `path_too_long` error carries `details.long_paths` (the state), and its message says what
+  lifts it: `disabled` names the `enable_long_paths` request and the restart, `needs_restart`
+  the restart. The writer, the cleanup glob and the target checks use plain paths: a
+  long-path-aware process passes them through (no `\\?\` prefix).
+- **Enabling.** `enable_long_paths` (no database) does nothing unless the state is `disabled`
+  (response `state`, `changed` false). Otherwise it runs the system folder's `reg.exe add ...
+  /v LongPathsEnabled /t REG_DWORD /d 1 /f` with the `runas` verb (`ShellExecuteExW`, hidden,
+  COM initialised on the calling thread), so Windows asks for administrator rights, and waits
+  up to 30 s for it: a declined prompt is `long_paths_declined`, a Windows error, a non-zero
+  exit, a timeout or a switch still off afterwards `long_paths_failed` (`details.reason`). On
+  success the state is `needs_restart`; the app is not restarted for the user.
+- **GUI.** When the plan's `path_too_long` errors report `disabled`, the download page shows a
+  note next to the plan's errors with "Enable long paths", which sends the request (disabled
+  while it runs); once the answer (or a later plan) says `needs_restart`, the note asks for a
+  restart and the button goes. A declined or failed request is shown in the note, and the
+  button stays. After the restart the plan has no such errors. The CLI has no command of its
+  own: the request runs through `run`, and the plan error's message names it.
+
 Download (`placement/`: `services.py`, `sources.py`, `download.py`, `writer.py`, `recording.py`;
 requests `plan_download`, `run_download`, `export_custom_plan`, `import_custom_plan`; all open the
 database):
@@ -2209,8 +2246,8 @@ database):
   transcribed results are gone); any other phase is `wrong_phase`. A job's subtitle state comes
   from the database: a transcribe job's status (`ok` → `available`, `no_speech` → `empty`,
   `failed` → `failed`, `pending` → `pending`), an extract job's stored SRT. Sources are the items'
-  paths, the scan root the batch's, the name rules this computer's (`Ports.path_rules`), and the
-  planner asks the real file system (`OsPlacementProbe`).
+  paths, the scan root the batch's, the name rules this computer's (`Ports.path_rules`, with its
+  long-path state `Ports.long_paths`), and the planner asks the real file system (`OsPlacementProbe`).
 - **Requests.** `plan_download` (batch, `placement`: the strategy options with their defaults)
   returns the batch summary, the plan and the batch's folder levels below its scan root
   (`folder_levels`: each level with up to three of its folder names, sorted, and how many it
@@ -4386,7 +4423,9 @@ Few unit tests; mostly regression and flow tests:
   app's files by their bundled names, `gui-signature` verifies the app's signature in the
   image with `codesign --verify --all-architectures --deep --strict` (PyInstaller's own
   build-time options), which also shows that packing kept it, and
-  the image is detached however the run ends), and on Linux the same CLI and
+  the image is detached however the run ends), on Windows `exe-long-paths` (both executables'
+  manifests, read with PyInstaller's `read_manifest_from_executable`, declare `longPathAware`
+  true, §3.5 "Long paths"), and on Linux the same CLI and
   offscreen checks in an `ubuntu:22.04` container with only the libraries of
   `apps/desktop/packaging/linux-packages.txt`. Both executables bundle ffmpeg and ffprobe
   (§3.4; in the macOS app in its `Contents/Frameworks`, the app's `sys._MEIPASS`, where
