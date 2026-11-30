@@ -1,13 +1,14 @@
 """Publishing a desktop release so that re-runs converge, over a fake GitHub (docs/ai/plans/m8.md, M8.5 tests)."""
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
 
 import pytest
 from release_desktop_classes import Asset, GitHubError, Release, ReleaseRequest
-from release_desktop_github import CREATE_ROUNDS, PAUSES_S, Create, Done, Refuse, check_only, decide, publish
+from release_desktop_decide import Create, Done, Refuse, decide
+from release_desktop_github import CREATE_ROUNDS, PAUSES_S, check_only, publish
 from release_desktop_notes import Download, downloads_table
 
 # Hex digits of a SHA-1 commit hash.
@@ -35,6 +36,14 @@ REQUEST = ReleaseRequest(
     files=tuple(Path("/release") / name for name in DIGESTS),
     digests=DIGESTS,
 )
+# The files of a platform a release may lack (macOS, Apple silicon).
+MACOS = ("transcribe-ui-macos-arm64-gui.dmg", "transcribe-ui-macos-arm64-cli")
+# The release's files with those of the optional platform.
+FULL_DIGESTS = MappingProxyType({**DIGESTS, MACOS[0]: "d" * SHA256_HEX, MACOS[1]: "e" * SHA256_HEX})
+# A run whose macOS leg delivered nothing: the release may lack the platform.
+PARTIAL = replace(REQUEST, optional=(MACOS,))
+# A run with the macOS files too (a re-run whose macOS leg now finished).
+FULL = replace(PARTIAL, files=tuple(Path("/release") / name for name in FULL_DIGESTS), digests=FULL_DIGESTS)
 # What a create does on the fake: publish; fail without a trace; fail leaving a draft; publish
 # and still report a failure; or leave the tag without a release and fail (gh deletes a release
 # whose publication reported an error).
@@ -80,6 +89,7 @@ class FakeGitHub:
     pending_reads: int = 0
     # What GitHub reports as the SHA-256 of created files (None: the uploaded ones).
     reported_digests: Mapping[str, str] | None = None
+    request: ReleaseRequest = REQUEST
     calls: list[str] = field(default_factory=list)
     pauses: list[float] = field(default_factory=list)
     logged: list[str] = field(default_factory=list)
@@ -124,11 +134,11 @@ class FakeGitHub:
 
     def publish(self) -> list[str]:
         """Publish the release on this fake; return the problems."""
-        return publish(self, REQUEST, pause=self.pauses.append, log=self.logged.append)
+        return publish(self, self.request, pause=self.pauses.append, log=self.logged.append)
 
     def check(self) -> list[str]:
         """Run a dry run on this fake; return the problems."""
-        return check_only(self, REQUEST, pause=self.pauses.append, log=self.logged.append)
+        return check_only(self, self.request, pause=self.pauses.append, log=self.logged.append)
 
 
 @dataclass(frozen=True)
@@ -232,6 +242,16 @@ SCENARIOS: Mapping[str, Callable[[], Scenario]] = MappingProxyType(
         "no SHA-256 from GitHub": _unverifiable,
         # A published release with a file not fully uploaded is refused and left alone, drafts too.
         "unfinished file": _unfinished,
+        # A run whose macOS leg delivered nothing publishes the release without that platform.
+        "release without a platform": lambda: Scenario(FakeGitHub(creates=[PUBLISHES], request=PARTIAL), (CREATE,)),
+        # A re-run whose macOS leg now finished leaves the published release unchanged (with a warning).
+        "re-run with the platform": lambda: Scenario(
+            FakeGitHub(stored=[_published()], tag=COMMIT, request=FULL), (), ()
+        ),
+        # A re-run that lacks a platform the release has leaves it unchanged too.
+        "re-run without the platform": lambda: Scenario(
+            FakeGitHub(stored=[_published(digests=FULL_DIGESTS)], tag=COMMIT, request=PARTIAL), (), ()
+        ),
         # A tag on another commit is refused; a draft with it is left alone.
         "tag on another commit": lambda: Scenario(
             FakeGitHub(stored=[_draft(6)], tag=OTHER_COMMIT),
@@ -319,3 +339,29 @@ def test_a_dry_run_reports_a_corrupted_release() -> None:
     assert github.check() == [_differs(name) for name in DIGESTS]
     assert not github.calls
     assert not github.pauses
+
+
+def test_files_left_out_are_a_warning() -> None:
+    """A re-run that built files the published release lacks changes nothing and says so as a warning annotation."""
+    github = FakeGitHub(stored=[_published()], tag=COMMIT, request=FULL)
+    assert not github.publish()
+    warning = f"::warning::This run built {', '.join(MACOS)}; the published release is left unchanged"
+    assert warning in github.logged
+    assert decide(github.stored, COMMIT, FULL) == Done(github.stored[0], (), MACOS)
+
+
+def test_a_dry_run_names_the_files_left_out() -> None:
+    """The dry run of such a re-run says the same, changing nothing."""
+    github = FakeGitHub(stored=[_published()], tag=COMMIT, request=FULL)
+    assert not github.check()
+    left_out = f"This run built {', '.join(MACOS)}; the published release is left unchanged"
+    assert github.logged == [f"The release {TAG} is already published with the expected files. {left_out}"]
+    assert not github.calls
+
+
+def test_a_required_file_is_never_optional() -> None:
+    """A release without a Windows or Linux file is refused, whichever macOS platforms it has."""
+    published = _published(digests=MappingProxyType({SOURCE: DIGESTS[SOURCE]}))
+    decision = decide([published], COMMIT, FULL)
+    assert isinstance(decision, Refuse)
+    assert f"the release {TAG} lacks transcribe-ui-linux-x64-cli" in decision.problems

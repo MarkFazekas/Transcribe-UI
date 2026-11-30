@@ -3,7 +3,7 @@ Transcribe-UI ${version}, built from commit [${short_commit}](${commit_url}).
 ## Downloads
 
 Each system has two files: the app with its window (GUI) and the command line (CLI). They run
-as they are, with no installer.
+as they are, with no installer.${missing_platforms}
 
 ${downloads}
 

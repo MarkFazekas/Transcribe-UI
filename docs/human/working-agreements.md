@@ -45,6 +45,19 @@ translated to English.
 - If a stop is imminent (quota or `/exit`), stop in an orderly way: finish the step in progress
   or save its state, and do not start anything new.
 
+## Less over-engineering
+
+- Work with less over-engineering (architect, 2026-11-30: "Let's write down somewhere that we
+  should try to work with less over-engineering, or those should be architect questions."
+  Earlier, on Q29, 2026-11-27: "This is over-engineering an edge case.").
+- A rare edge case gets the simplest safe outcome: refuse with a clear error, let the run
+  fail, or let the existing cleanup handle it.
+- More complex handling of a rare case is not built on Claude's own judgment. It is asked as
+  an architect question (`questions-for-architect.md`) with the simple outcome as the proposed
+  default.
+- Review findings (plan or code reviews) are proposals: weigh how rare the case is against the
+  code the fix adds. Plan review rounds stop once only edge cases remain.
+
 ## Sub-agents and models
 
 - Run as many sub-agents as give a real speed-up without hurting quality. Do not parallelise

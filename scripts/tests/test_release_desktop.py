@@ -4,6 +4,7 @@ The notes are compared with `golden/release-notes.md`; regenerate it with `UPDAT
 """
 
 import os
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from types import MappingProxyType
@@ -13,7 +14,15 @@ from build_desktop import Commit
 from build_ffmpeg_fetch import Fetched
 from build_ffmpeg_pins import FFMPEG as PINNED_FFMPEG
 from build_ffmpeg_pins import PLATFORMS, Source
-from release_desktop import Folders, expected_downloads, file_set_problems, prepare
+from release_desktop import (
+    Folders,
+    checked_downloads,
+    expected_downloads,
+    file_set_problems,
+    missing_platforms,
+    prepare,
+)
+from release_desktop_classes import ReleaseRequest
 from release_desktop_notes import (
     NOTES_TEMPLATE,
     Download,
@@ -194,3 +203,72 @@ def test_only_the_downloads_table_counts() -> None:
     notes = f"{stray_row}\n\n{table}\n\nText after the table.\n{stray_row}\n"
     assert published_checksums(notes) == [("a", first.sha256), ("a", again.sha256)]
     assert not published_checksums(stray_row)
+
+
+# The macOS files of a release, by platform, in the notes' order.
+MACOS_FILES = (RELEASE_FILES[2:4], RELEASE_FILES[4:6])
+
+
+def _prepare_without_apple_silicon(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[ReleaseRequest, str]:
+    """Prepare a release whose macOS arm64 leg delivered nothing; return it and its notes."""
+    folders = Folders(tmp_path / "assets", tmp_path / "source", tmp_path / "out" / "notes.md")
+    _write_files(folders.assets, tuple(name for name in RELEASE_FILES if name not in MACOS_FILES[0]))
+    monkeypatch.setattr("release_desktop.fetch", _fake_fetch)
+    request = prepare(folders, Commit(SHA, COMMITTED))
+    return request, folders.notes.read_text(encoding=ENCODING)
+
+
+def test_a_release_without_a_macos_platform(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A macOS leg that delivered nothing leaves its platform out; the notes state every other file."""
+    request, notes = _prepare_without_apple_silicon(tmp_path, monkeypatch)
+    present = [name for name in RELEASE_FILES if name not in MACOS_FILES[0]]
+    assert [path.name for path in request.files] == [*present, PINNED_FFMPEG.archive]
+    assert request.optional == MACOS_FILES
+    assert missing_platforms(request) == ["macOS, Apple silicon"]
+    assert dict(published_checksums(notes)) == dict(request.digests)
+
+
+def test_the_notes_say_which_platform_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The notes name the missing platform and give only the configure lines of the platforms there."""
+    _, notes = _prepare_without_apple_silicon(tmp_path, monkeypatch)
+    assert "This release has no files for the systems below" in notes
+    assert "\n- macOS, Apple silicon\n" in notes
+    assert "# macOS, Apple silicon\n./configure" not in notes
+    assert "# macOS, Intel\n./configure" in notes
+
+
+def test_a_full_release_misses_no_platform(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """With every file there, no platform is named as missing."""
+    folders = Folders(tmp_path / "assets", tmp_path / "source", tmp_path / "out" / "notes.md")
+    _write_files(folders.assets, RELEASE_FILES)
+    monkeypatch.setattr("release_desktop.fetch", _fake_fetch)
+    request = prepare(folders, Commit(SHA, COMMITTED))
+    assert not missing_platforms(request)
+    assert "no files for" not in folders.notes.read_text(encoding=ENCODING)
+
+
+@pytest.mark.parametrize(
+    ("absent", "problem"),
+    [
+        # Half a macOS platform: its other file is named.
+        ((MACOS_FILES[1][0],), MACOS_FILES[1][0]),
+        # Windows and Linux are in every release, even with no macOS file at all.
+        ((RELEASE_FILES[0], *MACOS_FILES[0], *MACOS_FILES[1]), RELEASE_FILES[0]),
+        (RELEASE_FILES[6:7], RELEASE_FILES[6]),
+    ],
+)
+def test_only_whole_macos_platforms_may_be_missing(tmp_path: Path, absent: tuple[str, ...], problem: str) -> None:
+    """A macOS platform has both files or neither; every Windows and Linux file is required."""
+    _write_files(tmp_path, tuple(name for name in RELEASE_FILES if name not in absent))
+    with pytest.raises(RuntimeError, match=f"lacks {problem}$"):
+        checked_downloads(tmp_path, tmp_path / "source")
+
+
+def test_the_notes_name_every_missing_platform() -> None:
+    """Both macOS platforms missing: both are listed, with the link to the releases page."""
+    facts = replace(_facts(), missing=("macos-arm64", "macos-x64"))
+    rendered = render_notes(facts, NOTES_TEMPLATE.read_text(encoding=ENCODING))
+    note = "[releases page](https://github.com/owner/name/releases)"
+    assert note in rendered
+    assert "no installer.\n\nThis release has no files" in rendered
+    assert "\n- macOS, Apple silicon\n- macOS, Intel\n\n| File |" in rendered

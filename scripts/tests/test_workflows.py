@@ -9,7 +9,9 @@ file parses, and the shards together collect exactly the suite's selected tests 
 guarantees it by construction; this guards an upgrade or a changed option: each shard and the
 whole suite are collected, not run, with the commands `scripts/check.py` builds).
 `release-desktop.yml`: a pull request starts on a label without a paths filter, every job waits
-for `scope`, `publish` stays on `main`, and the label is spelled the same everywhere.
+for `scope`, `publish` stays on `main` and needs `release-check` to pass, a failed leg does not
+stop the next job (the file check decides, so the uploads end every build leg), and the label is
+spelled the same everywhere.
 """
 
 import contextlib
@@ -80,6 +82,8 @@ INSTALL_SCRIPT_TIMEOUT_S = 30
 EXECUTABLE_MODE = 0o755
 # `uv run` options that never sync the environment.
 NO_SYNC = ("--no-sync", "--no-project")
+# The key of a job's steps.
+STEPS = "steps"
 
 type Mapping = dict[str, Any]
 # The test ids a collection selected.
@@ -123,7 +127,7 @@ def ancestors(jobs: Mapping, name: str) -> set[str]:
 
 def ci_filters() -> Mapping:
     """Return ci.yml's paths filters (the `changes` job's `filters` text, parsed)."""
-    steps = jobs_of(CI)["changes"]["steps"]
+    steps = jobs_of(CI)["changes"][STEPS]
     filters: Mapping = next(yaml.safe_load(step["with"]["filters"]) for step in steps if step.get("id") == "filter")
     return filters
 
@@ -173,7 +177,7 @@ def test_every_push_to_main_runs_on_its_own() -> None:
 
 def split_legs() -> dict[str, list[Split]]:
     """Return the split legs of ci.yml's test matrix: each target's shards."""
-    steps = jobs_of(CI)["changes"]["steps"]
+    steps = jobs_of(CI)["changes"][STEPS]
     script = next(step["run"] for step in steps if step.get("id") == "matrix")
     legs = {}
     for match in SPLIT_LEGS.finditer(script):
@@ -262,7 +266,7 @@ def test_ci_ok_needs_every_job() -> None:
     aggregate = jobs[AGGREGATE_JOB]
     assert aggregate["if"] == "always()"
     assert set(needed(aggregate)) == set(jobs) - {AGGREGATE_JOB}
-    steps = yaml.safe_dump(aggregate["steps"])
+    steps = yaml.safe_dump(aggregate[STEPS])
     unread = [job for job in needed(aggregate) if f"needs.{job}.result" not in steps]
     assert not unread
 
@@ -281,7 +285,7 @@ def uv_versions() -> dict[str, str]:
         steps = [
             (f"{path.name}:{name}:{position}", step)
             for name, job in workflow["jobs"].items()
-            for position, step in enumerate(job.get("steps", []))
+            for position, step in enumerate(job.get(STEPS, []))
         ]
         for place, step in steps:
             if str(step.get("uses", "")).startswith(SETUP_UV):
@@ -338,7 +342,7 @@ def _installed_groups(script: str, target: str, tmp_path: Path) -> str:
 @pytest.mark.skipif(sys.platform == "win32", reason="runs the install script with bash and a `#!/bin/sh` stand-in")
 def test_only_the_tooling_lint_installs_lint_ci(tmp_path: Path) -> None:
     """The lint job's install takes `lint-ci` for the tooling target and leaves it out for the others."""
-    steps = jobs_of(CI)["lint"]["steps"]
+    steps = jobs_of(CI)["lint"][STEPS]
     script = next(step["run"] for step in steps if step.get("name") == LINT_INSTALL_STEP)
     tooling = _installed_groups(script, "tooling", tmp_path)
     desktop = _installed_groups(script, "desktop", tmp_path)
@@ -390,9 +394,26 @@ def test_every_release_job_waits_for_scope() -> None:
 
 
 def test_publish_stays_on_main() -> None:
-    """Only a push to main or a dispatch on main publishes, in the `desktop-release` environment."""
+    """Only a push to main or a dispatch on main publishes, in the `desktop-release` environment, after `release-check` passed."""
     publish = jobs_of(RELEASE_DESKTOP)["publish"]
-    assert (publish["if"], publish["environment"]) == (MAIN_ONLY, "desktop-release")
+    condition = f"${{{{ !cancelled() && needs.release-check.result == 'success' && {MAIN_ONLY} }}}}"
+    assert (publish["if"], publish["environment"]) == (condition, "desktop-release")
+
+
+@pytest.mark.parametrize(("job", "after"), [("build", "ffmpeg"), ("release-check", "build")])
+def test_a_failed_leg_does_not_stop_the_next_job(job: str, after: str) -> None:
+    """A macOS leg that fails or gets no runner leaves only its platform out; a cancelled or unbuilt run runs nothing."""
+    jobs = jobs_of(RELEASE_DESKTOP)
+    assert needed(jobs[job]) == [after]
+    assert jobs[job]["if"] == f"${{{{ !cancelled() && needs.{after}.result != 'skipped' }}}}"
+
+
+def test_the_uploads_end_every_build_leg() -> None:
+    """A build leg's files exist only when all its checks passed: its two uploads are its last steps, unconditional."""
+    steps = jobs_of(RELEASE_DESKTOP)["build"][STEPS]
+    uploads = [position for position, step in enumerate(steps) if "upload-artifact@" in str(step.get("uses", ""))]
+    assert uploads == [len(steps) - 2, len(steps) - 1]
+    assert all("if" not in step for step in steps[-2:])
 
 
 def test_the_label_is_spelled_the_same_everywhere() -> None:
