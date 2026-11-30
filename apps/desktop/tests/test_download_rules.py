@@ -14,6 +14,7 @@ from support.download import (
     PENDING_JOBS,
     PODCAST_ID,
     RUN_DOWNLOAD,
+    SILENT_ID,
     ok_document,
     outcomes,
     phase_of,
@@ -68,20 +69,20 @@ def test_planted_link_is_not_written_through(
     world: RunsWorld,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A link planted where the temp file goes makes that job fail; the file it points to is untouched."""
+    """A link planted where the temp file goes makes the writes into that folder fail; the file it points to is untouched."""
     leg = world.leg
     victim = leg.root / "victim.txt"
     victim.write_bytes(b"keep me")
     out = leg.root / "out"
     out.mkdir()
     try:
-        (out / f"Film.en.srt.{TEMP_NAME_PART}.tmp").symlink_to(victim)
+        (out / f"~{TEMP_NAME_PART}.tmp").symlink_to(victim)
     except OSError:
         pytest.skip("this system cannot create symbolic links")
     monkeypatch.setattr(writer, "_token", _fixed_token)
     document = ok_document(send(leg, request(RUN_DOWNLOAD, placement=placement("flat"))))
     failures = [(each["item_id"], each["reason"]) for each in document["download"]["failures"]]
-    assert failures == [(FILM_ID, "FileExistsError")]
+    assert failures == [(FILM_ID, "FileExistsError"), (SILENT_ID, "FileExistsError")]
     assert (victim.read_bytes(), (out / "Film.en.srt").exists()) == (b"keep me", False)
 
 

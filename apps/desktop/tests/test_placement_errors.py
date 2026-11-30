@@ -26,7 +26,7 @@ from transcribe_ui.discovery.rules import posix_rules, windows_rules
 from transcribe_ui.placement.classes import PlacementOptions, PlacementStrategy
 from transcribe_ui.placement.constants import (
     MAX_NAME_LENGTH,
-    TEMP_TAIL_LENGTH,
+    TEMP_NAME_LENGTH,
     WINDOWS_MAX_FOLDER_LENGTH,
     WINDOWS_MAX_PATH_LENGTH,
 )
@@ -39,8 +39,10 @@ LONG_STEM_LENGTH = 250
 WIDE_STEM_LENGTH = 128
 # Folder name length that makes a Windows target path longer than MAX_PATH.
 LONG_FOLDER_LENGTH = 200
-# A stem whose `.hu.srt` name fits in 255 bytes but not with the temp file's tail added.
-TEMP_TIGHT_STEM_LENGTH = 245
+# A stem whose `.hu.srt` name is exactly 255 bytes.
+FULL_STEM_LENGTH = MAX_NAME_LENGTH - len(".hu.srt")
+# Length of the Windows folder below the scan root that makes a target path exactly MAX_PATH.
+FULL_FOLDER_LENGTH = 220
 # The Windows path separator.
 BACKSLASH = "\N{REVERSE SOLIDUS}"
 
@@ -51,22 +53,36 @@ def test_name_too_long_is_an_error() -> None:
     assert only_error(too_long) == "name_too_long"
 
 
-def test_name_length_leaves_room_for_the_temp_suffix() -> None:
-    """A name that fits only without the temp file's tail (`.<token>.tmp`) is too long."""
-    stem = "x" * TEMP_TIGHT_STEM_LENGTH
-    assert len(f"{stem}.hu.srt") <= MAX_NAME_LENGTH
-    assert error_codes(plan_of([f"{POSIX_ROOT}/{stem}.mkv"])) == ["name_too_long"]
+def test_name_length_counts_only_the_target() -> None:
+    """A name of exactly 255 bytes is placed (its temp file `~<token>.tmp` is shorter); 256 is too long."""
+    stem = "x" * FULL_STEM_LENGTH
+    assert len(f"{stem}.hu.srt") == MAX_NAME_LENGTH
+    assert not plan_of([f"{POSIX_ROOT}/{stem}.mkv"]).errors
+    assert error_codes(plan_of([f"{POSIX_ROOT}/{stem}x.mkv"])) == ["name_too_long"]
 
 
-def test_windows_path_keeps_room_for_the_temp_file() -> None:
-    """A Windows target fits when its temp file's path (`.<token>.tmp` added) fits MAX_PATH; folders over 247 never do."""
+def test_windows_path_of_max_path_fits() -> None:
+    """A Windows target of exactly 259 UTF-16 units is placed next to its media; 260 is too long."""
+    folder = windows_path(f"{WINDOWS_ROOT}/{'f' * FULL_FOLDER_LENGTH}")
+    stem = "s" * (WINDOWS_MAX_PATH_LENGTH - len(f"{folder}{BACKSLASH}.hu.srt"))
+    fitting = windows_path(f"{folder}/{stem}.mkv")
+    assert len(f"{folder}{BACKSLASH}{stem}.hu.srt") == WINDOWS_MAX_PATH_LENGTH
+    assert len(folder) <= WINDOWS_MAX_FOLDER_LENGTH
+    assert not plan_of([fitting], Planning(rules=windows_rules())).errors
+    too_long = windows_path(f"{folder}/{stem}s.mkv")
+    assert only_error(plan_of([too_long], Planning(rules=windows_rules()))) == "path_too_long"
+
+
+def test_windows_temp_file_fits_any_writable_folder() -> None:
+    """The temp file's path fits MAX_PATH in any folder Windows can create; a folder over 247 is too long.
+
+    `test_cleanup_removes_only_stale_temp_files` checks that the written temp names are TEMP_NAME_LENGTH long.
+    """
+    assert WINDOWS_MAX_FOLDER_LENGTH + len(BACKSLASH) + TEMP_NAME_LENGTH <= WINDOWS_MAX_PATH_LENGTH
     names = TargetNames(windows_rules())
-    name = f"{BACKSLASH}a.srt"
-    fitting = WINDOWS_MAX_PATH_LENGTH - TEMP_TAIL_LENGTH - len(name)
-    folder = windows_path(f"D:/{'f' * (fitting - len('D:/'))}")
-    assert not names.path_too_long(f"{folder}{name}")
-    assert names.path_too_long(f"{folder}f{name}")
-    assert len(folder) < WINDOWS_MAX_FOLDER_LENGTH
+    folder = windows_path(f"D:/{'f' * (WINDOWS_MAX_FOLDER_LENGTH - len('D:/'))}")
+    assert not names.path_too_long(f"{folder}{BACKSLASH}a.srt")
+    assert names.path_too_long(f"{folder}f{BACKSLASH}a.srt")
 
 
 def test_name_length_units_per_os() -> None:
