@@ -114,6 +114,11 @@ def test_relative_links_lead_somewhere(name: str) -> None:
     assert not broken, broken
 
 
+def test_readme_links_gpu_page() -> None:
+    """The README links the GPU speeds and costs page on one line, so the link check sees it."""
+    assert "docs/gpus.md" in _link_targets(REPO_ROOT / "README.md")
+
+
 def test_github_anchors() -> None:
     """Headings become GitHub's anchors: code marks and punctuation dropped, underscores kept."""
     shown = [github_anchor(text) for text in ("Several computers on one bucket", "`scan_tree`", "Exit codes (CLI)")]

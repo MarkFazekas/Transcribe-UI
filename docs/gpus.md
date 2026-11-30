@@ -1,10 +1,10 @@
 # GPU speeds and costs
 
-The app transcribes on a GPU machine it rents on Runpod's Secure Cloud. Today it uses the RTX
-A5000; a choice of several GPUs in the start dialog is being built, and it orders the GPUs by the
-figures on this page. The page shows how fast each GPU is expected to be, what our own runs
-measured, and what 100 hours of audio costs on each. It is updated as runs on more GPU types are
-measured.
+The app transcribes on a GPU machine it rents on Runpod's Secure Cloud. This page shows how fast
+each GPU type is expected to be, what our own runs measured, and what 100 hours of audio costs on
+each. It is updated as runs on more GPU types are measured.
+
+Today the app uses the RTX A5000; a choice of GPUs is not available yet.
 
 The GPUs: RTX A5000, RTX A4500, RTX 4000 Ada, RTX A4000, RTX 3090, RTX PRO 4500 (Blackwell) and
 RTX 4090.
@@ -17,11 +17,12 @@ RTX 4090.
 
 ## Expected speed (Runpod's article)
 
-Source: Runpod, [Best GPU for Whisper: What the benchmarks show in
-2026](https://www.runpod.io/articles/guides/best-gpu-for-whisper) (published 2026-09-18, updated
-2026-10-15, prices of 2026-09-15). Its settings: faster-whisper, `large-v3`, int8, one audio
-stream at a time (no batching), English audio. It gives the speed as times real time (19.4× means
-an hour of audio in about 3 minutes) and the cost per audio hour at Secure Cloud prices.
+Source: Runpod,
+[Best GPU for Whisper: What the benchmarks show in 2026](https://www.runpod.io/articles/guides/best-gpu-for-whisper)
+(published 2026-09-18, updated 2026-10-15, prices of 2026-09-15). Its settings: faster-whisper,
+`large-v3`, int8, one audio stream at a time (no batching), English audio. It gives the speed as
+times real time (19.4× means an hour of audio in about 3 minutes) and the cost per audio hour at
+Secure Cloud prices.
 
 | GPU | Times real time | Relative to the RTX A5000 | Article's cost per audio hour | Source |
 | --- | --- | --- | --- | --- |
@@ -46,11 +47,14 @@ GPUs, so their factors are rough estimates from similar GPUs the article did mea
   slice (18.5×, 0.95), but a larger chip; its memory bandwidth (896 GB/s) is close to the RTX
   4090's (1008 GB/s, 1.02): about 1.00.
 
-The app's worker runs differently: `large-v3` in fp16 with batches of 16, WhisperX's word
-alignment after the transcription, Hungarian and English audio, and the audio's decoding and
-the uploads on the same machine. So its speed in times real time differs from the article's
-(about 34× on the RTX A5000, below). The app uses only the factor relative to the RTX A5000,
-until a GPU has a measurement of its own.
+The article's costs are at its prices of 2026-09-15; for the RTX 4090 that was about $0.74 per
+hour, against $0.89 in the list of 2026-11-30 (below).
+
+The app's worker runs differently: the same `large-v3` model at a higher precision, several
+pieces of audio at a time, a second pass that times every word, Hungarian and English audio, and
+the audio's decoding and the uploads on the same machine. So its speed in times real time
+differs from the article's (about 34× on the RTX A5000, below). What carries over is the factor
+relative to the RTX A5000, until a GPU has a measurement of its own.
 
 ## Our measurements
 
@@ -64,18 +68,19 @@ Notes on the runs:
 
 - 2026-11-30, RTX A5000: the pod time includes a start-up of 4 min 17 s (image download and
   extraction); the transcription took 108.6 min, 2.9 s on average between two jobs. Careful
-  mode, in an earlier run, was about 12× real time.
+  mode, in an earlier run, was about 12× real time. Its $0.86 per 100 h is a little above the
+  $0.84 in the next section, which spreads one 7 min start-up over 100 h of audio; this run
+  spread its start-up and the gaps between jobs over 59.5 h.
 
 Not measured yet: RTX A4500, RTX 4000 Ada, RTX A4000, RTX 3090, RTX PRO 4500, RTX 4090.
 
 The busy time is the time the jobs spent transcribing, without the start-up and the gaps between
 jobs; times real time is the audio's length divided by the busy time. To add a run:
 
-- The worker's log ends with a summary line that starts with `pricing:` (in worker versions
-  after 2026-11-30) with the run's figures. Open the log with **Worker log** next to the run in
-  the run history on the **Cloud** page.
-- The run history also shows the run's id, its elapsed time and its cost (the command line's
-  [`list_runs`](cli.md#list_runs) gives the same).
+- The run history on the **Cloud** page shows the run's id, its elapsed time and its cost (the
+  command line's [`list_runs`](cli.md#list_runs) gives the same).
+- **Worker log** next to the run opens the run's worker log, with each job's times and the
+  run's totals at its end.
 - Add a row above and a line to the notes, and use the new GPU's measured factor (its times real
   time divided by the RTX A5000's 33.8×, both in normal mode) in the next section.
 
@@ -87,22 +92,18 @@ What 100 hours of audio costs on each GPU, with one start-up:
 
 The 7 min is the typical start-up, and 180 min is what 100 h of audio takes on the RTX A5000 at
 the app's typical pace (0.03 s of GPU time per second of audio). The speed factor is the measured
-one where a run exists, else the article's.
+one where a run exists, else the article's; a derived factor is a rough estimate.
 
 | GPU | Memory | Secure price per hour | Speed factor | ≈ Per 100 h of audio |
 | --- | --- | --- | --- | --- |
-| RTX A4500 | 20 GB | $0.25 | 0.93 (derived) | $0.84 |
+| RTX A4500 | 20 GB | $0.25 | 0.93 (derived, rough estimate) | $0.84 |
 | RTX A5000 | 24 GB | $0.27 | 1.00 (measured) | $0.84 |
 | RTX A4000 | 16 GB | $0.25 | 0.86 (article) | $0.90 |
-| RTX 4000 Ada | 20 GB | $0.28 | 0.80 (derived) | $1.08 |
+| RTX 4000 Ada | 20 GB | $0.28 | 0.80 (derived, rough estimate) | $1.08 |
 | RTX 3090 | 24 GB | $0.50 | 0.97 (article) | $1.60 |
-| RTX PRO 4500 | 32 GB | $0.72 | 1.00 (derived) | $2.24 |
+| RTX PRO 4500 | 32 GB | $0.72 | 1.00 (derived, rough estimate) | $2.24 |
 | RTX 4090 | 24 GB | $0.89 | 1.02 (article) | $2.72 |
 
 The prices are Runpod's Secure Cloud list of 2026-11-30; the app reads the current prices from
 Runpod before every start. The RTX A4500 ($0.836) and the RTX A5000 ($0.842) are within 1% of
 each other.
-
-With the choice of GPUs, the start dialog lists them by this figure, the cheapest first and
-always used, and asks you to confirm when a GPU you check costs more than 30% more per 100 h
-than the cheapest.

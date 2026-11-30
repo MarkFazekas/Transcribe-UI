@@ -158,9 +158,9 @@ The app is free; you pay Cloudflare and Runpod directly, at their prices.
   November 2026. Before every start the app shows the total audio length, an estimated cost
   range and the time limit, and asks you to confirm; for example, 15 h 50 min of audio was
   estimated at 0.15 to 0.52 USD. The estimate is not a promise: the real time depends on the
-  audio. The small Global Volume and the machine's disk are billed by Runpod too. What 100 hours
-  of audio costs on each GPU type, and how fast each is, is on [GPU speeds and
-  costs](docs/gpus.md).
+  audio. The small Global Volume and the machine's disk are billed by Runpod too. How fast each
+  GPU type is, and what 100 hours of audio costs on it:
+  [GPU speeds and costs](docs/gpus.md).
 - **Limits**: the machine stops itself when the work is done, and at the latest at its time
   limit (worked out from the audio, at most 24 hours), even if the app is closed. You choose how
   long to wait for a free machine (5 minutes to 24 hours, 1 hour by default); billing starts
