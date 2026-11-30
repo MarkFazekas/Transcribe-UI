@@ -30,9 +30,6 @@ type RunStage = Literal[
     "cancelled",
     "launch_failed",
 ]
-# How a release of a run stands (plans/secure-gpus.md §5a): another GPU took the run over, the run
-# waits for one of its queued pods, or it ended with nothing taking over.
-type HandoffState = Literal["moved", "waiting", "ended"]
 
 
 class QueuedPodInfo(FrozenModel):
@@ -185,17 +182,14 @@ class RunDownload(FrozenModel):
     languages: tuple[str, ...]
 
 
-class RunHandoff(FrozenModel):
-    """A claimant that gave the run back (a release, plans/secure-gpus.md §5a), as the frontends show it."""
+class FailedGpu(FrozenModel):
+    """A GPU that failed before any pod claimed the run (plans/secure-gpus.md §5a), as the frontends show it."""
 
-    # The display name of the released GPU (None: unknown, shown as "an unknown GPU").
+    # The display name of the GPU (None: unknown, shown as "an unknown GPU").
     gpu_name: str | None
-    # Why: `self_test` (its GPU self-test failed), `engine_start` (the engine could not start) or
-    # `died` (the machine stopped before it was ready); an open set, a later value shown generically.
+    # Why: `self_test` (its GPU self-test failed) or `engine_start` (the engine could not start);
+    # an open set, a later value shown generically.
     reason: str
-    state: HandoffState
-    # The GPU that took the run over (`moved` only; None there when unknown).
-    moved_to: str | None = None
 
 
 class RunProgress(FrozenModel):
@@ -251,8 +245,8 @@ class RunProgress(FrozenModel):
     downloadable_batches: tuple[RunDownload, ...] = ()
     # The display names of the GPUs the run's queued pods still wait for, in the plan's order (empty once final).
     queued_gpu_names: tuple[str, ...] = ()
-    # Each release of the run, in claim order (a multi-queue run only).
-    handoffs: tuple[RunHandoff, ...] = ()
+    # The GPUs that failed before any pod claimed the run, in order (a multi-queue run only).
+    failed_gpus: tuple[FailedGpu, ...] = ()
     # The GPU reports kept in the user log dir (once the run's objects were collected, while the files exist).
     gpu_reports: tuple[LocalPath, ...] = ()
 

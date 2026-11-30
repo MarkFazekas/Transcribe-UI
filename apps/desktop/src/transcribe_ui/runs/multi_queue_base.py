@@ -1,4 +1,4 @@
-"""What the refresh of a multi-queue run shares (`runs/handoff.py`): its inputs, the deadline, the release records."""
+"""What the refresh of a multi-queue run shares (`runs/multi_queue.py`): its inputs and the deadline."""
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -9,17 +9,20 @@ from transcribe_ui.runpod.pods import PodsApi
 from transcribe_ui.runs.cloud import LazyStore
 from transcribe_ui.runs.deadline_stop import stop_past_deadline
 from transcribe_ui.runs.ending import desktop_deadline
+from transcribe_ui.runs.failed_reports import record_listed_failed
 from transcribe_ui.runs.following import Followed, follow_pod
 from transcribe_ui.runs.payloads import RunPayload
 from transcribe_ui.runs.records import read_payload, read_run
 from transcribe_ui.runs.refreshed import Refreshed, Report
-from transcribe_ui.runs.released import record_listed
 from transcribe_ui.runs.settling import Listed
 from transcribe_ui.state.store import LocalState
 
+# What one refresh reads a multi-queue run with: the pods API, R2 and the Runpod lists read once.
+type Cloud = tuple[PodsApi, LazyStore, Listed]
+
 
 @dataclass(frozen=True)
-class HandoffRefresh:
+class MultiQueueRefresh:
     """What one refresh follows a multi-queue run with: the request, the pods API, R2 and the lists read once."""
 
     context: RequestContext
@@ -53,16 +56,16 @@ class HandoffRefresh:
         run = read_run(self.state, run_id)
         return follow_pod(self.state, self.pods, run, self.listed, self.now())
 
-    def record_releases(self, run_id: str) -> DomainError | None:
-        """List the run's release reports and record the new ones; return the R2 error that kept them from being read.
+    def record_failed(self, run_id: str) -> DomainError | None:
+        """List the run's failed GPU reports and record the new ones; return the R2 error that kept them from being read.
 
         Raises:
             CancelledError: The request was cancelled.
         """
-        return record_listed(self.store, self.state, run_id, self.now())
+        return record_listed_failed(self.store, self.state, run_id, self.now())
 
 
-def deadline_checked(refresh: HandoffRefresh, run_id: str, report: Report, *, read: bool) -> Refreshed:
+def deadline_checked(refresh: MultiQueueRefresh, run_id: str, report: Report, *, read: bool) -> Refreshed:
     """Return the run's refresh; past its deadline, stop all of it (verified) and fail it first, whatever R2 does."""
     worker, failure = report
     if refresh.now() < desktop_deadline(refresh.payload(run_id)):
@@ -71,6 +74,6 @@ def deadline_checked(refresh: HandoffRefresh, run_id: str, report: Report, *, re
     return Refreshed(run_id, worker, stop_error, stop_failure or failure, read=read)
 
 
-def undecided(refresh: HandoffRefresh, run_id: str, failure: DomainError | None = None) -> Refreshed:
+def undecided(refresh: MultiQueueRefresh, run_id: str, failure: DomainError | None = None) -> Refreshed:
     """Return the refresh of a run nothing is decided for now (no report read): only the deadline applies."""
     return deadline_checked(refresh, run_id, (None, failure), read=False)

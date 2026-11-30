@@ -15,9 +15,8 @@ from pathlib import Path
 from transcribe_ui.runs.constants import PRICING_PREFIX, PRICING_UNKNOWN, SECONDS_PER_HOUR, SUMMARY_COST_DECIMALS
 from transcribe_ui.runs.elapsed import elapsed_s
 from transcribe_ui.runs.followed_jobs import FollowedJobs, followed_jobs
-from transcribe_ui.runs.losers import loser_cost_usd, losers_of
 from transcribe_ui.runs.manifests import total_duration
-from transcribe_ui.runs.payloads import LaunchAttempt, ReleasedRecord, RunPayload
+from transcribe_ui.runs.payloads import FailedPodRecord, LaunchAttempt, RunPayload
 from transcribe_ui.runs.pricing import Pairs, log_line
 from transcribe_ui.runs.records import read_payload, update_run
 from transcribe_ui.runs.worker_logs import worker_log_path
@@ -29,15 +28,14 @@ logger = logging.getLogger(__name__)
 def log_pricing_summary(state: LocalState, run_id: str, now: datetime) -> None:
     """Log the run's pricing summary once (none for a run that never had a pod), then record that it was logged.
 
-    A multi-queue run released by its claimant follows no pod at its end (`pod_id` cleared), yet
-    had pods: its releases and losers are logged all the same.
+    A multi-queue run whose GPUs all failed may follow no pod at its end, yet had pods: its
+    failed GPUs are logged all the same.
 
     Best effort: a failure to build it is logged and the collection goes on (the summary is then
     not tried again).
     """
     payload = read_payload(state, run_id)
-    others = bool(payload.released) or bool(payload.losers)
-    had_pod = payload.pod_recorded_at is not None or others
+    had_pod = payload.pod_recorded_at is not None or bool(payload.failed_pods)
     if payload.pricing_logged or not had_pod:
         return
     try:
@@ -89,25 +87,21 @@ def pricing_line(run_id: str, payload: RunPayload, jobs: FollowedJobs, worker_lo
         ("cost_usd", _cost_usd(pod_s, payload.price_per_hour_usd)),
         *_result_figures(payload, jobs),
         ("speed_factor", _speed_factor(payload)),
-        *_handoff_figures(payload),
+        *_queue_figures(payload),
         ("worker_log", None if worker_log is None else str(worker_log)),
     ]
     return log_line(PRICING_PREFIX, pairs)
 
 
-def _handoff_figures(payload: RunPayload) -> Pairs:
-    """Return the queued pods' GPUs, the losers and their cost, and each release as `<gpu>:<reason>` in claim order.
+def _queue_figures(payload: RunPayload) -> Pairs:
+    """Return the queued pods' GPUs, and each GPU that failed before any claim as `<gpu>:<reason>`, in order.
 
     The pod's figures above (`pod_s`, `cost_usd`) are the claimant's: following it reset them.
     """
     queued = [entry.gpu_type_id or PRICING_UNKNOWN for entry in payload.queued_pods]
-    released = [_release_text(entry) for entry in payload.released]
-    return [
-        ("queued_gpus", ",".join(queued)),
-        ("losers", len(losers_of(payload))),
-        ("loser_cost_usd", loser_cost_usd(payload)),
-        ("released", " ".join(released)),
-    ]
+    failed = [_failed_text(entry) for entry in payload.failed_pods]
+    queued_gpus = ",".join(queued)
+    return [("queued_gpus", queued_gpus), ("failed_gpus", " ".join(failed))]
 
 
 def _result_figures(payload: RunPayload, jobs: FollowedJobs) -> Pairs:
@@ -171,7 +165,7 @@ def _ratio(part: float, whole: float | None) -> str | None:
     return f"{part / whole:.2f}" if whole else None
 
 
-def _release_text(entry: ReleasedRecord) -> str:
-    """Return a release as `<gpu>:<reason>`: its GPU type id, else the name its worker read, else `unknown`."""
-    gpu = entry.gpu_type_id or entry.gpu_name or PRICING_UNKNOWN
+def _failed_text(entry: FailedPodRecord) -> str:
+    """Return a failed GPU as `<gpu>:<reason>`: its GPU type id, else the name its worker read, else `unknown`."""
+    gpu = entry.gpu_type_id or entry.diagnostic.gpu_name or PRICING_UNKNOWN
     return f"{gpu}:{entry.reason}"

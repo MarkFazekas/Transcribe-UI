@@ -107,8 +107,8 @@ def queued_stop(context: RequestContext, run_id: str | None, entry: QueuedPod) -
     target = QueuedTarget.read_from(entry)
     open_id = open_run_id(state, run_id)
     payload = None if open_id is None else read_payload(state, open_id)
-    if open_id is not None and payload is not None and payload.handoff:
-        return _handoff_stop(context, (open_id, payload), target)
+    if open_id is not None and payload is not None and payload.multi_queue:
+        return _multi_queue_stop(context, (open_id, payload), target)
     if open_id is None or payload is None or payload.queued_pod_id != queued_id:
         return target, QueuedHooks(on_deployed=follow, on_seen=partial(mark_run_pod_seen, context, run_id))
     tracked = replace(
@@ -121,7 +121,7 @@ def queued_stop(context: RequestContext, run_id: str | None, entry: QueuedPod) -
     return tracked, run_hooks(state, open_id, context.ports.clock, follow)
 
 
-def _handoff_stop(
+def _multi_queue_stop(
     context: RequestContext,
     run: tuple[str, RunPayload],
     target: QueuedTarget,

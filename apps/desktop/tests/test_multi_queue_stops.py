@@ -2,40 +2,42 @@
 
 Stopping the run stops all of it: the claimant, every queued pod and every other pod under its
 name, verified. Stopping one entry keeps the run open while another queued pod waits or a pod of
-it may live; stopping the claimant before it is settled lets the desktop release the run. The
-run's leases and heartbeats keep protecting its batches after a release.
+it may live; stopping the claimant ends the run at the next refresh, with what is left stopped.
+The run's leases keep protecting its batches while it waits after a failed GPU.
 """
 
 import pytest
 
 from support.batches import FIRST_BATCH_ID
-from support.handoff import STARTING, HandoffRun, queued_status
 from support.launch import reconcile, send, set_up_cloud
+from support.multi_queue import MultiQueueRun, queued_status
 from support.runs import RunsWorld, seed_ready
 from transcribe_ui.runpod.constants import QUEUED_POD_CANCELLED, QUEUED_POD_QUEUED
 from transcribe_ui.runs.errors import RunActiveError
 from transcribe_ui.runs.heartbeats import heartbeat_sources
 from transcribe_ui.runs.leases import refuse_if_leased
 
+# The other queued pods cancelled.
+BOTH_CANCELLED = (QUEUED_POD_CANCELLED, QUEUED_POD_CANCELLED)
 # The first queued pod cancelled, the others still waiting.
 FIRST_CANCELLED = (QUEUED_POD_CANCELLED, QUEUED_POD_QUEUED, QUEUED_POD_QUEUED)
 
 
 @pytest.fixture
-def run(runs_world: RunsWorld) -> HandoffRun:
+def run(runs_world: RunsWorld) -> MultiQueueRun:
     """A multi-queue run on the three cheapest GPUs (the cloud set up, the seeded batch's manifest published)."""
     set_up_cloud(runs_world)
     seed_ready(runs_world)
-    return HandoffRun.launched(runs_world)
+    return MultiQueueRun.launched(runs_world)
 
 
 @pytest.fixture
-def claimed(run: HandoffRun) -> HandoffRun:
+def claimed(run: MultiQueueRun) -> MultiQueueRun:
     """The run with its first queued pod deployed, claimed and followed."""
     return run.with_claim()
 
 
-def test_cancel_worker_stops_all_of_the_run(claimed: HandoffRun) -> None:
+def test_cancel_worker_stops_all_of_the_run(claimed: MultiQueueRun) -> None:
     """`cancel_worker` terminates the claimant and a loser and cancels every waiting queued pod; then the run is final."""
     run = claimed
     run.deploy(1)
@@ -46,7 +48,7 @@ def test_cancel_worker_stops_all_of_the_run(claimed: HandoffRun) -> None:
     assert run.status() == "cancelled"
 
 
-def test_deadline_stops_all_of_the_run(run: HandoffRun) -> None:
+def test_deadline_stops_all_of_the_run(run: MultiQueueRun) -> None:
     """Past the name deadline (no claimant recorded), every queued pod and pod of the run is stopped; it fails."""
     run.deploy(0)
     run.later()
@@ -55,7 +57,7 @@ def test_deadline_stops_all_of_the_run(run: HandoffRun) -> None:
     assert QUEUED_POD_QUEUED not in run.others()
 
 
-def test_cancelling_one_queued_pod_keeps_the_run(run: HandoffRun) -> None:
+def test_cancelling_one_queued_pod_keeps_the_run(run: MultiQueueRun) -> None:
     """`cancel_queued_pod` on one of the run's queued pods: the run stays open while the others wait."""
     response = send(run.world, "cancel_queued_pod", queued_pod_id=run.queued[0], confirm=True)
     assert response.status == "ok", response
@@ -65,18 +67,16 @@ def test_cancelling_one_queued_pod_keeps_the_run(run: HandoffRun) -> None:
     assert run.status() == "queued"
 
 
-def test_terminating_a_starting_claimant(claimed: HandoffRun) -> None:
-    """`terminate_pod` on the claimant before it is ready: the run stays open, and the next refresh releases it."""
+def test_terminating_the_claimant_ends_the_run(claimed: MultiQueueRun) -> None:
+    """`terminate_pod` on the claimant: the run stays open while queued pods wait; the next refresh ends it and stops them."""
     run = claimed
-    run.report(STARTING)
     response = send(run.world, "terminate_pod", pod_id=run.first, confirm=True)
-    assert response.status == "ok", response
-    assert run.status() == "running"
+    assert (response.status, run.status()) == ("ok", "running")
     run.later()
-    assert (run.released_report().reason, run.status()) == ("died", "queued")
+    assert (run.status(), run.payload().end_reason, run.others()) == ("failed", "pod_gone", BOTH_CANCELLED)
 
 
-def test_losers_are_entries_of_the_open_run(claimed: HandoffRun) -> None:
+def test_losers_are_entries_of_the_open_run(claimed: MultiQueueRun) -> None:
     """`reconcile_cloud` lists a loser pod and the waiting queued pods as `current` entries of the open run."""
     run = claimed
     run.deploy(1)
@@ -87,11 +87,12 @@ def test_losers_are_entries_of_the_open_run(claimed: HandoffRun) -> None:
     assert sorted(entry["kind"] for entry in entries) == ["pod", "pod", "queued_pod"]
 
 
-def test_released_run_keeps_its_batches_protected(claimed: HandoffRun) -> None:
-    """After a release (no `status.json`) the lease still refuses the batches and no stale final heartbeat counts."""
-    run = claimed
-    run.release()
-    run.end()
+def test_waiting_run_keeps_its_batches_protected(run: MultiQueueRun) -> None:
+    """After a failed GPU (no `status.json`) the waiting run's lease still refuses the batches; no heartbeat counts."""
+    first = run.deploy(0)
+    run.later()
+    run.fail(first)
+    run.end(first)
     run.later()
     store = run.world.store
     with pytest.raises(RunActiveError):

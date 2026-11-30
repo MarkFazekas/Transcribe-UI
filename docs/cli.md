@@ -1617,12 +1617,10 @@ read).
   `elapsed_until`: the run's end, else this refresh. `gpu_name` is the GPU the machine got (its
   display name, such as `RTX A4500`, or its Runpod id when it is not one of the seven; `null`
   until Runpod reported it). `queued_gpu_names` names the GPUs the run still waits for (empty
-  once it is final). `handoffs` has one entry per machine that gave the run back before it was
-  ready (in the order they took it): its `gpu_name` (`null` when unknown), the `reason`
+  once it is final). `failed_gpus` has one entry per machine whose GPU failed before any
+  machine took the run (in order): its `gpu_name` (`null` when unknown) and the `reason`
   (`self_test`: its GPU self-test failed; `engine_start`: the transcription engine could not
-  start; `died`: the machine stopped before it was ready; other values may come later) and the
-  `state`: `moved` (another GPU took the run over, named in `moved_to`), `waiting` (the run
-  waits for another GPU) or `ended` (the run ended and no other GPU took over). `gpu_reports`
+  start; other values may come later); the run's other queued machines keep waiting. `gpu_reports`
   lists the GPU report files kept in the log folder (once the run's cloud objects were
   collected, while each file exists): what the worker knew when its engine could not start on
   the GPU, to send as feedback. The response is a
@@ -1666,8 +1664,8 @@ read).
         {"batch_id": "batch_20261128_101500", "name": "20261128_media", "created_at": "2026-11-28T10:15:00Z", "files": 6, "languages": ["en"]}
       ],
       "queued_gpu_names": [],
-      "handoffs": [
-        {"gpu_name": "RTX PRO 4500", "reason": "self_test", "state": "moved", "moved_to": "RTX A4500"}
+      "failed_gpus": [
+        {"gpu_name": "RTX PRO 4500", "reason": "self_test"}
       ],
       "gpu_reports": ["/home/user/.local/state/Transcribe-UI/log/gpu-report-01M8EE0VG0SF0HC9WMQZPAKEPH-pod5838.txt"],
       "…": "…"

@@ -7,15 +7,14 @@ one create per checked GPU, all with the run's pod name, in the plan's order (ch
 1. round 1: each checked GPU without `queue` (an immediate try); skipped with only the cheapest checked;
 2. round 2, when round 1 placed nothing: one create with `queue` (the launch's `expiresAt`) per
    checked GPU whose immediate step was not refused access (403), else the cheapest alone; each
-   deploys at once when it can. With more than one (a multi-queue run) every body carries
-   `TRANSCRIBE_HANDOFF=true`, and `handoff` is recorded with the first one's `sending_at`, before
-   it is sent. Each attempt's body is built when it is sent: one sent with less than
+   deploys at once when it can. With more than one (a multi-queue run) `multi_queue` is
+   recorded with the first one's `sending_at`, before it is sent. Each attempt's body is built when it is sent: one sent with less than
    `QUEUE_MIN_LEFT_S` of the wait left (after 429 retries) goes without `queue`.
 
 Each step's answer:
 
-- a pod (`201`) ends the sequence (`pod`); queued pods round 2 made before it stay recorded (the
-  refresh stops them once the claimant is settled);
+- a pod (`201`) ends the sequence (`pod`); queued pods round 2 made before it stay recorded (its
+  claimant cancels them, the run stops what is left when it ends);
 - a queued pod (`202`) is recorded on the run (its id and GPU in `queued_pods`, the first also as
   `queued_pod_id`; the run is `queued` from then on), and round 2 goes on;
 - an immediate step's `400` or `403` goes on to the next step; its `429` (still there after the
@@ -251,20 +250,19 @@ class StepBody:
         queued = self.walk.queues(self.step, self.run.payload.queue_expires_at, now)
         self.planned.carries_queue(queued=queued)
         option = self.planned.planned.gpu_type_id
-        handoff = self.step.handoff
-        return create_body(self.run, self.launching.setup, option, queued=queued, handoff=handoff)
+        return create_body(self.run, self.launching.setup, option, queued=queued)
 
     def record_sending(self) -> None:
         """Record that an attempt of the pod request is about to be sent (the settle time counts from the latest).
 
-        A multi-queue run's round-2 attempt records `handoff` in the same write, so the run says so
-        before any body carrying `TRANSCRIBE_HANDOFF` can have been sent.
+        A multi-queue run's round-2 attempt records `multi_queue` in the same write, so the run
+        says so before any of its queued pods can exist.
         """
         launching = self.launching
         now = launching.clock.now()
         changes: dict[str, object] = {"sending_at": now}
-        if self.step.handoff:
-            changes["handoff"] = True
+        if self.step.multi_queue:
+            changes["multi_queue"] = True
         update_run(launching.state, self.planned.run_id, now, changes=changes)
         self.planned.sent = True
 

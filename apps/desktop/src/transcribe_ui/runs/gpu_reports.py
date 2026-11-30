@@ -1,8 +1,8 @@
-"""The GPU reports of a run (plans/secure-gpus.md §5a "The released GPUs and the GPU report", Q49).
+"""The GPU reports of a run (plans/secure-gpus.md §5a, Q49).
 
-A worker whose engine could not start on its GPU (a model load or GPU self-test failure) puts a
-diagnostic into its `failed` status: in a release's status (a multi-queue run), or in its final
-status (a single pod). The collection (`runs/collect.py`) renders each diagnostic of the run's
+A pod whose engine could not start on its GPU (a model load or GPU self-test failure) writes a
+diagnostic: before any claim into its own `failed-<pod_id>.json` (recorded in the payload's
+`failed_pods`, `runs/failed_reports.py`), or into a `failed` status of the run. The collection (`runs/collect.py`) renders each diagnostic of the run's
 payload, once per pod id, into `<log dir>/gpu-report-<run_id>-<pod_id>.txt` when that file is
 missing, so the user can send it as feedback:
 
@@ -65,16 +65,14 @@ def _kept(char: str) -> str:
 
 
 def gpu_reports(payload: RunPayload) -> tuple[GpuReport, ...]:
-    """Return the run's diagnostics to keep, once per pod id: the releases' in claim order, then the final status's.
-
-    After a release `final_status` is the last release's status, so its pod appears once.
-    """
+    """Return the run's diagnostics to keep, once per pod id: the failed pods' in order, then the final status's."""
     found: dict[str, GpuReport] = {}
-    for entry in payload.released:
-        gpu = gpu_display_name(entry.gpu_type_id, entry.gpu_name)
-        report = _report(entry.status, gpu, entry.reason)
-        if report is not None:
-            found.setdefault(report.pod_id, report)
+    for entry in payload.failed_pods:
+        diagnostic = entry.diagnostic
+        gpu = gpu_display_name(entry.gpu_type_id, diagnostic.gpu_name)
+        shown = clean(gpu or UNKNOWN_GPU_TEXT)
+        failed = GpuReport(entry.pod_id, shown, entry.reason, diagnostic)
+        found.setdefault(entry.pod_id, failed)
     final = payload.final_status
     if final is not None and final.diagnostic is not None:
         gpu_type = payload.gpu_type_id or payload.pod_gpu_type_id(final.pod_id)

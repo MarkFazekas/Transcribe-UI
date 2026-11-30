@@ -1,4 +1,4 @@
-"""What one refresh did with one run (`runs/refreshing.py`, `runs/handoff.py`), and its worker report read."""
+"""What one refresh did with one run (`runs/refreshing.py`, `runs/multi_queue.py`), and its worker report read."""
 
 from dataclasses import dataclass
 

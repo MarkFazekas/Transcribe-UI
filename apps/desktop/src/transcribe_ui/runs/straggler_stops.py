@@ -49,8 +49,8 @@ def stop_app_pod(context: RequestContext, pods: PodsApi, run_id: str | None, pod
     """
     worker = _report_of_open_run(context, run_id)
     pod_id = pod.pod_id
-    if not _of_handoff_run(context, run_id):
-        # A multi-queue run follows its claimant only (`runs/handoff.py`): nothing is re-pointed.
+    if not _of_multi_queue_run(context, run_id):
+        # A multi-queue run follows its claimant only (`runs/multi_queue.py`): nothing is re-pointed.
         adopt_deployed(context, pods, run_id, pod_id)
     stopped_now = pod.status != POD_TERMINATED
     if stopped_now:
@@ -88,10 +88,10 @@ def stop_app_queued_pod(
     return stopped, end_stopped_run(context, run_id, stop, worker, stopped_now=stopped_now)
 
 
-def _of_handoff_run(context: RequestContext, run_id: str | None) -> bool:
+def _of_multi_queue_run(context: RequestContext, run_id: str | None) -> bool:
     """Return whether the id names an open local multi-queue run."""
     open_id = open_run_id(context.ports.state, run_id)
-    return open_id is not None and read_payload(context.ports.state, open_id).handoff
+    return open_id is not None and read_payload(context.ports.state, open_id).multi_queue
 
 
 def _report_of_open_run(context: RequestContext, run_id: str | None) -> WorkerReport | None:
@@ -119,8 +119,8 @@ def _follow_other_named(context: RequestContext, pods: PodsApi, run_id: str | No
     run = read_run(state, open_id)
     listed = Listed(runpod_call(pods.list_pods), runpod_call(pods.list_queued_pods))
     payload = read_payload(state, open_id)
-    if payload.handoff:
-        return handoff_left(payload, listed, run.pod_name, stopped)
+    if payload.multi_queue:
+        return multi_queue_left(payload, listed, run.pod_name, stopped)
     return _follow_another(context, run, listed, stopped)
 
 
@@ -147,7 +147,7 @@ def _follow_another(context: RequestContext, run: RunInfo, listed: Listed, stopp
     return queue_waiting(listed, run.queued_pod_id)
 
 
-def handoff_left(payload: RunPayload, listed: Listed, name: str, stopped: frozenset[str]) -> bool:
+def multi_queue_left(payload: RunPayload, listed: Listed, name: str, stopped: frozenset[str]) -> bool:
     """Return whether something of a multi-queue run may still bill or deploy besides what was stopped.
 
     Another live pod under its name, a recorded queued pod not read ended (listed `QUEUED`, or

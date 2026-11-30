@@ -2,9 +2,9 @@
 
 A `201` in round 2 ends the sequence with the queued pods made before kept; a full queue (`409`)
 or a lasting `429` stops round 2 and the run is queued on what was made, or, with nothing made,
-mapped as before; the budget ends round 2 the same way. Every round-2 body of a multi-queue run
-carries `TRANSCRIBE_HANDOFF=true`, and the run says `handoff` before the first one is sent, also
-when the pod it makes ends up alone.
+mapped as before; the budget ends round 2 the same way. The run says `multi_queue` before the
+first round-2 create is sent, also when the pod it makes ends up alone; no body carries a flag
+for it (the first pod whose GPU passes its self-test claims the run).
 """
 
 from dataclasses import dataclass
@@ -13,7 +13,6 @@ from datetime import timedelta
 import httpx
 import pytest
 
-from support.handoff import THREE, release
 from support.launch import (
     A4000,
     A4500,
@@ -38,10 +37,10 @@ from support.launch_steps import (
     is_pod_request,
     launched,
 )
-from support.monitor import end_pod, refresh
+from support.monitor import end_pod, refresh, refreshed_run
+from support.multi_queue import THREE, failed_report, write_failed
 from support.runpod_api import Failure
 from support.runs import RunsWorld, seed_ready
-from transcribe_contracts.claims import RunClaim
 from transcribe_ui.api.classes import Response
 from transcribe_ui.api.constants import ERROR_CANCELLED
 from transcribe_ui.runpod.constants import HTTP_CONFLICT, QUEUED_POD_CANCELLED, QUEUED_POD_QUEUED
@@ -50,7 +49,7 @@ from transcribe_ui.runs.constants import ERROR_LAUNCH_REFUSED, LAUNCH_SEQUENCE_B
 from transcribe_ui.runs.payloads import RunPayload
 from transcribe_ui.runs.responses import LaunchWorkerResponse
 
-# The handoff flag of a multi-queue run's round-2 bodies.
+# The env flag an earlier design sent to a multi-queue run's pods (never sent now).
 HANDOFF = "TRANSCRIBE_HANDOFF"
 # Round 1 of a launch on the three cheapest: each one immediately.
 ROUND_ONE = ((A4500, False), (A5000, False), (A4000, False))
@@ -155,7 +154,7 @@ def test_budget_ends_round_two_after_one_queued(ready: RunsWorld) -> None:
     ran = launched(ready, THREE)
     payload = _only_payload(ready)
     assert (ran.status, ran.steps, len(payload.queued_pods)) == (QUEUED_RUN, [*ROUND_ONE, ROUND_TWO[0]], 1)
-    assert (payload.handoff, _flags(ready)) == (True, [False, False, False, True])
+    assert (payload.multi_queue, _flags(ready)) == (True, [False, False, False, False])
 
 
 def test_ambiguous_create_adopts_every_queued(ready: RunsWorld) -> None:
@@ -176,7 +175,12 @@ def test_cancel_after_a_queued_pod_keeps_it(ready: RunsWorld) -> None:
     response = ready.leg.backend.execute_json(confirmed_launch(ready, THREE), cancel=cancel)
     assert isinstance(response, LaunchWorkerResponse), response
     status, payload = _only_run(ready)
-    assert (response.outcome, status, len(payload.queued_pods), payload.handoff) == (QUEUED_RUN, QUEUED_RUN, 1, True)
+    assert (response.outcome, status, len(payload.queued_pods), payload.multi_queue) == (
+        QUEUED_RUN,
+        QUEUED_RUN,
+        1,
+        True,
+    )
     assert posts(ready) == ROUND_ONE_POSTS + 1
 
 
@@ -220,7 +224,7 @@ def test_crash_after_a_queued_answer_is_adopted(ready: RunsWorld, monkeypatch: p
     ready.cloud.clock.advance(timedelta(minutes=1))
     refresh(ready)
     status, payload = run_row(ready, run_id)
-    assert (status, payload.handoff, len(payload.queued_pods)) == (QUEUED_RUN, True, 1)
+    assert (status, payload.multi_queue, len(payload.queued_pods)) == (QUEUED_RUN, True, 1)
 
 
 def test_cancel_stops_a_lost_answers_queued_pod(ready: RunsWorld) -> None:
@@ -235,36 +239,30 @@ def test_cancel_stops_a_lost_answers_queued_pod(ready: RunsWorld) -> None:
     assert (_queued_statuses(ready), run_row(ready, run_id)[0]) == (BOTH_CANCELLED, "cancelled")
 
 
-def test_lone_flagged_pod_released_ends_failed(ready: RunsWorld) -> None:
-    """A `201` on round 2's first create: flagged and alone; its worker's release ends the run with its own error."""
+def test_lone_round_two_pod_fails_the_run(ready: RunsWorld) -> None:
+    """A `201` on round 2's first create: a multi-queue run alone; its GPU failing ends the run `worker_failed`."""
     ready.cloud.settings.on_request = FreeFrom(ready, ROUND_ONE_POSTS + 1)
     ran = launched(ready, THREE)
     run_id = run_ids(ready)[0]
     payload = run_row(ready, run_id)[1]
-    assert (ran.steps, payload.handoff, _flags(ready)[-1], payload.queued_pods) == (
-        [*ROUND_ONE, ROUND_TWO[0]],
-        True,
-        True,
-        (),
-    )
+    assert (ran.steps, payload.multi_queue, payload.queued_pods) == ([*ROUND_ONE, ROUND_TWO[0]], True, ())
     pod_id = payload.pod_id
     assert pod_id is not None
-    released = release(ready, RunClaim(run_id=run_id, pod_id=pod_id, gpu="NVIDIA RTX A4500", claimed_at=ready.now()))
+    write_failed(ready, failed_report(run_id, pod_id, ready.now()))
     end_pod(ready, pod_id)
     ready.cloud.clock.advance(timedelta(minutes=1))
-    refresh(ready)
+    shown = refreshed_run(ready, run_id)
     status, ended = run_row(ready, run_id)
     assert (status, ended.end_reason) == ("failed", "worker_failed")
-    assert ended.final_status is not None
-    assert ended.final_status.error == released.status.error
+    assert [(each.gpu_name, each.reason) for each in shown.failed_gpus] == [("RTX A4500", "self_test")]
 
 
-def test_round_one_pod_is_not_flagged(ready: RunsWorld) -> None:
-    """A pod made in round 1 is a single pod: no handoff flag, no `handoff` on the run."""
+def test_round_one_pod_is_a_single_pod(ready: RunsWorld) -> None:
+    """A pod made in round 1 is a single pod: no flag in its body, no `multi_queue` on the run."""
     ready.cloud.settings.capacity = True
     response = launch_on(ready, THREE)
     assert response.status == "ok"
-    assert (_flags(ready), _only_payload(ready).handoff) == ([False], False)
+    assert (_flags(ready), _only_payload(ready).multi_queue) == ([False], False)
     assert posted_steps(ready) == list(ROUND_ONE[:1])
 
 

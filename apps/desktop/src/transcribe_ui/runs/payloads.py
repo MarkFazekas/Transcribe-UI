@@ -11,6 +11,7 @@ from pydantic import (
 )
 
 from transcribe_contracts.classes import RunStatus as WorkerStatus
+from transcribe_contracts.diagnostic import GpuDiagnostic
 from transcribe_ui.api.base import FrozenModel
 from transcribe_ui.runpod.classes import GpuCandidate
 from transcribe_ui.runpod.constants import HTTP_CLIENT_ERROR, HTTP_SERVER_ERROR
@@ -125,35 +126,19 @@ class QueuedPodRecord(StoredRecord):
     first_empty_lookup_at: AwareDatetime | None = None
 
 
-class ReleasedRecord(StoredRecord):
-    """A claimant that gave the run back (`runs/<run_id>/released-<pod_id>.json`), as the run keeps it.
+class FailedPodRecord(StoredRecord):
+    """A pod whose engine could not start on its GPU, or whose GPU self-test failed, before it claimed the run.
 
-    Plain stored fields, unknown keys ignored. `status` is the release's `failed` status (its error
-    and GPU diagnostic included).
+    From its `runs/<run_id>/failed-<pod_id>.json` (`runs/failed_reports.py`). Plain stored fields,
+    unknown keys ignored.
     """
 
     pod_id: str
     # The GPU type its create asked for (from `queued_pods` or `launch_attempts`; None when unknown).
     gpu_type_id: str | None = None
-    # The GPU name the worker read (NVML; None when it could not).
-    gpu_name: str | None = None
+    # `self_test` or `engine_start` (an open set: a later value is shown generically).
     reason: str
-    claimed_at: AwareDatetime
-    status: WorkerStatus
-
-
-class LoserRecord(StoredRecord):
-    """A pod of the run other than its claimant, as the desktop saw it (for the pricing log, §8).
-
-    Plain stored fields, unknown keys ignored.
-    """
-
-    pod_id: str
-    gpu_type_id: str | None = None
-    price_per_hour_usd: NonNegativeFloat | None = None
-    created_at: AwareDatetime | None = None
-    # When the desktop first saw it ended (an upper bound of its end: up to one refresh late).
-    ended_at: AwareDatetime | None = None
+    diagnostic: GpuDiagnostic
 
 
 class RunPayload(FrozenModel):
@@ -234,19 +219,17 @@ class RunPayload(FrozenModel):
     # The launch's pod requests, in order, with the price and speed the plan used for each.
     launch_attempts: tuple[LaunchAttempt, ...] = ()
     # A multi-queue run (plans/secure-gpus.md §5a): its launch planned more than one queued create, so
-    # every pod of it may hand the run over (`TRANSCRIBE_HANDOFF`); written before the first of them is sent.
-    handoff: bool = False
+    # the first pod to pass its GPU self-test claims it; written before the first of them is sent.
+    multi_queue: bool = False
     # The run's queued pods in the plan's order (`queued_pod_id` is the first one's).
     queued_pods: tuple[QueuedPodRecord, ...] = ()
     # The claimant (`runs/<run_id>/claim.json`) the run follows: its pod, its GPU name (NVML; None when
-    # unknown) and when it claimed; cleared by a release. Only for a multi-queue run.
+    # unknown) and when it claimed. Only for a multi-queue run.
     claimed_pod_id: str | None = None
     claimed_gpu: str | None = None
     claimed_at: AwareDatetime | None = None
-    # Every claimant that released the run, in claim order (merged by pod id, never replaced).
-    released: tuple[ReleasedRecord, ...] = ()
-    # The run's pods other than its claimant the desktop saw (the pricing log's losers).
-    losers: tuple[LoserRecord, ...] = ()
+    # Every pod whose GPU failed before it claimed (merged by pod id, never replaced), by the time of its diagnostic.
+    failed_pods: tuple[FailedPodRecord, ...] = ()
     # The GPU reports kept in the log dir (`gpu-report-<run_id>-<pod_id>.txt`), once per pod.
     gpu_reports: tuple[str, ...] = ()
     # When `refresh_status` (or the deadline stop) saw the run end, and why.

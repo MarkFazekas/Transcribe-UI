@@ -56,8 +56,8 @@ def stop_run(state: LocalState, pods: PodsApi, run_id: str, clock: Clock) -> str
         StopUnverifiedError: The stop was sent but does not show yet.
         DomainError: A Runpod call failed.
     """
-    if read_payload(state, run_id).handoff:
-        return _stop_handoff_run(state, pods, run_id, clock)
+    if read_payload(state, run_id).multi_queue:
+        return _stop_multi_queue_run(state, pods, run_id, clock)
     name = read_run(state, run_id).pod_name
     stopped, own_error = _attempt(partial(_stop_recorded, state, pods, run_id, clock))
     skip = set(stopped or ())
@@ -227,7 +227,7 @@ def _stop_queued_pod(pods: PodsApi, entry: QueuedPod, skip: frozenset[str], cloc
     return (pod_id,)
 
 
-def _stop_handoff_run(state: LocalState, pods: PodsApi, run_id: str, clock: Clock) -> str | None:
+def _stop_multi_queue_run(state: LocalState, pods: PodsApi, run_id: str, clock: Clock) -> str | None:
     """Stop a multi-queue run: the pod it follows, then every queued pod and every other pod of it, verified.
 
     Nothing is re-pointed (the run follows its claimant only); every stop is tried and the first

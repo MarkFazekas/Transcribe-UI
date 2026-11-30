@@ -28,9 +28,10 @@ import tempfile
 from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
-from transcribe_contracts.claim_layout import released_log_key
+from transcribe_contracts.constants import LOG_SUFFIX, RUNS_PREFIX
 from transcribe_contracts.layout import run_log_key
 from transcribe_ui.runs.constants import (
+    FAILED_OBJECT_PREFIX,
     FIRST_EXTRA_LOG_NUMBER,
     WORKER_LOG_CREATE_FLAGS,
     WORKER_LOG_EXTRA_NAME,
@@ -39,7 +40,7 @@ from transcribe_ui.runs.constants import (
     WORKER_LOG_TEMP_PREFIX,
     WORKER_LOG_TEMP_SUFFIX,
 )
-from transcribe_ui.runs.payloads import ReleasedRecord
+from transcribe_ui.runs.payloads import FailedPodRecord
 from transcribe_ui.state.files import sync_folder
 from transcribe_ui.storage.r2 import ObjectStore
 
@@ -51,18 +52,18 @@ def worker_log_path(log_dir: Path, run_id: str) -> Path:
     return log_dir / WORKER_LOG_NAME.format(run_id=run_id)
 
 
-def keep_run_logs(log_dir: Path, store: ObjectStore, run_id: str, released: Sequence[ReleasedRecord]) -> None:
-    """Keep the run's `worker.log`, then each released log in claim order (`keep_log`'s numbering).
+def keep_run_logs(log_dir: Path, store: ObjectStore, run_id: str, failed: Sequence[FailedPodRecord]) -> None:
+    """Keep the run's `worker.log`, then each failed pod's log in order (`keep_log`'s numbering).
 
-    Without a `worker.log` (nothing took over after the last release) the last release's log is
-    kept first, under the plain name the Worker log button opens, then the others in claim order.
+    Without a `worker.log` (no pod claimed the run) the last failed pod's log is kept first,
+    under the plain name the Worker log button opens, then the others in order.
 
     Raises:
         StorageError: R2 failed.
         OSError: A log could not be written.
     """
     log = store.read(run_log_key(run_id))
-    keys = [released_log_key(run_id, entry.pod_id) for entry in released]
+    keys = [failed_log_key(run_id, entry.pod_id) for entry in failed]
     found = [store.read(key) for key in keys]
     bodies = [body for body in found if body is not None]
     rotated = bodies[-1:] + bodies[:-1]
@@ -70,6 +71,11 @@ def keep_run_logs(log_dir: Path, store: ObjectStore, run_id: str, released: Sequ
     ordered = [*run_log, *bodies] if run_log else rotated
     for body in ordered:
         keep_log(log_dir, run_id, body)
+
+
+def failed_log_key(run_id: str, pod_id: str) -> str:
+    """Return the key of a failed pod's log (`runs/<run_id>/failed-<pod_id>.log`)."""
+    return f"{RUNS_PREFIX}{run_id}/{FAILED_OBJECT_PREFIX}{pod_id}{LOG_SUFFIX}"
 
 
 def keep_log(log_dir: Path, run_id: str, body: bytes) -> None:

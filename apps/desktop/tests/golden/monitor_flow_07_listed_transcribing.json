@@ -64,7 +64,7 @@
         "queued_gpu_names": [
           "RTX A4500"
         ],
-        "handoffs": [],
+        "failed_gpus": [],
         "gpu_reports": []
       }
     ]

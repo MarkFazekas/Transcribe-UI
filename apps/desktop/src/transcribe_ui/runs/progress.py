@@ -34,8 +34,8 @@ from transcribe_ui.runs.constants import (
 )
 from transcribe_ui.runs.elapsed import cost_usd, elapsed_s
 from transcribe_ui.runs.ending import desktop_deadline
-from transcribe_ui.runs.handoff_progress import handoffs, kept_files, queued_gpu_names
 from transcribe_ui.runs.payloads import RunPayload, StoredWorkerReport
+from transcribe_ui.runs.queued_progress import failed_gpus, kept_files, queued_gpu_names
 from transcribe_ui.runs.records import load_run, payload_of, run_info
 from transcribe_ui.runs.responses import RunDownload, RunInfo, RunProgress, RunStage, WorkerProgress
 from transcribe_ui.state.models import RunRow
@@ -169,7 +169,7 @@ def _progress(
         estimated_finish_at=payload.estimated_finish_at,
         downloadable_batches=downloads,
         queued_gpu_names=() if final else queued_gpu_names(payload),
-        handoffs=handoffs(payload, final=final),
+        failed_gpus=failed_gpus(payload),
         gpu_reports=reports,
     )
 

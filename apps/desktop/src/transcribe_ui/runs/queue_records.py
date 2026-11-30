@@ -140,24 +140,15 @@ def with_entry(records: Records, updated: QueuedPodRecord) -> Records:
     return tuple(updated if entry.queued_pod_id == replaced else entry for entry in records)
 
 
-def is_run_pod(pods: PodsApi, payload: RunPayload, listed: Iterable[Pod], name: str, pod_id: str) -> bool:
+def is_run_pod(payload: RunPayload, listed: Iterable[Pod], name: str, pod_id: str) -> bool:
     """Return whether a claim's pod is one of the run's (only such a claimant is followed).
 
-    Followed as its claimant before, a recorded queued pod's, listed under the run's name, or read
-    by id with the run's name.
-
-    Raises:
-        DomainError: The read by id failed.
+    Followed as its claimant before, a recorded queued pod's, or listed under the run's exact name.
     """
-    queued = {entry.pod_id for entry in payload.queued_pods}
-    queued.add(payload.claimed_pod_id)
-    if pod_id in queued:
-        return True
-    named = {pod.pod_id for pod in listed if pod.name == name}
-    if pod_id in named:
-        return True
-    found = runpod_call(lambda: pods.get_pod(pod_id))
-    return found is not None and found.name == name
+    known = {entry.pod_id for entry in payload.queued_pods}
+    known.add(payload.claimed_pod_id)
+    known.update(pod.pod_id for pod in listed if pod.name == name)
+    return pod_id in known
 
 
 class QueuedMade(NamedTuple):

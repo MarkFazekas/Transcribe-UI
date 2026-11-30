@@ -21,7 +21,7 @@ from transcribe_ui.runs.deadline_stop import stop_past_deadline
 from transcribe_ui.runs.ending import desktop_deadline, end_run
 from transcribe_ui.runs.errors import runpod_call
 from transcribe_ui.runs.following import Followed, follow_run
-from transcribe_ui.runs.handoff import refresh_handoff
+from transcribe_ui.runs.multi_queue import refresh_multi_queue
 from transcribe_ui.runs.records import open_runs, read_payload, update_run
 from transcribe_ui.runs.refreshed import Refreshed, read_report
 from transcribe_ui.runs.settling import (
@@ -94,8 +94,8 @@ def refresh_open_runs(context: RequestContext, pods: PodsApi, store: LazyStore, 
 def _refresh_run(context: RequestContext, pods: PodsApi, store: LazyStore, run_id: str, listed: Listed) -> Refreshed:
     state = context.ports.state
     clock = context.ports.clock
-    if read_payload(state, run_id).handoff:
-        return refresh_handoff(context, (pods, store, listed), run_id)
+    if read_payload(state, run_id).multi_queue:
+        return refresh_multi_queue(context, (pods, store, listed), run_id)
     followed = follow_run(state, pods, run_id, listed, clock.now())
     status = followed.run.status
     if status in FINAL_RUN_STATUSES or status == "launching":

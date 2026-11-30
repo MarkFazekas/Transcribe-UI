@@ -66,7 +66,7 @@
           }
         ],
         "queued_gpu_names": [],
-        "handoffs": [],
+        "failed_gpus": [],
         "gpu_reports": []
       }
     ],

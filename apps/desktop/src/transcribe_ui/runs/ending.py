@@ -35,7 +35,7 @@ def desktop_deadline(payload: RunPayload) -> datetime:
     """
     first = payload.first_running_at
     claimant = payload.claimed_pod_id
-    unclaimed = payload.handoff and (claimant is None or claimant != payload.pod_id)
+    unclaimed = payload.multi_queue and (claimant is None or claimant != payload.pod_id)
     if first is None or unclaimed:
         return payload.name_deadline
     limit = first + timedelta(seconds=payload.max_runtime_s + DESKTOP_DEADLINE_MARGIN_S)

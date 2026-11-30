@@ -89,11 +89,11 @@ def test_no_capacity_anywhere_queues_every_checked(ready: RunsWorld) -> None:
     assert [status for _gpu, status, _queued in ran.kept] == [*(REFUSED for _ in ORDERED), *(QUEUED for _ in ORDERED)]
     payload = run_row(ready, run_ids(ready)[0])[1]
     assert [entry.gpu_type_id for entry in payload.queued_pods] == list(ORDERED)
-    assert (payload.handoff, payload.queued_pod_id) == (True, payload.queued_pods[0].queued_pod_id)
+    assert (payload.multi_queue, payload.queued_pod_id) == (True, payload.queued_pods[0].queued_pod_id)
 
 
 def test_bodies_differ_only_in_the_gpu_and_the_queue(ready: RunsWorld) -> None:
-    """Every step's body is the same but for `gpu.id` and, in round 2, `queue` and the handoff flag."""
+    """Every step's body is the same but for `gpu.id` and, in round 2, `queue`; no body carries a flag."""
     ready.cloud.settings.capacity = False
     launch_on(ready, ALL)
     bodies = posted_bodies(ready)
@@ -102,8 +102,7 @@ def test_bodies_differ_only_in_the_gpu_and_the_queue(ready: RunsWorld) -> None:
     for body, gpu_type in zip(round_one, ORDERED, strict=True):
         assert body == {**plain, "gpu": {**plain["gpu"], "id": gpu_type}}
     for body, gpu_type in zip(round_two, ORDERED, strict=True):
-        flagged = {**plain["env"], "TRANSCRIBE_HANDOFF": "true"}
-        expected = {**plain, "gpu": {**plain["gpu"], "id": gpu_type}, "env": flagged, "queue": body["queue"]}
+        expected = {**plain, "gpu": {**plain["gpu"], "id": gpu_type}, "queue": body["queue"]}
         assert body == expected
     assert (plain["gpu"]["id"], "queue" in plain, "TRANSCRIBE_HANDOFF" in plain["env"]) == (A4500, False, False)
 
@@ -123,11 +122,11 @@ def test_only_the_checked_are_tried(ready: RunsWorld) -> None:
 
 
 def test_only_the_cheapest_sends_one_queued_body(ready: RunsWorld) -> None:
-    """The default (`gpu_types` empty) sends a single create, with `queue`, for the cheapest; no handoff flag."""
+    """The default (`gpu_types` empty) sends a single create, with `queue`, for the cheapest; no flag in its body."""
     ready.cloud.settings.capacity = False
     assert launched(ready, ()).steps == [(A4500, True)]
     assert "TRANSCRIBE_HANDOFF" not in posted_bodies(ready)[0]["env"]
-    assert run_row(ready, run_ids(ready)[0])[1].handoff is False
+    assert run_row(ready, run_ids(ready)[0])[1].multi_queue is False
 
 
 def test_forbidden_step_goes_on(ready: RunsWorld) -> None:
@@ -222,4 +221,4 @@ def test_ambiguous_queued_step_adopts_the_queued_pod(ready: RunsWorld) -> None:
     assert (response.outcome, response.adopted, ran.steps) == ("queued", True, [*ROUND_ONE, ROUND_TWO[0]])
     assert ran.kept[-1] == (A4500, None, True)
     payload = run_row(ready, run_ids(ready)[0])[1]
-    assert (payload.handoff, len(payload.queued_pods)) == (True, 1)
+    assert (payload.multi_queue, len(payload.queued_pods)) == (True, 1)

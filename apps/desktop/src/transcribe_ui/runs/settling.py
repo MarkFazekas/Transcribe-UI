@@ -191,7 +191,7 @@ def _adopt(
 ) -> RunInfo:
     """Adopt what the run's name shows; an empty lookup recorded before no longer counts."""
     run_id, _name, payload = run
-    if payload.handoff:
+    if payload.multi_queue:
         return _adopt_every_queued(state, run, listed, found, now)
     changes = {**found.changes(), "first_empty_lookup_at": None}
     if found.status in FINAL_RUN_STATUSES:

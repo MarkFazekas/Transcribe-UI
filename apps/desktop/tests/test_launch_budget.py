@@ -179,11 +179,11 @@ def test_queue_only_while_a_minute_of_the_wait_is_left() -> None:
 
 
 def test_steps_of_one_and_of_several() -> None:
-    """One checked GPU gives only one queued create; several give each one immediately, then each one queued (handoff)."""
+    """One checked GPU gives only one queued create; several give each one immediately, then each one queued (a multi-queue run)."""
     walk = LaunchWalk("run", NOON)
-    assert (immediate_steps([OPTION]), [step.handoff for step in walk.queued_steps([OPTION])]) == ((), [False])
+    assert (immediate_steps([OPTION]), [step.multi_queue for step in walk.queued_steps([OPTION])]) == ((), [False])
     assert [step.queued for step in immediate_steps([OPTION, OPTION])] == [False, False]
-    assert [step.handoff for step in walk.queued_steps([OPTION, OPTION])] == [True, True]
+    assert [step.multi_queue for step in walk.queued_steps([OPTION, OPTION])] == [True, True]
 
 
 def test_budget_allows_by_kind_of_step() -> None:

@@ -5,8 +5,7 @@ Round 2, when round 1 placed nothing: one create with `queue` per checked GPU, i
 leaving out those whose immediate step was refused access (403: the account may not use that
 GPU's pool), so a pool the key cannot use is never one the run waits for; with every one refused
 so, the cheapest alone. With more than one queued create planned the run is a multi-queue run
-(`handoff`): every round-2 body carries `TRANSCRIBE_HANDOFF=true` and the first pod to start claims
-the run. The budget starts just before the lease write: no step starts more than
+(`multi_queue`): the first pod whose GPU passes its self-test claims the run. The budget starts just before the lease write: no step starts more than
 `LAUNCH_SEQUENCE_BUDGET_S` after it, no immediate step more than `IMMEDIATE_STEPS_BUDGET_S` (so slow
 refusals of the dearer GPUs never use up the time of round 2, the only one that waits). An
 immediate step's `400` or `403` goes on to the next step; its `429` (after the client's retries)
@@ -55,8 +54,8 @@ class Step:
     option: GpuOption
     # A round-2 create (with `queue` while enough of the wait is left).
     queued: bool
-    # A round-2 create of a multi-queue run: its body carries `TRANSCRIBE_HANDOFF=true`.
-    handoff: bool = False
+    # A round-2 create of a multi-queue run (more than one queued create planned).
+    multi_queue: bool = False
 
 
 def immediate_steps(checked: Sequence[GpuOption]) -> tuple[Step, ...]:
@@ -87,12 +86,12 @@ class LaunchWalk:
         """Return round 2: a queued create per checked GPU not refused access, in the plan's order.
 
         With every checked GPU refused access, the cheapest alone (its 403 then gives the key code).
-        More than one create makes the run a multi-queue run (`Step.handoff`).
+        More than one create makes the run a multi-queue run (`Step.multi_queue`).
         """
         allowed = [option for option in checked if option.gpu_type_id not in self.forbidden]
         options = allowed or list(checked[:1])
-        handoff = len(options) > 1
-        return tuple(Step(option, queued=True, handoff=handoff) for option in options)
+        multi_queue = len(options) > 1
+        return tuple(Step(option, queued=True, multi_queue=multi_queue) for option in options)
 
     def allows(self, step: Step, now: datetime) -> bool:
         """Return whether the budget lets this step start now."""

@@ -2671,15 +2671,13 @@ database):
      one `POST /v2/pods` per step with the body of plan m5 §1 (template id, no image; GPU with
      `minCudaVersion` 12.8; `SECURE`; 60 GB disk; the Global Volume at `/workspace`; env
      `TRANSCRIBE_RUN_ID`, `MAX_RUNTIME_S`, `KEEP_POD_ALIVE`), all with the run's pod name and
-     bodies identical but for `gpu.id`, round 2's `queue` and the handoff flag. Round 1: each
+     bodies identical but for `gpu.id` and round 2's `queue`. Round 1: each
      checked GPU in the plan's order without `queue` (none with only the cheapest checked).
      Round 2, when round 1 placed nothing: with `queue.expiresAt` = the launch's now + wait, one
      create per checked GPU whose immediate step was not answered 403 (no access to its pool),
      in the plan's order, else the cheapest alone. With more than one round-2 create planned
-     the run is a multi-queue run: every round-2 body carries `TRANSCRIBE_HANDOFF=true`, and the
-     payload's `handoff` is written with the first round-2 `sending_at`, before that body is
-     sent, so the flag and the payload always agree (also for a flagged pod that ends up
-     alone). Each attempt's body is built as it is sent (`PodsApi.create` takes a body
+     the run is a multi-queue run: the payload's `multi_queue` is written with the first
+     round-2 `sending_at`, before that body is sent. Each attempt's body is built as it is sent (`PodsApi.create` takes a body
      function): an attempt with less than `QUEUE_MIN_LEFT_S` (60 s) of the wait left, after
      429 retries, goes without `queue`. The name deadline is `expiresAt` +
      `MAX_RUNTIME_S` + 10 min, rounded up to the minute. The budget starts just before the lease
@@ -2687,7 +2685,8 @@ database):
      step more than `LAUNCH_SEQUENCE_BUDGET_S` (240 s); a step it no longer allows is not sent.
   The covered batch ids are the scope's: the run's lease lists exactly them. Outcomes per step:
   201 ends the sequence → `pod` (run `running` with the pod id; queued pods round 2 made before
-  stay recorded and are stopped once the claimant is settled, "Monitoring"). A 202 records the
+  stay recorded: the claimant cancels them, and the run stops what is left when it ends,
+  "Monitoring"). A 202 records the
   queued pod (id, the GPU its create asked for, a pod it names) in the payload's `queued_pods`
   in the same write as its step, the first one also as `queued_pod_id`; the run is `queued`
   from then on and round 2 goes on. In round 1, a 400 (a rule or no capacity) or a 403 (no
@@ -2744,7 +2743,7 @@ database):
   is recorded as `first_empty_lookup_at`). A pod that appears after that is a straggler. A run
   that becomes final here records its end: `ended_at` and the end reason `queue_ended` (a queued
   pod found ended) or `launch_failed` (also set when Runpod refused the pod request). A
-  multi-queue run (`handoff`) adopts every queued pod listed under its name into `queued_pods`
+  multi-queue run (`multi_queue`) adopts every queued pod listed under its name into `queued_pods`
   (GPU unknown for one whose create answer was lost), keeps its first recorded `queued_pod_id`,
   and stays open (`queued`) while any of them may still deploy, even when the one listed first
   has ended.
@@ -2826,9 +2825,9 @@ database):
   final runs give `run_not_active`, unknown ids `run_not_found`. A verified cancel that makes
   the run final (also of `terminate_pod` and `cancel_queued_pod`) deletes the run's lease, best
   effort, after the final status is committed (§3.9 "Run scope", "Lease removal").
-  A multi-queue run (`handoff`, plans/secure-gpus.md §5a) is stopped as a whole and never
+  A multi-queue run (`multi_queue`, plans/secure-gpus.md §5a) is stopped as a whole and never
   re-pointed (it follows its claimant only): `cancel_worker` and the deadline stop
-  (`halting.stop_run`, `_stop_handoff_run`) terminate the pod it follows (verified), then stop
+  (`halting.stop_run`, `_stop_multi_queue_run`) terminate the pod it follows (verified), then stop
   everything else of it (`runs/losing.py` `stop_rest`): the queued pods listed under its name
   are recorded first (a create whose answer was lost), then every recorded queued pod not read
   ended is cancelled and read again (`cancel_losing_queue`: `CANCELLED`, `EXPIRED` or `FAILED`
@@ -2878,13 +2877,15 @@ database):
   (`adopt_deployed` and the queued stop's run hooks are skipped; the queued stop is untracked):
   the run stays open while another live pod carries its name, a recorded queued pod is not
   read ended, or a pod one of them deployed was not stopped and is not listed `TERMINATED`
-  (`straggler_stops.handoff_left`); `refresh_status` then follows the claimant, releases the
-  run when the stopped pod was a claimant not yet settled, or ends it.
+  (`straggler_stops.multi_queue_left`); `refresh_status` then follows the claimant, or ends
+  the run. A stop of one queued pod never looks pods up by the run's name after the cancel
+  (that would find the claimant); its acknowledgement and empty lookups are kept on the run's
+  entry of it, and a gone queued pod counts as cancelled only by the settle rule.
 - **Monitoring** (`runs/monitor.py`, `refreshing.py`, `following.py`, `ending.py`, `halting.py`,
   `worker.py`, `results.py`, `ready_batches.py`, `result_reads.py`, `collect.py`,
-  `lease_release.py`, `leases.py`, `progress.py`; a multi-queue run's `handoff.py`,
-  `handoff_base.py`, `claimant.py`, `unclaimed.py`, `claims.py`, `released.py`,
-  `queue_records.py`, `losing.py`, `losers.py`, `gpu_reports.py`, `handoff_progress.py`; request `refresh_status`, field
+  `lease_release.py`, `leases.py`, `progress.py`; a multi-queue run's `multi_queue.py`,
+  `multi_queue_base.py`, `multi_queue_unclaimed.py`, `claims.py`, `failed_reports.py`,
+  `queue_records.py`, `losing.py`, `gpu_reports.py`, `queued_progress.py`; request `refresh_status`, field
   `recheck` (default false; the GUI's start-up check and Refresh now: §3.9 "A batch removed
   from the cloud", and the interrupted cleanups of §3.3 "Unknown batch"); runs lock
   for the whole request, no transaction across a Runpod or R2 call). The GUI sends it
@@ -2919,72 +2920,48 @@ database):
      pod's `resolvedAt`, else `pod_recorded_at`, which `update_run` sets when the run first
      records a pod id); a missing pod never seen stays followed. `EXITED` and `ERROR` pods still exist and are followed until
      gone or the deadline (the worker's entry terminates its own pod).
-     A multi-queue run (`handoff`; plans/secure-gpus.md §5a) is followed by `runs/handoff.py`
-     instead (`refreshing._refresh_run` dispatches it), in this order:
+     A multi-queue run (`multi_queue`; plans/secure-gpus.md §5a) is followed by
+     `runs/multi_queue.py` instead (`refreshing._refresh_run` dispatches it). Each of its pods
+     starts its engine and runs its GPU self-test before it claims the run; the first to pass
+     claims it and works, and cancels the run's other queued pods itself; a pod whose GPU fails
+     writes only its own `failed-<pod_id>.json` and `.log` and exits, and the other queued pods
+     keep waiting. One refresh, in order:
      - The pod reads: every recorded queued pod not ended as the list (else a read by id)
        shows it, with its status, the pod it deployed (`podId`, `resolvedAt`) and whether the
-       pod list showed that pod (`pod_seen`); one Runpod no longer knows (404) ends by the settle rule (`queue_records.vanished_entry`, `vanish_verdict`: two empty reads)
-       from the earliest of `expiresAt`, the cancel's acknowledgement and its first 404 (it
-       deploys nothing after that; another actor may have removed it), kept on the entry and
-       cleared by a read that shows it again; every queued pod listed under the run's name is adopted into `queued_pods`; the
-       losers seen are recorded ("Pricing log").
-     - The claim step (`runs/claims.py` `read_claim`, one `GET` of `runs/<run_id>/claim.json`)
-       comes after the pod reads: a release deletes the claim before its pod ends, so a claim
-       that still names a pod this refresh saw gone was not released. A claim that cannot be
-       read (R2, or an invalid object) decides nothing for the run in this refresh (logged);
-       only the deadline applies.
-     - A claim naming a pod the run does not follow yet is used only when the pod is one of
-       the run's (`queue_records.is_run_pod`: followed as its claimant before, a recorded
-       queued pod's, listed under the run's name, or read by id with that name); otherwise it
-       is logged and treated as unreadable. The run then switches to it (`runs/claimant.py`):
-       every per-pod field is reset (`PER_POD_RESET`: the facts, `pod_fact_reads`,
-       `first_running_at`, `refreshed_before_running_at`, `pod_created_at`, `pod_deployed_at`,
-       `pod_status`, the price, `pod_seen`) and refilled from the claimant's read (if listed),
-       so its deadline and the pricing summary's `pod_s` and `cost_usd` are the claimant's;
-       `claimed_pod_id`, `claimed_gpu` (NVML; None for `unknown`) and `claimed_at` are recorded
-       and the `released-` reports listed. That refresh makes no gone, end or release
-       decision; the next one does.
-     - The claimant followed: settled once its own `status.json` (`pod_id` the claimant's; a
-       status of another pod never counts) shows `engine_ready` or a final state; then
-       everything else of the run is stopped (`stop_rest`, as `cancel_worker` does above, the
-       claimant kept), whenever something of it is left; a stop that does not show is only
-       logged and tried again at the next refresh. Before that nothing of the run is stopped.
-       Gone (`KnownPod` rules) before it was settled while a successor may still claim (a
-       recorded queued pod still waits, or another pod of the run that did not release it may
-       still live: one deployed while the claimant held the claim and still starting):
-       the desktop releases the run (`claims.release_dead_claimant`, reason `died`): the
-       release report `released-<pod_id>.json` (the claim as read, and the claimant's last
-       `status.json` marked `failed` with "the machine stopped before it was ready", no current
-       job, no diagnostic, `updated_at` the desktop's now but never before `started_at`;
-       without one, a status built from the claim: `claimed_at` as its start, no jobs, the
-       name deadline), its `worker.log` copied to `released-<pod_id>.log` (both conditional
-       puts, never over an existing object), `status.json` and `worker.log` deleted, and last
-       the claim deleted, only while a read shows it still names the claimant. Every step is
-       idempotent, so a release cut short (by the worker or the desktop) is run again and
-       goes on; an R2 failure is raised and the next refresh continues. The run then follows
-       no pod and no claimant and is `queued` again. Otherwise (a final status of its own, or
-       settled, or nothing waits) the run ends as above (`end_run`) once everything else of it
-       is stopped, verified; an unverified stop keeps it open with `stop_unverified`.
-     - **Only a claimant verified gone is released.** The claim can only be created
-       (`If-None-Match: *`), so while it exists no pod can claim, and a gone pod writes
-       nothing: between the desktop's read of the claim and its delete nobody can delete or
-       recreate it. The worker's own release is read-then-delete too
-       (`transcribe_worker.pipeline.claim._delete_own_claim`): were the claimant alive, it
-       could release itself in that gap, another pod could claim, and the desktop's delete
-       would remove the new claim (two workers). So the desktop never releases a claimant that
-       may still run.
-     - No claim (none yet, or the last claimant released the run, `runs/unclaimed.py`): a
-       recorded claim found gone lists the `released-` reports and clears the claimant (the run
-       `queued`, its worker report cleared). The run follows any pod of it that may live (the
-       one it follows, else a live pod listed under its name, else the pod a queued pod
-       deployed while it is not listed `TERMINATED` and not gone by the `KnownPod` rules), never
-       a pod that released it, and is never ended by a pod being gone while a recorded queued
-       pod still waits (it goes back to `queued`). Only when nothing of it is left (no queued
-       pod waits and no pod of it may still live, a pod that released it included: test mode
-       keeps it, or its terminate failed) does it end:
-       after a release `failed` (`worker_failed`, also when its queued pods then expire) with
-       the last release's status as its worker's report (`final_status`; the last by claim
-       time, then pod id: claims follow one another, so never a reader's clock); else as today
+       pod list showed that pod (`pod_seen`); one Runpod no longer knows (404) ends by the
+       settle rule (`queue_records.vanished_entry`, `vanish_verdict`: two empty reads) from the
+       earliest of `expiresAt`, the cancel's acknowledgement and its first 404 (it deploys
+       nothing after that; another actor, the claimant's own cancel say, may have removed it),
+       kept on the entry and cleared by a read that shows it again; every queued pod listed
+       under the run's name is adopted into `queued_pods`. The failed reports are listed (one
+       `LIST` of `failed-`, `runs/failed_reports.py`; the worker's contract model is read in
+       `parse_failed_report`, the one place to switch) and each is recorded once in
+       `failed_pods` (merged by pod id, never replaced; its run, its key's pod and its
+       diagnostic's pod must agree, else it is skipped and logged by type only; a GPU type id
+       learnt since fills an earlier entry).
+     - The claim (`runs/claims.py`, one `GET` of `runs/<run_id>/claim.json`), read after the pod
+       reads. A claim that cannot be read (R2, or an invalid object) decides nothing for the run
+       in this refresh (logged; only the deadline applies). A claim naming a pod that is not one
+       of the run's (`queue_records.is_run_pod`: followed as its claimant before, a recorded
+       queued pod's, or listed under the run's exact name) is logged and ignored the same way.
+     - A claim naming one of the run's pods: the run follows it as a single pod is followed
+       above. When it switches to the claimant, every per-pod field is reset (`PER_POD_RESET`:
+       the facts, `pod_fact_reads`, `first_running_at`, `refreshed_before_running_at`,
+       `pod_created_at`, `pod_deployed_at`, `pod_status`, the price, `pod_seen`) and refilled from
+       the claimant's read (if listed), so its deadline and the pricing summary's `pod_s` and
+       `cost_usd` are the claimant's; `claimed_pod_id`, `claimed_gpu` (NVML; None for `unknown`)
+       and `claimed_at` are recorded. Its `status.json` is the run's report. Once it is gone
+       (`KnownPod` rules) the run ends as above (`end_run`), and what is left of it (queued pods
+       its own cancel missed, a pod under its name) is stopped first, best effort
+       (`losing.stop_leftovers`, logged): what this misses is a straggler of the ended run
+       (collection waits for it, `runs/lingering.py`; the reaper and `reconcile_cloud` show it).
+     - No claim (`runs/multi_queue_unclaimed.py`): the run follows a pod of it that may live
+       and whose GPU did not fail (the one it follows, else a live pod listed under its name,
+       else the pod a queued pod deployed while it is not listed `TERMINATED` and not gone by the
+       `KnownPod` rules), so it shows `starting`; else it is `queued` while a recorded queued pod
+       may still deploy. It ends `failed` only once no queued pod of it may deploy and no pod
+       of it may still live (a failed pod included, though never followed: test mode keeps it,
+       or its terminate failed): `worker_failed` with failed GPUs recorded, else as today
        (`end_run`; `queue_ended` when no pod of it ever existed).
   2. Whether the pod is gone and whether the desktop deadline has passed are decided from the
      Runpod data alone. Then the worker's `runs/<run_id>/status.json` is read
@@ -3036,8 +3013,9 @@ database):
      runs too, whose pod is verified gone or never existed) keeps its last status in the
      payload (if its end did not; written before anything is deleted), writes `worker.log` to
      `<log dir>/worker-<run_id>.log`, deletes every object under `runs/<run_id>/` and is then
-     marked collected; the listed objects are deleted with `claim.json` last, so a pod that
-     starts meanwhile finds no lease and writes nothing. Logs (`runs/worker_logs.py`) are
+     marked collected; the listed objects (`claim.json` and the `failed-` ones included) are
+     deleted; a pod that starts meanwhile finds no lease (deleted at the run's end) and writes
+     nothing. Logs (`runs/worker_logs.py`) are
      written whole and never over another:
      to a temp file in the log dir (flushed to disk), then published with a hard link, which
      fails instead of replacing (POSIX and Windows/NTFS); on a file system without hard links
@@ -3048,19 +3026,16 @@ database):
      run are removed before the next write; these removals are best effort (logged), so a
      handle another program holds never blocks a collection. A log collected again goes to `worker-<run_id>-<n>.log` with the next free n from
      2, and a log already kept with the same bytes (a retried collection) is not written again.
-     Before the logs, the run's `released-` reports among the listed objects are recorded in
-     the payload's `released` (`runs/released.py`: merged by pod id, never replaced, so a
-     retried collection that no longer lists one keeps it; a report is kept only when its
-     key's pod id, its claim's and its status's agree; a malformed key or an unreadable report
-     is skipped and logged; a GPU type id learnt since fills an earlier entry); then
-     `worker.log` is kept first and each `released-<pod_id>.log` after it in claim order
+     Before the logs, the run's `failed-` reports among the listed objects are recorded in
+     `failed_pods` (as at a refresh, so a single-pod run's failed report is recorded too); then
+     `worker.log` is kept first and each `failed-<pod_id>.log` after it in order
      (`worker_logs.keep_run_logs`, through `keep_log`'s numbering; no pod id in a file name);
-     without a `worker.log` (nothing took over) the last release's log takes the plain name
-     the Worker log button opens, the others follow in claim order. Then the GPU reports
-     (`runs/gpu_reports.py`, Q49): each diagnostic of the payload (the releases' statuses in
-     claim order, then `final_status`; once per pod id) is rendered to
+     without a `worker.log` (no pod claimed the run) the last failed pod's log takes the plain
+     name the Worker log button opens, the others follow. Then the GPU reports
+     (`runs/gpu_reports.py`, Q49): each diagnostic of the payload (the failed pods' in order,
+     then `final_status`'s; once per pod id) is rendered to
      `<log dir>/gpu-report-<run_id>-<pod_id>.txt` when that file is missing, only for a pod id
-     that fully matches `[A-Za-z0-9]+` (else the skip is logged), deterministically from the
+     that fully matches `[A-Za-z0-9]{1,64}` (else the skip is logged), deterministically from the
      payload (no "now"; every worker-supplied text stripped of control and bidi characters),
      published whole and never over another file (`worker_logs.publish_once`, the logs' own
      temp-file and hard-link path); its path is recorded in `gpu_reports` and the app log gets
@@ -3107,11 +3082,10 @@ database):
   `ended_at`, `end_reason`, `stop_error`, the kept `worker_log` path, the kept `gpu_reports`
   (paths, once collected, while each file exists), `queued_gpu_names` (the display names of
   the GPUs the run's queued pods still wait for, in the plan's order; empty once final),
-  `handoffs` (one per release in claim order, `runs/handoff_progress.py`: the released GPU's
-  display name (`gpu_name`, None when unknown), `reason`, `state` `moved` with `moved_to`, the
-  GPU of the next claimant, `waiting` while the run is open and nothing took over, `ended` once
-  final with nothing taking over; their English and Hungarian lines in
-  `i18n/handoff_texts.py`, for A4), three progress fields
+  `failed_gpus` (each GPU that failed before any pod claimed the run, in order,
+  `runs/queued_progress.py`: its display name (`gpu_name`, None when unknown) and `reason`,
+  `self_test` or `engine_start`; their English and Hungarian lines, and the "queued on N GPU
+  types" line, in `i18n/queued_texts.py`, for A4), three progress fields
   below, and once final `downloadable_batches`: its covered batches of this computer whose
   subtitles can be downloaded now, `plan_download` allowed and `subtitles_ready`, by the batch
   list's own rules (`batches/listing.py` `downloadable_batches`, one grouped query), each with
@@ -3150,11 +3124,6 @@ database):
     whether the request's last attempt carried `queue` (`queue=true`) and the queued pod a
     `202` created (`queued_pod_id`). A launch sends one request per step of its sequence
     ("Launch" step 5).
-  - The losers of a multi-queue run (`runs/losers.py`): each refresh records the pods listed
-    under the run's name that are neither the pod it follows nor a released one (GPU, price,
-    creation); the first refresh that sees one ended (read `TERMINATED`, or missing after it
-    was seen) records that time, an upper bound of its end, and logs one `loser pod:` line
-    (`run_id`, `pod_id`, `gpu`, `price`, `pod_s_max`).
   - When a run that had a pod is collected ("Monitoring" step 4; with or without a worker log),
     one `pricing summary:` line, once per run (`pricing_logged`): `run_id`, `gpu`, `dc`,
     `cuda`, `plan_price` and `price_source` (of the launch step whose GPU the pod reports, else
@@ -3167,10 +3136,8 @@ database):
     `unknown_batches` (covered batches of another computer, whose results are not known here),
     `wall_pace` (that audio over first running → end, so start-up and gaps included; `unknown`
     with `unknown_batches`), `speed_factor` (the plan's), `queued_gpus` (the GPU type of each
-    recorded queued pod), `losers` (their count), `loser_cost_usd` (price × creation to end
-    seen; `unknown` when a loser was not seen ending, or a queued pod deployed a pod never
-    seen, as while the app was closed), `released` (`<gpu>:<reason>` per release in claim
-    order) and `worker_log` (the kept file; `unknown` when the worker wrote none). A
+    recorded queued pod), `failed_gpus` (`<gpu>:<reason>` per GPU that failed before a
+    claim, in order) and `worker_log` (the kept file; `unknown` when the worker wrote none). A
     multi-queue run's pod figures are its claimant's (the switch reset them). A run that switched to another pod (rare; see the
     facts above) has the last pod's facts (`pod_price` among them) but the first pod's times
     and the cost's price (`price_per_hour_usd`; the run's whole span, as the cloud page's cost
@@ -3294,8 +3261,8 @@ directories, the settings store, the locks and the lazily opened database.
   default name, §3.3 "Names") and `secure_gpus_payload` (plans/secure-gpus.md: adds to run
   payloads the machine facts and pricing log keys, the checked GPUs and a multi-queue run's
   records: `gpu_type_id`, `cuda_version`, `data_center_id`, `pod_price_per_hour_usd` and
-  `refreshed_before_running_at` as null, `pod_fact_reads` 0, `pricing_logged` and `handoff`
-  false, `launch_attempts`, `gpu_candidates`, `queued_pods`, `released`, `losers` and
+  `refreshed_before_running_at` as null, `pod_fact_reads` 0, `pricing_logged` and
+  `multi_queue` false, `launch_attempts`, `gpu_candidates`, `queued_pods`, `failed_pods` and
   `gpu_reports` empty, `claimed_pod_id`, `claimed_gpu` and `claimed_at` null; stored launch steps
   keep their shape, read tolerantly). The data dir also holds
   the file `installation_id` (§3.9 "Downloading twice"). Every change
@@ -3625,19 +3592,18 @@ runs/<run_id>/status.json                 heartbeat + progress, overwritten by t
 runs/<run_id>/worker.log                  worker log, uploaded periodically and before terminate
 runs/<run_id>/launch.json                 the run's lease (1.1): the batches it may process, written by the launching desktop
 runs/<run_id>/claim.json                  the run's claim (1.3): the pod that owns the run, created once (If-None-Match: *)
-runs/<run_id>/released-<pod_id>.json      release report (1.3) of a claimant that gave the run back, written once
-runs/<run_id>/released-<pod_id>.log       that claimant's log (1.3), written once
+runs/<run_id>/failed-<pod_id>.json        a pod's report (1.3) when its engine could not start or its GPU self-test
+                                          failed before any claim: its reason and sanitized GPU diagnostic
+runs/<run_id>/failed-<pod_id>.log         that pod's log (1.3)
 ```
 
 - Single-writer rule: every object has exactly one writer (desktop or worker), so no
   read-modify-write races exist. `runs/<run_id>/` is worker-written except `launch.json`, which
   only the launching desktop writes (and deletes once the run is final); collection deletes
-  both. `claim.json` is created by the first pod of the run that starts and can only be
-  created, never replaced; only that pod's release, the desktop's release for it, or the run's
-  collection (last) deletes it. A release deletes it by read-then-delete (only while it names
-  the claimant), so the desktop releases only a claimant verified gone (§3.7 "Monitoring"). A
-  `released-<pod_id>.*` pair is written once (conditional puts, never overwritten), by the
-  releasing worker, or by the desktop for a claimant that died (plans/secure-gpus.md §5a).
+  both. `claim.json` is created by the first pod of the run whose GPU passed its self-test
+  and can only be created, never replaced; before it, a pod writes nothing to the run's shared
+  objects, only its own `failed-<pod_id>.*` when its GPU fails (plans/secure-gpus.md §5a). The
+  desktop only reads them; the run's collection deletes them with the rest of `runs/<run_id>/`.
 - Versioning of the 1.1 additions (the lease, `uploaded_by`): no major bump; §3.9 "Run scope"
   gives the reason.
 - Result write order: `.srt` first, then `.json` with `If-None-Match: *` (R2 conditional PUT),

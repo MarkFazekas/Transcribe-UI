@@ -1816,6 +1816,33 @@
       "title": "ExportCustomPlanResponse",
       "type": "object"
     },
+    "FailedGpu": {
+      "additionalProperties": false,
+      "description": "A GPU that failed before any pod claimed the run (plans/secure-gpus.md §5a), as the frontends show it.",
+      "properties": {
+        "gpu_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gpu Name"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "gpu_name",
+        "reason"
+      ],
+      "title": "FailedGpu",
+      "type": "object"
+    },
     "FileExtension": {
       "pattern": "^[a-z0-9]{1,16}$",
       "type": "string"
@@ -2158,14 +2185,6 @@
       ],
       "title": "GpuOption",
       "type": "object"
-    },
-    "HandoffState": {
-      "enum": [
-        "moved",
-        "waiting",
-        "ended"
-      ],
-      "type": "string"
     },
     "ImportCustomPlanResponse": {
       "additionalProperties": false,
@@ -3657,50 +3676,6 @@
       "title": "RunDownloadResponse",
       "type": "object"
     },
-    "RunHandoff": {
-      "additionalProperties": false,
-      "description": "A claimant that gave the run back (a release, plans/secure-gpus.md §5a), as the frontends show it.",
-      "properties": {
-        "gpu_name": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Gpu Name"
-        },
-        "moved_to": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Moved To"
-        },
-        "reason": {
-          "title": "Reason",
-          "type": "string"
-        },
-        "state": {
-          "$ref": "#/$defs/HandoffState"
-        }
-      },
-      "required": [
-        "gpu_name",
-        "reason",
-        "state",
-        "moved_to"
-      ],
-      "title": "RunHandoff",
-      "type": "object"
-    },
     "RunInfo": {
       "additionalProperties": false,
       "description": "A local run as the frontends show it.",
@@ -3884,6 +3859,14 @@
           "default": null,
           "title": "Estimated Finish At"
         },
+        "failed_gpus": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FailedGpu"
+          },
+          "title": "Failed Gpus",
+          "type": "array"
+        },
         "first_running_at": {
           "anyOf": [
             {
@@ -3914,14 +3897,6 @@
             "$ref": "#/$defs/LocalPath"
           },
           "title": "Gpu Reports",
-          "type": "array"
-        },
-        "handoffs": {
-          "default": [],
-          "items": {
-            "$ref": "#/$defs/RunHandoff"
-          },
-          "title": "Handoffs",
           "type": "array"
         },
         "pod_created_at": {
@@ -4074,7 +4049,7 @@
         "remaining_measured",
         "downloadable_batches",
         "queued_gpu_names",
-        "handoffs",
+        "failed_gpus",
         "gpu_reports"
       ],
       "title": "RunProgress",

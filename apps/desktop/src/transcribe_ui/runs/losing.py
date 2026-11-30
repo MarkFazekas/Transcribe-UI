@@ -1,7 +1,7 @@
 """Stopping the rest of a multi-queue run (plans/secure-gpus.md §5a "Stopping the rest", A39 (d), (e)).
 
-Once the claimant is settled, and on every end of the run, everything of the run but the claimant
-is stopped, verified: each recorded queued pod is cancelled (`cancel_losing_queue`), the pod it
+When the run is stopped (`cancel_worker`, the deadline) or ends after its claimant, everything of
+the run but the pod kept is stopped, verified: each recorded queued pod is cancelled (`cancel_losing_queue`), the pod it
 deployed terminated unless it is the claimant, and every other live pod under the run's name
 terminated (`stopping.stop_named_pods`). Only the run's own: its recorded queued pods and the pods
 carrying its name (which holds the run id); never another pod or queued pod of the account.
@@ -110,6 +110,19 @@ def stop_rest(state: LocalState, pods: PodsApi, run_id: str, clock: Clock, keep:
     if errors:
         raise errors[0]
     return stopped
+
+
+def stop_leftovers(state: LocalState, pods: PodsApi, run_id: str, clock: Clock, keep: Keep) -> None:
+    """Stop what is left of a run as it ends after its claimant (best effort, logged): its other queued pods and pods.
+
+    The claimant's own cancel normally did it; what this misses stays a straggler of the ended run.
+    """
+    try:
+        stop_rest(state, pods, run_id, clock, keep)
+    except CancelledError:
+        raise
+    except DomainError as error:
+        logger.info("Run %s: what is left of it is not stopped yet (%s); a straggler now", run_id, error.code)
 
 
 def _adopt_named_queues(state: LocalState, pods: PodsApi, run_id: str, clock: Clock) -> list[DomainError]:

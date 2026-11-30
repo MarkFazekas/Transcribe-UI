@@ -224,9 +224,7 @@ def test_summary_of_a_finished_run(world: RunsWorld, caplog: pytest.LogCaptureFi
         "wall_pace": f"{audio_s / WORK.total_seconds():.2f}",
         "speed_factor": "0.93",
         "queued_gpus": "",
-        "losers": "0",
-        "loser_cost_usd": "0",
-        "released": "",
+        "failed_gpus": "",
         "worker_log": str(worker_log_path(world.ports.state.paths.log_dir, run_id)),
     }
     assert _summaries(caplog) == [expected]
