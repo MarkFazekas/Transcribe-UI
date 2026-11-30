@@ -1,6 +1,7 @@
 """The run's work once it owns its claim: finish complete batches, restore backups, transcribe the rest.
 
-`runner.run_worker` claims the run, then calls `process_plan` and ends the run (`ending`).
+`runner.run_worker` plans the run, starts the engine (its GPU self-test included) and claims the
+run, then starts the owner's cancel and calls `process_plan`, and ends the run (`ending`).
 """
 
 import logging
@@ -35,11 +36,11 @@ class RunContext:
     timeline: Timeline
     # This pod's claim of the run.
     claim: RunClaim
+    # Phase times summed over the jobs, logged when the run ends.
+    totals: PhaseTotals
     # Jobs left without a result because of a problem outside the file; they fail the run.
     deferred: list[str] = field(default_factory=list)
-    # Phase times summed over the jobs, logged when the run ends.
-    totals: PhaseTotals = field(default_factory=PhaseTotals)
-    # The owner's cancel of the run's other queued pods, once started (a multi-queue run only).
+    # The owner's cancel of the run's other queued pods, once started.
     competitors: list[CompetitorCancel] = field(default_factory=list)
 
     def finish_batch(self, batch_id: str) -> None:
@@ -60,15 +61,26 @@ class RunContext:
             totals=self.totals,
         )
 
-    def prefetcher(self, jobs: list[PlannedJob]) -> Prefetcher:
-        """Return the prefetcher of the jobs to transcribe."""
-        work_dir = self.config.work_dir
-        cache = AudioCache(self.ports.store, work_dir / "audio", self.config.audio_cache_bytes)
-        return Prefetcher(jobs, cache, work_dir / "wav", self.ports.decode, PREFETCH_DEPTH)
+    def start_owner_cancel(self) -> None:
+        """Start the owner's cancel of the run's other queued pods in the background (logged when it cannot run)."""
+        cancel = competitor_cancel(self.config, self.status.engine_ready_published)
+        if cancel is not None:
+            cancel.start()
+            self.competitors.append(cancel)
 
 
-def process_plan(run: RunContext, plan: RunPlan) -> None:
-    """Finish complete batches, restore backups, then transcribe (the engine starts last)."""
+def prefetcher_of(config: WorkerConfig, ports: WorkerPorts, jobs: list[PlannedJob]) -> Prefetcher:
+    """Return the prefetcher of the jobs to transcribe (it reads R2 and the local disk only)."""
+    work_dir = config.work_dir
+    cache = AudioCache(ports.store, work_dir / "audio", config.audio_cache_bytes)
+    return Prefetcher(jobs, cache, work_dir / "wav", ports.decode, PREFETCH_DEPTH)
+
+
+def process_plan(run: RunContext, plan: RunPlan, prefetcher: Prefetcher) -> None:
+    """Remove invalid backups, finish complete batches, restore backups, then transcribe the prefetched jobs."""
+    for key in plan.invalid_backups:
+        logger.warning("removing the invalid backup of %s", key)
+        run.backup.remove(key)
     run.status.transcribing(len(plan.jobs))
     remaining = plan.pending_per_batch()
     for batch_id, count in remaining.items():
@@ -79,39 +91,29 @@ def process_plan(run: RunContext, plan: RunPlan) -> None:
         run.status.job_started(restored.ref)
         stored = restore_from_backup(run.ports.store, run.backup, restored)
         _record(run, remaining, restored, stored=stored)
-    to_transcribe = [planned for planned in plan.jobs if planned.source == "transcribe"]
+    to_transcribe = plan.to_transcribe
     if to_transcribe:
-        _transcribe_all(run, remaining, to_transcribe)
+        _transcribe_all(run, remaining, to_transcribe, prefetcher)
     _check_nothing_left(run)
 
 
-def _transcribe_all(run: RunContext, remaining: dict[str, int], to_transcribe: list[PlannedJob]) -> None:
-    with run.prefetcher(to_transcribe) as prefetcher:
-        _start_engine(run)  # after the prefetcher, so downloads overlap the model load
-        following = [*to_transcribe[1:], None]
-        for planned, upcoming in zip(to_transcribe, following, strict=True):
-            run.timeline.mark_job_start(run.ports.monotonic())
-            run.status.job_started(planned.ref)
-            stored = _transcribe(run, planned, prefetcher)
-            _record(run, remaining, planned, stored=stored)
-            if upcoming is None or upcoming.batch_id != planned.batch_id:
-                # The end of a batch's language pass: the audio cache is at its fullest here.
-                moment = f"after batch {planned.batch_id} ({planned.job.language})"
-                log_disk_usage(moment, run.config.work_dir)
-        run.timeline.mark_last_job_end(run.ports.monotonic())
-
-
-def _start_engine(run: RunContext) -> None:
-    """Start the engine, note when it is ready, publish `engine_ready`, and start the owner's cancel."""
-    run.ports.engine.start()
-    run.timeline.mark_engine_ready(run.ports.monotonic())
-    run.status.mark_engine_ready()
-    if not run.config.handoff:
-        return
-    cancel = competitor_cancel(run.config, run.status.engine_ready_published)
-    if cancel is not None:
-        cancel.start()
-        run.competitors.append(cancel)
+def _transcribe_all(
+    run: RunContext,
+    remaining: dict[str, int],
+    to_transcribe: list[PlannedJob],
+    prefetcher: Prefetcher,
+) -> None:
+    following = [*to_transcribe[1:], None]
+    for planned, upcoming in zip(to_transcribe, following, strict=True):
+        run.timeline.mark_job_start(run.ports.monotonic())
+        run.status.job_started(planned.ref)
+        stored = _transcribe(run, planned, prefetcher)
+        _record(run, remaining, planned, stored=stored)
+        if upcoming is None or upcoming.batch_id != planned.batch_id:
+            # The end of a batch's language pass: the audio cache is at its fullest here.
+            moment = f"after batch {planned.batch_id} ({planned.job.language})"
+            log_disk_usage(moment, run.config.work_dir)
+    run.timeline.mark_last_job_end(run.ports.monotonic())
 
 
 def _check_nothing_left(run: RunContext) -> None:

@@ -15,7 +15,7 @@ from functools import partial
 from http.client import IncompleteRead
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import override
+from typing import ClassVar, NamedTuple, override
 from unittest.mock import Mock
 
 import pytest
@@ -69,6 +69,7 @@ RUN_ID = "01JDA4B7C8D9E0F1G2H3J4K5M6"
 # The body of an S3 "no such object" answer.
 NO_SUCH_KEY = b'<?xml version="1.0" encoding="UTF-8"?><Error><Code>NoSuchKey</Code><Message>none</Message></Error>'
 HTTP_NOT_FOUND = 404
+HTTP_SERVER_ERROR = 500
 CLOCK_START_S = 5.0
 ELAPSED_S = 30.0
 HTTP_REDIRECT = 302
@@ -580,7 +581,12 @@ def test_entry_process_terminates_the_pod(fake_runpod: tuple[FakeRunpod, str], t
 
 
 class EmptyBucketHandler(BaseHTTPRequestHandler):
-    """An S3 endpoint holding nothing: every GET answers 404 `NoSuchKey` (so a run's lease is missing)."""
+    """An S3 endpoint holding nothing: every GET answers 404 `NoSuchKey` (so a run's lease is missing).
+
+    Any write (PUT, DELETE, POST) is recorded in `writes` and answered 500.
+    """
+
+    writes: ClassVar[list[str]] = []
 
     def do_GET(self) -> None:
         """Answer 404 `NoSuchKey`."""
@@ -590,22 +596,52 @@ class EmptyBucketHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(NO_SUCH_KEY)
 
+    def do_PUT(self) -> None:
+        """Record the write and answer an error."""
+        self._record_write()
+
+    def do_DELETE(self) -> None:
+        """Record the write and answer an error."""
+        self._record_write()
+
+    def do_POST(self) -> None:
+        """Record the write and answer an error."""
+        self._record_write()
+
     @override
     def log_message(self, format_: str, *args: object) -> None:
         """Silence request logging."""
 
+    def _record_write(self) -> None:
+        """Record the request and answer an error."""
+        self.writes.append(f"{self.command} {self.path}")
+        self.send_response(HTTP_SERVER_ERROR)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
+class Bucket(NamedTuple):
+    """A running empty S3 endpoint: its URL and the writes it received."""
+
+    url: str
+    writes: list[str]
+
 
 @pytest.fixture
-def empty_bucket() -> Iterator[str]:
-    """Run an empty S3 endpoint on localhost; yield its URL."""
-    server = ThreadingHTTPServer(("127.0.0.1", 0), EmptyBucketHandler)
+def empty_bucket() -> Iterator[Bucket]:
+    """Run an empty S3 endpoint on localhost; yield its URL and the list of recorded writes."""
+    writes: list[str] = []
+    handler_class = type("RecordingHandler", (EmptyBucketHandler,), {"writes": writes})
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler_class)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{server.server_address[1]}"
+    yield Bucket(f"http://127.0.0.1:{server.server_address[1]}", writes)
     server.shutdown()
     server.server_close()
 
 
-def test_a_lost_claim_reaches_the_entry(fake_runpod: tuple[FakeRunpod, str], empty_bucket: str, tmp_path: Path) -> None:
+def test_a_lost_claim_reaches_the_entry(
+    fake_runpod: tuple[FakeRunpod, str], empty_bucket: Bucket, tmp_path: Path
+) -> None:
     """End to end: the real worker child finds its run over (no lease) and exits 87; the real entry gets that code.
 
     The entry then ends the pod at once, although KEEP_POD_ALIVE asks to keep it.
@@ -616,7 +652,7 @@ def test_a_lost_claim_reaches_the_entry(fake_runpod: tuple[FakeRunpod, str], emp
         ENV_POD_ID: CLAIMING_POD_ID,
         ENV_KEEP_POD_ALIVE: "true",
         ENV_RUN_ID: RUN_ID,
-        ENV_R2_ENDPOINT_URL: empty_bucket,
+        ENV_R2_ENDPOINT_URL: empty_bucket.url,
         ENV_R2_BUCKET: "bucket",
         ENV_R2_ACCESS_KEY_ID: "test-key-id",
         ENV_R2_SECRET_ACCESS_KEY: "test-secret-value",
@@ -629,6 +665,7 @@ def test_a_lost_claim_reaches_the_entry(fake_runpod: tuple[FakeRunpod, str], emp
     assert f"worker exited with code {CLAIM_LOST_EXIT_CODE}" in stderr
     assert "despite KEEP_POD_ALIVE" in stderr
     assert DELETE in state.methods()
+    assert not empty_bucket.writes
 
 
 def _wait_until(condition: Callable[[], bool]) -> bool:

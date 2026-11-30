@@ -1,7 +1,7 @@
-"""The owner's cancel of the run's other queued pods (plans/secure-gpus.md §5a "The owner cancels the rest").
+"""The owner's cancel of the run's other queued pods (plans/secure-gpus.md §5a "The worker").
 
-Full worker runs (moto S3, fake engine) of a multi-queue run against a fake Runpod API on
-localhost, reached through the entry's real `ApiSession`.
+Full worker runs (moto S3, fake engine) of a claimant against a fake Runpod API on localhost,
+reached through the entry's real `ApiSession`.
 """
 
 import json
@@ -29,7 +29,7 @@ from transcribe_worker.engine.host import EngineProcess
 from transcribe_worker.pipeline import pod
 from transcribe_worker.pipeline.competitors import competitor_cancel
 from transcribe_worker.pipeline.config import R2Settings, WorkerConfig
-from transcribe_worker.pipeline.constants import ENGINE_FACTORIES, EXIT_OK
+from transcribe_worker.pipeline.constants import ENGINE_FACTORIES, EXIT_OK, LOCAL_POD_ID
 from transcribe_worker.pipeline.ports import WorkerPorts
 from transcribe_worker.pipeline.runner import run_worker
 from transcribe_worker.pipeline.storage import ObjectStore, S3ObjectStore
@@ -207,7 +207,7 @@ def _put_batch(store: ObjectStore) -> None:
 
 
 def config_of(tmp_path: Path, base_url: str, **updates: object) -> WorkerConfig:
-    """Return a multi-queue run's configuration with the pod key and the fake API."""
+    """Return a claimant's configuration with the pod key and the fake API."""
     r2 = R2Settings.model_validate(
         {
             "endpoint_url": "https://example.r2.cloudflarestorage.com",
@@ -225,7 +225,6 @@ def config_of(tmp_path: Path, base_url: str, **updates: object) -> WorkerConfig:
         work_dir=tmp_path / "work",
         audio_cache_gb=1,
         engine_factory=ENGINE_FACTORIES["fake"],
-        handoff=True,
         runpod_api_key=SecretStr(POD_KEY),
         runpod_api_base_url=base_url,
     )
@@ -351,12 +350,19 @@ def test_a_slow_api_ends_at_the_budget(api: tuple[FakeRunpod, str], store: S3Obj
     assert not state.deleted
 
 
-def test_without_handoff_no_runpod_call(api: tuple[FakeRunpod, str], store: S3ObjectStore, tmp_path: Path) -> None:
-    """A single-pod run (no TRANSCRIBE_HANDOFF) makes no Runpod call at all."""
+@pytest.mark.parametrize(
+    "updates",
+    [{"runpod_api_key": None}, {"pod_id": LOCAL_POD_ID}],
+    ids=["no-pod-key", "outside-runpod"],
+)
+def test_without_a_pod_key_no_runpod_call(
+    api: tuple[FakeRunpod, str], store: S3ObjectStore, tmp_path: Path, updates: dict[str, object]
+) -> None:
+    """A claimant without the pod key, or outside Runpod, makes no Runpod call at all."""
     state, base_url = api
     state.pages = [[queued("q13")]]
 
-    assert run(store, config_of(tmp_path, base_url, handoff=False)) == EXIT_OK
+    assert run(store, config_of(tmp_path, base_url, **updates)) == EXIT_OK
 
     assert not state.requests
 

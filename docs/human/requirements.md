@@ -708,6 +708,13 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
   all, there should be something recorded about it that we can then channel back into
   development based on feedback from the interface."
 
+*(architect, 2026-11-30, on the A39 design)*
+
+- "A fentebb írt tervvel szerintem csak az a túlbonyolítás, hogy a claim-et az induláskor rakja
+  fel és nem sikeres self-test után." = "With the plan written above, I think the only
+  over-complication is that it puts up the claim at startup and not after a successful
+  self-test."
+
 *(architect, 2026-11-30, answering Q49)*
 
 - "Q49 jó ott, ha nem tetszik majd módosítunk" = "Q49 is good there; if we don't like it, we'll

@@ -11,7 +11,7 @@ from transcribe_contracts.constants import ULID_PATTERN
 from transcribe_contracts.ids import new_ulid
 from transcribe_worker.engine.sanitize import hidden_values
 from transcribe_worker.entry.config import EntryConfig
-from transcribe_worker.entry.constants import DEFAULT_API_BASE_URL, TRUE_VALUES
+from transcribe_worker.entry.constants import DEFAULT_API_BASE_URL
 from transcribe_worker.pipeline import constants
 
 
@@ -43,7 +43,6 @@ class WorkerConfig(BaseModel):
         default=constants.JOB_TIMEOUT_MIN_S,
         description="Shortest per-job timeout (not read from the environment; tests lower it).",
     )
-    handoff: bool = Field(default=False, description="A multi-queue run (`TRANSCRIBE_HANDOFF`).")
     redacted_values: tuple[SecretStr, ...] = Field(
         default=(),
         repr=False,
@@ -86,7 +85,6 @@ class WorkerConfig(BaseModel):
             pod_id=entry.pod_id or constants.LOCAL_POD_ID,
             max_runtime_s=entry.max_runtime_s,
             r2=r2,
-            handoff=env.get(constants.ENV_HANDOFF, "").strip().lower() in TRUE_VALUES,
             redacted_values=tuple(SecretStr(secret) for secret in hidden_values(secrets)),
             runpod_api_key=None if entry.api_key is None else SecretStr(entry.api_key),
             runpod_api_base_url=entry.api_base_url,

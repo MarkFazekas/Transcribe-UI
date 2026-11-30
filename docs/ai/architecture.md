@@ -2398,8 +2398,7 @@ database):
   templates, secrets and volumes) and `catalog:read` (GPU price). A 403 names the missing scope
   (`runpod_key_missing_scope`); a 401 is `runpod_key_rejected`. A separate pods-only terminate
   key for the pod exists only if M4 shows the pod-scoped key cannot delete its own pod (the
-  worker of a multi-queue run also reads its pod and cancels its run's queued pods with it,
-  §5.2).
+  run's claimant also reads its pod and cancels its run's other queued pods with it, §5.2).
 - The Runpod requests take the API key (and `setup_cloud` the R2 credentials) from this
   credential store (`Ports.credentials`: keyring first, then the environment). `setup_cloud`
   checks all five first, so one `credentials_missing` names every missing one.
@@ -3592,18 +3591,20 @@ runs/<run_id>/status.json                 heartbeat + progress, overwritten by t
 runs/<run_id>/worker.log                  worker log, uploaded periodically and before terminate
 runs/<run_id>/launch.json                 the run's lease (1.1): the batches it may process, written by the launching desktop
 runs/<run_id>/claim.json                  the run's claim (1.3): the pod that owns the run, created once (If-None-Match: *)
-runs/<run_id>/failed-<pod_id>.json        a pod's report (1.3) when its engine could not start or its GPU self-test
-                                          failed before any claim: its reason and sanitized GPU diagnostic
-runs/<run_id>/failed-<pod_id>.log         that pod's log (1.3)
+                                          after its GPU self-test passed
+runs/<run_id>/failed-<pod_id>.json        report (1.3) of a pod whose engine start or GPU self-test failed before any
+                                          claim: the reason and the GPU diagnostic, written once
+runs/<run_id>/failed-<pod_id>.log         that pod's log (1.3), written once, before its report
 ```
 
 - Single-writer rule: every object has exactly one writer (desktop or worker), so no
   read-modify-write races exist. `runs/<run_id>/` is worker-written except `launch.json`, which
   only the launching desktop writes (and deletes once the run is final); collection deletes
-  both. `claim.json` is created by the first pod of the run whose GPU passed its self-test
-  and can only be created, never replaced; before it, a pod writes nothing to the run's shared
-  objects, only its own `failed-<pod_id>.*` when its GPU fails (plans/secure-gpus.md §5a). The
-  desktop only reads them; the run's collection deletes them with the rest of `runs/<run_id>/`.
+  both. `claim.json` is created by the first pod of the run whose engine started and passed
+  its GPU self-test, and can only be created, never replaced; only the run's collection
+  deletes it. A `failed-<pod_id>.*` pair is written once, by that pod only, and only that pod
+  writes under its id; collection deletes it with the run's other objects (plans/secure-gpus.md
+  §5a).
 - Versioning of the 1.1 additions (the lease, `uploaded_by`): no major bump; §3.9 "Run scope"
   gives the reason.
 - Result write order: `.srt` first, then `.json` with `If-None-Match: *` (R2 conditional PUT),
@@ -3636,26 +3637,27 @@ byte per character; None under 100 characters). The worker reports; the desktop 
 ignores the field (unknown fields are ignored) and reads 1.2 (same major); a 1.1 worker writes no
 checks, so nothing is advised for its results.
 
-Run claim and releases (1.3, `claims.py`; plans/secure-gpus.md §5a): `RunClaim`
+Run claim and failed pods (1.3, `claims.py`; plans/secure-gpus.md §5a): `RunClaim`
 (`schema_version`, `run_id`, `pod_id` of letters and digits only, `gpu` (the NVML name;
 `unknown`, which readers treat as a missing name, `RunClaim.gpu_name`), `claimed_at`) and
-`RunRelease` (`schema_version`, `claim`, `reason` (an open set: `self_test`, `engine_start`,
-`died`), `status`: the claimant's `failed` status; its run and pod id must be the claim's).
-`RunStatus` gains `engine_ready` (default false: the engine started and passed its GPU
-self-test on this pod) and the optional `diagnostic` (`diagnostic.py` `GpuDiagnostic`, only
-in a `failed` status): the pod id and time, `stage` (an open set: `model_load`,
-`self_test_decode`, `self_test_torch`, `unknown`), the GPU name, compute capability, driver
-and the CUDA version it supports, the runtime versions, the contracts version, the image's
-`CUDA_VERSION`, the sanitized error, the exception types and at most 10 frames (file, line,
-function); every string, the frames and the runtime map are bounded, so a status read from R2
-cannot bloat the desktop's payload. An older desktop ignores the new fields; a 1.2 status reads
+`PodFailure` (`schema_version`, `run_id`, `pod_id` of letters and digits only, `reason` (an
+open set: `self_test`, `engine_start`), `diagnostic`: the pod's `GpuDiagnostic`, whose
+`pod_id` must be the report's). `RunStatus` gains `engine_ready` (default false: the engine
+started and passed its GPU self-test on this pod; a claimant's every status says it, since it
+claims only then) and the optional `diagnostic` (only in a `failed` status: a claimant whose
+engine cannot start again). `GpuDiagnostic` (`diagnostic.py`): the pod id and time, `stage`
+(an open set: `model_load`, `self_test_decode`, `self_test_torch`, `unknown`), the GPU name,
+compute capability, driver and the CUDA version it supports, the runtime versions, the
+contracts version, the image's `CUDA_VERSION`, the sanitized error, the exception types and at
+most 10 frames (file, line, function); every string, the frames and the runtime map are
+bounded, so an object read from R2 cannot bloat the desktop's payload. An older desktop ignores the new fields; a 1.2 status reads
 as not ready, without a diagnostic.
 
 Implementation: `packages/contracts` (`classes.py` models, `claims.py` and `diagnostic.py` for
 the 1.3 run models, `base.py` for the base model and shared field types, `layout.py` key
-builders/parsers, `claim_layout.py` for the claim and release keys, `reading.py`). Readers
-always go through `reading.read_*(key, body)` (`read_run_lease` for the lease,
-`read_run_claim`, `read_run_release`): it refuses another major version before validation (`UnsupportedSchemaError`) and checks
+builders/parsers, `claim_layout.py` for the claim and failed pod keys (`parse_failed_pod_key`
+for a listing), `reading.py`). Readers always go through `reading.read_*(key, body)`
+(`read_run_lease` for the lease, `read_run_claim`, `read_pod_failure`): it refuses another major version before validation (`UnsupportedSchemaError`) and checks
 that the object's batch / item / language / run id matches its key. Stored objects accept any well-formed language code (forward
 compatibility); the Whisper language set is enforced where the desktop app builds requests.
 
@@ -3750,7 +3752,8 @@ tests):
 - A child that exits with exactly `EXIT_CLAIM_LOST` (87; the entry keeps its own copy,
   `CLAIM_LOST_EXIT_CODE`) found its run claimed by another pod or over and wrote nothing: the
   entry terminates the pod at once, also with `KEEP_POD_ALIVE`. Every other code keeps test
-  mode as before.
+  mode as before, also a pod whose engine failed before its claim (exit 1, after its
+  `failed-<pod_id>` report).
 - SIGTERM/SIGINT/SIGHUP end the run phase through `finally`; from the termination phase on
   they are ignored, so a repeated SIGTERM cannot interrupt it.
 - Any error during a terminate attempt is retried, never propagated.
@@ -3807,33 +3810,43 @@ The entry module is deliberately tiny and stdlib-only, so an import error in the
 prevent termination; a CI test runs it inside the built image against a fake API. Whether the
 pod-scoped `RUNPOD_API_KEY` may delete its own pod is checked at the first approved run (§7);
 if not, a separate
-pods-only key is passed as a Runpod secret. In a multi-queue run (§5.3 "Claim") the worker's
-child also uses that key, through the entry's `ApiSession`, to read its own pod and to list and
-cancel the run's other queued pods; whether the pod-scoped key may do that is not verified
+pods-only key is passed as a Runpod secret. The run's claimant (§5.3 "Claim") also uses
+that key in the worker's child, through the entry's `ApiSession`, to read its own pod and to
+list and cancel the run's other queued pods; whether the pod-scoped key may do that is not verified
 (`research/runpod.md` "Items to test" 12), and a refusal is only logged once.
 
 ### 5.3 Pipeline
 
-- Claim (plans/secure-gpus.md §5a, `pipeline/claim.py`), before anything is written (the first
-  status, the backup restore, the engine start): the lease is read (missing: the run is over;
-  the pod logs it, writes nothing in R2 or its backup folder and exits `EXIT_CLAIM_LOST`), then
-  `runs/<run_id>/claim.json` is put with `If-None-Match: *` (`config.pod_id`, the NVML GPU
-  name read in the worker's process, the time). A `412` or an ambiguous answer reads the claim
-  back: this pod's (a lost answer, a restarted container) goes on; another pod's or an
-  unreadable one is lost (logged with the owner's pod, GPU and claim time; nothing written;
-  `EXIT_CLAIM_LOST`); a missing one goes back to the lease. R2 failures retry with a capped
-  backoff, the waits cut so that no attempt starts later than `CLAIM_BUDGET_S` (300 s) after
-  the first; then the run fails (`EXIT_FAILED`) with nothing written. The budget is checked
-  between attempts: an attempt's R2 calls are bounded by the R2 client's own retries and
-  timeouts, so giving up can come later. A pod id that is not letters and digits cannot claim (`EXIT_FAILED`). Every pod
-  claims, a single pod too. The claimant then logs one line per earlier release of the run
-  (`released-*.json`, in claim order).
+- Before the claim (plans/secure-gpus.md §5a "The worker", `pipeline/runner.py`,
+  `pipeline/starting.py`) the worker writes nothing to the run's shared objects (no status,
+  log, result, backup restore or claim). It plans (Discover, below; reads only), starts the
+  prefetch and the engine (the model load and the GPU self-test), and only then claims.
 - Discover (A21, §3.9 "Run scope"): read `runs/<run_id>/launch.json` and load the manifests of
-  the batches it lists, skipping those with `_done.json` (`pipeline/plan.py`). With an
-  unreadable lease the run processes nothing and fails (`RunLeaseError`; the entry then ends
-  the pod; a missing lease already ended the pod at its claim); a listed batch whose manifest
-  is gone is skipped. Backups are restored only for the
-  listed batches' pending jobs.
+  the batches it lists, skipping those with `_done.json` (`pipeline/plan.py`). A missing lease
+  means the run is over: the pod logs it, writes nothing in R2 or its backup folder and exits
+  `EXIT_CLAIM_LOST`. An unreadable lease (`RunLeaseError`) or an R2 failure while planning
+  fails the run once the pod claimed it (every pod would fail the same way). A listed batch
+  whose manifest is gone is skipped. Backups are restored only for the listed batches' pending
+  jobs, and only by the claimant; an invalid backup is noted and removed after the claim.
+- Failed engine start (`pipeline/pod_failure.py`): a model load or self-test failure, or a
+  start that timed out or died, before the claim: the pod writes `failed-<pod_id>.log` (its
+  log) and then `failed-<pod_id>.json` (`PodFailure`: the reason `self_test` or
+  `engine_start` and the sanitized `GpuDiagnostic`), both with conditional puts, and exits
+  `EXIT_FAILED`; nothing else. The run's other queued pods may still claim the run. A run with
+  only backups to restore starts the engine too (one code path, about 15 s).
+- Claim (`pipeline/claim.py`), once the self-test passed: the lease is read again (missing: the
+  run is over; `EXIT_CLAIM_LOST`, nothing written), then `runs/<run_id>/claim.json` is put
+  with `If-None-Match: *` (`config.pod_id`, the NVML GPU name read in the worker's process,
+  the time). A `412` or an ambiguous answer reads the claim back: this pod's (a lost answer, a
+  restarted container) goes on; another pod's or an unreadable one is lost (logged with the
+  owner's pod, GPU and claim time; nothing written; `EXIT_CLAIM_LOST`); a missing one goes
+  back to the lease. R2 failures retry with a capped backoff, the waits cut so that no attempt
+  starts later than `CLAIM_BUDGET_S` (300 s) after the first; then the run fails
+  (`EXIT_FAILED`) with nothing written. The budget is checked between attempts: an attempt's
+  R2 calls are bounded by the R2 client's own retries and timeouts, so giving up can come
+  later. A pod id that is not letters and digits fails at the worker's start (`EXIT_FAILED`,
+  nothing written). Every pod claims, a single pod too. The claimant then publishes its first
+  status (with `engine_ready`), starts the owner's cancel and works.
 - Order: all pending jobs of the run are sorted by language, then batch, then item, so the
   per-language alignment model is loaded once per language (the previous one is released and
   the CUDA cache emptied first); the Whisper model stays loaded.
@@ -3948,27 +3961,15 @@ cancel the run's other queued pods; whether the pod-scoped key may do that is no
   last job (and nothing left for the next run): exit 0, and the entry terminates the pod.
 - Run status: `status.json` and the JSON-lines log are uploaded at start, on every job change
   and every 30 s (`starting` → `transcribing` → `finished`, or `failed` with the error when the
-  run itself fails, e.g. R2 unreachable). `engine_ready` is set (and published at once) when
-  the engine started and passed its GPU self-test. An engine that could not start (a model load
-  or a self-test failure, a start that timed out or died) adds a `diagnostic` to the failed
+  run itself fails, e.g. R2 unreachable), only by the claimant; every status says
+  `engine_ready`, since the pod claimed only after its GPU self-test. An engine that cannot
+  start again after the claim (after a crash or a timeout) adds a `diagnostic` to the failed
   status (`pipeline/diagnostic.py`), and that status's error is sanitized.
-- Release (multi-queue runs only, `TRANSCRIBE_HANDOFF=true`; plans/secure-gpus.md §5a "The
-  release", `pipeline/ending.py`): a claimant whose engine start or GPU self-test fails before
-  `engine_ready` gives the run back instead of publishing a final status: it stops the heartbeat
-  and waits for its upload in flight (not ended within `THREAD_STOP_TIMEOUT_S`: no release, the
-  non-final status stays for the desktop), writes `released-<pod_id>.json` (the claim, the
-  reason, the failed status with its diagnostic) and `.log` with conditional puts, deletes
-  `status.json` and `worker.log`, and last deletes the claim if it still names this pod. That
-  last step is a read, then a delete: R2's `DeleteObject` honours no `If-Match`, so between the
-  two only another releaser could delete the claim and let a new pod claim the run; the desktop
-  therefore releases only a claimant verified gone. Every step is idempotent; up to 3 attempts
-  (a count, not a time budget: each R2 call retries on its own, and the pod's deadline bounds
-  the release). Run-wide failures (an unreadable lease, a failed backup restore, R2) and
-  failures after `engine_ready` keep the claim and fail as before.
-- Owner's cancel (multi-queue runs only, `pipeline/competitors.py`): once the status with
-  `engine_ready` is in R2, a background thread reads the own pod's name (it must parse to this
-  run's id), lists `GET /v2/queued-pods` (at most `MAX_PAGES`, 20 pages; more is logged, and
-  the queued pods on them are cancelled) and cancels only the `QUEUED` queued pods named exactly
+- Owner's cancel (every claimant, `pipeline/competitors.py`; no call without the pod key or
+  outside Runpod): once its first status is in R2, a background thread reads the own pod's
+  name (it must parse to this run's id), lists `GET /v2/queued-pods` (at most `MAX_PAGES`, 20 pages; more is logged; the
+  competitors on the pages read are cancelled, any beyond are left to the desktop and the
+  reaper) and cancels only the `QUEUED` queued pods named exactly
   so, whose id fits `ITEM_ID_PATTERN`, never the one this pod deployed from; each attempt and a
   summary are logged, a 401/403 once (no call after it), any other failed cancel counted and the
   next one tried, a list that fails or cannot be read logged once; within
@@ -4073,8 +4074,7 @@ cancel the run's other queued pods; whether the pod-scoped key may do that is no
   `TRANSCRIBE_BACKUP_DIR` (default `/workspace/backups`), `TRANSCRIBE_WORK_DIR` (default
   `/tmp/transcribe-worker`: audio cache, decoded audio, log), `TRANSCRIBE_AUDIO_CACHE_GB`
   (default 20), `TRANSCRIBE_ENGINE` (`whisperx`, or `fake` for the image smoke test),
-  `TRANSCRIBE_HANDOFF` (`true` in every pod of a multi-queue run: the release and the owner's
-  cancel), plus the entry's `RUNPOD_POD_ID`, `MAX_RUNTIME_S` (the status deadline),
+  plus the entry's `RUNPOD_POD_ID`, `MAX_RUNTIME_S` (the status deadline),
   `RUNPOD_API_KEY` and `RUNPOD_API_BASE_URL` (the owner's cancel).
 - Secrets in a GPU diagnostic (`engine/sanitize.py` `sanitized`, used in the engine process and
   by the run): the text is bounded to 2000 characters, URL query strings are dropped, URL user

@@ -30,10 +30,12 @@ REDACTED: Final = "[redacted]"
 # mangle the text without hiding anything worth hiding.
 REDACT_MIN_CHARS: Final = 8
 # A URL's user information (`user:password@`, up to the authority's last "@", so a password with
-# a raw "@" goes whole; group 1: the scheme and "://", kept); it is replaced.
-URL_CREDENTIALS_PATTERN: Final = r"(\b[A-Za-z][A-Za-z0-9+.-]*://)[^\s/?#'\"]+@"
+# a raw "@" goes whole; a raw "/", "?" or "#" in the password (an RFC 3986
+# violation by the sender) ends the match early, so it is not matched; the scheme is
+# bounded to 32 characters; group 1: the scheme and "://", kept); it is replaced.
+URL_CREDENTIALS_PATTERN: Final = r"(\b[A-Za-z][A-Za-z0-9+.-]{0,31}://)[^\s/?#'\"]+@"
 # A URL with a query string (group 1: the URL without it); the query is dropped.
-URL_QUERY_PATTERN: Final = r"(\b[A-Za-z][A-Za-z0-9+.-]*://[^\s?#'\"]*)\?[^\s#'\"]*"
+URL_QUERY_PATTERN: Final = r"(\b[A-Za-z][A-Za-z0-9+.-]{0,31}://[^\s?#'\"]*)\?[^\s#'\"]*"
 # An Authorization header or field and its value, with or without a scheme (group 1 kept).
 AUTHORIZATION_PATTERN: Final = r"(?i)(\bauthorization[\"']?\s*[:=]\s*[\"']?)(?:(?:bearer|basic)\s+)?[^\s,;'\"]+"
 # A bearer token anywhere else (group 1 kept).

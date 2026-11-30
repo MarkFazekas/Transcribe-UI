@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.3",
+  "run_id": "01JDA4B7C8D9E0F1G2H3J4K5M6",
+  "pod_id": "abc123xyz",
+  "reason": "self_test",
+  "diagnostic": {
+    "pod_id": "abc123xyz",
+    "at": "2026-11-26T15:04:12Z",
+    "stage": "self_test_decode",
+    "gpu_name": "NVIDIA RTX PRO 4500 Blackwell",
+    "compute_capability": "12.0",
+    "driver": "570.124.06",
+    "cuda_driver": "12.8",
+    "runtime": {
+      "torch": "2.8.0+cu128",
+      "torch_cuda": "12.8",
+      "cudnn": "91002",
+      "ctranslate2": "4.6.0"
+    },
+    "contracts_version": "1.3",
+    "image_cuda": "12.8.1",
+    "error": "GPU self-test failed on NVIDIA RTX PRO 4500 Blackwell (sm_120) after 0.4 s: RuntimeError: CUDA error: no kernel image is available for execution on the device; the image may not support this GPU",
+    "exceptions": [
+      "RuntimeError"
+    ],
+    "frames": [
+      {
+        "filename": "/opt/venv/lib/python3.13/site-packages/transcribe_worker/engine/whisperx_engine.py",
+        "line": 137,
+        "function": "self_test_decode"
+      }
+    ]
+  }
+}

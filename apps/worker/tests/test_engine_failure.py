@@ -1,4 +1,4 @@
-"""The engine process's start failure (plans/secure-gpus.md §5a "Where the engine's part comes from").
+"""The engine process's start failure (plans/secure-gpus.md §5a "The GPU report").
 
 `serve` runs in-process with a recording pipe end, so each test sees the `StartFailure` a failed
 start sends: its stage, its sanitized error, the child's own (bounded) frames and the runtime
@@ -7,6 +7,7 @@ versions read before the models load. The secrets come from the real child confi
 """
 
 import logging
+import time
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
@@ -40,6 +41,8 @@ from transcribe_worker.pipeline.config import WorkerConfig
 FAKE_FACTORY = "transcribe_worker.engine.fake:FakeTranscriber"
 MISSING_FACTORY = "transcribe_worker.engine.no_such_engine:Engine"
 NOW = datetime.fromisoformat("2026-11-30T12:00:00+00:00")
+# Repetitions of "a." in the long-token test: 100 000 characters.
+LONG_TOKEN_PAIRS = 50_000
 # Fake secrets of the test environment: an R2 key pair and a pod key, all long enough to be hidden.
 R2_KEY_ID = "r2-key-id-0123456789abcdef"
 R2_SECRET = "r2-secret-ABCDEFGHIJKLMNOP"  # noqa: S105 - a fake credential
@@ -220,6 +223,15 @@ def test_url_credentials_are_hidden(text: str, expected: str) -> None:
     assert sanitized(text, ()) == expected
 
 
+def test_a_long_scheme_like_token_is_fast() -> None:
+    """A long dotted token without "://" costs linear time (the scheme part is bounded)."""
+    text = "a." * LONG_TOKEN_PAIRS
+    started = time.monotonic()
+    cleaned = sanitized(text, (), limit=len(text))
+    assert time.monotonic() - started < 2  # noqa: PLR2004  # generous bound; quadratic time takes minutes
+    assert cleaned == text
+
+
 def test_the_config_never_shows_the_secrets(tmp_path: Path) -> None:
     """The child configuration's repr and dumps leave the secret values out (the engine gets them as arguments)."""
     config = child_config(tmp_path)
@@ -229,9 +241,3 @@ def test_the_config_never_shows_the_secrets(tmp_path: Path) -> None:
     for text in shown:
         for secret in (R2_KEY_ID, R2_SECRET, POD_KEY):
             assert secret not in text
-
-
-@pytest.mark.parametrize(("raw", "expected"), [("true", True), (" TRUE ", True), ("false", False), ("", False)])
-def test_the_handoff_flag_is_read(tmp_path: Path, raw: str, *, expected: bool) -> None:
-    """`TRANSCRIBE_HANDOFF` marks a pod of a multi-queue run; anything but a yes-value is a single pod."""
-    assert child_config(tmp_path, TRANSCRIBE_HANDOFF=raw).handoff is expected
