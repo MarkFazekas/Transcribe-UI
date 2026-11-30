@@ -1353,7 +1353,7 @@ its estimate (A5).
     the actions (`tests/golden/invalid_request_unknown_action.json`) are updated.
   - After A2. **High effort** (launch failure handling, CLAUDE.md "Effort"). Size: M.
 - **A3b Queue on every checked GPU, first start claims the run** (worker, desktop backend and
-  CLI; §5a)
+  CLI; §5a) **(built)**
   - Two PRs, the worker's first: its image, under the new `schema-<major>-claim` tag, must be
     published before the desktop whose template pins that tag (§5a "Only a claiming image").
   - Worker **(built)**:
@@ -1408,7 +1408,7 @@ its estimate (A5).
       count check (four digests);
     - `scripts/smoke_worker_image.py`: asserts that the run wrote `claim.json` with the local
       pod id.
-  - Desktop:
+  - Desktop **(built)**:
     - `runpod/constants.py`: `TEMPLATE_NAME` `transcribe-ui-worker-schema-<major>-claim` and
       `WORKER_IMAGE` `schema-<major>-claim`;
     - `creating.py`, `starting.py`, `pod_body.py`: round 2 and its outcome rules (a `201` keeps
@@ -1609,6 +1609,29 @@ its estimate (A5).
       reading an old worker's final status (no diagnostic) shows no report and does not fail;
       a stored payload without the new fields loads.
     The parity goldens and the schema snapshots are updated.
+  - Deviations in the build (desktop):
+    - `cancel_losing_queue` and `stop_rest` live in `runs/losing.py` (module limits), not
+      `halting.py`;
+    - the claim step is split into `runs/handoff.py`, `claimant.py` and `unclaimed.py`
+      (`refreshing._refresh_run` dispatches a multi-queue run there);
+    - each `queued_pods` entry also keeps its last status, `ended`, `pod_seen` and its
+      cancel's acknowledgement;
+    - a recorded queued pod Runpod no longer knows (404) counts as ended once
+      `queue_settled_from` passed (no per-entry two-lookup rule: a pod it deployed would be
+      listed under the name by then);
+    - every refresh of a multi-queue run adopts the queued pods listed under its name, not only
+      `resolve_launching`;
+    - the settle-time backstop's unverified stops are only logged (the end keeps
+      `stop_unverified`);
+    - `loser pod:` lines are logged when the desktop first sees a loser ended, with `pod_s_max`
+      (an upper bound);
+    - `RunInfo.queued_pods` and `LaunchAttempt.pod_id` / `queued_pod_id` were added;
+    - the release lines and the "queued on N GPU types" text are in `i18n/handoff_texts.py`,
+      ready for A4; the GUI (the GPU report button, the run panel lines) stays in A4;
+    - no Alembic revision: the new payload fields are optional, as A2's and A3's;
+    - a claim whose pod cannot be verified (not recorded, not listed, 404 by id) is treated as
+      unreadable, so such a run waits for its deadline (rare: the app closed and Runpod forgot
+      the queued pod).
   - After A3. **High effort** (desktop and worker concurrency and failure handling, CLAUDE.md
     "Effort"). Size: L (worker M, desktop L).
 - **A4 GUI** (after A3b)
