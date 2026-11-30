@@ -15,10 +15,10 @@ from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from transcribe_contracts.classes import EngineInfo
-from transcribe_worker.engine.classes import GpuFacts, Transcript
+from transcribe_worker.engine.classes import GpuFacts, ReadyReport, Transcript
 from transcribe_worker.engine.constants import (
     GPU_PROBE_FACTORY,
     GPU_SAMPLE_INTERVAL_S,
@@ -47,9 +47,6 @@ if TYPE_CHECKING:
     from multiprocessing.process import BaseProcess
 
 logger = logging.getLogger(__name__)
-
-# The "ready" message's payload: settings of normal and careful mode, runtime versions, self-test seconds.
-type ReadyPayload = tuple[list[dict[str, Any]], dict[str, str], float]
 
 
 class EngineError(Exception):
@@ -96,10 +93,9 @@ class EngineProcess:
         self._conn = parent_conn
         try:
             self._await_ready()
-        except (ValueError, TypeError) as error:  # ValidationError is a ValueError
-            self._kill()
-            msg = f"engine sent an unreadable start message: {describe(error)}"
-            raise EngineStartError(msg) from error
+        except EngineStartError:
+            self._kill()  # a no-op when it is gone already
+            raise
 
     @property
     def gpu(self) -> GpuFacts | None:
@@ -151,39 +147,42 @@ class EngineProcess:
     def _await_ready(self) -> None:
         """Wait for the started engine's GPU facts and "ready" within the one start limit.
 
+        Each message is read in full before anything is kept, so an unreadable one changes nothing.
+
         Raises:
-            EngineStartError: The engine failed, died or timed out during its start.
-            ValueError: A start message could not be read (the caller kills the engine).
-            TypeError: A start message had the wrong shape (the caller kills the engine).
+            EngineStartError: The engine failed, died or timed out during its start, or sent a
+                start message that could not be read (the caller kills the engine).
         """
         deadline = time.monotonic() + self._start_timeout_s
         kind, payload = self._receive(self._start_timeout_s, self._start_timeout_s, "start")
         if kind == MESSAGE_GPU:
             # Sent before the models load, so a start that dies or hangs still names the GPU.
-            self._gpu = carried_over(self._gpu, GpuFacts.model_validate(payload))
+            self._gpu = carried_over(self._gpu, start_message(GpuFacts, payload))
             logger.info("GPU: %s", describe_gpu(self._gpu))
             # The wait for "ready" gets the rest of the one start limit; a timeout names the limit.
             remaining_s = max(0, deadline - time.monotonic())
             kind, payload = self._receive(remaining_s, self._start_timeout_s, "start")
         if kind != MESSAGE_READY:
-            self._kill()
             msg = f"engine did not start: {payload}"
             raise EngineStartError(msg)
-        self._ready(payload)
+        self._ready(start_message(ReadyReport, payload))
 
-    def _ready(self, payload: ReadyPayload) -> None:
+    def _ready(self, report: ReadyReport) -> None:
         """Keep the settings, runtime versions and self-test time of a started engine, and log them."""
-        modes, runtime, self_test_s = payload
-        settings = (EngineInfo.model_validate(mode) for mode in modes)
-        self._settings = dict(zip((False, True), settings, strict=True))
+        normal, careful = report.modes
+        self._settings = {False: normal, True: careful}
         logger.info("engine ready: %s", self._settings[False].model_dump())
-        update = {"runtime": runtime, "self_test_s": self_test_s}
+        update = {"runtime": report.runtime, "self_test_s": report.self_test_s}
         self._gpu = (self._gpu or GpuFacts()).model_copy(update=update)
         logger.info("engine runtime: %s", describe_runtime(self._gpu))
-        logger.info("GPU self-test passed in %.1f s", self_test_s)
+        logger.info("GPU self-test passed in %.1f s", report.self_test_s)
 
     def _receive(self, timeout_s: float, limit_s: float, what: str) -> tuple[str, Any]:
-        """Wait up to `timeout_s` for a message; a timeout names `limit_s` (the whole limit `timeout_s` is left of)."""
+        """Wait up to `timeout_s` for a message; a timeout names `limit_s` (the whole limit `timeout_s` is left of).
+
+        A timeout, a dead engine or a message that cannot be unpickled gives an error message
+        instead, and the engine is killed (restarted by the next start).
+        """
         assert self._conn is not None  # only called while a process runs
         try:
             ready = self._conn.poll(timeout_s)
@@ -198,6 +197,11 @@ class EngineProcess:
             exit_code = _exit_code(self._process)
             self._kill()
             return MESSAGE_ERROR, f"engine process died during the {what} (exit code {exit_code})"
+        except Exception as error:  # UnpicklingError, AttributeError, ImportError, ...: never leave it running
+            logger.warning("engine message could not be read", exc_info=True)
+            self._kill()
+            # The full error is in the log; the message names its type.
+            return MESSAGE_ERROR, f"engine sent an unreadable message during the {what} ({type(error).__name__})"
         return message
 
     def _kill(self) -> None:
@@ -227,7 +231,8 @@ def serve(conn: Connection, factory: str, gpu_probe: str) -> None:
     if problem is not None:
         conn.send((MESSAGE_START_FAILED, problem))
         return
-    conn.send((MESSAGE_READY, (settings, _runtime_of(transcriber), self_test_s)))
+    report = {"modes": settings, "runtime": _runtime_of(transcriber), "self_test_s": self_test_s}
+    conn.send((MESSAGE_READY, report))
     sampler = MemorySampler(probe.memory_used_mib, GPU_SAMPLE_INTERVAL_S, GPU_SAMPLER_STOP_TIMEOUT_S)
     while True:
         request = conn.recv()
@@ -246,6 +251,19 @@ def drop_language_notice(record: logging.LogRecord) -> bool:
     its own language, and no detection runs. The engine logs that itself instead.
     """
     return not record.getMessage().startswith(NO_LANGUAGE_NOTICE)
+
+
+def start_message[ModelT: BaseModel](model: type[ModelT], payload: object) -> ModelT:
+    """Return a start message's payload read as the model.
+
+    Raises:
+        EngineStartError: The payload does not fit the model.
+    """
+    try:
+        return model.model_validate(payload)
+    except ValidationError as error:
+        msg = f"engine sent an unreadable start message: {describe(error)}"
+        raise EngineStartError(msg) from error
 
 
 def carried_over(previous: GpuFacts | None, gpu: GpuFacts) -> GpuFacts:

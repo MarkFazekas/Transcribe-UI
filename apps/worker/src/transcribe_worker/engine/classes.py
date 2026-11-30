@@ -4,6 +4,8 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, NonNegativeInt, model_validator
 
+from transcribe_contracts.classes import EngineInfo
+
 
 class EngineModel(BaseModel):
     """Base of the engine models: immutable, unknown fields refused."""
@@ -87,3 +89,14 @@ class GpuFacts(EngineModel):
     runtime: dict[str, str] = Field(default_factory=dict)
     # Seconds the GPU self-test took at the last successful engine start; None before one.
     self_test_s: NonNegativeFloat | None = None
+
+
+class ReadyReport(EngineModel):
+    """The engine process's "ready" message: what the parent keeps of a started engine."""
+
+    # The settings of normal and careful mode, in that order.
+    modes: tuple[EngineInfo, EngineInfo]
+    # Versions the engine reports (`GpuFacts.runtime`).
+    runtime: dict[str, str]
+    # Seconds the GPU self-test took.
+    self_test_s: NonNegativeFloat

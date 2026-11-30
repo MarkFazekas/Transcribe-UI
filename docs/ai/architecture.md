@@ -3713,7 +3713,11 @@ pods-only key is passed as a Runpod secret.
     runtime versions and self-test time until its own "ready" replaces them, so a restart that
     fails before "ready" (also by a failed self-test) still leaves them in the pricing summary;
     the summary's `self_test_s` is therefore that of the last successful start. A start message
-    the parent cannot read fails the start ("engine sent an unreadable start message: ...").
+    the parent cannot read (validated as `GpuFacts` or `ReadyReport` before anything of it is
+    kept) fails the start and kills the engine ("engine sent an unreadable start message: ...").
+    A message that cannot even be unpickled kills the engine too and fails the start or the job
+    ("engine sent an unreadable message during the {start|job} ({error type})"; the error is
+    logged).
   - GPU self-test: right after the models load, the engine process runs CTranslate2's Whisper
     encoder and decoder on a second of silence (`Transcriber.self_test`; without the VAD, which
     would drop silence before the GPU) and one torch convolution. If it fails (e.g. a GPU
