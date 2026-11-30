@@ -33,6 +33,8 @@ PLAN = "plan_download"
 GET_BATCH = "get_batch"
 # A folder count past what the dialog offers.
 LARGE_COUNT = 500
+# The activity entry's status of a download that could not place one subtitle.
+UNPLACED = "Finished, 1 subtitle not placed; the job's Download step lists it."
 
 
 @pytest.fixture
@@ -127,7 +129,9 @@ def test_failures_are_noted_every_time(world: RunsWorld, area: DownloadArea) -> 
     area.model.edit(strategy="mirror", output_folder=area.folder(OUT))
     assert area.model.download()
     note = f"Some subtitles of job {FIRST_BATCH_ID} were not placed; its Download step lists them."
-    assert area.outlet.notes == [note]
+    entry = area.model.run.entry
+    assert entry is not None
+    assert (area.outlet.notes, entry.status) == ([note], UNPLACED)
     assert area.model.download()
     assert (area.outlet.notes, len(area.shown().run.failures)) == ([note, note], 1)
 

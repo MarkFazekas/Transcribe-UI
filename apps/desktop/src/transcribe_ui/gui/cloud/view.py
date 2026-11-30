@@ -157,7 +157,8 @@ class CloudPage(QScrollArea):
 
     def show_section(self, key: str) -> None:
         """Show the section `key` (an unknown key: the current run), scrolled to the top."""
-        shown = next((name for name in self._sections if name == key), RUN_SECTION)
+        # `in` narrows the key to a `CloudSection` (the dictionary's keys).
+        shown: CloudSection = key if key in self._sections else RUN_SECTION
         self._shown = shown
         for name, section in self._sections.items():
             section.setVisible(name == shown)

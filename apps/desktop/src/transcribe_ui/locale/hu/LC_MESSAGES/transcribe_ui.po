@@ -660,6 +660,11 @@ msgstr ""
 "A felhőbeállítás kész: {created} létrehozva, {updated} frissítve, "
 "{unchanged} változatlan."
 
+#: src/transcribe_ui/gui/navigation/cloud_entries.py
+#, python-brace-format
+msgid "Cloud: {section}"
+msgstr "Felhő: {section}"
+
 #: src/transcribe_ui/gui/cloud/status.py
 #, python-brace-format
 msgid "Cloud: {stage}"
@@ -1107,6 +1112,19 @@ msgstr[0] ""
 msgstr[1] ""
 "Befejeződött {count}, más számítógépről feltöltött feladat félbeszakadt "
 "felhőtakarítása."
+
+#: src/transcribe_ui/gui/download/loading.py
+#, python-brace-format
+msgid "Finished, {count} subtitle not placed; the job's Download step lists it."
+msgid_plural ""
+"Finished, {count} subtitles not placed; the job's Download step lists "
+"them."
+msgstr[0] ""
+"Kész, {count} felirat nem került a helyére; a feladat Letöltés lépése "
+"felsorolja."
+msgstr[1] ""
+"Kész, {count} felirat nem került a helyére; a feladat Letöltés lépése "
+"felsorolja őket."
 
 #: src/transcribe_ui/gui/cloud/display.py
 msgid "Finishing"

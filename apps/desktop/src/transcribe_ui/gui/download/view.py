@@ -64,19 +64,33 @@ class DownloadStepPage(StepPage):
         """Show the job's download with the flow's Back and primary; an entry loads the job and the plan again."""
         self.step_actions = actions
         view = self.job_views.get(batch_id)
+        created = view is None
         if view is None:
             view = self._views(batch_id, self.views)
             self.views.addWidget(view)
             self.job_views[batch_id] = view
-            view.model.subscribe(self._schedule)
+            unsubscribe = view.model.subscribe(self._schedule)
+            view.destroyed.connect(lambda _view: unsubscribe())
         if batch_id != self._batch_id:
             # Another job starts on its download, not on the previous job's results.
             self.tabs.setCurrentWidget(self.views)
         self._batch_id = batch_id
         self.views.setCurrentWidget(view)
-        if entered:
+        if entered or created:
+            # A view made for a step shown without being entered (a reload) loads too.
             view.model.on_open()
         self.refresh()
+
+    @override
+    def forget_job(self, batch_id: str) -> None:
+        """Drop the deleted job's view; its view-model goes with it (`DownloadArea.view`)."""
+        view = self.job_views.pop(batch_id, None)
+        if view is None:
+            return
+        if batch_id == self._batch_id:
+            self._batch_id = ""
+        self.views.removeWidget(view)
+        view.deleteLater()
 
     @override
     def show_job_buttons(self, buttons: JobButtons, on_press: OnPress) -> None:
@@ -97,16 +111,15 @@ class DownloadStepPage(StepPage):
         hint = "" if ready else waits_for(shown)
         self.action_bar.show_flow(self.step_actions, ready=ready, waits_for=hint)
 
-    def download(self) -> bool:
-        """Start the shown job's download (the primary); return whether it started."""
-        view = self.view
-        return view is not None and view.model.download()
-
     @override
     def shows_entry(self, entry: object) -> bool:
-        """Return whether the entry is the shown job's download (its row hides while the page shows it)."""
+        """Return whether the Download subtitles tab shows the entry, the job's download (its row then hides).
+
+        The Results tab does not show the download's progress and Stop, so the activity panel does.
+        """
         view = self.view
-        return view is not None and entry is view.model.run.entry
+        shown = self.tabs.currentWidget() is self.views
+        return shown and view is not None and entry is view.model.run.entry
 
     def shows(self, batch_id: str) -> bool:
         """Return whether the page is visible with the job `batch_id`'s download."""

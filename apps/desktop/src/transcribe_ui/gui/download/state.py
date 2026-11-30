@@ -14,6 +14,7 @@ from transcribe_ui.gui.download.display import FailureRow, PlanRow, failure_rows
 from transcribe_ui.gui.download.form import form_hint
 from transcribe_ui.gui.download.viewmodel import DownloadModel, can_download
 from transcribe_ui.gui.feedback import ErrorView
+from transcribe_ui.gui.texts import activity_state_text
 from transcribe_ui.i18n.catalog import tr
 
 
@@ -78,9 +79,11 @@ def _plan_data(model: DownloadModel) -> PlanData:
 
 
 def _status(entry: ActivityEntry) -> str:
-    # The file being placed only while the download runs.
+    # The file being placed only while the download runs. The note of files not placed points to
+    # this page: the page lists them below instead.
     path = entry.path if entry.can_cancel else ""
-    return CELL_SEPARATOR.join(part for part in (entry.status, path) if part)
+    status = activity_state_text(entry.state) if entry.note else entry.status
+    return CELL_SEPARATOR.join(part for part in (status, path) if part)
 
 
 def _run_data(model: DownloadModel) -> RunData:

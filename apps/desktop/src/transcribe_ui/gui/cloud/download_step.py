@@ -1,10 +1,9 @@
 """The Cloud page's next step after a run: Download subtitles... for the jobs the run finished.
 
 Shows the current run's offered jobs (`download_display.py`, from the backend's
-`downloadable_batches`) and decides nothing: one job opens its download dialog at a click,
-several are offered in a menu under the button, each named by when it was made, its files and
-its languages. The dialog
-is the job page's own (`open_download`), so the download sends the same requests as from there.
+`downloadable_batches`) and decides nothing: one job opens its download (the job's step 5,
+`open_step`) at a click, several are offered in a menu under the button, each named by its name,
+its files and its languages (an `&` in a name is shown as it is, not as a shortcut mark).
 """
 
 from collections.abc import Callable
@@ -17,7 +16,7 @@ from transcribe_ui.gui.cloud.download_display import DownloadOffer, download_off
 from transcribe_ui.i18n.catalog import tr
 from transcribe_ui.runs.responses import RunProgress
 
-# Opens a job's download dialog (its batch id).
+# Opens a job's download, its step 5 (its batch id).
 type OpenDownload = Callable[[str], object]
 
 
@@ -54,6 +53,8 @@ class DownloadStep(PrimaryButton):
             self.jobs_menu.deleteLater()
         menu = QMenu(self)
         for offer in self.offers:
-            menu.addAction(offer.text, partial(self._on_download, offer.batch_id))
+            # `&&` shows an `&` of a job's name; a single one would mark a shortcut.
+            shown = offer.text.replace("&", "&&")
+            menu.addAction(shown, partial(self._on_download, offer.batch_id))
         self.jobs_menu = menu
         menu.popup(self.mapToGlobal(self.rect().bottomLeft()))

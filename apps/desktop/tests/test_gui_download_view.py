@@ -23,13 +23,17 @@ from support.download_gui import FakeChooser, Recording
 from support.gated import wait_for
 from support.gui import window_over
 from support.monitor import SUBTITLE
+from support.review import PausingRunner
 from support.runs import RunsWorld
 from transcribe_contracts.layout import result_srt_key
+from transcribe_ui.api.classes import ProgressEvent
+from transcribe_ui.gui.constants import PAGE_JOBS
 from transcribe_ui.gui.dialogs import ConfirmationDialog
 from transcribe_ui.gui.download.constants import STRATEGY_CHOICES
 from transcribe_ui.gui.download.install import DownloadArea
 from transcribe_ui.gui.download.job_view import DownloadView
 from transcribe_ui.gui.download.view import DownloadStepPage
+from transcribe_ui.gui.jobs.view import JobsPage
 from transcribe_ui.gui.shell import MainWindow
 from transcribe_ui.placement.classes import PlanDownloadRequest
 
@@ -37,6 +41,8 @@ from transcribe_ui.placement.classes import PlanDownloadRequest
 JOBS = 4
 # Column of the plan table that says what happens.
 OUTCOME_COLUMN = 4
+# The activity row's status of a download that could not place one subtitle.
+UNPLACED = "Finished, 1 subtitle not placed; the job's Download step lists it."
 
 
 @pytest.fixture
@@ -55,14 +61,19 @@ def window(qtbot: QtBot, world: RunsWorld, tmp_path: Path) -> Iterator[MainWindo
     _drain(qtbot, created)
 
 
-@pytest.fixture
-def chooser(window: MainWindow) -> FakeChooser:
-    """Answer the download's file dialogs with a fake."""
+def _fake_chooser(window: MainWindow) -> FakeChooser:
+    """Answer the window's download file dialogs with a fake; return it."""
     area = window.findChild(DownloadArea)
     assert isinstance(area, DownloadArea)
     fake = FakeChooser()
     area.chooser = fake
     return fake
+
+
+@pytest.fixture
+def chooser(window: MainWindow) -> FakeChooser:
+    """Answer the download's file dialogs with a fake."""
+    return _fake_chooser(window)
 
 
 def _drain(qtbot: QtBot, window: MainWindow) -> None:
@@ -248,15 +259,22 @@ def test_failures_are_said_after_leaving_the_step(
     step: StepFive,
     world: RunsWorld,
 ) -> None:
-    """A download that could not place a file says so in the status bar; back on step 5 the failure is listed."""
+    """A download that could not place a file says so in the status bar and, until dismissed, in its activity row.
+
+    Back on step 5 the failure is listed, and the page's own status is "Finished".
+    """
     world.store.delete(result_srt_key(FIRST_BATCH_ID, FILM_ID, "en"))
     chooser.folder_answer = str(world.leg.root / "out")
     _choose_mirror(qtbot, step)
     step.download_button.click()
     _back(qtbot, step)
     wait_for(qtbot, lambda: "were not placed" in window.statusBar().currentMessage())
+    rows = window.activity_panel.rows
+    wait_for(qtbot, lambda: [row.status.text() for row in rows if row.isVisible()] == [UNPLACED])
     window.context.signals.open_step.emit(FIRST_BATCH_ID, "download")
-    wait_for(qtbot, lambda: step.page.isVisible() and step.view.run_panel.failures.rowCount() == 1)
+    run_panel = step.view.run_panel
+    wait_for(qtbot, lambda: step.page.isVisible() and run_panel.failures.rowCount() == 1)
+    assert run_panel.status.text() == "Finished"
 
 
 def test_count_steps_plan_once_after_the_delay(qtbot: QtBot, world: RunsWorld, tmp_path: Path) -> None:
@@ -275,3 +293,62 @@ def test_count_steps_plan_once_after_the_delay(qtbot: QtBot, world: RunsWorld, t
     plans = [request for request in runner.requests[sent:] if isinstance(request, PlanDownloadRequest)]
     assert [plan.placement.folder_count for plan in plans] == [3]
     _drain(qtbot, window)
+
+
+def _pause_in_download(event: ProgressEvent) -> bool:
+    return event.action == "run_download"
+
+
+def _click_tab(qtbot: QtBot, step: StepFive, index: int) -> None:
+    """Click the page's tab `index` (0: Download subtitles, 1: Results) and wait until it shows."""
+    tab_bar = step.page.tabs.tabBar()
+    QTest.mouseClick(tab_bar, Qt.MouseButton.LeftButton, pos=tab_bar.tabRect(index).center())
+    wait_for(qtbot, lambda: step.page.tabs.currentIndex() == index)
+
+
+@pytest.fixture
+def paused_window(qtbot: QtBot, world: RunsWorld, tmp_path: Path) -> Iterator[tuple[MainWindow, PausingRunner]]:
+    """Return the window over a runner that pauses the download at its first progress (let go after the test)."""
+    runner = PausingRunner(world.leg.backend, _pause_in_download)
+    created = window_over(qtbot, runner, tmp_path)
+    yield created, runner
+    runner.resume()
+    _drain(qtbot, created)
+
+
+def _paused_download(qtbot: QtBot, window: MainWindow, runner: PausingRunner, folder: Path) -> StepFive:
+    """Open step 5, start a mirror download into `folder`; return the step once the download paused."""
+    chooser = _fake_chooser(window)
+    step = _open(qtbot, window)
+    chooser.folder_answer = str(folder)
+    _choose_mirror(qtbot, step)
+    step.download_button.click()
+    wait_for(qtbot, runner.paused.is_set)
+    return step
+
+
+def test_results_tab_leaves_the_row_in_the_panel(
+    qtbot: QtBot, paused_window: tuple[MainWindow, PausingRunner], world: RunsWorld
+) -> None:
+    """Q46: while a download runs, the Results tab leaves its row (and Cancel) in the activity panel; Download hides it."""
+    window, runner = paused_window
+    step = _paused_download(qtbot, window, runner, world.leg.root / "out")
+    panel = window.activity_panel
+    wait_for(qtbot, lambda: step.view.run_panel.cancel_button.isVisible() and not panel.isVisible())
+    _click_tab(qtbot, step, 1)
+    wait_for(qtbot, lambda: [row.cancel_button.isVisible() for row in panel.rows if row.isVisible()] == [True])
+    _click_tab(qtbot, step, 0)
+    wait_for(qtbot, lambda: not panel.isVisible())
+
+
+def test_a_deleted_job_loses_its_download_view(qtbot: QtBot, window: MainWindow, step: StepFive) -> None:
+    """A deleted job's view goes (its choices with it); the job's step 5 opened again starts a new view that loads."""
+    jobs = window.pages.page(PAGE_JOBS)
+    assert isinstance(jobs, JobsPage)
+    destroyed: list[bool] = []
+    step.view.destroyed.connect(lambda: destroyed.append(True))
+    jobs.close_job(FIRST_BATCH_ID)
+    wait_for(qtbot, lambda: destroyed == [True])
+    assert (step.page.job_views, step.page.view) == ({}, None)
+    again = _open(qtbot, window)
+    assert again.view is not step.view

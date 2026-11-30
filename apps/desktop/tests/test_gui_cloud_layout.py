@@ -294,13 +294,15 @@ def _stopped_after_one_file(world: CloudWorld, area: CloudArea) -> str:
 
 
 def test_several_jobs_are_picked_from_a_menu(qtbot: QtBot, downloads: list[str]) -> None:
-    """A run that finished several jobs offers them in a menu, each by its name; a pick opens that job's download."""
+    """A run that finished several jobs offers them in a menu, each by its name (an `&` kept); a pick opens it."""
     holder = QWidget()
     qtbot.addWidget(holder)
     step = DownloadStep(downloads.append, holder)
     created = datetime.fromisoformat("2026-11-27T12:00:00+00:00")
     jobs = (
-        RunDownload(batch_id=FIRST_BATCH_ID, name="Films", created_at=created, files=9, languages=(ENGLISH, "hu")),
+        RunDownload(
+            batch_id=FIRST_BATCH_ID, name="Films & Talks", created_at=created, files=9, languages=(ENGLISH, "hu")
+        ),
         RunDownload(batch_id=FOREIGN_BATCH_ID, name="Talks", created_at=created, files=1, languages=(ENGLISH,)),
     )
     step.show_offers(tuple(DownloadOffer(job.batch_id, offer_text(job)) for job in jobs))
@@ -308,10 +310,11 @@ def test_several_jobs_are_picked_from_a_menu(qtbot: QtBot, downloads: list[str])
     menu = step.jobs_menu
     assert menu is not None
     actions = menu.actions()
-    assert [action.text() for action in actions] == [
-        "Films: 9 files (English, Hungarian)",
+    assert [action.iconText() for action in actions] == [
+        "Films & Talks: 9 files (English, Hungarian)",
         "Talks: 1 file (English)",
     ]
+    assert actions[0].text() == "Films && Talks: 9 files (English, Hungarian)"
     actions[1].trigger()
     assert downloads == [FOREIGN_BATCH_ID]
     menu.close()

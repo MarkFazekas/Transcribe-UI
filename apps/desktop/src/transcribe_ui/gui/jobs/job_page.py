@@ -39,6 +39,9 @@ class StepPage(QWidget):
         """Return whether the page shows the activity entry itself (the panel then hides its row); by default none."""
         return False
 
+    def forget_job(self, batch_id: str) -> None:
+        """The job `batch_id` was deleted: drop what the page keeps of it; by default nothing."""
+
     def show_job_buttons(self, buttons: JobButtons, on_press: OnPress) -> None:
         """Show the job's own buttons of the step (`STEP_BUTTONS`); a click calls `on_press` with the button's key.
 

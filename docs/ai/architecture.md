@@ -478,9 +478,11 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   resumes the entry), Dismiss once done.
   Each entry keeps its row: repaints update labels and button visibility in place, so a click
   during progress always reaches its button. An entry the visible step page shows itself (the
-  job's upload on its step 3, its download on its step 5; `ActivityFocus`, asked by the job
-  page's step stack) has its row hidden while that page shows it, so each view has one progress
-  and one Stop (requirements Q46); the panel hides itself while no row shows.
+  job's upload on its step 3, its download on step 5's Download subtitles tab, not its Results
+  tab; `ActivityFocus`, asked by the job page's step stack and told when the step or the tab
+  changes) has its row hidden while that page shows it, so each view has one progress and one
+  Stop (requirements Q46); the panel hides itself while no row shows. A finished entry can carry
+  a note as its status (`ActivityEntry.note`, a download's files not placed) until dismissed.
 - **Bus** (`gui/signals.py`, declared whole by M6.2): navigation (`open_job`, `open_step(batch_id,
   step)`, `open_jobs`, `open_new_job`, `open_cloud(section)`, `open_settings(section)`), job
   actions (`edit_selection`, `open_review`, `run_upload`, `start_transcription`,
@@ -944,7 +946,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   job page's step 5 (`DownloadStepPage`, M8.15, requirements Q45; the dialog of earlier
   versions is gone): `open_step(batch_id, "download")` shows it. Two tabs: Download subtitles
   (one view per job, `job_view.py`, kept with its view-model while the window lives, so a job's
-  choices stay when the user comes back) and Results (the job's transcriptions with the Retry
+  choices stay when the user comes back; a deleted job's view goes, `StepPage.forget_job`; a
+  view made for the step loads at once, also when the step was not entered) and Results (the job's transcriptions with the Retry
   tick boxes). The action row has Back, Retry ticked files and Hide or Show, apart the
   cleanups, and the primary Download, enabled only for a plan of the current choices without
   errors (its hint line says what it waits for: a choice, the plan, a running download).
@@ -1003,8 +1006,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     Any answer of a download emits `batches_changed` (outcomes may have been recorded) and
     reloads the job's view once (it ignores its own signal), which then shows the last download's
     counts and its `failures`, each with the catalog text of its code; a download with
-    failures also says so in the status bar, naming the step that lists them, since the
-    activity panel's "Finished" would hide them. No button is a default button, so Enter in the
+    failures also says so in the status bar, and its activity row says "Finished, N not
+    placed" (naming the step that lists them) until dismissed, so a user who was elsewhere still
+    learns it; the page's own status stays "Finished" above its list of failures. No button is a default button, so Enter in the
     output folder only ends the typing.
   - Custom: Export plan (save-file dialog → `export_custom_plan` with `path`), Import plan
     (open-file dialog → the `check_only` import; its problems listed per plan error), Check

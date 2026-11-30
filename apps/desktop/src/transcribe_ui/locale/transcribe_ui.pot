@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-30 09:18+0100\n"
+"POT-Creation-Date: 2026-11-30 09:47+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -588,6 +588,11 @@ msgid ""
 "unchanged."
 msgstr ""
 
+#: src/transcribe_ui/gui/navigation/cloud_entries.py
+#, python-brace-format
+msgid "Cloud: {section}"
+msgstr ""
+
 #: src/transcribe_ui/gui/cloud/status.py
 #, python-brace-format
 msgid "Cloud: {stage}"
@@ -1016,6 +1021,15 @@ msgid "Finished an interrupted cloud cleanup of another computer's job."
 msgid_plural ""
 "Finished the interrupted cloud cleanups of {count} jobs of other "
 "computers."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/transcribe_ui/gui/download/loading.py
+#, python-brace-format
+msgid "Finished, {count} subtitle not placed; the job's Download step lists it."
+msgid_plural ""
+"Finished, {count} subtitles not placed; the job's Download step lists "
+"them."
 msgstr[0] ""
 msgstr[1] ""
 

@@ -52,7 +52,9 @@ class JobsPage(QStackedWidget):
         self.setCurrentWidget(self.list_view)
 
     def close_job(self, batch_id: str) -> None:
-        """The job `batch_id` was deleted: close it if it is open, and show the list."""
+        """The job `batch_id` was deleted: close it if it is open, the step pages forget it, and show the list."""
+        for step_page in self.page_view.stack.pages.values():
+            step_page.forget_job(batch_id)
         if self.page_view.model.batch_id == batch_id:
             self.page_view.navigator.close()
             self.page_view.header.name.leave()

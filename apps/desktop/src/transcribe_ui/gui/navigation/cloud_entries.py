@@ -13,6 +13,7 @@ from transcribe_ui.gui.cloud.constants import CLOUD_SECTIONS, OPEN_CLOUD_SIGNAL,
 from transcribe_ui.gui.constants import PAGE_CLOUD
 from transcribe_ui.gui.navigation.view import SubEntry, Target
 from transcribe_ui.gui.texts import cloud_section_title
+from transcribe_ui.i18n.catalog import tr
 
 if TYPE_CHECKING:
     from transcribe_ui.gui.cloud.view import CloudPage
@@ -25,7 +26,9 @@ def cloud_entries() -> tuple[SubEntry, ...]:
     for section in CLOUD_SECTIONS:
         if section != RUN_SECTION:
             title = cloud_section_title(section)
-            entries.append(SubEntry((PAGE_CLOUD, section), title, title, title))
+            # Screen readers name the page too: the entry's indent does not reach them.
+            spoken = tr("Cloud: {section}").format(section=title)
+            entries.append(SubEntry((PAGE_CLOUD, section), title, spoken, title))
     return tuple(entries)
 
 

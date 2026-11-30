@@ -12,7 +12,7 @@ from transcribe_ui.api.classes import ErrorResponse, Response
 from transcribe_ui.batches.responses import BatchSummary, GetBatchResponse
 from transcribe_ui.gui.download.display import PlanView, plan_view
 from transcribe_ui.gui.feedback import ErrorView, error_view
-from transcribe_ui.i18n.catalog import tr
+from transcribe_ui.i18n.catalog import ntr, tr
 from transcribe_ui.placement.classes import (
     FolderLevel,
     ImportCustomPlanResponse,
@@ -52,17 +52,38 @@ class Loaded:
     batch_failed: bool = False
 
 
+def failure_count(response: Response) -> int:
+    """Return how many subtitles a download's answer says it could not place (0 for any other answer)."""
+    if not isinstance(response, RunDownloadResponse | ImportCustomPlanResponse) or response.download is None:
+        return 0
+    return len(response.download.failures)
+
+
 def failures_note(response: Response, job: str) -> str | None:
     """Return the status bar's note for a download whose answer lists files it could not place (None: it lists none).
 
     The activity panel's "Finished" would hide them: the note says where they are listed.
     """
-    if not isinstance(response, RunDownloadResponse | ImportCustomPlanResponse) or response.download is None:
-        return None
-    if not response.download.failures:
+    if not failure_count(response):
         return None
     note = tr("Some subtitles of job {job} were not placed; its Download step lists them.")
     return note.format(job=job)
+
+
+def unplaced_status(response: Response) -> str:
+    """Return the activity entry's status for a download that could not place some subtitles ("" when it placed all).
+
+    It stays in the activity panel until dismissed, so a user who was elsewhere still learns it.
+    """
+    count = failure_count(response)
+    if not count:
+        return ""
+    text = ntr(
+        "Finished, {count} subtitle not placed; the job's Download step lists it.",
+        "Finished, {count} subtitles not placed; the job's Download step lists them.",
+        count,
+    )
+    return text.format(count=count)
 
 
 def _after_error(loaded: Loaded, response: ErrorResponse) -> Loaded:

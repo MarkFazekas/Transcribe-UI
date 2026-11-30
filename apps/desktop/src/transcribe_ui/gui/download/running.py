@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from transcribe_ui.api.classes import NeedsConfirmation, Request, Response
 from transcribe_ui.gui.activity import Activity, ActivityEntry
 from transcribe_ui.gui.download.constants import ACTIVITY_KEY
+from transcribe_ui.gui.download.loading import unplaced_status
 from transcribe_ui.gui.feedback import (
     ConfirmationView,
     ErrorView,
@@ -57,6 +58,12 @@ class DownloadOutlet(Protocol):
         """Return how the window names the job `batch_id` (its name once known, T15)."""
 
 
+def _keyed_entry(activity: Activity, key: object) -> ActivityEntry | None:
+    """Return the batch's entry in the panel (by its key: `start` may not have returned yet)."""
+    listed = [entry for entry in activity.entries if entry.key == key]
+    return listed[0] if listed else None
+
+
 def _entry_shown(entry: ActivityEntry) -> EntryShown:
     return (id(entry), entry.state, entry.last_event, entry.error)
 
@@ -85,7 +92,11 @@ class DownloadRun:
         self.outcome: DownloadOutcome | None = None
         # The entry as last told to `on_change`, so other entries' progress tells nothing.
         self._shown: EntryShown | None = None
-        activity.subscribe(self._activity_changed)
+        self._unsubscribe = activity.subscribe(self._activity_changed)
+
+    def close(self) -> None:
+        """Stop following the activity panel (the job is gone; its entry stays until dismissed)."""
+        self._unsubscribe()
 
     def busy(self) -> bool:
         """Return whether the batch's download is queued or running."""
@@ -122,7 +133,7 @@ class DownloadRun:
             self._outlet.show_error(entry.error, partial(self._activity.resume, entry))
 
     def _done(self, response: Response) -> None:
-        entry = self._answered_entry()
+        entry = _keyed_entry(self._activity, self._key)
         if isinstance(response, NeedsConfirmation) and entry is not None:
             # Nothing ran: the question replaces the entry, and Confirm starts the confirmed request.
             self._activity.dismiss(entry)
@@ -133,12 +144,11 @@ class DownloadRun:
             return
         if isinstance(response, RunDownloadResponse | ImportCustomPlanResponse):
             self.outcome = response.download
+        if entry is not None:
+            entry.note = unplaced_status(response)
+            # The panel showed "Finished" already; it shows the note now.
+            self._activity.changed()
         self._on_finished(response)
-
-    def _answered_entry(self) -> ActivityEntry | None:
-        """Return the batch's entry in the panel (by its key: `start` may not have returned yet)."""
-        listed = [entry for entry in self._activity.entries if entry.key == self._key]
-        return listed[0] if listed else None
 
     def _confirmed(self, request: Request, asked: NeedsConfirmation) -> None:
         try:

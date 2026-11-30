@@ -34,6 +34,7 @@ from transcribe_ui.gui.download.view import DownloadStepPage
 from transcribe_ui.gui.jobs.job_page import JobPageView
 from transcribe_ui.gui.shell import MainWindow
 from transcribe_ui.gui.steps.constants import STEPS, StepKey
+from transcribe_ui.gui.texts import cloud_section_title
 from transcribe_ui.gui.upload.view import UploadPage
 from transcribe_ui.upload.responses import RunUploadResponse
 
@@ -297,6 +298,18 @@ def _cloud_row(window: MainWindow, section: str) -> int | None:
     return navigation.sub_row(PAGE_CLOUD, (PAGE_CLOUD, section))
 
 
+def _spoken(window: MainWindow, row: int) -> str:
+    """Return what screen readers say for a navigation entry: its accessible name, else its text."""
+    entry = window.pages.navigation.item(row)
+    return str(entry.data(Qt.ItemDataRole.AccessibleTextRole) or entry.text())
+
+
+def _section_spoken(section: str) -> str:
+    """Return a Cloud section's spoken name: it names the page (Cloud's own entry is the page's name)."""
+    own_names: dict[str, str] = {RUN_SECTION: "Cloud"}
+    return own_names.get(section, f"Cloud: {cloud_section_title(section)}")
+
+
 @pytest.mark.parametrize("section", [*CLOUD_SECTIONS[1:], RUN_SECTION])
 def test_every_cloud_section_is_clicked_through(qtbot: QtBot, window: MainWindow, section: str) -> None:
     """Each entry below Cloud shows its section alone, selected in the navigation; Cloud itself shows the current run.
@@ -317,10 +330,12 @@ def test_every_cloud_section_is_clicked_through(qtbot: QtBot, window: MainWindow
         [section],
         row,
     )
+    spoken = _spoken(window, row)
     job_row = navigation.sub_row(PAGE_JOBS, (scenario_batch_id(READY), ""))
     assert job_row is not None
     _click_row(qtbot, window, job_row)
-    assert (window.pages.current_page(), page.navigator.shown) == (PAGE_JOBS, "transcription")
+    back = (window.pages.current_page(), page.navigator.shown)
+    assert (back, spoken) == ((PAGE_JOBS, "transcription"), _section_spoken(section))
 
 
 def test_the_links_lead_to_their_cloud_sections(qtbot: QtBot, window: MainWindow) -> None:
@@ -367,6 +382,8 @@ def test_step_five_downloads_and_maintains(qtbot: QtBot, window: MainWindow) -> 
     assert (page.navigator.shown, page.stack.currentWidget()) == ("download", download)
     row = page.action_bar
     assert (row.primary_button.text(), "retry" in row.secondary.buttons) == ("Download", True)
-    download.tabs.setCurrentWidget(download.transcriptions)
+    tab_bar = download.tabs.tabBar()
+    QTest.mouseClick(tab_bar, Qt.MouseButton.LeftButton, pos=tab_bar.tabRect(1).center())
+    wait_for(qtbot, lambda: download.tabs.currentWidget() is download.transcriptions)
     table = download.transcriptions.table
     assert not table.isColumnHidden(0), "Results show the Retry tick boxes"

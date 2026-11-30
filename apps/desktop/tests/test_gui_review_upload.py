@@ -129,6 +129,8 @@ def _stop_between_parts(qtbot: QtBot, window: MainWindow, page: ReviewPage, runn
     assert upload.file_line.label.text().startswith("File ")
     assert (upload.phase_line.progress.isVisible(), upload.action_bar.primary_button.isVisible()) == (True, False)
     # One progress and one Stop: the activity panel hides the row of the upload while step 3 shows it (Q46).
+    rows = window.activity_panel.rows
+    assert [row.entry.request.action for row in rows] == ["run_upload"]
     wait_for(qtbot, lambda: not window.activity_panel.isVisible())
     stop = upload.action_bar.secondary.buttons["stop"]
     stop.click()
@@ -230,8 +232,8 @@ def _click_cloud_while_paused(qtbot: QtBot, window: MainWindow, runner: PausingR
     box = navigation.visualRect(navigation.model().index(navigation.page_row(PAGE_CLOUD), 0))
     QTest.mouseClick(navigation.viewport(), Qt.MouseButton.LeftButton, pos=box.center())
     # Off step 3, the activity panel shows the row of the upload, with its Cancel (Q46).
-    rows = window.activity_panel.rows
-    wait_for(qtbot, lambda: [row.isVisible() and row.cancel_button.isVisible() for row in rows] == [True])
+    panel = window.activity_panel
+    wait_for(qtbot, lambda: [row.isVisible() and row.cancel_button.isVisible() for row in panel.rows] == [True])
     runner.resume()
 
 

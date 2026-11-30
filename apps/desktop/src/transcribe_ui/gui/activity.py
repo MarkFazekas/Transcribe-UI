@@ -40,6 +40,8 @@ class ActivityEntry:
     state: ActivityState = "queued"
     last_event: ProgressEvent | None = None
     error: ErrorView | None = None
+    # What a finished call left to do, shown as its status until dismissed (files a download could not place).
+    note: str = ""
     call: CallHandle | None = field(default=None, repr=False)
 
     @property
@@ -47,6 +49,8 @@ class ActivityEntry:
         """Return the entry's status line."""
         if self.state == "failed" and self.error is not None:
             return self.error.message
+        if self.state == "finished" and self.note:
+            return self.note
         if self.state == "running" and self.last_event is not None:
             return progress_text(self.last_event)
         return activity_state_text(self.state)
@@ -135,6 +139,7 @@ class Activity(ViewModel):
             return False
         entry.state = "queued"
         entry.error = None
+        entry.note = ""
         entry.last_event = None
         self._send(entry)
         return True

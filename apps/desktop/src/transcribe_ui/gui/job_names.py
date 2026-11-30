@@ -6,13 +6,34 @@ computer's job, which the backend sends without a name); `job_tooltip` adds the 
 only have a job's id (the activity panel's titles, the cleanup's texts, the status bar's notes)
 ask `JobNames`, a lookup the window keeps from every answer that carries a job's summary
 (`list_batches`, `get_batch`, a rename, ...), so a renamed job shows its new name from the next
-answer on.
+answer on. Texts made before a rename keep the name they were made with (an activity entry's
+title stays as it was started), and a deleted job's name is not forgotten (it is never asked
+again, and the lookup holds one short string per job).
 """
 
 from collections.abc import Callable, Iterable
 
 from transcribe_ui.api.classes import Request, Response
-from transcribe_ui.batches.responses import BatchDetail, BatchSummary, ListBatchesResponse
+from transcribe_ui.batches.cloud_responses import AdoptCloudBatchResponse
+from transcribe_ui.batches.responses import (
+    BatchSummary,
+    CreateBatchResponse,
+    EditBatchResponse,
+    ExcludeItemsResponse,
+    GetBatchResponse,
+    ListBatchesResponse,
+    RenameBatchResponse,
+    SetBatchHiddenResponse,
+    StartReviewResponse,
+)
+from transcribe_ui.cleanup.classes import CleanupCloudResponse, CreateRetryBatchResponse
+from transcribe_ui.placement.classes import (
+    ExportCustomPlanResponse,
+    ImportCustomPlanResponse,
+    PlanDownloadResponse,
+    RunDownloadResponse,
+)
+from transcribe_ui.upload.responses import RunUploadResponse
 
 # Names a job by its id (`JobNames.label` in the window).
 type JobLabel = Callable[[str], str]
@@ -35,14 +56,34 @@ def job_tooltip(name: str | None, batch_id: str) -> str:
     return f"{name} ({batch_id})"
 
 
+def _batch_answer(response: Response) -> BatchSummary | None:
+    """Return the summary of the batch the answer of a batch request carries (None: it carries none)."""
+    if isinstance(response, CreateBatchResponse | EditBatchResponse | ExcludeItemsResponse | GetBatchResponse):
+        return response.batch.summary
+    if isinstance(response, StartReviewResponse | RenameBatchResponse | SetBatchHiddenResponse):
+        return response.batch
+    if isinstance(response, CleanupCloudResponse):
+        return response.batch
+    return None
+
+
+def _cloud_answer(response: Response) -> BatchSummary | None:
+    """Return the summary of the batch the answer of an upload, download, retry or adoption carries."""
+    if isinstance(response, RunUploadResponse | CreateRetryBatchResponse | AdoptCloudBatchResponse):
+        return response.batch
+    if isinstance(response, PlanDownloadResponse | RunDownloadResponse):
+        return response.batch
+    if isinstance(response, ExportCustomPlanResponse | ImportCustomPlanResponse):
+        return response.batch
+    return None
+
+
 def _summaries(response: Response) -> Iterable[BatchSummary]:
     """Return the job summaries an answer carries (none for most answers)."""
     if isinstance(response, ListBatchesResponse):
         return response.batches
-    batch = getattr(response, "batch", None)
-    if isinstance(batch, BatchDetail):
-        return (batch.summary,)
-    return (batch,) if isinstance(batch, BatchSummary) else ()
+    found = _batch_answer(response) or _cloud_answer(response)
+    return () if found is None else (found,)
 
 
 class JobNames:

@@ -39,14 +39,22 @@ class DownloadArea(QObject):
     def view(self, batch_id: str, parent: QWidget) -> DownloadView:
         """Return a new download view of the job `batch_id` with its view-model (the page keeps both)."""
         context = self._window.context
-        deferral = QtDeferral(self)
+        # Owns the plan's delay timer until the view does (it then goes with the view).
+        owner = QObject(self)
+        deferral = QtDeferral(owner)
         model = DownloadModel(context.executor, context.activity, self.outlet, batch_id, deferral)
-        return DownloadView(model, self.chooser, parent)
+        view = DownloadView(model, self.chooser, parent)
+        owner.setParent(view)
+        # The view goes when its job was deleted: its view-model stops following the activity panel.
+        view.destroyed.connect(lambda _view: model.run.close())
+        return view
 
     def start(self, batch_id: str) -> bool:
         """Start the download of the job step 5 shows (Download, the page's primary); return whether it started."""
         page = self.page
-        return page is not None and page.shows(batch_id) and page.download()
+        view = None if page is None else page.view
+        shown = page is not None and page.shows(batch_id)
+        return shown and view is not None and view.model.download()
 
     def on_batches_changed(self, batch_ids: object) -> None:
         """Reload the job's download while its step 5 shows (another job's loads again when its step opens)."""
@@ -68,6 +76,9 @@ def install_download(window: "MainWindow", chooser: FileChooser | None = None) -
     area.page = page
     job_page.add_step_page(DOWNLOAD_STEP, page)
     job_page.navigator.window.start_download = area.start
+    # The download's row in the activity panel hides only while the Download subtitles tab shows it.
+    focus = window.context.activity.focus
+    page.tabs.currentChanged.connect(lambda _index: focus.moved())
     window.context.signals.batches_changed.connect(area.on_batches_changed)
     add_other_jobs(window)
     return area
