@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-30 03:22+0100\n"
+"POT-Creation-Date: 2026-11-30 04:33+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -178,7 +178,7 @@ msgstr ""
 msgid "All in one output folder, with folder names in the file name"
 msgstr ""
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/job_page.py
 msgid "All jobs"
 msgstr ""
 
@@ -621,7 +621,8 @@ msgstr ""
 msgid "Confirm"
 msgstr ""
 
-#: src/transcribe_ui/gui/jobs/display.py src/transcribe_ui/gui/steps/flow.py
+#: src/transcribe_ui/gui/jobs/display.py
+#: src/transcribe_ui/gui/steps/primaries.py
 msgid "Continue to review"
 msgstr ""
 
@@ -653,7 +654,7 @@ msgstr ""
 msgid "Create job"
 msgstr ""
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Created"
 msgstr ""
 
@@ -811,7 +812,8 @@ msgid "Done; the cloud machine is stopping"
 msgstr ""
 
 #: src/transcribe_ui/gui/download/view.py src/transcribe_ui/gui/jobs/display.py
-#: src/transcribe_ui/gui/steps/flow.py src/transcribe_ui/i18n/state_texts.py
+#: src/transcribe_ui/gui/steps/primaries.py
+#: src/transcribe_ui/i18n/state_texts.py
 msgid "Download"
 msgstr ""
 
@@ -980,7 +982,8 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cloud/start_view.py
 #: src/transcribe_ui/gui/download/others_table.py
-#: src/transcribe_ui/gui/jobs/view.py src/transcribe_ui/i18n/state_texts.py
+#: src/transcribe_ui/gui/jobs/list_view.py
+#: src/transcribe_ui/i18n/state_texts.py
 msgid "Files"
 msgstr ""
 
@@ -1199,7 +1202,7 @@ msgstr ""
 #: src/transcribe_ui/gui/cloud/run_panel.py
 #: src/transcribe_ui/gui/cloud/start_view.py
 #: src/transcribe_ui/gui/download/others_table.py
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Job"
 msgstr ""
 
@@ -1210,7 +1213,7 @@ msgid_plural "Job of {created}: {count} files ({languages})"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/header.py
 #, python-brace-format
 msgid "Job {batch_id}, created {created}"
 msgstr ""
@@ -1284,7 +1287,8 @@ msgstr ""
 msgid "Language of the app"
 msgstr ""
 
-#: src/transcribe_ui/gui/jobs/view.py src/transcribe_ui/gui/settings/form.py
+#: src/transcribe_ui/gui/jobs/list_view.py
+#: src/transcribe_ui/gui/settings/form.py
 msgid "Languages"
 msgstr ""
 
@@ -1434,14 +1438,15 @@ msgstr ""
 msgid "Myanmar"
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/sections.py src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/cloud/sections.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 #: src/transcribe_ui/gui/selection/models.py
 #: src/transcribe_ui/gui/selection/widgets.py
 #: src/transcribe_ui/gui/settings/cloud_view.py
 msgid "Name"
 msgstr ""
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/header.py
 msgid "Name of the job"
 msgstr ""
 
@@ -1559,7 +1564,7 @@ msgstr ""
 msgid "Note"
 msgstr ""
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Notes"
 msgstr ""
 
@@ -1617,7 +1622,7 @@ msgid ""
 "careful mode can be retried."
 msgstr ""
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Open"
 msgstr ""
 
@@ -1642,7 +1647,7 @@ msgstr ""
 msgid "Open the retry job"
 msgstr ""
 
-#: src/transcribe_ui/gui/steps/flow.py
+#: src/transcribe_ui/gui/steps/primaries.py
 msgid "Open the run"
 msgstr ""
 
@@ -1827,7 +1832,7 @@ msgstr ""
 msgid "Removed from the job"
 msgstr ""
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/header.py
 msgid "Rename"
 msgstr ""
 
@@ -1869,7 +1874,8 @@ msgstr ""
 msgid "Resume"
 msgstr ""
 
-#: src/transcribe_ui/gui/jobs/display.py src/transcribe_ui/gui/steps/flow.py
+#: src/transcribe_ui/gui/jobs/display.py
+#: src/transcribe_ui/gui/steps/primaries.py
 msgid "Resume upload"
 msgstr ""
 
@@ -2106,7 +2112,7 @@ msgstr ""
 msgid "Show cloud machines"
 msgstr ""
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Show hidden jobs"
 msgstr ""
 
@@ -2214,11 +2220,12 @@ msgstr ""
 msgid "Start transcription"
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/run_panel.py src/transcribe_ui/gui/steps/flow.py
+#: src/transcribe_ui/gui/cloud/run_panel.py
+#: src/transcribe_ui/gui/steps/primaries.py
 msgid "Start transcription..."
 msgstr ""
 
-#: src/transcribe_ui/gui/steps/flow.py
+#: src/transcribe_ui/gui/steps/primaries.py
 msgid "Start upload"
 msgstr ""
 
@@ -2248,7 +2255,8 @@ msgstr ""
 #: src/transcribe_ui/gui/cloud/run_panel.py
 #: src/transcribe_ui/gui/cloud/sections.py
 #: src/transcribe_ui/gui/download/others_table.py
-#: src/transcribe_ui/gui/jobs/details.py src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/details.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 #: src/transcribe_ui/gui/review/table.py
 msgid "Status"
 msgstr ""
@@ -2263,14 +2271,14 @@ msgid ""
 "cannot start or stop it, set up the cloud or delete the backup volume."
 msgstr ""
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/header.py
 #, python-brace-format
 msgid ""
 "Status: {status}. Files: {files}. Transcriptions: {transcriptions}. "
 "Languages: {languages}."
 msgstr ""
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Step"
 msgstr ""
 
@@ -2683,7 +2691,7 @@ msgstr ""
 msgid "The converted audio cannot be written: {reason}"
 msgstr ""
 
-#: src/transcribe_ui/gui/steps/flow.py
+#: src/transcribe_ui/gui/steps/primaries.py
 msgid ""
 "The current cloud run does not include this job; start its transcription "
 "once that run ends."
@@ -2872,7 +2880,7 @@ msgid ""
 "it can no longer be retried."
 msgstr ""
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/header.py
 msgid "The job's name (empty: the date and the folder's name)"
 msgstr ""
 
@@ -3017,7 +3025,7 @@ msgstr ""
 msgid "The track or stream number must not be negative."
 msgstr ""
 
-#: src/transcribe_ui/gui/steps/flow.py
+#: src/transcribe_ui/gui/steps/primaries.py
 msgid "The upload can start once every file is checked and has its choices."
 msgstr ""
 
@@ -3234,7 +3242,8 @@ msgstr ""
 msgid "Transcription in the cloud"
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/start_view.py src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Transcriptions"
 msgstr ""
 

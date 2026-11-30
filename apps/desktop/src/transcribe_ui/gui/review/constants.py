@@ -10,6 +10,8 @@ type ReviewState = Literal["queued", "checking", "stopped", "waiting_upload", "s
 # need attention.
 type ReviewTab = Literal["subtitles", "tracks", "attention"]
 
+# The primaries of the check that start the upload: they wait until the check is done.
+UPLOAD_PRIMARIES: Final = frozenset(("start_upload", "resume_upload"))
 # Key of Apply choices on the check's action row.
 APPLY_KEY: Final = "apply"
 # Key of Discard changes on the check's action row.
