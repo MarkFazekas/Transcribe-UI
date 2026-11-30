@@ -251,6 +251,9 @@ Naming and conflicts:
   össze akkor új gép indulhatna". Translation: "Let's note it down for later; I had actually
   thought that the system starts one machine at a time and 1 batch can belong to only 1
   machine. So if I put together a new batch, a new machine could start."
+  - *(architect, 2026-11-30)* "A több egymás utáni gép indítás lehetőségét a gép választó
+    utánra tegyük." = "Let's put the option of starting several machines one after another
+    after the machine chooser."
 
 ## Deployed app (worker)
 
@@ -667,6 +670,30 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
   estimate based on a Runpod article of what speed we expect from which GPU. And then let's
   have our own measurement too. As we try the GPUs, we can update the list. It should go on a
   page reachable from the README."
+
+*(architect, 2026-11-30)*
+
+- "Bakker igazad van, Azt hittem, hogy ki lehet jelölni, hogy több GPU közül deploy when
+  available" = "Damn, you're right. I thought you could mark deploy-when-available over several
+  GPUs."
+- "Nem tudunk olyan gép választó logikát csinálni, hogy mind a 6 kiválasztott deploy when
+  available, hogyha az első körben nincs olyan amelyik el tudna indulni és valami atomic
+  megoldással az első elinduló gép "befoglalja a feladatot"?" = "Can't we make a machine-choice
+  logic where all 6 selected GPUs are deploy-when-available if in the first round none can
+  start, and with some atomic solution the first machine that starts 'claims the job'?"
+
+*(architect, 2026-11-30, answering A39 (a) to (d))*
+
+- "a: Igen, javasolt. b: Az összes várakozzon. c: Igen. d: Próbálja meg lemondani, legyen log
+  róla. Figyeljen oda, hogy csak erre a futásra vonatkozó többi versenyzőt mondja le (tehát
+  például, hogyha majd lesz több pod efy fiókban akkor azokat ne.)" = "a: Yes, as proposed. b:
+  All of them should wait. c: Yes. d: It should try to cancel them, with a log of it. Make
+  sure it only cancels the other competitors of this run (so, for example, if there will be
+  more pods in one account later, not those)."
+  - (a) *(accepted proposal)*: an immediate create per checked GPU stays before the queued
+    creates.
+  - (c) *(accepted proposal)*: every queued create uses the launch's one expiry (the user's
+    wait), so one name deadline covers all.
 
 ## Name
 
