@@ -79,8 +79,8 @@ def _field(name: str, parent: QWidget) -> CredentialField:
     return CredentialField(edit, wrapped_label("", parent), error_line(parent), reveal)
 
 
-def _group(title: str, names: tuple[str, ...], fields: Fields, note: QWidget) -> QGroupBox:
-    group = QGroupBox(title)
+def _fill_group(group: QGroupBox, names: tuple[str, ...], fields: Fields, note: QWidget) -> None:
+    """Move the fields of `names` and the note below them into `group`."""
     rows = QFormLayout(group)
     for name in names:
         field = fields[name]
@@ -88,7 +88,6 @@ def _group(title: str, names: tuple[str, ...], fields: Fields, note: QWidget) ->
         rows.addRow("", field.source)
         rows.addRow("", field.error)
     rows.addRow(note)
-    return group
 
 
 def _controls(parent: QWidget, *, primary_save: bool) -> AccountControls:
@@ -147,6 +146,8 @@ class AccountsView(QWidget):
         self._model = model
         self.fields: Fields = {name: _field(name, self) for name in CREDENTIAL_ORDER}
         self.permissions = PermissionsSection(self)
+        # Made (their fields moved into them) before the buttons: Tab reaches the fields first.
+        self._groups = self._make_groups()
         self.controls = _controls(self, primary_save=primary_save)
         self.question: ReadOnlyQuestion | None = None
         self._lay_out()
@@ -164,16 +165,22 @@ class AccountsView(QWidget):
         if self._model.shown.read_only_question and self.question is None:
             self._ask_read_only()
 
+    def _make_groups(self) -> tuple[QGroupBox, QGroupBox]:
+        """Return the R2 group and the Runpod group, their fields and notes in them."""
+        r2 = QGroupBox(tr("R2 storage (required)"), self)
+        _fill_group(r2, R2_CREDENTIALS, self.fields, wrapped_label(r2_permission_note(), self))
+        runpod = QGroupBox(tr("Runpod (optional)"), self)
+        _fill_group(runpod, (OPTIONAL_CREDENTIAL,), self.fields, self.permissions)
+        return r2, runpod
+
     def _lay_out(self) -> None:
         controls = self.controls
         layout = QVBoxLayout(self)
         layout.addWidget(wrapped_label(runpod_optional_note(), self))
         layout.addWidget(controls.keyring_label)
         layout.addWidget(controls.load_label)
-        r2_note = wrapped_label(r2_permission_note(), self)
-        layout.addWidget(_group(tr("R2 storage (required)"), R2_CREDENTIALS, self.fields, r2_note))
-        runpod = _group(tr("Runpod (optional)"), (OPTIONAL_CREDENTIAL,), self.fields, self.permissions)
-        layout.addWidget(runpod)
+        for group in self._groups:
+            layout.addWidget(group)
         layout.addLayout(_buttons(controls))
         layout.addWidget(controls.checks_label)
         layout.addStretch()

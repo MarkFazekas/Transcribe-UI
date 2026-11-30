@@ -374,9 +374,9 @@ def test_release_worker_ignores_test_only_changes() -> None:
 
 def test_ci_filters_have_no_negations() -> None:
     """The tests of the worker and contracts run in `ci.yml` on their own changes, so its filters negate nothing."""
-    negated = [
-        pattern for patterns in ci_filters().values() for pattern in flattened(patterns) if pattern.startswith(NEGATION)
-    ]
+    patterns = [pattern for filtered in ci_filters().values() for pattern in flattened(filtered)]
+    negated = [pattern for pattern in patterns if pattern.startswith(NEGATION)]
+    assert patterns
     assert not negated
 
 

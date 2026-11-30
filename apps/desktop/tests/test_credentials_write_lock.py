@@ -126,7 +126,7 @@ class Held:
 def held() -> Iterator[Held]:
     """Yield a store of `FIRST_KEY` over `OLD_KEY`, held in its write (its old key deleted, the new one not written).
 
-    Afterwards, also when the test failed, the write is released, the store must have succeeded,
+    Afterwards, also when the test failed, the write is released, the store must have written the key,
     and every thread is joined.
     """
     keyring = GatedKeyring(held_value=FIRST_KEY)
@@ -138,7 +138,7 @@ def held() -> Iterator[Held]:
         assert keyring.writing.wait(WAIT_S)
         yield created
         keyring.release.set()
-        stored.result(WAIT_S)
+        assert stored.result(WAIT_S) == (RUNPOD_API_KEY,)
 
 
 def test_a_store_waits_for_the_store_in_progress(held: Held) -> None:

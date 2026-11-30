@@ -100,7 +100,8 @@ docs/human/, docs/ai/     see CLAUDE.md
     `credentials`, below; log records and warnings go to
     the log file, §3.8), and stdout gets a JSON response whatever fails: an
     unexpected exception outside the backend gives `internal_error` (exit 1), a Ctrl+C before a
-    request was read gives `cancelled` (exit 130). The one exception is `--help`/`-h`: argparse's
+    request was read gives `cancelled` (exit 130); a failure or a Ctrl+C while the backend closes
+    after the command answered is only logged. The one exception is `--help`/`-h`: argparse's
     usage text, exit 0. The request file must be UTF-8; a UTF-8 byte order mark is stripped,
     and a UTF-16 file (PowerShell 5.1 `>` / `Out-File`) is refused with `invalid_request`
     ("must be UTF-8"). Ctrl+C sets the cancel token, a second Ctrl+C stops at
@@ -557,11 +558,13 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (`MainWindow.focusNextPrevChild`); a chain with no other Tab stop between its widgets is left
     as it is. This chain overrides a page's own `setTabOrder` calls (no page has any). The test
     checks that Tab visits the stops in reading order (top to bottom, left to right within a
-    line), on these pages and on the jobs list, Cloud and Settings' shown tab, which keep Qt's
-    chain: their controls are made in the order they are laid out (`settings/form.py`
-    `make_fields`), their scroll areas are no Tab stops, and Cloud chains the section another
-    area adds after the run's controls (`CloudPage.add_section`). The start and download dialogs
-    put their header at their own bottom, below the buttons, across the dialog's width.
+    line), on these pages and on the jobs list, Cloud and each Settings tab, which keep Qt's
+    chain, and that Tab comes back round to the navigation. Their controls are made in the
+    order they are laid out (`settings/form.py` `make_fields`; Accounts makes its groups, which
+    take the fields, before its buttons), their scroll areas are no Tab stops, and Cloud chains
+    the section another area adds after the run's controls (`CloudPage.add_section`). The start
+    and download dialogs put their header at their own bottom, below the buttons, across the
+    dialog's width.
 - **Jobs** (`gui/jobs/`; Qt-free `constants.py`, `display.py`, `commands.py`, `viewmodel.py`;
   widgets `widgets.py`, `view.py`; `install.py`). The Jobs page is a list and a job page.
   - The list sends `list_batches` (backend order, newest first; "Show hidden jobs" sets
@@ -829,13 +832,13 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     lists the jobs with `known` false (files, audio length, state) in a table view over a Qt
     model (`others_table.py`; nothing is built per row, and a new list keeps the selected job
     selected). One Download (or a double-click on a row) acts on the selected job; it is
-    disabled with a hint while no job is selected or the selected one is being adopted. It sends `adopt_cloud_batch` (exclusive per job), whose confirmation
-    the generic dialog shows without its details table. Once adopted, the jobs reload
-    (`batches_changed`), its download dialog opens (`open_download`), the Cloud page checks
-    the cloud (`check_now`) and the list loads again; until a list succeeds, the adopted job's
-    row counts as adopting (its Download stays disabled, so a second click cannot hit
-    `batch_exists`). An error opens the error dialog (Retry re-sends) and also reloads the
-    list.
+    disabled with a hint while no job is selected or the selected one is being adopted. It sends
+    `adopt_cloud_batch` (exclusive per job), whose confirmation the generic dialog shows without
+    its details table. Once adopted, the jobs reload (`batches_changed`), its download dialog
+    opens (`open_download`), the Cloud page checks the cloud (`check_now`) and the list loads
+    again; until a list succeeds, the adopted job's row counts as adopting (its Download stays
+    disabled, so a second click cannot hit `batch_exists`). An error opens the error dialog
+    (Retry re-sends) and also reloads the list.
   - The first opening loads `get_settings` and `get_batch` side by side and, once both
     answered, pre-fills the choices from the placement defaults (strategy, output folder,
     folder count, overwrite), with `mirror` for an adopted job (`BatchSummary.adopted`; its

@@ -111,6 +111,8 @@ class AboutView(QWidget):
         self._model = model
         self.version_label = _selectable(QLabel(self))
         self.notices_dialog = NoticesDialog(model, show_error, self)
+        # Made in layout order: Tab reaches them in the order they are laid out.
+        self.log_button = _log_button(model.log_dir, self)
         self.notices_button = QPushButton(tr("Third-party licences"), self)
         self.notices_button.clicked.connect(self.notices_dialog.show_notices)
         self._lay_out()
@@ -124,7 +126,7 @@ class AboutView(QWidget):
         layout.addWidget(QLabel(WINDOW_TITLE, self))
         layout.addWidget(self.version_label)
         layout.addWidget(_selectable(wrapped_label(log_folder, self)))
-        layout.addLayout(_buttons_row(_log_button(log_dir, self), self.notices_button))
+        layout.addLayout(_buttons_row(self.log_button, self.notices_button))
         layout.addStretch()
 
     def _repaint(self) -> None:

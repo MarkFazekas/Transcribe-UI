@@ -45,9 +45,12 @@ def _dispatch(argv: Sequence[str] | None, make_backend: BackendFactory, console:
 
 
 def _close_logged(close: Callable[[], None]) -> None:
-    """Close the backend; a failure is only logged: the command has answered, and stdout carries one response."""
+    """Close the backend; a failure or a Ctrl+C is only logged: the command answered, stdout has one response."""
     try:
         close()
+    except KeyboardInterrupt:
+        # `main` would answer a Ctrl+C that leaves here with a second response (`cancelled`).
+        logger.warning("Closing the backend was interrupted after the command")
     except Exception:
         logger.exception("Closing the backend failed after the command")
 
@@ -62,8 +65,9 @@ def main(
     """Run the CLI and return the exit code; tests inject the backend factory and the console.
 
     Whatever fails, stdout gets a JSON response (`--help` excepted): an unexpected exception is
-    answered with `internal_error`, a Ctrl+C outside a request with `cancelled`. Log records and
-    warnings go to the rotating `log_file` (dropped when None), never to stderr.
+    answered with `internal_error`, a Ctrl+C outside a request with `cancelled` (one while the
+    backend closes after the command answered is only logged). Log records and warnings go to the
+    rotating `log_file` (dropped when None), never to stderr.
     """
     streams = Console() if console is None else console
     with log_to_file(log_file):
