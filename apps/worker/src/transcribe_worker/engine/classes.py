@@ -1,10 +1,11 @@
-"""Transcript returned by a transcription engine (times in seconds from the audio start)."""
+"""What the engine process reports: transcripts (times in seconds from the audio start), the GPU and its start."""
 
 from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, NonNegativeInt, model_validator
 
 from transcribe_contracts.classes import EngineInfo
+from transcribe_contracts.diagnostic import DiagnosticFrame
 
 
 class EngineModel(BaseModel):
@@ -100,3 +101,21 @@ class ReadyReport(EngineModel):
     runtime: dict[str, str]
     # Seconds the GPU self-test took.
     self_test_s: NonNegativeFloat
+
+
+class StartFailure(EngineModel):
+    """The engine process's "start_failed" message: why the engine could not start, for the GPU report.
+
+    Built in the engine process, so the frames are the child's own; every text is sanitized there.
+    """
+
+    # Where the start failed: `model_load`, `self_test_decode` or `self_test_torch`.
+    stage: str
+    # The sanitized error text (the self-test's names the GPU and the step's error).
+    error: str
+    # Exception types, the error first, then its causes.
+    exceptions: tuple[str, ...] = ()
+    # The last frames of the error's traceback, innermost last.
+    frames: tuple[DiagnosticFrame, ...] = ()
+    # Versions the engine module reports, read before the models load (`GpuFacts.runtime`).
+    runtime: dict[str, str] = Field(default_factory=dict)

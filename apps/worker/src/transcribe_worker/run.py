@@ -1,7 +1,9 @@
 """Worker child process (started by the entry): transcribe every ready batch, then exit.
 
 Exit code 0 means the run ended normally, failed jobs included; 1 means it could not work
-(configuration, storage or engine start). Either way the entry then terminates the pod.
+(configuration, storage or engine start); 87 (`EXIT_CLAIM_LOST`) means the run was over or
+claimed by another pod, and nothing was written. Either way the entry then terminates the pod
+(on 87 also in test mode).
 """
 
 import logging
@@ -44,9 +46,14 @@ def main() -> int:
         logger.critical("unknown engine %s", error)
         return EXIT_FAILED
     configure_logging(config.work_dir / LOG_FILE_NAME)
+    engine = EngineProcess(
+        config.engine_factory,
+        ENGINE_START_TIMEOUT_S,
+        redacted_values=config.redacted_values,
+    )
     ports = WorkerPorts(
         store=S3ObjectStore(r2_client(config.r2), config.r2.bucket),
-        engine=EngineProcess(config.engine_factory, ENGINE_START_TIMEOUT_S),
+        engine=engine,
         decode=decode_to_wav,
         now=utc_now,
         monotonic=time.monotonic,

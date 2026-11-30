@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.3",
+  "run_id": "01JDA4B7C8D9E0F1G2H3J4K5M6",
+  "pod_id": "abc123xyz",
+  "gpu": "NVIDIA RTX A5000",
+  "claimed_at": "2026-11-26T15:00:00Z"
+}

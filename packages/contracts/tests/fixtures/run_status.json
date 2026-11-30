@@ -13,5 +13,7 @@
   },
   "done_jobs": 1,
   "total_jobs": 3,
-  "error": null
+  "error": null,
+  "engine_ready": false,
+  "diagnostic": null
 }

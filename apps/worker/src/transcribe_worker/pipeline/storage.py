@@ -50,6 +50,9 @@ class ObjectStore(Protocol):
     def write_new(self, key: str, body: bytes, content_type: str) -> bool:
         """Create the object only if it does not exist; return False if it already existed."""
 
+    def delete(self, key: str) -> None:
+        """Delete the object; one that does not exist counts as deleted."""
+
 
 class S3ObjectStore:
     """ObjectStore on an S3-compatible API (Cloudflare R2 in production, moto in tests)."""
@@ -117,6 +120,10 @@ class S3ObjectStore:
                 return False
             raise
         return True
+
+    def delete(self, key: str) -> None:
+        """Delete the object (S3 answers a missing one as deleted too)."""
+        self._client.delete_object(Bucket=self._bucket, Key=key)
 
     def _download(self, key: str, target: Path) -> None:
         self._client.download_file(

@@ -1,0 +1,51 @@
+{
+  "$defs": {
+    "PodId": {
+      "pattern": "^[A-Za-z0-9]{1,64}$",
+      "type": "string"
+    },
+    "SchemaVersion": {
+      "type": "string"
+    },
+    "ShortText": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "Ulid": {
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+      "type": "string"
+    }
+  },
+  "description": "Claim `runs/<run_id>/claim.json`: the pod that owns the run.\n\nCreated once with `If-None-Match: *` by the first pod of the run that starts, so it can only\nbe created, never replaced; only its owner's release (or the run's collection) deletes it.",
+  "properties": {
+    "claimed_at": {
+      "description": "The claiming worker's clock (UTC).",
+      "format": "date-time",
+      "title": "Claimed At",
+      "type": "string"
+    },
+    "gpu": {
+      "$ref": "#/$defs/ShortText",
+      "description": "The NVML device name; `unknown` (a missing name) without NVML."
+    },
+    "pod_id": {
+      "$ref": "#/$defs/PodId"
+    },
+    "run_id": {
+      "$ref": "#/$defs/Ulid"
+    },
+    "schema_version": {
+      "$ref": "#/$defs/SchemaVersion",
+      "default": "1.3"
+    }
+  },
+  "required": [
+    "run_id",
+    "pod_id",
+    "gpu",
+    "claimed_at"
+  ],
+  "title": "RunClaim",
+  "type": "object"
+}

@@ -12,19 +12,25 @@ class Transcriber(Protocol):
 
     Implementations keep the speech model loaded between calls and the alignment model of the
     last language; a call with another language releases the previous alignment model first.
+    The module that defines one may also define `runtime_versions() -> dict[str, str]` (the
+    versions of its stack, log only), which the engine process calls before building it.
     """
 
     def settings(self, *, careful: bool) -> EngineInfo:
         """Return the settings recorded with every result of the given mode."""
 
-    def runtime(self) -> dict[str, str]:
-        """Return the versions of the stack it runs on (name -> version; log only)."""
-
-    def self_test(self) -> None:
-        """Run the GPU kernels the jobs need once on a little silence (a few seconds).
+    def self_test_decode(self) -> None:
+        """Run the GPU self-test's first step: the speech model's decode on a little silence.
 
         Raises:
-            Exception: The GPU cannot run them (e.g. no kernels for its architecture); no job could.
+            Exception: The GPU cannot run it (e.g. no kernels for its architecture); no job could.
+        """
+
+    def self_test_torch(self) -> None:
+        """Run the GPU self-test's second step: the torch kernels the alignment needs, once.
+
+        Raises:
+            Exception: The GPU cannot run them; no aligned job could.
         """
 
     def transcribe(self, audio: Path, language: str, *, careful: bool) -> Transcript:

@@ -9,7 +9,8 @@ MESSAGE_GPU: Final = "gpu"
 # Engine process message: models loaded and the GPU self-test passed; payload = a `ReadyReport` as a dict
 # (settings of normal and careful mode, runtime versions, self-test seconds).
 MESSAGE_READY: Final = "ready"
-# Engine process message: the engine could not be built or its GPU self-test failed; payload = error text.
+# Engine process message: the engine could not be built or its GPU self-test failed; payload = a
+# `StartFailure` as a dict (the stage, the sanitized error, the child's frames, the runtime versions).
 MESSAGE_START_FAILED: Final = "start_failed"
 # Engine process message: a job finished; payload = the transcript as a dict.
 MESSAGE_OK: Final = "ok"
@@ -20,6 +21,31 @@ MESSAGE_PARTS: Final = 2
 # Seconds the engine process gets to exit before it is killed.
 STOP_TIMEOUT_S: Final = 30.0
 
+# Name of the module-level function of an engine module ("module:callable") that returns its runtime
+# versions; the engine process reads it before the models load, so a start failure still has them.
+RUNTIME_READER: Final = "runtime_versions"
+# What replaces a secret value or a key-like value in a sanitized text.
+REDACTED: Final = "[redacted]"
+# Secret values shorter than this are not replaced (the empty one included): replacing them would
+# mangle the text without hiding anything worth hiding.
+REDACT_MIN_CHARS: Final = 8
+# A URL with a query string (group 1: the URL without it); the query is dropped.
+URL_QUERY_PATTERN: Final = r"(\b[A-Za-z][A-Za-z0-9+.-]*://[^\s?#'\"]*)\?[^\s#'\"]*"
+# An Authorization header or field and its value, with or without a scheme (group 1 kept).
+AUTHORIZATION_PATTERN: Final = r"(?i)(\bauthorization[\"']?\s*[:=]\s*[\"']?)(?:(?:bearer|basic)\s+)?[^\s,;'\"]+"
+# A bearer token anywhere else (group 1 kept).
+BEARER_PATTERN: Final = r"(?i)(\bbearer\s+)[A-Za-z0-9._~+/=-]+"
+# A key-like name (`api_key`, `access_key_id`, `secret`, `token`, `password`, an S3 query signature, ...).
+KEY_NAME_PATTERN: Final = r"[\w-]*(?:key|secret|token|password|passwd|signature|credential)[\w-]*"
+# A key-like name assigned with "=" and its value, quoted or bare (group 1 kept).
+KEY_ASSIGNMENT_PATTERN: Final = rf"(?i)(\b{KEY_NAME_PATTERN}\s*=\s*)(?:\"[^\"]*\"|'[^']*'|[^\s,;&]+)"
+# A quoted key-like name with ":" (JSON, the text of a Python dictionary) and its value (group 1 kept).
+KEY_FIELD_PATTERN: Final = rf"(?i)([\"']{KEY_NAME_PATTERN}[\"']\s*:\s*)(?:\"[^\"]*\"|'[^']*'|[^\s,;}}]+)"
+# A header-like key name joined by "-" or "_" (`X-Api-Key:`, `aws_secret_access_key:`) and its
+# value (group 1 kept); a bare `KeyError:` is no such name.
+KEY_HEADER_PATTERN: Final = rf"(?i)(\b\w+[_-]{KEY_NAME_PATTERN}\s*:\s*)\S+"
+# Marks a shortened text: the end of a cut message, the start of a cut file name.
+ELLIPSIS: Final = "\N{HORIZONTAL ELLIPSIS}"
 # GPU probe built in the engine process ("module:callable"): NVML, read through ctypes.
 GPU_PROBE_FACTORY: Final = "transcribe_worker.engine.gpu:NvmlProbe"
 # Seconds between two readings of the device memory in use while a job's engine step runs.
@@ -67,8 +93,11 @@ FAKE_LOOP_COUNT: Final = 12
 FAKE_CRASH_EXIT_CODE: Final = 70
 # Fake engine: environment variable naming a file whose existence makes the engine fail to start.
 FAKE_BROKEN_FLAG_ENV: Final = "TRANSCRIBE_FAKE_BROKEN_FLAG"
-# Fake engine: environment variable naming a file whose existence makes the GPU self-test fail.
+# Fake engine: environment variable naming a file whose existence makes the GPU self-test fail
+# (its decode step, or its torch step when the file holds FAKE_SELF_TEST_TORCH_MARK).
 FAKE_SELF_TEST_FAIL_FLAG_ENV: Final = "TRANSCRIBE_FAKE_SELF_TEST_FAIL_FLAG"
+# Fake engine: content of the self-test flag file that makes the torch step fail instead of the decode.
+FAKE_SELF_TEST_TORCH_MARK: Final = "torch"
 # Fake engine: seconds after its answer at which the "quit" script ends the engine process.
 FAKE_QUIT_DELAY_S: Final = 0.1
 # Fake engine: seconds the "hang" script sleeps.

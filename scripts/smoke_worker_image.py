@@ -6,8 +6,8 @@ Starts an S3 server (moto, in Docker) and a fake Runpod API on localhost, upload
 with a short tone and the run's lease listing it, and runs the image as a pod would
 (entry → worker → self-termination) with `TRANSCRIBE_ENGINE=fake`.
 
-Checks: the container exited 0 and the pod was deleted through the API; the job result and
-`_done.json` exist and the run status is "finished". Then, inside the image: the CUDA libraries
+Checks: the container exited 0 and the pod was deleted through the API; the run's claim names
+the pod, the job result and `_done.json` exist and the run status is "finished". Then, inside the image: the CUDA libraries
 of the torch wheels load (no GPU needed), and without any network (and in Hugging Face's offline
 mode) the GPU stack imports, the Whisper model resolves the way the engine loads it
 (`local_files_only`), the baked aligners of the default languages load, WhisperX's Silero VAD is
@@ -32,8 +32,8 @@ from urllib.request import urlopen
 import boto3
 from smoke_fixtures import API_KEY, BATCH_ID, BUCKET, ITEM_ID, LANGUAGE, POD_ID, FakeRunpod, upload_batch
 
-from transcribe_contracts import layout
-from transcribe_contracts.reading import read_batch_summary, read_job_result, read_run_status
+from transcribe_contracts import claim_layout, layout
+from transcribe_contracts.reading import read_batch_summary, read_job_result, read_run_claim, read_run_status
 
 if TYPE_CHECKING:
     from types_boto3_s3.client import S3Client
@@ -93,10 +93,10 @@ for repo in repos:
 SELF_TEST_API_CHECK = """
 import inspect
 from whisperx.asr import WhisperModel
-from transcribe_worker.engine.whisperx_engine import WhisperXTranscriber, self_test_convolution, self_test_options
+from transcribe_worker.engine.whisperx_engine import runtime_versions, self_test_convolution, self_test_options
 inspect.signature(WhisperModel.transcribe).bind(None, None, **self_test_options())
 assert self_test_convolution("cpu") == 0
-versions = WhisperXTranscriber.runtime(None)
+versions = runtime_versions()
 failed = {name: version for name, version in versions.items() if version.startswith("error") and name != "torch_device"}
 assert not failed, failed
 """
@@ -173,11 +173,17 @@ def check_outputs(client: "S3Client", api: FakeRunpod, exit_code: int) -> None:
     job = read_job_result(result_key, read_object(client, result_key))
     done = read_batch_summary(done_key, read_object(client, done_key))
     status = read_run_status(status_key, read_object(client, status_key))
-    found = (job.status, done.counts.ok, status.state)
-    expected = ("ok", 1, "finished")
+    found = (claimant(client), job.status, done.counts.ok, status.state)
+    expected = (POD_ID, "ok", 1, "finished")
     if found != expected:
-        msg = f"(job status, ok count, run state) = {found}, expected {expected}"
+        msg = f"(claim pod id, job status, ok count, run state) = {found}, expected {expected}"
         raise SmokeError(msg)
+
+
+def claimant(client: "S3Client") -> str:
+    """Return the pod id the run's claim names."""
+    claim_key = claim_layout.run_claim_key(RUN_ID)
+    return read_run_claim(claim_key, read_object(client, claim_key)).pod_id
 
 
 def check_image_contents(image: str) -> None:

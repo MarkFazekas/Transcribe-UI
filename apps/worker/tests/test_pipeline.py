@@ -48,6 +48,8 @@ from transcribe_worker.pipeline.runner import run_worker
 from transcribe_worker.pipeline.storage import ObjectStore, S3ObjectStore
 
 BUCKET = "transcribe-test"
+# This worker's pod id (letters and digits, as a claim needs).
+POD_ID = "podtest"
 RUN_ID = "01JDA4B7C8D9E0F1G2H3J4K5M6"
 EARLIER_RUN_ID = "01JDA4B7C8D9E0F1G2H3J4K5M7"
 # The runs of these tests; `put_batch` lists a batch in the lease of each.
@@ -102,7 +104,7 @@ POD_LOGGER = "transcribe_worker.pipeline.pod"
 SUMMARY_FIELDS = MappingProxyType(
     {
         "run_id": RUN_ID,
-        "pod_id": "pod-test",
+        "pod_id": POD_ID,
         "gpu": "Fake GPU",
         "cc": "8.6",
         "vram_total_mib": "24564",
@@ -187,6 +189,10 @@ class FailingStore:
             raise OutageError
         return self.inner.write_new(key, body, content_type)
 
+    def delete(self, key: str) -> None:
+        """Delete from the wrapped store."""
+        self.inner.delete(key)
+
 
 @pytest.fixture
 def store(monkeypatch: pytest.MonkeyPatch) -> Iterator[S3ObjectStore]:
@@ -212,7 +218,7 @@ def config(tmp_path: Path) -> WorkerConfig:
     )
     return WorkerConfig(
         run_id=RUN_ID,
-        pod_id="pod-test",
+        pod_id=POD_ID,
         max_runtime_s=MAX_RUNTIME_S,
         r2=r2,
         backup_dir=tmp_path / "backups",
@@ -535,7 +541,7 @@ def test_phases_are_logged_when_the_upload_raises(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Regression (#90 lows): a `store_output` that raises still logs the job's phases and counts it in the sums."""
-    monkeypatch.setattr("transcribe_worker.pipeline.runner.store_output", _failing_store_output)
+    monkeypatch.setattr("transcribe_worker.pipeline.work.store_output", _failing_store_output)
     job_id = put_batch(store, BATCH_A, list(ONE_SPEECH))[0]
 
     with caplog.at_level(logging.INFO, logger=PROCESS_LOGGER):
@@ -595,7 +601,7 @@ def run_careful_and_normal(
 ) -> tuple[str, str]:
     """Run a careful and a normal job on a Runpod-like host (secret in the environment); return their keys."""
     careful, normal = put_batch(store, BATCH_A, [Source(SPEECH, mode=CAREFUL), SPEECH_SOURCE])
-    env = {"RUNPOD_DC_ID": "EU-RO-1", "RUNPOD_POD_ID": "pod-test", "R2_SECRET_ACCESS_KEY": FAKE_SECRET}
+    env = {"RUNPOD_DC_ID": "EU-RO-1", "RUNPOD_POD_ID": POD_ID, "R2_SECRET_ACCESS_KEY": FAKE_SECRET}
     host = pod.read_host_facts(env, started=0, proc_root=tmp_path)
     with caplog.at_level(logging.INFO):
         assert run(store, config, host=host) == EXIT_OK
@@ -618,7 +624,7 @@ def test_gpu_lines_are_logged(
     assert "GPU: Fake GPU, compute capability 8.6, 24564 MiB total, driver 570.0 (CUDA 12.8)" in host_lines
     self_test = [line.startswith("GPU self-test passed in ") for line in host_lines if "self-test" in line]
     assert ("engine runtime: fake 1" in host_lines, self_test) == (True, [True])
-    assert "pod environment: RUNPOD_POD_ID='pod-test', RUNPOD_DC_ID='EU-RO-1'" in logged_by(caplog, POD_LOGGER)
+    assert "pod environment: RUNPOD_POD_ID='podtest', RUNPOD_DC_ID='EU-RO-1'" in logged_by(caplog, POD_LOGGER)
     assert FAKE_SECRET not in caplog.text
 
 
@@ -811,18 +817,6 @@ def test_done_and_unreadable_batches_are_skipped(run_once: Callable[[], int], st
 
     assert not store.list_keys(layout.results_prefix(BATCH_A))
     assert not store.list_keys(layout.batch_prefix(BATCH_B))
-
-
-def test_without_a_lease_nothing_is_processed(run_once: Callable[[], int], store: S3ObjectStore) -> None:
-    """No `launch.json`: nothing is processed and the run fails (the entry then ends the pod whatever the exit code)."""
-    put_batch(store, BATCH_A, ONE_SPEECH, leased=False)
-
-    assert run_once() == EXIT_FAILED
-
-    assert not store.list_keys(layout.results_prefix(BATCH_A))
-    assert not finished_batches(store)
-    status = read_status(store)
-    assert (status.state, status.done_jobs, "has no lease" in (status.error or "")) == (FAILED, 0, True)
 
 
 @pytest.mark.parametrize(

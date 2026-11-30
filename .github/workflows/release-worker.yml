@@ -186,9 +186,10 @@ jobs:
       # `docker push` would push gzip layers; skopeo compresses the smoke-tested image's layers
       # with zstd (the daemon holds them uncompressed, so the pushed digests are new; the layer
       # contents are the same). `sha-<short>` is pushed and checked first; only then do
-      # `schema-<major>` (which the app pins) and `latest` move to the same manifest, and all
-      # three are checked again. Revert path: `docker tag` + `docker push` per tag (gzip),
-      # plans/m8.md M8.11.
+      # `schema-<major>` (which an A3 desktop pins), `schema-<major>-claim` (which a desktop
+      # from A3b on pins: every image from A3b on claims its run, plans/secure-gpus.md §5a) and
+      # `latest` move to the same manifest, and all four are checked again. Revert path:
+      # `docker tag` + `docker push` per tag (gzip), plans/m8.md M8.11.
       - name: Push with zstd layers, check them, then move the other tags
         run: |
           set -u
@@ -230,16 +231,16 @@ jobs:
           df -h /
           digest=$(checked_digest "sha-$SHORT_SHA") || { echo "sha-$SHORT_SHA failed its check" >&2; exit 1; }
           digests=("$digest")
-          for tag in "schema-$SCHEMA_MAJOR" latest; do
+          for tag in "schema-$SCHEMA_MAJOR" "schema-$SCHEMA_MAJOR-claim" latest; do
             skopeo copy --preserve-digests "$first" "docker://docker.io/$REPOSITORY:$tag" \
               || { echo "copying to $tag failed" >&2; exit 1; }
           done
-          for tag in "schema-$SCHEMA_MAJOR" latest; do
+          for tag in "schema-$SCHEMA_MAJOR" "schema-$SCHEMA_MAJOR-claim" latest; do
             digest=$(checked_digest "$tag") || { echo "$tag failed its check" >&2; exit 1; }
             digests+=("$digest")
           done
           printf '%s\n' "${digests[@]}"
-          if [ "${#digests[@]}" != 3 ] || [ "$(printf '%s\n' "${digests[@]}" | sort -u | wc -l)" != 1 ]; then
+          if [ "${#digests[@]}" != 4 ] || [ "$(printf '%s\n' "${digests[@]}" | sort -u | wc -l)" != 1 ]; then
             echo "the tags point to different manifests" >&2
             exit 1
           fi
