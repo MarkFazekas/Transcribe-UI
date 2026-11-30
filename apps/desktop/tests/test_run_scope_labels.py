@@ -17,16 +17,19 @@ from support.buckets import create_bucket
 from support.cleanup import confirmed
 from support.cleanup import send as send_document
 from support.credentials import TEST_BUCKET, store_request
-from support.launch import launch, ok_as, pods_of, send, set_up_cloud
+from support.launch import launch, launch_run, ok_as, pods_of, send, set_up_cloud
 from support.launch_seed import seed_audio_batch
 from support.monitor import end_pod, write_status
-from support.runs import JSON_TYPE, OTHER_RUN_ID, OUTAGE, RunsWorld, app_pod_name, seed_ready
-from transcribe_contracts.layout import manifest_key
+from support.runs import JSON_TYPE, OTHER_RUN_ID, OUTAGE, RunsWorld, app_pod_name, seed_ready, set_run_status
+from transcribe_contracts.layout import manifest_key, run_lease_key
 from transcribe_ui.batches.responses import BatchSummary, ListBatchesResponse
 from transcribe_ui.batches.run_scope import run_scope
+from transcribe_ui.runpod.constants import MAX_ATTEMPTS, QUEUED_POD_DEPLOYED
 from transcribe_ui.runs.constants import HEARTBEAT_MARGIN_S, LAUNCH_SETTLE_S
 from transcribe_ui.runs.leases import write_lease
+from transcribe_ui.runs.records import has_uncollected, open_runs
 from transcribe_ui.runs.responses import RefreshStatusResponse
+from transcribe_ui.state.leases import known_leases
 from transcribe_ui.state.store import LocalState
 
 # Item of the second batch.
@@ -42,6 +45,9 @@ LEASED_BATCH = "batch_20261130_131410"
 SETTLED = timedelta(seconds=LAUNCH_SETTLE_S + HEARTBEAT_MARGIN_S + 60)
 # The pod list the refresh reads for the leases.
 PODS_LIST = "/v2/pods"
+# A deployed pod the pod list does not show, and its lookup path.
+UNLISTED_POD = "pod-unlisted"
+UNLISTED_PATH = f"/v2/pods/{UNLISTED_POD}"
 
 
 def _summaries(world: RunsWorld) -> dict[str, BatchSummary]:
@@ -55,6 +61,11 @@ def _waiting(world: RunsWorld) -> list[str]:
 
 def _refresh(world: RunsWorld) -> RefreshStatusResponse:
     return ok_as(send(world, "refresh_status"), RefreshStatusResponse)
+
+
+def _refreshed_ok(world: RunsWorld) -> bool:
+    """Send `refresh_status`; return whether it succeeded."""
+    return send(world, "refresh_status").status == "ok"
 
 
 def _second_published(world: RunsWorld) -> None:
@@ -148,18 +159,17 @@ def test_switching_back_to_the_bucket_restores(runs_world: RunsWorld) -> None:
     )
 
 
-def test_a_republished_manifest_is_followed_again(runs_world: RunsWorld) -> None:
+def test_a_republished_manifest_is_followed_again(seeded: RunsWorld) -> None:
     """Its manifest withdrawn (marked removed), then published again: the recheck follows the batch again."""
-    seed_ready(runs_world)
     key = manifest_key(FIRST_BATCH_ID)
-    body = runs_world.store.read(key)
+    body = seeded.store.read(key)
     assert body is not None
-    runs_world.store.delete(key)
-    _refresh(runs_world)
-    marked = _labels(runs_world)
-    runs_world.store.write(key, body, JSON_TYPE)
-    send(runs_world, "refresh_status", recheck=True)
-    assert (marked, _labels(runs_world)) == (("removed_from_cloud",), ())
+    seeded.store.delete(key)
+    _refresh(seeded)
+    marked = _labels(seeded)
+    seeded.store.write(key, body, JSON_TYPE)
+    send(seeded, "refresh_status", recheck=True)
+    assert (marked, _labels(seeded)) == (("removed_from_cloud",), ())
 
 
 def test_another_process_sees_the_same_run_scope(runs_world: RunsWorld, r2_only_world: RunsWorld) -> None:
@@ -187,15 +197,17 @@ def _other_lease(world: RunsWorld) -> None:
 
 
 @pytest.fixture
-def leased(runs_world: RunsWorld) -> RunsWorld:
+def seeded(runs_world: RunsWorld) -> RunsWorld:
+    """The seeded batch `ready` on a computer with a Runpod key and no run."""
+    seed_ready(runs_world)
+    return runs_world
+
+
+@pytest.fixture
+def leased(seeded: RunsWorld) -> RunsWorld:
     """The seeded batch `ready` on a computer with a Runpod key and no run; another computer's lease lists another batch."""
-    return _with_other_lease(runs_world)
-
-
-def _with_other_lease(world: RunsWorld) -> RunsWorld:
-    seed_ready(world)
-    _other_lease(world)
-    return world
+    _other_lease(seeded)
+    return seeded
 
 
 def _waiting_after_refresh(world: RunsWorld) -> list[str]:
@@ -210,9 +222,12 @@ def test_an_orphan_lease_makes_no_batch_wait(leased: RunsWorld) -> None:
     assert (waiting, _labels(leased), leased.activity().sources) == ([], (), ())
 
 
-def test_a_lease_with_a_listed_pod_counts(leased: RunsWorld) -> None:
-    """Past its settle time, a lease whose run has a live pod in the Runpod lists still makes the batch wait."""
-    leased.cloud.api.pods.add(app_pod_name(OTHER_RUN_ID, leased.now()))
+@pytest.mark.parametrize("kind", ["pod", "queued_pod"])
+def test_a_lease_with_a_listed_entry_counts(leased: RunsWorld, kind: str) -> None:
+    """Past its settle time, a lease whose run has a live pod (or only a waiting queued pod) listed still makes the batch wait."""
+    api = leased.cloud.api
+    entries = api.pods if kind == "pod" else api.queued_pods
+    entries.add(app_pod_name(OTHER_RUN_ID, leased.now()))
     leased.cloud.clock.advance(SETTLED)
     assert _waiting_after_refresh(leased) == [FIRST_BATCH_ID]
 
@@ -229,8 +244,91 @@ def test_unread_runpod_lists_keep_every_lease(leased: RunsWorld, r2_only_world: 
     """Runpod lists that cannot be read, or no Runpod key: every live lease counts (fail closed), and the refresh succeeds."""
     leased.cloud.clock.advance(SETTLED)
     leased.cloud.api.fail("GET", PODS_LIST, *OUTAGE)
-    refreshed = send(leased, "refresh_status").status
+    refreshed = _refreshed_ok(leased)
     _refresh(r2_only_world)
     with r2_only_world.ports.state.session() as session:
         r2_only = run_scope(session, r2_only_world.now()).waits(FIRST_BATCH_ID)
-    assert (refreshed, _waiting(leased), r2_only) == ("ok", [FIRST_BATCH_ID], True)
+    assert (refreshed, _waiting(leased), r2_only) == (True, [FIRST_BATCH_ID], True)
+
+
+def _list_reads(world: RunsWorld) -> int:
+    return world.cloud.api.count("GET", PODS_LIST)
+
+
+def _known_run_ids(world: RunsWorld) -> list[str]:
+    with world.ports.state.session() as session:
+        return [lease.run_id for lease in known_leases(session)]
+
+
+def test_no_list_read_without_leases(seeded: RunsWorld) -> None:
+    """With a Runpod key but no run, nothing to collect and no lease in R2, a refresh reads no Runpod list."""
+    _refresh(seeded)
+    assert _list_reads(seeded) == 0
+
+
+def _uncollected_beside_a_lease(world: RunsWorld) -> int:
+    """Leave a final run's objects waiting for collection (no run open) beside another computer's orphan lease.
+
+    Returns:
+        The list reads so far.
+    """
+    set_up_cloud(world)
+    set_run_status(world, "cancelled", launch_run(world).run_id)
+    _other_lease(world)
+    world.cloud.clock.advance(SETTLED)
+    # The refresh reads the lists for the collection, not for the leases.
+    assert (has_uncollected(world.ports.state), open_runs(world.ports.state)) == (True, [])
+    return _list_reads(world)
+
+
+def test_one_list_read_for_collection_and_leases(seeded: RunsWorld) -> None:
+    """The lists read for the collection judge the leases too: one read, and the orphan lease is not stored."""
+    before = _uncollected_beside_a_lease(seeded)
+    refreshed = _refreshed_ok(seeded)
+    assert (refreshed, _list_reads(seeded) - before, OTHER_RUN_ID in _known_run_ids(seeded)) == (True, 1, False)
+
+
+def test_failed_list_read_not_repeated_for_leases(seeded: RunsWorld) -> None:
+    """Lists that failed for the collection are not read again for the leases: every lease is stored as read."""
+    before = _uncollected_beside_a_lease(seeded)
+    seeded.cloud.api.fail("GET", PODS_LIST, *OUTAGE)
+    refreshed = _refreshed_ok(seeded)
+    # One failed read (every attempt of it).
+    assert (refreshed, _list_reads(seeded) - before) == (True, MAX_ATTEMPTS)
+    assert OTHER_RUN_ID in _known_run_ids(seeded)
+
+
+def test_a_failed_lookup_keeps_every_lease(leased: RunsWorld) -> None:
+    """A deployed queued pod whose pod cannot be looked up: every live lease counts, and the refresh succeeds."""
+    api = leased.cloud.api
+    entry = api.queued_pods.add(app_pod_name(OTHER_RUN_ID, leased.now()), status=QUEUED_POD_DEPLOYED)
+    entry.update({"podId": UNLISTED_POD, "resolvedAt": entry["createdAt"]})
+    api.fail("GET", UNLISTED_PATH, *OUTAGE)
+    leased.cloud.clock.advance(SETTLED)
+    assert (_refreshed_ok(leased), _waiting(leased)) == (True, [FIRST_BATCH_ID])
+
+
+def test_an_unreadable_orphan_lease_is_not_stored(seeded: RunsWorld) -> None:
+    """An unreadable lease past its settle time with no pod of its run listed is stored for neither the label nor the launch."""
+    seeded.store.write(run_lease_key(OTHER_RUN_ID), b"{broken", JSON_TYPE)
+    _refresh(seeded)
+    fresh = _known_run_ids(seeded)
+    seeded.cloud.clock.advance(SETTLED)
+    _refresh(seeded)
+    assert (fresh, _known_run_ids(seeded), seeded.activity().sources) == ([OTHER_RUN_ID], [], ())
+
+
+def test_a_local_run_beside_another_computers_lease(seeded: RunsWorld) -> None:
+    """With a local open run, the other computer's lease is judged by the lists the refresh read (one read each time).
+
+    The batch only that lease lists does not wait while it is recent; once it is an orphan, the batch waits.
+    """
+    set_up_cloud(seeded)
+    launch(seeded)
+    _second_published(seeded)
+    write_lease(seeded.store, OTHER_RUN_ID, (SECOND_BATCH_ID,), seeded.now() + timedelta(hours=3))
+    before = _list_reads(seeded)
+    recent = _waiting_after_refresh(seeded)
+    seeded.cloud.clock.advance(SETTLED)
+    orphan = _waiting_after_refresh(seeded)
+    assert (recent, orphan, _list_reads(seeded) - before) == ([], [SECOND_BATCH_ID], 2)

@@ -6,8 +6,8 @@ from typing import Final
 
 # Engine process message, sent first: the GPU facts NVML gives (so a start that dies still logs the GPU).
 MESSAGE_GPU: Final = "gpu"
-# Engine process message: models loaded and the GPU self-test passed; payload = (settings of normal
-# and careful mode, runtime versions, self-test seconds).
+# Engine process message: models loaded and the GPU self-test passed; payload = a `ReadyReport` as a dict
+# (settings of normal and careful mode, runtime versions, self-test seconds).
 MESSAGE_READY: Final = "ready"
 # Engine process message: the engine could not be built or its GPU self-test failed; payload = error text.
 MESSAGE_START_FAILED: Final = "start_failed"
@@ -15,6 +15,8 @@ MESSAGE_START_FAILED: Final = "start_failed"
 MESSAGE_OK: Final = "ok"
 # Engine process message: a job failed; payload = error text.
 MESSAGE_ERROR: Final = "error"
+# Parts of a pipe message: its kind and its payload.
+MESSAGE_PARTS: Final = 2
 # Seconds the engine process gets to exit before it is killed.
 STOP_TIMEOUT_S: Final = 30.0
 

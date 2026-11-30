@@ -201,7 +201,7 @@ class StepTitle(QPushButton):  # noqa: WPS214 -- its title's accessors, its size
 
     @override
     def paintEvent(self, event: QPaintEvent) -> None:
-        """Paint the flat button (its text stays empty: the style's hover, press and focus), then the shown text in its room."""
+        """Paint the flat button (the style's hover, press and focus; no text), then the shown text in its room."""
         option = QStyleOptionButton()
         self.initStyleOption(option)
         painter = QStylePainter(self)
