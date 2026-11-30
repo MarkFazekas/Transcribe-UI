@@ -19,6 +19,7 @@ import pytest
 from support.credentials import TEST_ACCESS_KEY_ID, TEST_BUCKET, TEST_ENDPOINT, TEST_SECRET, moto_bucket
 from support.fakes import seeded_ports
 from support.runpod import credential_store
+from support.runs_lock import THREAD_TIMEOUT_S
 from support.storage import r2_credentials
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.cli.console import Console
@@ -115,7 +116,8 @@ def held_client(cache: R2ClientCache, barrier: threading.Barrier) -> "S3Client":
 
 def held_together(cache: R2ClientCache, threads: int) -> list["S3Client"]:
     """Return the transfer clients of `threads` threads alive at once, which then end."""
-    take = partial(held_client, cache, threading.Barrier(threads))
+    # A thread that fails breaks the barrier for the others at the latest after the timeout.
+    take = partial(held_client, cache, threading.Barrier(threads, timeout=THREAD_TIMEOUT_S))
     with ThreadPoolExecutor(max_workers=threads) as pool:
         futures = [pool.submit(take) for _ in range(threads)]
         return [future.result() for future in futures]
@@ -332,4 +334,11 @@ def test_the_cli_closes_the_clients(tmp_path: Path, factory: CountingFactory, ca
     backend = Backend(dataclasses.replace(seeded_ports(tmp_path), r2_clients=cache))
     code = main(["--version"], make_backend=lambda: backend, console=Console(stdout=io.BytesIO()))
     assert code == EXIT_OK
+    factory.built[0].close.assert_called_once_with()
+
+
+def test_single_use_closes_on_failure(factory: CountingFactory, cache: R2ClientCache) -> None:
+    """`single_use` closes its client even when the block raises."""
+    with pytest.raises(StorageError), cache.single_use(r2_credentials(), CHECK_LIMITS):
+        raise StorageError(ERROR_R2_FAILED, "check", "ValueError")
     factory.built[0].close.assert_called_once_with()

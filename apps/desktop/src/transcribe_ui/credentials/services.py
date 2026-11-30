@@ -18,7 +18,7 @@ from transcribe_ui.credentials.classes import (
 )
 from transcribe_ui.credentials.constants import R2_CHECK_PASSED, R2_CHECK_PASSED_CODE, R2_CREDENTIALS
 from transcribe_ui.runpod.check import check_runpod
-from transcribe_ui.storage.client import CHECK_LIMITS, bucket_identity, open_object_store
+from transcribe_ui.storage.client import CHECK_LIMITS, open_object_store, store_on
 from transcribe_ui.storage.r2 import R2ObjectStore
 
 
@@ -75,4 +75,4 @@ def _check_store(ports: Ports, given: Mapping[CredentialName, str]) -> Iterator[
         return
     r2 = ports.credentials.r2(given)
     with ports.r2_clients.single_use(r2, CHECK_LIMITS) as client:
-        yield R2ObjectStore(client, r2.bucket, identity=bucket_identity(r2))
+        yield store_on(client, r2)
