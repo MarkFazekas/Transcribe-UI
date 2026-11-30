@@ -33,10 +33,7 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
   the run only after its engine start and GPU self-test pass; a pod that fails them writes
   only its own `failed-<pod_id>.json` and `.log` and exits; the claimant cancels the run's
   other queued pods. The desktop queues on every checked GPU in round 2, follows the claimant,
-  writes a GPU report per failed pod and stops leftovers. The GUI (A4) has the start dialog's
-  GPU checkboxes and cost question, the wait in whole hours 1-24 (default 1 h), the run
-  panel's GPU rows and the GPU report button; the job pages are sized by the page shown.
-- In flight: a PR with the lows from the #131 to #134 reviews.
+  writes a GPU report per failed pod and stops leftovers. A4 (GUI) is built.
 - Windows paths: a short temp name so MAX_PATH targets fit (#129); placement uses long paths
   when Windows has them on, and while they are off the download page offers a button that
   enables them (#131; not yet tried on Windows).
@@ -66,11 +63,10 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
   architect's call; the GPU memory headroom (13.1 of 24.5 GB at batch_size 16) suggests a
   larger batch size, to be measured only in an approved run (the batch size is among the
   first app-flow test's findings, `plans/m8.md` M8.8).
-- The Windows acceptance (A24, `plans/m8.md` §1 "Manual acceptance") of the latest
-  release's files, today `desktop-20261130-232626-65f4f95` (with A4, A3b and the Windows long
-  paths; a newer one in `gh release list` replaces it). M8.1-M8.13 are built; M8 itself is
-  marked **(built)** in architecture §10 only after this acceptance and the navigation
-  confirmation, by the status PR that records them.
+- The Windows acceptance (A24, `plans/m8.md` §1 "Manual acceptance") of the files of the
+  latest release in `gh release list`. M8.1-M8.13 are built; M8 itself is marked **(built)**
+  in architecture §10 only after this acceptance and the navigation confirmation, by the
+  status PR that records them.
 - On the architect's machine: compacting the WSL vhdx and pruning the uv cache (the local disk
   is nearly full).
 - Open questions: only the deferred A29 (parallel machines; after the GPU chooser) and A30-A34
@@ -81,7 +77,7 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 
 0. Secure GPUs (`plans/secure-gpus.md` §10): A5 (measured pace per GPU), which needs approved
    runs on each GPU (the architect present, one at a time); then the dynamic GPU catalog
-   (§11), then A29.
+   (§11); A29 later (deferred by the architect).
    Optimisation idea, not planned: the GPU idles during each job's CPU decode and VAD;
    overlapping the next job's decode and VAD with the current GPU work could save time.
 1. After the navigation confirmation: a status PR marks M8.14 and M8.15 **(built)**; after
