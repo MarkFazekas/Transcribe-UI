@@ -39,18 +39,21 @@ class _Publisher:
         self._store = store
         self._log_file = log_file
         self._now = now
-        # Serialises whole publishes, so an older snapshot never overwrites a newer one in R2
-        # (except the final status, which writes over an upload stuck for longer than 60 s).
+        # Serialises whole publishes; each reads the current status only once it holds the lock,
+        # so an older snapshot never overwrites a newer one in R2 (except the final status, which
+        # writes over an upload stuck for longer than 60 s). Lock order: this lock, then the
+        # reporter's (never the other way round).
         self._lock = threading.Lock()
         self._closed = False
         # Set once a status with `engine_ready` is in R2 (the owner's cancel waits for it).
         self.engine_ready_published = threading.Event()
 
-    def publish(self, status: RunStatus, lock_timeout_s: float = -1) -> None:
-        """Upload the status and the log, unless closed.
+    def publish(self, current: Callable[[], RunStatus], lock_timeout_s: float = -1) -> None:
+        """Upload the current status and the log, unless closed.
 
         Args:
-            status: The status to upload (its `updated_at` is set now).
+            current: Returns the status to upload, called once the upload may start (its
+                `updated_at` is set now), so a publish never uploads a status older than the last.
             lock_timeout_s: How long to wait for an upload in flight (-1: as long as it takes).
         """
         acquired = self._lock.acquire(timeout=lock_timeout_s)
@@ -59,7 +62,7 @@ class _Publisher:
             logger.warning("an earlier status upload is still running; publishing over it")
         try:
             if not self._closed:
-                self._upload(status)
+                self._upload(current())
         except Exception:
             logger.warning("could not publish the run status", exc_info=True)
         finally:
@@ -130,13 +133,13 @@ class StatusReporter:
         self._now = now
         self._lock = threading.Lock()
         self._publisher = _Publisher(store, log_file, now)
-        self._heartbeat = _Heartbeat(lambda: self._publisher.publish(self.snapshot()))
+        self._heartbeat = _Heartbeat(lambda: self._publisher.publish(self.snapshot))
         # Set once a status with `engine_ready` is in R2 (the owner's cancel waits for it).
         self.engine_ready_published = self._publisher.engine_ready_published
 
     def start_heartbeat(self) -> None:
         """Publish now and then every heartbeat interval from a background thread."""
-        self._publisher.publish(self.snapshot())
+        self._publisher.publish(self.snapshot)
         self._heartbeat.start()
 
     def snapshot(self) -> RunStatus:
@@ -189,8 +192,8 @@ class StatusReporter:
         with self._lock:
             merged = {**self._status.model_dump(), **changes, "updated_at": self._now()}
             self._status = RunStatus.model_validate(merged)
-            current = self._status
-        self._publisher.publish(current, lock_timeout_s)
+        # Not under the reporter's lock: the publisher takes its own first (see `_Publisher`).
+        self._publisher.publish(self.snapshot, lock_timeout_s)
 
 
 def failed_status(

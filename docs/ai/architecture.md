@@ -3843,8 +3843,10 @@ cancel the run's other queued pods; whether the pod-scoped key may do that is no
   back: this pod's (a lost answer, a restarted container) goes on; another pod's or an
   unreadable one is lost (logged with the owner's pod, GPU and claim time; nothing written;
   `EXIT_CLAIM_LOST`); a missing one goes back to the lease. R2 failures retry with a capped
-  backoff until `CLAIM_BUDGET_S` (300 s), then the run fails (`EXIT_FAILED`) with nothing
-  written. A pod id that is not letters and digits cannot claim (`EXIT_FAILED`). Every pod
+  backoff, the waits cut so that no attempt starts later than `CLAIM_BUDGET_S` (300 s) after
+  the first; then the run fails (`EXIT_FAILED`) with nothing written. The budget is checked
+  between attempts: an attempt's R2 calls are bounded by the R2 client's own retries and
+  timeouts, so giving up can come later. A pod id that is not letters and digits cannot claim (`EXIT_FAILED`). Every pod
   claims, a single pod too. The claimant then logs one line per earlier release of the run
   (`released-*.json`, in claim order).
 - Discover (A21, §3.9 "Run scope"): read `runs/<run_id>/launch.json` and load the manifests of
@@ -3977,15 +3979,23 @@ cancel the run's other queued pods; whether the pod-scoped key may do that is no
   and waits for its upload in flight (not ended within `THREAD_STOP_TIMEOUT_S`: no release, the
   non-final status stays for the desktop), writes `released-<pod_id>.json` (the claim, the
   reason, the failed status with its diagnostic) and `.log` with conditional puts, deletes
-  `status.json` and `worker.log`, and last deletes the claim if it still names this pod. Every
-  step is idempotent; up to 3 attempts. Run-wide failures (an unreadable lease, a failed backup
-  restore, R2) and failures after `engine_ready` keep the claim and fail as before.
+  `status.json` and `worker.log`, and last deletes the claim if it still names this pod. That
+  last step is a read, then a delete: R2's `DeleteObject` honours no `If-Match`, so between the
+  two only another releaser could delete the claim and let a new pod claim the run; the desktop
+  therefore releases only a claimant verified gone. Every step is idempotent; up to 3 attempts
+  (a count, not a time budget: each R2 call retries on its own, and the pod's deadline bounds
+  the release). Run-wide failures (an unreadable lease, a failed backup restore, R2) and
+  failures after `engine_ready` keep the claim and fail as before.
 - Owner's cancel (multi-queue runs only, `pipeline/competitors.py`): once the status with
   `engine_ready` is in R2, a background thread reads the own pod's name (it must parse to this
-  run's id), lists `GET /v2/queued-pods` (all pages) and cancels only the `QUEUED` queued pods
-  named exactly so, never the one this pod deployed from; each attempt and a summary are logged,
-  a 401/403 once; within `COMPETITOR_CANCEL_BUDGET_S` (60 s), and nothing it does fails the
-  run (the desktop and the reaper cancel what it leaves).
+  run's id), lists `GET /v2/queued-pods` (at most `MAX_PAGES`, 20 pages; more is logged, and
+  the queued pods on them are cancelled) and cancels only the `QUEUED` queued pods named exactly
+  so, whose id fits `ITEM_ID_PATTERN`, never the one this pod deployed from; each attempt and a
+  summary are logged, a 401/403 once (no call after it), any other failed cancel counted and the
+  next one tried, a list that fails or cannot be read logged once; within
+  `COMPETITOR_CANCEL_BUDGET_S` (60 s), and nothing it does fails the run (the desktop and the
+  reaper cancel what it leaves). The Runpod REST paths, list rules and lenient response models
+  it shares with the reaper are in `runpod_rest`.
 - Disk use (`pipeline/audio.py`): total, used and free GB of `/` and of the work folder's
   filesystem are logged at start, after each batch's language pass (the audio cache at its
   fullest) and at the end, so a Runpod run shows whether the image counts toward the container
@@ -4088,11 +4098,12 @@ cancel the run's other queued pods; whether the pod-scoped key may do that is no
   cancel), plus the entry's `RUNPOD_POD_ID`, `MAX_RUNTIME_S` (the status deadline),
   `RUNPOD_API_KEY` and `RUNPOD_API_BASE_URL` (the owner's cancel).
 - Secrets in a GPU diagnostic (`engine/sanitize.py` `sanitized`, used in the engine process and
-  by the run): the text is bounded to 2000 characters, URL query strings are dropped,
-  Authorization, bearer and key-like values (`key=`, `"secret": ...`, `X-Api-Key: ...`) are
-  replaced with `[redacted]`, and so is every value of `WorkerConfig.redacted_values` (the R2
-  credentials and `RUNPOD_API_KEY`, those of at least 8 characters; `SecretStr`, in no repr or
-  dump). The engine process gets them as arguments of its spawned `serve`, never in argv or
+  by the run): the text is bounded to 2000 characters, URL query strings are dropped, URL user
+  information (`user:password@`), Authorization, bearer and key-like values (`key=`,
+  `"secret": ...`, `X-Api-Key: ...`) are replaced with `[redacted]`, and so is every value of
+  `WorkerConfig.redacted_values` (the R2 credentials and `RUNPOD_API_KEY`, those of at least 8
+  characters; `SecretStr`, in no repr or dump). The diagnostic's runtime versions are
+  sanitized too, also those the parent adds for a start that sent no report. The engine process gets them as arguments of its spawned `serve`, never in argv or
   its environment.
 
 ### 5.4 Credentials in the pod

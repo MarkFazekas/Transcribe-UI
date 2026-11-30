@@ -106,11 +106,12 @@ class EngineProcess:
             # The parent's copy of the child's pipe end is closed whatever happens.
             with child_conn:
                 arguments = (child_conn, self._factory, self._gpu_probe, self._redacted_values)
-                process = self._context.Process(target=serve, args=arguments)
-                process.daemon = True
-                # Kept before the spawn, so an interrupt once `start()` has a handle of the child
-                # (also late in `start()`) kills it. One earlier in `start()` cannot: that child
-                # ends at its first send, on the pipe `_kill` closed.
+                process = _new_process(self._context, arguments)
+                # Kept before the spawn, so an interrupt at any point after `process.start()` has
+                # stored the child's handle (`_popen`), also later inside `start()`, kills it. Only
+                # one inside `process.start()` after the child was created but before that handle
+                # was stored leaves a child `_kill` cannot see: it ends at its first send, on the
+                # pipe `_kill` closed.
                 self._process = process
                 _spawn(process)
             self._await_ready()
@@ -264,6 +265,20 @@ def job_transcript(kind: str, payload: object) -> Transcript:
         raise EngineError(msg) from error
 
 
+def _new_process(context: "multiprocessing.context.SpawnContext", arguments: tuple[object, ...]) -> "BaseProcess":
+    """Return the engine process (a daemon), not yet started.
+
+    Raises:
+        EngineStartError: The process object could not be made: the run stops, as for a failed spawn.
+    """
+    try:
+        process = context.Process(target=serve, args=arguments)
+    except Exception as error:
+        raise _spawn_error(error) from error
+    process.daemon = True
+    return process
+
+
 def _spawn(process: "BaseProcess") -> None:
     """Start the engine process.
 
@@ -274,8 +289,11 @@ def _spawn(process: "BaseProcess") -> None:
     try:
         process.start()
     except Exception as error:
-        msg = f"engine process could not be spawned: {describe(error)}"
-        raise EngineStartError(msg) from error
+        raise _spawn_error(error) from error
+
+
+def _spawn_error(error: Exception) -> EngineStartError:
+    return EngineStartError(f"engine process could not be spawned: {describe(error)}")
 
 
 def serve(conn: Connection, factory: str, gpu_probe: str, redacted_values: SecretValues = ()) -> None:

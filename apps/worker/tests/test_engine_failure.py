@@ -205,6 +205,21 @@ def test_short_or_missing_secrets_change_nothing(tmp_path: Path) -> None:
     assert sanitized(text, secrets) == text
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("GET https://user:pw@host.example/path failed", f"GET https://{REDACTED}@host.example/path failed"),
+        ("s3://key:p@ss@bucket/k?sig=abc", f"s3://{REDACTED}@bucket/k"),
+        ("https://token@host.example", f"https://{REDACTED}@host.example"),
+        ("https://host.example/a@b and mail@example.org", "https://host.example/a@b and mail@example.org"),
+    ],
+    ids=["user-password", "at-in-password", "user-only", "no-userinfo"],
+)
+def test_url_credentials_are_hidden(text: str, expected: str) -> None:
+    """A URL's user information (up to the authority's last "@") is replaced; the scheme and host stay."""
+    assert sanitized(text, ()) == expected
+
+
 def test_the_config_never_shows_the_secrets(tmp_path: Path) -> None:
     """The child configuration's repr and dumps leave the secret values out (the engine gets them as arguments)."""
     config = child_config(tmp_path)

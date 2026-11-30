@@ -25,15 +25,14 @@ from transcribe_worker.reaper.constants import (
     CONFIRM_CHECKS,
     CONFIRM_DELAY_S,
     GRACE,
-    ITEM_ID_PATTERN,
     LOGGED_VALUE_MAX_LENGTH,
     MAX_DEADLINE_SPAN,
     PASS_BUDGET,
     POD_PHASE_MIN_WINDOW,
     QUEUED_PHASE_BUDGET,
-    QUEUED_STATUS,
     RETRY_INITIAL_DELAY_S,
 )
+from transcribe_worker.runpod_rest.constants import ITEM_ID_PATTERN, QUEUED_STATUS
 
 logger = logging.getLogger(__name__)
 

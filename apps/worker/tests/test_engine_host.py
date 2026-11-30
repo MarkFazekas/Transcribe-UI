@@ -181,6 +181,8 @@ class Script:
 
     start_error: BaseException | None = None
     send_error: BaseException | None = None
+    # Raised by the context's `Process()` (the process object cannot be made).
+    process_error: BaseException | None = None
     # Closes of the parent's pipe end, and of the parent's copy of the child's end.
     parent_closes: int = 0
     child_closes: int = 0
@@ -288,6 +290,8 @@ class ScriptedContext:
     def Process(self, **_options: object) -> ScriptedChild:  # noqa: N802 - mirrors multiprocessing's name
         """Return the child the last `Pipe` belongs to (its target and arguments do not matter)."""
         assert self._current is not None, "Pipe() comes first"
+        if self._current.script.process_error is not None:
+            raise self._current.script.process_error
         return self._current
 
 
@@ -497,6 +501,18 @@ def test_failed_spawn_fails_the_start(monkeypatch: pytest.MonkeyPatch, error: Ex
 
     expected = f"engine process could not be spawned: {type(error).__name__}: {error}"
     assert (str(failure.value), child.script.child_closes, child.script.parent_closes) == (expected, 1, 1)
+
+
+def test_a_process_that_cannot_be_made_fails_the_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The pipe is made but `Process()` raises: an engine start failure, nothing to kill, both pipe ends closed."""
+    child = ScriptedChild(start_script(), exit_code=None)
+    child.script.process_error = OSError("no process")
+    engine = engine_of(monkeypatch, child)
+
+    with pytest.raises(EngineStartError, match=r"^engine process could not be spawned: OSError: no process$"):
+        engine.start()
+
+    assert (child.killed, child.script.child_closes, child.script.parent_closes) == (False, 1, 1)
 
 
 def test_gone_engine_fails_the_job(monkeypatch: pytest.MonkeyPatch) -> None:

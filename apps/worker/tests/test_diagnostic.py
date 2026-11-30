@@ -97,3 +97,16 @@ def test_no_gpu_facts_are_unknown() -> None:
     diagnostic = gpu_diagnostic(EngineStartError("engine process could not be spawned"), None, CONTEXT)
 
     assert (diagnostic.gpu_name, diagnostic.driver, diagnostic.runtime) == (None, None, {})
+
+
+def test_the_runtime_versions_are_sanitized() -> None:
+    """The parent's versions (a start without report) and the child's report alike: no secret, no URL credential."""
+    leaky = {"torch": f"error {SECRET}", "ctranslate2": "https://user:pw@host.example/x?sig=abc"}
+    expected = {"torch": f"error {REDACTED}", "ctranslate2": f"https://{REDACTED}@host.example/x"}
+    parent_facts = FACTS.model_copy(update={"runtime": leaky})
+    failure = StartFailure(stage=STAGE_SELF_TEST_TORCH, error="GPU self-test failed", runtime=leaky)
+
+    parent_side = gpu_diagnostic(EngineStartError("engine start timed out"), parent_facts, CONTEXT)
+    reported = gpu_diagnostic(EngineStartError("engine did not start", failure), FACTS, CONTEXT)
+
+    assert (parent_side.runtime, reported.runtime) == (expected, expected)

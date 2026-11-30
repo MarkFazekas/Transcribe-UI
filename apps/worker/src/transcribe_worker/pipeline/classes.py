@@ -1,13 +1,13 @@
 """Models of the Runpod REST v2 responses the owner's cancel reads (`pipeline/competitors.py`).
 
 Only the fields it needs are declared; everything else (including `env`, which can hold
-secrets) is ignored and never logged. Parsed leniently, like the reaper's lists: a field that
+secrets) is ignored and never logged. Parsed leniently, like the reaper's lists (the shared models are in `runpod_rest`): a field that
 is not a JSON string becomes None, and a list item that is not an object is dropped.
 """
 
 from pydantic import Field, model_validator
 
-from transcribe_worker.reaper.classes import ApiModel, LenientText, Pagination
+from transcribe_worker.runpod_rest.classes import ApiModel, LenientText, Pagination
 
 
 class OwnPod(ApiModel):

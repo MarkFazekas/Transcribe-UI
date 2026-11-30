@@ -474,8 +474,10 @@ and two actors.
      (`RunRelease` is `claims.py` too: `reason` and the diagnostic's `stage` are open sets of
      lower-case names, so a later value does not make the object unreadable).
      The claim can only be created, never replaced, so no other pod can have written it while
-     it exists, and nobody can claim before this delete. A conditional delete would add
-     nothing. Already missing: nothing to do.
+     it exists, and nobody can claim before this delete. The read and the delete are two
+     calls (R2's `DeleteObject` honours no `If-Match`): only another releaser could delete the
+     claim between them, so the desktop releases only a claimant verified gone, which no
+     longer runs this step. Already missing: nothing to do.
 - **By the worker**, only in a multi-queue run (`TRANSCRIBE_HANDOFF=true`), when the claimant
   fails on its GPU before it is settled: an engine start failure (a model load included) or a
   GPU self-test failure (the named risk of the PRO 4500). Every other run fails as today, with

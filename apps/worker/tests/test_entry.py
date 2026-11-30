@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from functools import partial
@@ -25,6 +25,8 @@ from transcribe_worker.entry.constants import (
     CHILD_TIMEOUT_EXIT_CODE,
     CLAIM_LOST_EXIT_CODE,
     DEFAULT_MAX_RUNTIME_S,
+    ENV_KEEP_POD_ALIVE,
+    ENV_POD_ID,
     KEEP_ALIVE_POLL_S,
     MAX_RUNTIME_CEILING_S,
     RETRY_MAX_DELAY_S,
@@ -33,7 +35,16 @@ from transcribe_worker.entry.constants import (
 from transcribe_worker.entry.pod_api import PodApiError, RunpodPodApi, terminate_until_gone
 from transcribe_worker.entry.supervisor import EntryPorts, run_with_timeout, supervise
 from transcribe_worker.entry.watchdog import watch
-from transcribe_worker.pipeline.constants import ENV_WORK_DIR, EXIT_CLAIM_LOST
+from transcribe_worker.pipeline.constants import (
+    ENV_BACKUP_DIR,
+    ENV_R2_ACCESS_KEY_ID,
+    ENV_R2_BUCKET,
+    ENV_R2_ENDPOINT_URL,
+    ENV_R2_SECRET_ACCESS_KEY,
+    ENV_RUN_ID,
+    ENV_WORK_DIR,
+    EXIT_CLAIM_LOST,
+)
 
 POD_ID = "pod_test123"
 API_KEY = "test-key"
@@ -52,6 +63,12 @@ E2E_MAX_RUNTIME_S = 30
 # File name of the end-to-end entry's stderr.
 ENTRY_LOG = "entry.log"
 E2E_POLL_S = 0.05
+# The pod id of the end-to-end claim test (a claim takes letters and digits only) and its run.
+CLAIMING_POD_ID = "podtest123"
+RUN_ID = "01JDA4B7C8D9E0F1G2H3J4K5M6"
+# The body of an S3 "no such object" answer.
+NO_SUCH_KEY = b'<?xml version="1.0" encoding="UTF-8"?><Error><Code>NoSuchKey</Code><Message>none</Message></Error>'
+HTTP_NOT_FOUND = 404
 CLOCK_START_S = 5.0
 ELAPSED_S = 30.0
 HTTP_REDIRECT = 302
@@ -527,16 +544,19 @@ def _kill_watchdog(stderr: str) -> None:
 
 
 @contextmanager
-def _entry_process(base_url: str, log: Path) -> Iterator[subprocess.Popen[bytes]]:
+def _entry_process(
+    base_url: str, log: Path, overrides: Mapping[str, str] | None = None
+) -> Iterator[subprocess.Popen[bytes]]:
     """Start the real entry (its work folder next to `log`) with its stderr in `log`; afterwards kill it and its watchdog.
 
     A file, not a pipe: the watchdog inherits stderr and sleeps until MAX_RUNTIME_S, so reading a
-    pipe to its end would wait for the watchdog, not for the entry.
+    pipe to its end would wait for the watchdog, not for the entry. `overrides` adds to (or
+    replaces) the entry's environment.
     """
     with log.open("wb") as stderr:
         process = subprocess.Popen(
             [sys.executable, "-m", "transcribe_worker.entry.supervisor"],
-            env=_clean_env(base_url, log.parent / "work"),
+            env=_clean_env(base_url, log.parent / "work") | dict(overrides or {}),
             stderr=stderr,
         )
     with ExitStack() as cleanup:
@@ -556,6 +576,58 @@ def test_entry_process_terminates_the_pod(fake_runpod: tuple[FakeRunpod, str], t
     stderr = log.read_text(encoding="utf-8")
     assert returncode == 1, stderr
     assert "terminating the pod" in stderr
+    assert DELETE in state.methods()
+
+
+class EmptyBucketHandler(BaseHTTPRequestHandler):
+    """An S3 endpoint holding nothing: every GET answers 404 `NoSuchKey` (so a run's lease is missing)."""
+
+    def do_GET(self) -> None:
+        """Answer 404 `NoSuchKey`."""
+        self.send_response(HTTP_NOT_FOUND)
+        self.send_header("Content-Type", "application/xml")
+        self.send_header("Content-Length", str(len(NO_SUCH_KEY)))
+        self.end_headers()
+        self.wfile.write(NO_SUCH_KEY)
+
+    @override
+    def log_message(self, format_: str, *args: object) -> None:
+        """Silence request logging."""
+
+
+@pytest.fixture
+def empty_bucket() -> Iterator[str]:
+    """Run an empty S3 endpoint on localhost; yield its URL."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), EmptyBucketHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+    server.server_close()
+
+
+def test_a_lost_claim_reaches_the_entry(fake_runpod: tuple[FakeRunpod, str], empty_bucket: str, tmp_path: Path) -> None:
+    """End to end: the real worker child finds its run over (no lease) and exits 87; the real entry gets that code.
+
+    The entry then ends the pod at once, although KEEP_POD_ALIVE asks to keep it.
+    """
+    state, base_url = fake_runpod
+    log = tmp_path / ENTRY_LOG
+    overrides = {
+        ENV_POD_ID: CLAIMING_POD_ID,
+        ENV_KEEP_POD_ALIVE: "true",
+        ENV_RUN_ID: RUN_ID,
+        ENV_R2_ENDPOINT_URL: empty_bucket,
+        ENV_R2_BUCKET: "bucket",
+        ENV_R2_ACCESS_KEY_ID: "test-key-id",
+        ENV_R2_SECRET_ACCESS_KEY: "test-secret-value",
+        ENV_BACKUP_DIR: str(tmp_path / "backups"),
+    }
+    with _entry_process(base_url, log, overrides) as process:
+        returncode = process.wait(timeout=E2E_TIMEOUT_S)
+    stderr = log.read_text(encoding="utf-8")
+    assert returncode == CLAIM_LOST_EXIT_CODE, stderr
+    assert f"worker exited with code {CLAIM_LOST_EXIT_CODE}" in stderr
+    assert "despite KEEP_POD_ALIVE" in stderr
     assert DELETE in state.methods()
 
 

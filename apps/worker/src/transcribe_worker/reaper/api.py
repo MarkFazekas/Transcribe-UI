@@ -9,7 +9,13 @@ from pydantic import ValidationError
 from transcribe_worker.entry.constants import TERMINATED_STATUS
 from transcribe_worker.entry.pod_api import ApiSession, PodApiError
 from transcribe_worker.reaper.classes import ListedPod, Listing, Page, PodPage, QueuedPodPage
-from transcribe_worker.reaper.constants import CURSOR_PARAMETER, MAX_PAGES, PODS_PATH, QUEUED_PODS_PATH, QUEUED_STATUS
+from transcribe_worker.runpod_rest.constants import (
+    CURSOR_PARAMETER,
+    MAX_PAGES,
+    PODS_PATH,
+    QUEUED_PODS_PATH,
+    QUEUED_STATUS,
+)
 
 
 class ReaperApi(Protocol):
