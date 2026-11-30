@@ -103,7 +103,10 @@ differ between providers, and how M9 handles each:
   request file with `r2_*` keys keeps validating; serialisation uses the new names only. A
   request giving both spellings of one field must be `invalid_request`: with `AliasChoices` the
   first spelling is taken and the second should be refused as an unknown field by the models'
-  `extra="forbid"` (`api/base.py`); a test pins this (not yet verified).
+  `extra="forbid"` (`api/base.py`); a test pins this (not yet verified), and if `forbid` does
+  not refuse it, a `model_validator(mode="before")` on the credential models does. The test
+  also checks that a field error of a CLI file names the spelling the file used (the error's
+  `loc`), so the CLI's field errors point at the right key.
 - Not renamed (nobody sees them, and renaming them would cost a migration each): the keyring
   entries (`r2_*` under `transcribe-ui`), the Runpod secrets (`transcribe_ui_r2_*`) and the
   worker's environment variables (`R2_ENDPOINT_URL`, ...). Renaming the worker variables would
@@ -144,16 +147,22 @@ differ between providers, and how M9 handles each:
     `<region>.your-objectstorage.com` → `<region>`; `s3.wasabisys.com` → `us-east-1`;
   - anything else → `us-east-1` (MinIO's and most servers' default; R2 also accepts it).
   A region (given or derived) is 1-32 characters of lower-case letters, digits and hyphens;
-  a derived one that breaks the rule falls back to `us-east-1`. The resolved region and
-  whether it was derived are in `credentials_status`, so the GUI shows "Region: us-west-004
-  (from the endpoint)" under an empty field.
+  a derived one that breaks the rule falls back to `us-east-1`.
+- `credentials_status` carries the resolved region, its source (`keyring`, `environment` or
+  `derived`) and, for a derived one, nothing more. This amends §3.6's rule that no response
+  contains a credential value: the region is the one exception (it is not secret and names
+  only a data-centre location); the sentinel regression tests exclude it by name and keep
+  checking every other value. The GUI shows it under the region field, "Region: us-west-004
+  (from the endpoint)" or "(stored)".
 - `storage_region` is optional everywhere the others are required: it is not in the sets that
   `require` and the store's "all storage credentials found" check use (today `CREDENTIAL_ORDER`
   in `runs/cloud.py` and `runpod/access.py`, `R2_CREDENTIALS` in `credentials/store.py`), and
   not in `storage_set`. Clearing it: `store_credentials` with `storage_region: ""` deletes the
   keyring entry (for this field only; an empty value of any other field stays refused, and a
-  field left out keeps what is stored, as today). The GUI's region field shows the stored value
-  (it is not secret), so emptying it and saving sends `""`.
+  field left out keeps what is stored, as today). The GUI's region field behaves like the
+  others (empty means "keep"); next to it a "Use the endpoint's region" button, shown while
+  `credentials_status` says the region is stored in the keyring, sends that request
+  (`AccountsViewModel`). A region from the environment is cleared in the environment.
 - The region is a field of `StorageCredentials`, which is the client cache's key together
   with the thread and the limits (§6), so a changed region gets a new client.
 - A wrong region gets its own code, `storage_region_wrong`: an `AuthorizationHeaderMalformed`
@@ -277,13 +286,34 @@ leaves a few bytes and at most one open upload under `_probe/`, which the next p
   3. the delete markers.
   Versions are listed with `ListObjectVersions` (the key as prefix, exact key matches only,
   all pages). A key that is gone with no versions is success, as today.
+  - Port (`ObjectStore`, `storage/s3.py`): `delete(key)` and `list_objects(prefix)` keep
+    today's meaning (a plain delete; current objects only). New: `purge(key)`, the delete in
+    the order above (a plain delete in `plain` mode), and `remaining(prefix)`, the keys under
+    the prefix that still have any version or delete marker (in `plain` mode the same as
+    `list_objects`). The mode is learnt inside the store on the first `purge` or `remaining`
+    call. The in-memory and tripwire fakes of the tests implement both.
+  - Callers that switch to `purge` and `remaining`: the withdrawal (`upload/steps.py`, the
+    `_deleting.json`, `_done.json` and manifest deletes and the results listing and deletes),
+    the orphan sweep (`upload/sweep.py`, its marker delete and its audio listing and
+    deletes), the cloud cleanup (`cleanup/stages.py`: the stage listing and deletes and the
+    marker deletes), the settling of pending cleanups (`cleanup/pending.py`: the marker
+    delete and the "objects left under the prefix" listing), and the exclusion and re-review
+    (`batches/objects.py`: the item prefix listing and deletes).
+  - Callers that stay plain: the run collection (`runs/collect.py`), the lease release
+    (`runs/leases.py`), and the upload's delete of the target key before a re-upload
+    (`upload/transfer.py`): that key gets a new current version right away, and a hidden
+    older version (an interrupted attempt's copy of the same audio) is removed by the purge of
+    that key when the batch's audio is cleaned up, since a purge removes every version of its
+    key. Every other listing stays `list_objects` (heartbeats, leases, manifests, results,
+    `upload/start.py`'s "nothing under this id" check, which needs no hidden keys: only
+    versions a refused version delete left can be hidden there, and they are dead data).
   - Where: the batch data, which is what costs storage (audio, results, manifests,
     `_done.json`): the cloud cleanup, the exclusion, the orphan sweep and the withdrawal. A
     hidden key is invisible to `ListObjectsV2`, so in `versioned` mode their "what is left"
     listings list versions, their counts count keys that still had a current version, and an
-    interrupted delete is finished by the next attempt. The cleanup is user-started, reports progress per
-    delete, checks the cancel token between deletes and, for a known batch, holds only the
-    batch lock across the deletes (§3.3).
+    interrupted delete is finished by the next attempt. The cleanup is user-started, reports
+    progress per delete, checks the cancel token between deletes and, for a known batch, holds
+    only the batch lock across the deletes (§3.3).
   - Not the run collection: `runs/<run_id>/` keeps its plain deletes, as today, so a
     refresh under the runs lock never runs hundreds of version deletes and a run is collected
     in one pass. Its old versions (the heartbeat every 30 s, the worker log uploaded with it,
@@ -316,10 +346,11 @@ leaves a few bytes and at most one open upload under `_probe/`, which the next p
   short billed start. Recording what the secrets were written for would need a new local store
   (the cloud setup is stateless and database-free today, §3.7) and a second notion of "set
   up" beside `cloud_setup_status`, for a mistake that one click fixes. Instead the Accounts
-  page, after saving an endpoint or bucket that differs from the one it showed (both are shown
-  fields) on an installation with a Runpod key, says "Run Cloud setup again so the cloud
-  machine uses the new storage", and the README's provider-switch steps include the cloud
-  setup.
+  page, when a `StoreCredentialsResponse.stored` names `storage_endpoint_url` or
+  `storage_bucket` and `runpod_key_set` holds, says "If the storage changed, run Cloud setup
+  again so the cloud machine uses it" (no comparison with the old value: the GUI never sees
+  stored values; not in the first-start wizard, which runs the cloud setup itself), and the
+  README's provider-switch steps include the cloud setup.
 - Contracts: no major bump and no new stored object field. Pod variables are not a contract.
   `_probe/` and `runs/<run_id>/write_probe.json` are added to §4 as layout entries that no
   reader parses. The worker image with the region variable is pushed by the M9.1 merge; a
@@ -356,7 +387,8 @@ leaves a few bytes and at most one open upload under `_probe/`, which the next p
   with the conditional PUT); the desktop's cleanup, exclusion, sweep and withdrawal end with
   no versions left under the batch's prefix on `b2`; on `versions_refused` and
   `versioning_unreadable` the same requests succeed as on an unversioned bucket (the store
-  drops to `plain`, logged once); on every profile a final run is collected in one refresh;
+  drops to `plain`, logged once); on every profile a final run is collected in one refresh,
+  and on `b2` `collect_run_objects` sends no `ListObjectVersions` and no version delete;
   the probe's findings are goldens per profile; the end-to-end flow runs once on `b2`.
 - Interruptions on the versioned profile: the `Tripwire` loops of `support/interrupt.py`
   (a kill or cancel before and after every storage call) run for `cleanup_cloud`,
@@ -400,11 +432,12 @@ with `effort: "high"` (CLAUDE.md "Effort").
     and the README's renamed names; `architecture.md` §3.6, §3.7 (pod body), §6 (client, codes,
     cache key).
   - Files: `credentials/*`, `storage/*`, `runs/pod_body.py` and the launch, `i18n/*`,
-    `gui/settings/*`, `locale/*`, `api/ports.py`, the CLI request docs, goldens. Mechanical but
-    wide: no other desktop part runs in parallel with it.
+    `gui/settings/*`, `locale/*`, `api/ports.py`, the CLI request docs, goldens, and the
+    in-memory and tripwire `ObjectStore` fakes of the tests (`ObjectStore.region`).
+    Mechanical but wide: no other desktop part runs in parallel with it.
 - **M9.3 Runtime fallbacks in the desktop** (A32; high effort)
-  - Scope: the versioning modes and versioned deletes of `S3ObjectStore` (order, single key and
-    prefix, version-aware "what is left" listings of the batch delete paths), the copy
+  - Scope: the versioning modes, `purge` and `remaining` of `S3ObjectStore` and the test
+    fakes, the callers listed under "Versioned deletes", the copy
     fallback, removal of `write_new`, the desktop's moto provider profiles, the flow
     parametrisation and the interruption loops on `b2`; `architecture.md` §3.3 (deletes,
     copy), §6 (`ObjectStore` operations), §7.
@@ -453,5 +486,10 @@ run passes on the providers A34 names.
 - **Region derivation guesses wrong** for an unknown host: the check fails with
   `storage_region_wrong` and, where the provider says, the expected region; the field is there
   to enter it.
+- **An unexpected refusal of the conditional header** (a 400 such as `InvalidArgument` from a
+  provider the checks do not cover) keeps the conditional PUT, so every result write of that
+  run fails and the pod is billed for nothing until the run ends failed (the results stay in
+  the backup for the next run). Accepted: the desktop's probe shows the same refusal as
+  `refused` before any run, and its code is added to the worker's list once seen.
 - **A straggler replacing a result** on a provider without the conditional write (above):
   rare, visible, accepted under A33.
