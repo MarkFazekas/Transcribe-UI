@@ -38,4 +38,8 @@ def test_check_names_executables_without_it() -> None:
     assert check_manifests(_smoke(), lambda _path: AWARE).passed
     outcome = check_manifests(_smoke(), _reader)
     assert not outcome.passed
-    assert outcome.detail == "gui.exe: no manifest could be read (No RT_MANIFEST resources found)"
+    assert outcome.detail == "gui.exe: no manifest could be read (ValueError: No RT_MANIFEST resources found)"
+    assert (
+        check_manifests(_smoke(), lambda _path: None).detail
+        == "cli.exe: it has no manifest\ngui.exe: it has no manifest"
+    )

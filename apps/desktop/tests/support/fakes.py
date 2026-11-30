@@ -45,11 +45,13 @@ class FakeLongPaths:
     """Windows' long-path switch, faked: a set state, and what switching it on does.
 
     `enable` answers `elevation` and records the call; an `enabled` elevation moves a `disabled`
-    state to `needs_restart`, as the real switch does (this process keeps its start's state).
+    state to `needs_restart`, as the real switch does (this process keeps its start's state),
+    unless `takes_effect` is false (`reg.exe` reported success, yet the switch stayed off).
     """
 
     current: LongPathState = "not_applicable"
     elevation: Elevation = field(default_factory=lambda: Elevation("enabled"))
+    takes_effect: bool = True
     enabled_calls: int = 0
 
     def state(self) -> LongPathState:
@@ -59,7 +61,7 @@ class FakeLongPaths:
     def enable(self) -> Elevation:
         """Record the call and answer the set elevation."""
         self.enabled_calls += 1
-        if self.elevation.outcome == "enabled" and self.current == "disabled":
+        if self.elevation.outcome == "enabled" and self.current == "disabled" and self.takes_effect:
             self.current = "needs_restart"
         return self.elevation
 

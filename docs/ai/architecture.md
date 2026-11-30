@@ -2211,7 +2211,10 @@ Long paths (`long_paths/`; requirements "Subtitle download options"):
   do; the Windows smoke check `exe-long-paths` reads both release executables' manifests);
   `needs_restart` when the switch is on but this process does not use it (Windows reads it at
   process start); `disabled` when it is off; `not_applicable` off Windows (`NoLongPaths`). The
-  real port (`long_paths/windows.py`) exists only on Windows.
+  real port (`long_paths/windows.py`) exists only on Windows. `needs_restart` assumes a
+  long-path-aware executable (else a restart would not help), which `exe-long-paths` guarantees
+  for the release builds. `test_long_paths_windows.py` reads the real switch and, with long
+  paths in use (ci switches them on for its Windows desktop leg), writes past MAX_PATH.
 - **Limits.** The download requests pass the state to the planner (`TargetNames.long_paths`):
   only `enabled` lifts the 259/247 limits of a Windows target; the 255 per-name limit stays. A
   `path_too_long` error carries `details.long_paths` (the state), and its message says what

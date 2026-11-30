@@ -27,7 +27,7 @@ type Answer = tuple[RunResult, JsonObject | None]
 # What the archive of an executable lacks or must not have, from its entries, the revisions and `sys.platform`.
 type BundleRules = Callable[[frozenset[str], Revisions, str], list[str]]
 # Returns the manifest XML of an executable.
-type ManifestReader = Callable[[str], bytes | str]
+type ManifestReader = Callable[[str], bytes | str | None]
 
 # Root of the repository.
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -207,8 +207,10 @@ def manifest_problem(executable: str, reader: ManifestReader) -> str | None:
     """Return why the executable cannot use long paths, or None when its manifest declares them."""
     try:
         manifest = reader(executable)
-    except (OSError, ValueError) as error:
-        return f"{executable}: no manifest could be read ({error})"
+    except Exception as error:  # noqa: BLE001 - PyInstaller's reader may raise anything; the check fails with it
+        return f"{executable}: no manifest could be read ({type(error).__name__}: {error})"
+    if manifest is None:
+        return f"{executable}: it has no manifest"
     if long_path_aware(manifest):
         return None
     return f"{executable}: its manifest does not declare longPathAware"
