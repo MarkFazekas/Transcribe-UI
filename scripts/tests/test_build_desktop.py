@@ -20,6 +20,7 @@ from build_desktop import (
 )
 from build_desktop_app import APP_ICON
 from build_platform import platform_tag
+from packaging.version import Version
 
 # A commit hash.
 SHA = "abc1234def5678abc1234def5678abc1234def56"
@@ -29,12 +30,6 @@ LATE_UTC = datetime.fromisoformat("2026-11-28T23:30:07+00:00")
 EARLY_UTC = datetime.fromisoformat("2026-11-28T00:36:00+00:00")
 # The same moment as Budapest's local time.
 BUDAPEST = timezone(timedelta(hours=1))
-
-
-def _local_parts(version: str) -> tuple[int, int]:
-    """Return the date and time of a stamped version's local segment as numbers, as PEP 440 compares them."""
-    day, time_of_day, _sha = version.partition("+")[2].split(".")
-    return int(day), int(time_of_day)
 
 
 def _paths() -> BuildPaths:
@@ -60,9 +55,8 @@ def test_tags_and_versions_of_one_day_sort_by_time() -> None:
     early_version = stamped_version("0.1.0", early)
     late_version = stamped_version("0.1.0", late)
     assert early_version == "0.1.0+20261128.003600.fffffff"
-    assert early_version < late_version
     # PEP 440 compares the local segment part by part, numbers as numbers: the time before the hash.
-    assert _local_parts(early_version) < _local_parts(late_version)
+    assert Version(early_version) < Version(late_version)
 
 
 @pytest.mark.parametrize(

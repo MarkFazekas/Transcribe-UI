@@ -52,6 +52,8 @@ dev = [
     # The workflow structure tests (scripts/tests/test_workflows.py) parse the workflows.
     "pyyaml>=6.0.3",
     "types-pyyaml>=6.0.12",
+    # PEP 440 version order in the build script's tests (already pytest's dependency).
+    "packaging>=26.0",
 ]
 # The workflow linters `scripts/check.py` runs for the tooling target: actionlint, with this
 # shellcheck on the `run:` scripts, so the checks are the same locally and in CI. A default group
