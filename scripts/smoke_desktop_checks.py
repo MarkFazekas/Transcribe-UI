@@ -1,4 +1,4 @@
-"""The CLI, GUI and bundle checks of the desktop smoke test (docs/ai/plans/m8.md §1 "Smoke tests").
+"""The CLI, GUI, bundle and manifest checks of the desktop smoke test (docs/ai/plans/m8.md §1 "Smoke tests").
 
 Used by `scripts/smoke_desktop_build.py` (on the runner) and `scripts/smoke_desktop_floor.py`
 (the same checks inside an ubuntu:22.04 container). Every check returns an `Outcome`; none
@@ -6,13 +6,16 @@ raises for a failing executable.
 """
 
 import gettext
+import importlib
 import json
+import re
 import sys
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
+from typing import cast
 
 from smoke_desktop_bundle import Revisions, list_bundle
 from smoke_desktop_process import Command, Launcher, RunResult
@@ -23,6 +26,8 @@ type JsonObject = Mapping[str, object]
 type Answer = tuple[RunResult, JsonObject | None]
 # What the archive of an executable lacks or must not have, from its entries, the revisions and `sys.platform`.
 type BundleRules = Callable[[frozenset[str], Revisions, str], list[str]]
+# Returns the manifest XML of an executable.
+type ManifestReader = Callable[[str], bytes | str]
 
 # Root of the repository.
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -40,6 +45,12 @@ SMOKE_NONE: Mapping[str, str] = MappingProxyType({})
 SMOKE_MODE: Mapping[str, str] = MappingProxyType({"TRANSCRIBE_UI_SMOKE_TEST": "1"})
 # Status of a response that succeeded.
 STATUS_OK = "ok"
+# Name of the Windows check that both executables' manifests declare `longPathAware`.
+MANIFEST_CHECK = "exe-long-paths"
+# The manifest setting (in its own XML namespace) whose text must be `true`.
+LONG_PATH_AWARE = re.compile(rb"<(?:\w+:)?longPathAware\b[^>]*>\s*true\s*</", re.IGNORECASE)
+# PyInstaller's module that reads the manifest of an executable (`read_manifest_from_executable`).
+MANIFEST_MODULE = "PyInstaller.utils.win32.winmanifest"
 
 
 @dataclass(frozen=True)
@@ -178,3 +189,43 @@ def check_gui(name: str, smoke: Smoke, command: Command, platform: str) -> Outco
     environment = {**SMOKE_MODE, **smoke.hungarian_env, "QT_QPA_PLATFORM": platform}
     run = smoke.launcher.run(command, environment, smoke.gui_timeout_s)
     return judged(name, run, None if run.returncode == 0 else "the smoke mode of the GUI failed")
+
+
+def long_path_aware(manifest: bytes | str) -> bool:
+    """Return whether the manifest declares `longPathAware` true."""
+    xml = manifest.encode() if isinstance(manifest, str) else manifest
+    return LONG_PATH_AWARE.search(xml) is not None
+
+
+def pyinstaller_reader() -> ManifestReader:
+    """Return PyInstaller's reader of an executable's manifest (Windows only)."""
+    module = importlib.import_module(MANIFEST_MODULE)
+    return cast("ManifestReader", module.read_manifest_from_executable)
+
+
+def manifest_problem(executable: str, reader: ManifestReader) -> str | None:
+    """Return why the executable cannot use long paths, or None when its manifest declares them."""
+    try:
+        manifest = reader(executable)
+    except (OSError, ValueError) as error:
+        return f"{executable}: no manifest could be read ({error})"
+    if long_path_aware(manifest):
+        return None
+    return f"{executable}: its manifest does not declare longPathAware"
+
+
+def check_manifests(smoke: Smoke, reader: ManifestReader | None = None) -> Outcome:
+    """Both executables' manifests declare `longPathAware` (Windows; PyInstaller's reader unless `reader` is given).
+
+    Windows lets a process use paths over MAX_PATH only when long paths are enabled and its
+    manifest declares `longPathAware` (architecture §3.5 "Long paths"). PyInstaller's default
+    manifest does, and the build sets none of its own; this check keeps it so.
+    """
+    started = time.monotonic()
+    read = pyinstaller_reader() if reader is None else reader
+    found = [manifest_problem(executable, read) for executable in (smoke.cli, smoke.gui)]
+    problems = [problem for problem in found if problem is not None]
+    seconds = time.monotonic() - started
+    if problems:
+        return failed(MANIFEST_CHECK, "\n".join(problems), seconds)
+    return Outcome(MANIFEST_CHECK, passed=True, detail="", seconds=seconds)

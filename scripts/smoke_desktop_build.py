@@ -19,8 +19,9 @@ nothing is stored), which has no override. `cli-probe` gets only the OS's own fo
 prints one line; a summary (sizes, the CLI's cold start) follows and is appended to the job
 summary (`GITHUB_STEP_SUMMARY`). A failing check prints the process output and the app's log
 files. Every process has a timeout, after which it is killed with everything it started.
-`linux-floor` runs only on Linux and needs `--floor-image`; `--skip` leaves a check out (for a
-local run without Docker or Xvfb; CI skips nothing). Exit code 1 if any check failed.
+`linux-floor` runs only on Linux and needs `--floor-image`; `exe-long-paths` (both manifests
+declare `longPathAware`) runs only on Windows; `--skip` leaves a check out (for a local run
+without Docker or Xvfb; CI skips nothing). Exit code 1 if any check failed.
 """
 
 import argparse
@@ -35,6 +36,7 @@ from types import MappingProxyType
 
 from smoke_desktop_bundle import cli_problems, gui_problems
 from smoke_desktop_checks import (
+    MANIFEST_CHECK,
     Outcome,
     Smoke,
     check_bundle,
@@ -42,6 +44,7 @@ from smoke_desktop_checks import (
     check_cli_help_hu,
     check_cli_version,
     check_gui,
+    check_manifests,
     failed,
 )
 from smoke_desktop_floor import FLOOR_CHECK, check_linux_floor
@@ -62,6 +65,7 @@ CHECKS = (
     "cli-help-hu",
     "cli-bundle",
     "gui-bundle",
+    MANIFEST_CHECK,
     SIGNATURE_CHECK,
     "gui-offscreen",
     "gui-native",
@@ -99,6 +103,8 @@ def planned_checks(smoke: Smoke, probe: ProbeSetup, floor_image: str | None, ski
         checks[FLOOR_CHECK] = partial(check_linux_floor, smoke, floor_image)
     if sys.platform == "darwin":
         checks[SIGNATURE_CHECK] = partial(check_signature, smoke)
+    if sys.platform == "win32":
+        checks[MANIFEST_CHECK] = partial(check_manifests, smoke)
     selected = [name for name in CHECKS if name in checks]
     return [(name, checks[name]) for name in selected if name not in skipped]
 
