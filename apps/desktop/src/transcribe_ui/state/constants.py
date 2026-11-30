@@ -85,6 +85,9 @@ SETTINGS_FILE_NAME: Final = "settings.json"
 # File in the data dir holding the folder a scan last remembered (`scan_tree` with `remember`; T1),
 # kept apart from the settings, so a Save of the preferences never writes back an older folder.
 RECENT_FOLDER_FILE_NAME: Final = "recent_folder.json"
+# File in the data dir holding the GPUs checked at the last start (`launch_worker` with `remember`),
+# kept apart from the settings: it is the start's choice, not a preference edited on a Settings page.
+RECENT_GPUS_FILE_NAME: Final = "recent_gpus.json"
 # Prefix of the temp file a settings write goes through before `os.replace`.
 SETTINGS_TEMP_PREFIX: Final = ".settings-"
 # Suffix of that temp file.

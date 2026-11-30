@@ -166,8 +166,11 @@ plan's order (cheapest first):
 1. Each checked candidate in order, without `queue` (an immediate try). With only one checked
    candidate (the cheapest) this step is skipped: the queued create below tries it first
    anyway.
-2. Last, the first (cheapest) candidate again with `queue: {expiresAt}`, today's request. It
-   again tries to deploy first, and queues only on a capacity failure.
+2. Last, with `queue: {expiresAt}`, the first checked candidate whose immediate step was not
+   answered `403` (no access to that GPU's pool), so the run never waits for a pool the key may
+   not use; normally that is the cheapest again, today's request. With every checked candidate
+   answered `403`, the cheapest (its `403` then gives the key code, below). It again tries to
+   deploy first, and queues only on a capacity failure.
 
 With all seven checked and today's figures that is A4500, A5000, A4000, 4000 Ada, 3090, PRO
 4500, 4090, then the queued A4500: eight creates. With only the cheapest checked (the default),
@@ -180,11 +183,14 @@ The queue's `expiresAt`:
   so it is never moved later.
 - The earlier steps shorten the wait the user chose. Normally that is by seconds, but slow
   creates can use up to the sequence budget below (4 min).
-- If less than 60 s of it is left when the last step is sent, the last step goes without
-  `queue` (an immediate try only). So it is never sent in the past.
+- Each attempt's body is built when it is sent (`runs/creating.py` `StepBody`, through the
+  client's per-attempt body): an attempt of the last step sent with less than 60 s of it left
+  (`QUEUE_MIN_LEFT_S`; after 429 retries of up to 4 min) goes without `queue` (an immediate try
+  only). So it is never sent in the past. The step's record keeps whether its last attempt
+  carried `queue`.
 - With the shortest wait (5 min, `WAIT_MIN_S`), a sequence that used most of its budget
-  therefore nearly always sends its last step without `queue`. With a normal, seconds-long
-  sequence the queue is sent as today.
+  therefore may send its last attempts without `queue`. With a normal, seconds-long sequence
+  the queue is sent as today.
 
 The sequence budget:
 
@@ -346,8 +352,10 @@ the queued pods still waiting).
   candidate, in the plan's order (cheapest first), instead of only the cheapest. Every create
   carries the run's pod name and the launch's `expiresAt`, so all share one name deadline. The
   bodies differ only in `gpu.id` (all carry `TRANSCRIBE_HANDOFF=true` in a multi-queue run);
-  A3's rule that a create with less than 60 s of the wait left goes without `queue` applies to
-  each.
+  A3's rule that an attempt with less than 60 s of the wait left goes without `queue` applies to
+  each create's attempts. A candidate whose round-1 create was answered `403` (no access to its
+  pool) is left out of round 2, as A3's queued step skips it (§5); with every one answered so,
+  round 2 is the cheapest alone (its `403` then gives the key code).
 - A queued create tries to deploy first (`research/runpod.md` §2), so a round-2 create may
   answer `201`. That ends the sequence (`outcome` `pod`). The queued pods round 2 made before it
   stay recorded and are handled by the refresh like any other: kept until the claimant is
@@ -760,7 +768,7 @@ The cost question (more than 30% above the cheapest):
   response's `cost_ratio` (the option over the cheapest; the cheapest 1.0) is that ratio
   rounded to 4 places, for display only.
 - With the figures of §2 the cheapest's (the A4500's) $0.836 sets the line at $1.086: the A5000
-  (+1%), A4000 (+8%) and 4000 Ada (+29.6%, just below) are below it; the 3090 (+92%), PRO 4500
+  (+1%), A4000 (+8%) and 4000 Ada (+29.6%, just below) are below it; the 3090 (+93%), PRO 4500
   (+169%) and 4090 (+226%) are above it.
 - A launch whose checked set holds an option above the ratio needs a second confirmation
   besides `confirm_fingerprint`: `launch_worker` takes `confirm_gpu_cost` (the plan's
@@ -772,16 +780,16 @@ The cost question (more than 30% above the cheapest):
   GPU across the line changes it, and both are asked again. A price change that keeps the
   order and the set above the line is not asked about again.
 - Its details: `gpu_names` (the checked options above the ratio, in order), their
-  `per_100h_usd` and `extra_percent` (`ceil((cost_ratio − 1) × 100)`, so an option just above
+  `per_hundred_hours_usd` and `extra_percent` (`ceil((cost_ratio − 1) × 100)`, so an option just above
   the line never shows "+30%"), `cheapest_name`,
-  `cheapest_per_100h_usd` and `ratio_percent` (30).
+  `cheapest_per_hundred_hours_usd` and `ratio_percent` (30).
 - Its text (the confirmation's message and the CLI's catalog text in `i18n/code_texts.py`; the
   Hungarian one goes into the i18n catalog with the implementation), with one GPU and with
   several:
-  - "The RTX 3090 costs more than 30% above the RTX A4500 per 100 h of audio ($1.60, +92%,
+  - "The RTX 3090 costs more than 30% above the RTX A4500 per 100 h of audio ($1.60, +93%,
     against $0.84)."
   - "The RTX 3090 and the RTX 4090 cost more than 30% above the RTX A4500 per 100 h of audio
-    (RTX 3090 $1.60, +92%; RTX 4090 $2.72, +226%; against $0.84)."
+    (RTX 3090 $1.60, +93%; RTX 4090 $2.72, +226%; against $0.84)."
   - Both continue: "The machine starts on the first free GPU from the top, so a dearer GPU is
     used only when the ones above it are not free. Start anyway?" (A3b changes the first
     sentence, §5a "The cost question".)
@@ -816,7 +824,11 @@ The response (`LaunchPlan`):
   - `gpu_type_id`, `name`, `vram_gb`;
   - `price_per_hour_usd` and `price_source` (`catalog` or `fallback`);
   - `speed_factor` and `speed_source` (`measured`, `article` or `derived`, §2);
-  - `per_100h_usd`, the cost per 100 h of audio above, `cost_ratio` and `above_cost_ratio`;
+  - `per_hundred_hours_usd`, the cost per 100 h of audio above (named without digits: wemake's
+    WPS114 refuses `per_100h_usd`; the desktop's `launch step:` log line keeps the key
+    `per_100h_usd`), `cost_ratio`, `extra_percent` (`ceil((ratio − 1) × 100)` from the exact
+    ratio, not the rounded `cost_ratio`, so the line never shows one percent too many) and
+    `above_cost_ratio`;
   - `cost`, the estimated cost range of the jobs being started on that GPU (`cost_estimate`
     with that GPU's price and speed; in test mode its test-mode range);
   - `checked`, and `required` (true for the cheapest only).
@@ -904,8 +916,9 @@ What the run records:
   - The first approved run after A2 records in `research/runpod.md` whether the list items
     carry the fields.
 - The new payload fields are optional, so a run stored by an older version still loads.
-- `RunProgress.gpu_name` gives the GPU's display name (the candidate's name, else the id), None
-  until a pod was read. The run panel on the Cloud page and the CLI show which machine the run
+- `RunProgress.gpu_name` gives the GPU's display name (the candidate's name from the default
+  candidate list, `GPU_CANDIDATES`, not the port's injected one: `list_runs` reads only the
+  database; else the id), None until a pod was read. The run panel on the Cloud page and the CLI show which machine the run
   got, next to the price they show today.
 
 ## 8. The pricing log
@@ -1044,10 +1057,17 @@ its estimate (A5).
       when a straggler's second worker log is collected.
   - Size: S.
 - **A3 The seven candidates, the launch sequence and the cost question** (desktop backend and
-  CLI)
+  CLI) **(built)**
+  - As built: the request and response models are in `apps/desktop` (`runs/classes.py`,
+    `runs/responses.py`), where `plan_launch` and `launch_worker` already were, not in
+    `packages/contracts` (which holds the desktop-worker contract only); the figure is
+    `per_hundred_hours_usd` (and `HUNDRED_HOURS_AUDIO_S`, `HUNDRED_HOURS_DECIMALS`); the GPU
+    options and prices are in `runs/gpu_options.py`, the steps and budget in
+    `runs/launch_walk.py`, the confirmations in `runs/confirming.py`; `gpu_name` takes the
+    default candidate list (§7).
   - Code changes:
     - `runs/constants.py`: the seven candidates (§2, factors from `docs/gpus.md`) replace
-      `GPU_TYPE_ID` and `FALLBACK_PRICE_PER_HOUR`. The new `PER_100H_AUDIO_S` (360 000) is the
+      `GPU_TYPE_ID` and `FALLBACK_PRICE_PER_HOUR`. The new `HUNDRED_HOURS_AUDIO_S` (360 000) is the
       basis of the cost per 100 h of audio. Its comment says why that figure uses
       `EXPECTED_STARTUP_S` (the typical start-up, 7 min) and `EXPECTED_REAL_TIME_FACTOR`, while
       the cost range uses `COST_STARTUP_LOW_S`/`COST_STARTUP_HIGH_S` and its two factors: the
@@ -1130,7 +1150,8 @@ its estimate (A5).
     - a crash between steps (the run stays `launching` and settles from the last
       `sending_at`);
     - `400` on every step gives `launch_refused`;
-    - the last step goes without `queue` when less than 60 s of the wait is left;
+    - an attempt of the last step goes without `queue` when less than 60 s of the wait is left;
+    - the cheapest's immediate step answered `403`: the queued step waits for the next one;
     - a crash right after a `201` on step 2: the run is resolved by name and adopts that pod;
     - the bodies differ only in `gpu.id` and the last step's `queue`;
     - only the checked candidates are tried, in the plan's order; an unchecked one never is;
@@ -1142,7 +1163,7 @@ its estimate (A5).
       queue it on the last step;
     - the cheapest is checked when `gpu_types` does not name it;
     - an unknown id in `gpu_types` gives `gpu_type_unknown`, and nothing is launched;
-    - each option's `cost`, `per_100h_usd`, `cost_ratio` and `above_cost_ratio` (the A5000,
+    - each option's `cost`, `per_hundred_hours_usd`, `cost_ratio` and `above_cost_ratio` (the A5000,
       A4000 and 4000 Ada below the line, the 3090, PRO 4500 and 4090 above it; `extra_percent`
       rounds up), and the overall range across the checked GPUs (also in test mode);
     - the line exactly: a test list of two GPUs with the speed factor 1.0 (so each cost per
@@ -1451,6 +1472,13 @@ their availability. A separate plan before it is built; the points it starts fro
   answer is the last step's, as today.
 - **An ambiguous create stops the sequence**: a run may end `launch_failed` (after the settle
   rule) although a later step might have placed a pod. This is rare, and the user starts again.
+  With up to seven immediate creates it is likelier than with today's single one, and an
+  ambiguous immediate step also means no queued step is sent, so nothing waits for a machine.
+  By design: a create after an ambiguous one could make a second pod.
+- **The budget runs on the wall clock** (the injected `Clock`, so the tests drive it like every
+  other time rule): a clock change during the sequence (seconds, normally) moves it. A monotonic
+  clock was not added: it would be a second injected clock for one rule, and the lease window
+  this bound feeds is measured against R2's wall-clock write time anyway.
 - **More creates per launch, longer lock**: up to eight POSTs. The client's 429 handling covers
   rate limits; the immediate share keeps the queued step. The runs lock is held at most 680 s
   after the lease write, by the budget and the create bound (§5). A sequence cut short by the

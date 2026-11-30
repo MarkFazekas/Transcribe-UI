@@ -23,6 +23,7 @@ from support.monitor import (
     write_result,
     write_status,
 )
+from support.runpod_api import FAKE_GPU_PRICE
 from support.runs import READY, RunsWorld, batch_state, seed_ready
 from transcribe_contracts.classes import JobRef
 from transcribe_ui.runs.constants import DESKTOP_DEADLINE_MARGIN_S, WAIT_MIN_S
@@ -34,9 +35,9 @@ TWO_HOURS_S = 7200
 MINUTE = timedelta(minutes=1)
 # How long the simulated worker transcribes before the progress is read.
 TRANSCRIBING_S = 1200
-# Its elapsed time then (the pod was created at its first sighting) and its cost at 0.27 USD/h.
+# Its elapsed time then (the pod was created at its first sighting) and its cost at 0.25 USD/h (the RTX A4500).
 TRANSCRIBING_ELAPSED_S = 1200
-TRANSCRIBING_COST_USD = 0.09
+TRANSCRIBING_COST_USD = 0.08
 # Objects under `runs/<run_id>/` while the run is open: the worker's status and log, and the run's lease.
 RUN_OBJECTS = 3
 # Item ids of the seeded batch, by file name (as `seed_uploading_batch` stores them).
@@ -73,7 +74,7 @@ def _wait_then_deploy(world: RunsWorld, run_id: str) -> None:
         "RUNNING",
         world.now(),
     )
-    assert (starting.deadline, payload.pod_seen, starting.price_per_hour_usd) == (deadline, True, 0.27)
+    assert (starting.deadline, payload.pod_seen, starting.price_per_hour_usd) == (deadline, True, FAKE_GPU_PRICE)
 
 
 def _transcribe(world: RunsWorld, run_id: str) -> None:

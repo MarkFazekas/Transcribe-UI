@@ -14,8 +14,9 @@ use the per-batch lease check instead (`runs/leases.py`), which needs no Runpod 
   unreadable, or not final with a recent `updated_at` (capped at the run's deadline);
 - a run lease counts (`runs/leases.py`): a `runs/*/launch.json` before its deadline whose run
   has not reported its end, another computer's included. Since the Runpod lists were read, a
-  lease written more than `LAUNCH_SETTLE_S` ago whose run has no live entry in them is left
-  out: its pod request never created a pod, or the pod is gone (another computer's run that
+  lease written more than `LEASE_LAUNCH_WINDOW_S` (about 26 min: the launch sequence's latest
+  create, its list lag and the clock difference to R2) ago whose run has no live entry in them is
+  left out: its pod requests never created a pod, or the pod is gone (another computer's run that
   ended while nobody followed it), so it does not block a launch for hours.
 
 The check fails closed: if the Runpod lists or R2 cannot be read, it raises

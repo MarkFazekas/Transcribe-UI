@@ -49,8 +49,12 @@ PODCAST_SECONDS = FAKE_DEFAULT_DURATION_S
 # No move of the clock.
 NO_MOVE = timedelta(0)
 # The typical pace before the first result (requirements T13; the `EXPECTED_*` constants of the
-# runs package): seconds of work per second of audio, per job, and the start-up.
-TYPICAL_FACTOR = 0.03
+# runs package): seconds of work per second of audio, per job, and the start-up. The runs here land on
+# the fake's RTX A4500 (speed factor 0.93, `docs/gpus.md`), so its typical pace is that of the RTX
+# A5000 divided by 0.93.
+A4500_SPEED = 0.93
+A5000_FACTOR = 0.03
+TYPICAL_FACTOR = A5000_FACTOR / A4500_SPEED
 TYPICAL_OVERHEAD_S = 5
 TYPICAL_STARTUP_S = 420
 # The least time left shown while the pace is not measured (`UNMEASURED_FLOOR_S`).
@@ -310,8 +314,8 @@ def test_careful_jobs_are_weighted(world: RunsWorld) -> None:
     total = film_s + PODCAST_SECONDS
     assert run_row(world, run_id)[1].weighted_known_duration_s == total
     runtime_s = _job_runtime_s(FILM_SECONDS, CAREFUL_WEIGHT) + _job_runtime_s(PODCAST_SECONDS)
-    # 90 min careful: (5400 s x 0.03 + 5 s) x 3 = 501 s; the 1 min podcast: 6.8 s.
-    assert (round(runtime_s), _reported(worker).remaining_estimate_s) == (508, 508)
+    # On the RTX A4500 (0.93): 90 min careful: (5400 s x 0.03 / 0.93 + 5 s) x 3 = 537.6 s; the 1 min podcast: 6.9 s.
+    assert (round(runtime_s), _reported(worker).remaining_estimate_s) == (545, 545)
     world.cloud.clock.advance(timedelta(seconds=film_s * WORKER_FACTOR))
     worker.done(FILM, film_s * WORKER_FACTOR, status="no_speech")
     expected = (_fraction(film_s, total), round(PODCAST_SECONDS * WORKER_FACTOR))

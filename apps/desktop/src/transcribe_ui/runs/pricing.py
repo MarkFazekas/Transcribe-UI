@@ -10,8 +10,8 @@ changes what a run does (architecture §3.7 "Pricing log"):
   `read_pod_facts`, called by `runs/following.py`); a run that switches to another pod starts
   over (`switched_pod`);
 - one `launch step:` line per pod request of the launch that was sent (`LaunchStep`), kept in the
-  payload's `launch_attempts` too (in the same write as the request's outcome), with the price
-  and speed factor the plan used and the answer's status;
+  payload's `launch_attempts` too (in the same write as the request's outcome), with the GPU, the
+  price and speed factor the plan used for it, whether it carried `queue`, and the answer's status;
 - the run's `pricing summary:` line (`runs/pricing_summary.py`).
 
 The lines are `key=value` pairs (logfmt): a value with white space, a quote, `=` or a backslash
@@ -22,28 +22,24 @@ is quoted, an unknown one is `unknown`. They hold no secret (a pod's `env` is ne
 import json
 import logging
 from dataclasses import dataclass
+from fractions import Fraction
 
 from transcribe_ui.runpod.access import api_failure
 from transcribe_ui.runpod.constants import HTTP_ACCEPTED, HTTP_CREATED, POD_RUNNING
 from transcribe_ui.runpod.errors import RunpodApiError
 from transcribe_ui.runpod.pods import PodsApi
 from transcribe_ui.runpod.wire import Pod, QueuedPod
+from transcribe_ui.runs.classes import GpuOption
 from transcribe_ui.runs.constants import (
-    COMPARISON_AUDIO_S,
-    COMPARISON_COST_DECIMALS,
-    EXPECTED_REAL_TIME_FACTOR,
-    EXPECTED_STARTUP_S,
     FACT_FIELDS,
-    GPU_SPEED_FACTOR,
-    GPU_SPEED_SOURCE,
-    GPU_TYPE_ID,
     HOST_FACT_FIELDS,
+    HUNDRED_HOURS_DECIMALS,
     LAUNCH_STEP_PREFIX,
     POD_FACT_READS_MAX,
     PRICING_QUOTED_CHARS,
     PRICING_UNKNOWN,
-    SECONDS_PER_HOUR,
 )
+from transcribe_ui.runs.gpu_options import hundred_hours_usd
 from transcribe_ui.runs.payloads import LaunchAttempt, RunPayload
 
 logger = logging.getLogger(__name__)
@@ -67,17 +63,29 @@ class LaunchStep:
     sent: bool = False
 
     @classmethod
-    def plan(cls, run_id: str, payload: RunPayload) -> "LaunchStep":
-        """Return the next step of the run: the worker's GPU at the plan's price."""
-        estimate = payload.estimate
+    def plan(
+        cls,
+        run_id: str,
+        earlier: tuple[LaunchAttempt, ...],
+        option: GpuOption,
+        *,
+        queued: bool,
+    ) -> "LaunchStep":
+        """Return the next step of the run: a request for the option's GPU at the plan's price (`queued`: with `queue`)."""
         planned = LaunchAttempt(
-            gpu_type_id=GPU_TYPE_ID,
-            price_per_hour_usd=estimate.price_per_hour_usd,
-            price_source=estimate.price_source,
-            speed_factor=GPU_SPEED_FACTOR,
-            speed_source=GPU_SPEED_SOURCE,
+            gpu_type_id=option.gpu_type_id,
+            price_per_hour_usd=option.price_per_hour_usd,
+            price_source=option.price_source,
+            speed_factor=option.speed_factor,
+            speed_source=option.speed_source,
+            queued=queued,
         )
-        return cls(run_id, payload.launch_attempts, planned)
+        return cls(run_id, earlier, planned)
+
+    def carries_queue(self, *, queued: bool) -> None:
+        """Keep whether the attempt about to be sent carries `queue` (the last attempt's is kept)."""
+        if self.planned.queued != queued:
+            self.planned = self.planned.model_copy(update={"queued": queued})
 
     def attempts(self, http_status: int | None) -> tuple[LaunchAttempt, ...]:
         """Return the run's `launch_attempts` with this step answered so (without it when nothing was sent)."""
@@ -162,15 +170,6 @@ def answer_status(sent: object) -> int | None:
     return None
 
 
-def comparison_cost_usd(price: float, speed_factor: float) -> float:
-    """Return the cost of 100 h of audio on a GPU: one typical start-up plus 100 h at the typical pace there.
-
-    The GPUs' comparison figure (plans/secure-gpus.md §7), not a bound of a run's cost.
-    """
-    work_s = COMPARISON_AUDIO_S * EXPECTED_REAL_TIME_FACTOR / speed_factor
-    return price * (EXPECTED_STARTUP_S + work_s) / SECONDS_PER_HOUR
-
-
 def log_line(prefix: str, pairs: Pairs) -> str:
     """Return the line: the prefix, then each pair as `key=value` (logfmt)."""
     texts = [_pair(key, figure) for key, figure in pairs]
@@ -185,7 +184,8 @@ def _billed_price(pod: Pod) -> float | None:
 
 def _log_launch_step(run_id: str, step: int, attempt: LaunchAttempt) -> None:
     """Log one pod request of the launch (`step` counts from 1)."""
-    comparison = comparison_cost_usd(attempt.price_per_hour_usd, attempt.speed_factor)
+    price = Fraction(repr(attempt.price_per_hour_usd))
+    comparison = hundred_hours_usd(price, Fraction(repr(attempt.speed_factor)))
     pairs: Pairs = [
         ("run_id", run_id),
         ("step", step),
@@ -194,7 +194,8 @@ def _log_launch_step(run_id: str, step: int, attempt: LaunchAttempt) -> None:
         ("price_source", attempt.price_source),
         ("speed_factor", attempt.speed_factor),
         ("speed_source", attempt.speed_source),
-        ("per_100h_usd", round(comparison, COMPARISON_COST_DECIMALS)),
+        ("per_100h_usd", round(float(comparison), HUNDRED_HOURS_DECIMALS)),
+        ("queue", "true" if attempt.queued else "false"),
         ("http_status", attempt.http_status),
     ]
     logger.info("%s", log_line(LAUNCH_STEP_PREFIX, pairs))

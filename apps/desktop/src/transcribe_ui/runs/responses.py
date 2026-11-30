@@ -55,6 +55,13 @@ class PlanLaunchResponse(OkResponse):
     plan: LaunchPlan
 
 
+class GetRecentGpusResponse(OkResponse):
+    """The GPU type ids checked at the last start that are still candidates (empty: none kept)."""
+
+    action: Literal["get_recent_gpus"] = "get_recent_gpus"
+    gpu_types: tuple[str, ...]
+
+
 class LaunchWorkerResponse(OkResponse):
     """The run started (or whose outcome is still unknown)."""
 

@@ -9,6 +9,7 @@ transcriptions what it calls jobs.
 
 from transcribe_ui.i18n.catalog import ntr, tr
 from transcribe_ui.i18n.codes import CodeTable, Details, count_of
+from transcribe_ui.i18n.launch_texts import gpu_cost_text
 from transcribe_ui.runs.constants import WAITING_RUN_STAGES
 
 
@@ -42,13 +43,18 @@ def _existing_languages(details: Details) -> str:
 def _launch_plan(details: Details) -> str:
     parts = []
     if details.get("changed") is True:
-        parts.append(tr("The plan changed since it was confirmed (the work, the time limit or the test mode)."))
+        parts.append(
+            tr(
+                "The plan changed since it was confirmed (the work, the time limit, the test mode, or the GPUs and "
+                "their order).",
+            ),
+        )
     parts.append(
         ntr(
-            "Start a cloud machine for {jobs} transcription ({audio_s:duration} of audio); estimated cost "
-            "{cost_low_usd:.2f}-{cost_high_usd:.2f} USD.",
-            "Start a cloud machine for {jobs} transcriptions ({audio_s:duration} of audio); estimated cost "
-            "{cost_low_usd:.2f}-{cost_high_usd:.2f} USD.",
+            "Start a cloud machine for {jobs} transcription ({audio_s:duration} of audio) on {gpu_names}; "
+            "estimated cost {cost_low_usd:.2f}-{cost_high_usd:.2f} USD.",
+            "Start a cloud machine for {jobs} transcriptions ({audio_s:duration} of audio) on {gpu_names}; "
+            "estimated cost {cost_low_usd:.2f}-{cost_high_usd:.2f} USD.",
             count_of(details, "jobs"),
         ),
     )
@@ -129,6 +135,7 @@ def confirmation_texts() -> CodeTable:
         "exclude_items": _exclude_items,
         "existing_languages": _existing_languages,
         "launch_plan": _launch_plan,
+        "launch_gpu_cost": gpu_cost_text,
         "cleanup_audio": tr(
             "The job's audio will be deleted from the cloud; its subtitles stay, but it can no longer be retried.",
         ),

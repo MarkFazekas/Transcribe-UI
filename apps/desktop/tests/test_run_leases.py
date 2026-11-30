@@ -38,7 +38,7 @@ from transcribe_ui.runs.constants import (
     ERROR_STOP_UNVERIFIED,
     HEARTBEAT_MARGIN_S,
     HEARTBEAT_STALE_S,
-    LAUNCH_SETTLE_S,
+    LEASE_LAUNCH_WINDOW_S,
     LEASE_MAX_SPAN_S,
     WAIT_MIN_S,
 )
@@ -53,10 +53,11 @@ LONG_AFTER = timedelta(seconds=LEASE_MAX_SPAN_S + 60)
 SECOND = timedelta(seconds=1)
 # Past the heartbeat rule: a `status.json` written longer ago is a dead worker's.
 SILENT = timedelta(seconds=HEARTBEAT_STALE_S + HEARTBEAT_MARGIN_S + 60)
-# Past the launch settle time and the clock margin: a lease's run should be in the Runpod lists by then.
-SETTLED = timedelta(seconds=LAUNCH_SETTLE_S + HEARTBEAT_MARGIN_S + 60)
-# Past the launch settle time, within the clock margin: the lease still counts.
-WITHIN_MARGIN = timedelta(seconds=LAUNCH_SETTLE_S + 60)
+# Past the lease's launch window (the latest create, its list lag and the clock margin): a lease's run
+# should be in the Runpod lists by then.
+SETTLED = timedelta(seconds=LEASE_LAUNCH_WINDOW_S + 60)
+# Past the list lag of the latest create, within the clock margin: the lease still counts.
+WITHIN_MARGIN = timedelta(seconds=LEASE_LAUNCH_WINDOW_S - HEARTBEAT_MARGIN_S + 60)
 # Where the ending of a run deletes leases (patched to watch or fail it).
 RELEASE_DELETE = "transcribe_ui.runs.lease_release.delete_lease"
 # The batch ids another computer's lease lists.

@@ -13,10 +13,13 @@ progress, never below 0, so it counts down between refreshes:
   summed `finished_at - started_at` of those results per weighted second of their audio) applied
   to the pending weighted audio, that of the covered batches of another computer included (their
   pending jobs read from R2: the run's lease lists them, so the worker does them too). Before
-  that, the typical pace (requirements T13: `EXPECTED_REAL_TIME_FACTOR` x audio +
-  `EXPECTED_JOB_OVERHEAD_S` per job and pass), plus the covered batches of another computer
-  (`unknown_runtime_s`, kept at the launch by the launch factors, scaled to the typical pace);
-  `remaining_measured` says which one it is, so a frontend can call the first an estimate.
+  that, the typical pace (requirements T13: `EXPECTED_REAL_TIME_FACTOR` x audio / the GPU's speed
+  factor + `EXPECTED_JOB_OVERHEAD_S` per job and pass), plus the covered batches of another
+  computer (`unknown_runtime_s`, kept at the launch by the launch factors, scaled to the typical
+  pace on that GPU); `remaining_measured` says which one it is, so a frontend can call the first an
+  estimate. The GPU is the one the pod reports, else the one of the launch step that created the
+  pod or queued pod, else the first checked candidate, else (a run of an older version) that of
+  the RTX A5000, 1 (`RunPayload.speed_factor`, plans/secure-gpus.md §6).
 - Time on the file in progress, on the worker's clock: its report's `updated_at` minus the latest
   `finished_at` of the run's results, else minus the `updated_at` of the first report that showed
   `transcribing` with a current job (`transcribing_since`, kept in the run payload; the worker
@@ -44,11 +47,12 @@ from transcribe_ui.runs.constants import (
     EXPECTED_STARTUP_S,
     FINAL_WORKER_STATES,
     PROGRESS_FRACTION_DECIMALS,
+    REFERENCE_SPEED_FACTOR,
     RUNTIME_REAL_TIME_FACTOR,
     UNMEASURED_FLOOR_S,
     WORKER_TRANSCRIBING,
 )
-from transcribe_ui.runs.estimate import job_weight, weighted_duration
+from transcribe_ui.runs.estimate import job_weight, typical_job_s, weighted_duration
 from transcribe_ui.runs.followed_jobs import FollowedJobs, followed_jobs
 from transcribe_ui.runs.manifests import total_duration
 from transcribe_ui.runs.payloads import RunPayload
@@ -69,11 +73,13 @@ class RunEstimate(NamedTuple):
 
 
 class RunWork(NamedTuple):
-    """What a run's progress is computed from: its status, its stored payload and its followed jobs."""
+    """What a run's progress is computed from: its status, its stored payload, its followed jobs and its GPU's speed."""
 
     status: str
     payload: RunPayload
     jobs: FollowedJobs
+    # The speed factor of the run's GPU (relative to the RTX A5000): the typical pace is divided by it.
+    speed_factor: float = REFERENCE_SPEED_FACTOR
 
 
 def record_progress(context: RequestContext, refreshed: Sequence[Refreshed], store: ObjectStore) -> None:
@@ -154,19 +160,18 @@ def _pending_work_s(work: RunWork, pending_s: float) -> float:
         return spent / audio_s * (pending_s + weighted_duration(work.jobs.others))
     pending = work.jobs.pending
     passes = sum(job_weight(job) for job in pending)
-    typical_s = weighted_duration(pending) * EXPECTED_REAL_TIME_FACTOR + EXPECTED_JOB_OVERHEAD_S * passes
+    pace = EXPECTED_REAL_TIME_FACTOR / work.speed_factor
+    typical_s = weighted_duration(pending) * pace + EXPECTED_JOB_OVERHEAD_S * passes
     # Kept at the launch by the launch factors (audio and overhead together): scaled as a whole,
     # an approximation; the number of the foreign jobs is not kept.
-    unknown_s = (work.payload.unknown_runtime_s or 0) * EXPECTED_REAL_TIME_FACTOR / RUNTIME_REAL_TIME_FACTOR
+    unknown_s = (work.payload.unknown_runtime_s or 0) * pace / RUNTIME_REAL_TIME_FACTOR
     return typical_s + unknown_s
 
 
 def _largest_job_s(work: RunWork) -> float:
     """Return the typical time of the longest pending job (the file in progress takes at most that much off)."""
-    times = [
-        (job.duration_s * EXPECTED_REAL_TIME_FACTOR + EXPECTED_JOB_OVERHEAD_S) * job_weight(job)
-        for job in work.jobs.pending
-    ]
+    pace = EXPECTED_REAL_TIME_FACTOR / work.speed_factor
+    times = [typical_job_s(job, pace) for job in work.jobs.pending]
     return max(times, default=0)
 
 
@@ -212,4 +217,4 @@ def _run_work(context: RequestContext, run_id: str, store: ObjectStore) -> RunWo
         status = row.status
     if status == "running":
         jobs = jobs.with_others(store)
-    return RunWork(status, payload, jobs)
+    return RunWork(status, payload, jobs, payload.speed_factor(context.ports.runpod.gpus))

@@ -1,4 +1,4 @@
-"""How request handlers reach Runpod: the transport, the retry waits and the clock.
+"""How request handlers reach Runpod: the transport, the retry waits, the clock and the GPU candidates.
 
 The API key comes from the credential store (`Ports.credentials`: keyring first, then the
 environment), which answers `credentials_missing` or `credentials_invalid` itself.
@@ -12,6 +12,7 @@ from pydantic import JsonValue, SecretStr
 from transcribe_ui.api.errors import DomainError
 from transcribe_ui.credentials.constants import CREDENTIAL_ORDER
 from transcribe_ui.credentials.store import CredentialStore
+from transcribe_ui.runpod.classes import GpuCandidate
 from transcribe_ui.runpod.client import RunpodClient
 from transcribe_ui.runpod.constants import (
     CHECK_ATTEMPTS,
@@ -30,11 +31,12 @@ from transcribe_ui.runpod.constants import (
 )
 from transcribe_ui.runpod.errors import RunpodApiError
 from transcribe_ui.runpod.timing import Clock, Stopped, Timing, Wait, never_stopped, utc_now, wait_unless_stopped
+from transcribe_ui.runs.constants import GPU_CANDIDATES
 
 
 @dataclass(frozen=True)
 class RunpodAccess:
-    """Port of the Runpod API: transport, retry waits and clock."""
+    """Port of the Runpod API: transport, retry waits, clock and the GPU types a launch may request."""
 
     # None: the network. Tests: an `httpx.MockTransport` over the fake API.
     transport: httpx.BaseTransport | None = None
@@ -42,6 +44,8 @@ class RunpodAccess:
     wait: Wait = wait_unless_stopped
     # Clock that `Retry-After` dates are measured against.
     now: Clock = utc_now
+    # The GPU candidates of the launch, the plan and the remaining time (tests pass their own).
+    gpus: tuple[GpuCandidate, ...] = GPU_CANDIDATES
 
     def client(self, api_key: SecretStr, stopped: Stopped = never_stopped) -> RunpodClient:
         """Return a client with this key (close it after use).

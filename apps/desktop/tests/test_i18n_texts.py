@@ -42,7 +42,7 @@ from transcribe_ui.runpod.access import api_failure
 from transcribe_ui.runpod.constants import HTTP_FORBIDDEN
 from transcribe_ui.runpod.errors import RunpodApiError
 from transcribe_ui.runpod.inventory import volume_duplicated
-from transcribe_ui.runs.errors import CleanupPendingError, RunNotFoundError
+from transcribe_ui.runs import errors as run_errors
 from transcribe_ui.state.errors import BatchNotFoundError
 from transcribe_ui.state.models import BatchPhase
 
@@ -203,8 +203,10 @@ def _real_error_details() -> dict[str, Mapping[str, JsonValue]]:
         "media_tool_failed": failed.details,
         "runpod_key_missing_scope": api_failure(scope).details,
         "cloud_volume_duplicated": volume_duplicated(("v1", "v2")).details,
-        "run_not_found": RunNotFoundError(RUN_ID).details,
-        "cleanup_pending": CleanupPendingError({BATCH_ID: "20261127_Videos"}).details,
+        "run_not_found": run_errors.RunNotFoundError(RUN_ID).details,
+        "launch_too_slow": run_errors.LaunchTooSlowError(RUN_ID).details,
+        "gpu_type_unknown": run_errors.GpuTypeUnknownError(["NVIDIA H100"], ["NVIDIA RTX A4500"]).details,
+        "cleanup_pending": run_errors.CleanupPendingError({BATCH_ID: "20261127_Videos"}).details,
         "custom_plan_unreadable": CustomPlanUnreadableError("FileNotFoundError").details,
     }
 

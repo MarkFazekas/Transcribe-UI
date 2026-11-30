@@ -192,7 +192,7 @@ def _transcribe(world: CloudWorld, area: CloudArea, run_id: str) -> None:
     assert (estimate, elapsed, cost, area.outlet.alerts) == (
         True,
         "20 min 0 s",
-        "0.09 USD",
+        "0.08 USD",
         0,
     )
 
@@ -373,6 +373,9 @@ def test_test_mode_and_the_wait_reach_the_launch(area: CloudArea) -> None:
         "action": LAUNCH,
         "wait_s": TWO_HOURS_S,
         "test_mode": True,
+        "gpu_types": (),
+        "remember": False,
+        "confirm_gpu_cost": None,
     }
     assert_golden("gui_cloud_launch.json", documents(_picked(area, PLAN, LAUNCH)))
 

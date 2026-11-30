@@ -20,7 +20,7 @@ RECORDED = (FAKE_GPU_ID, FAKE_CUDA_VERSION, FAKE_DATA_CENTER, FAKE_GPU_PRICE)
 # Only the price: what the answer to a create gives without the machine's fields.
 PRICE_ONLY = (None, None, None, FAKE_GPU_PRICE)
 # The display name of the fake's GPU.
-GPU_NAME = "RTX A5000"
+GPU_NAME = "RTX A4500"
 
 
 def facts(world: RunsWorld, run_id: str) -> tuple[object, ...]:

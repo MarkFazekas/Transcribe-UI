@@ -16,6 +16,10 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+#: src/transcribe_ui/i18n/launch_texts.py
+msgid ", the "
+msgstr ""
+
 #: src/transcribe_ui/i18n/credential_texts.py
 msgid "64 hexadecimal characters"
 msgstr ""
@@ -2215,10 +2219,12 @@ msgstr ""
 #, python-brace-format
 msgid ""
 "Start a cloud machine for {jobs} transcription ({audio_s:duration} of "
-"audio); estimated cost {cost_low_usd:.2f}-{cost_high_usd:.2f} USD."
+"audio) on {gpu_names}; estimated cost "
+"{cost_low_usd:.2f}-{cost_high_usd:.2f} USD."
 msgid_plural ""
 "Start a cloud machine for {jobs} transcriptions ({audio_s:duration} of "
-"audio); estimated cost {cost_low_usd:.2f}-{cost_high_usd:.2f} USD."
+"audio) on {gpu_names}; estimated cost "
+"{cost_low_usd:.2f}-{cost_high_usd:.2f} USD."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -2520,6 +2526,11 @@ msgstr ""
 msgid ""
 "The Runpod price list does not list the GPU; the estimate uses the usual "
 "price."
+msgstr ""
+
+#: src/transcribe_ui/i18n/error_texts.py
+#, python-brace-format
+msgid "The app does not offer the GPU type {unknown}; it offers {candidates}."
 msgstr ""
 
 #: src/transcribe_ui/i18n/state_texts.py
@@ -2931,6 +2942,12 @@ msgid ""
 "the subtitles get word-level timing in these languages."
 msgstr ""
 
+#: src/transcribe_ui/i18n/launch_texts.py
+msgid ""
+"The machine starts on the first free GPU from the top, so a dearer GPU is"
+" used only when the ones above it are not free. Start anyway?"
+msgstr ""
+
 #: src/transcribe_ui/i18n/code_texts.py
 msgid ""
 "The media file's extension was added to tell apart files of the same "
@@ -2962,8 +2979,8 @@ msgstr ""
 
 #: src/transcribe_ui/i18n/code_texts.py
 msgid ""
-"The plan changed since it was confirmed (the work, the time limit or the "
-"test mode)."
+"The plan changed since it was confirmed (the work, the time limit, the "
+"test mode, or the GPUs and their order)."
 msgstr ""
 
 #: src/transcribe_ui/gui/download/job_view.py
@@ -3030,6 +3047,10 @@ msgid ""
 "replace it."
 msgstr ""
 
+#: src/transcribe_ui/i18n/error_texts.py
+msgid "The start took too long; no cloud machine was created. Start again."
+msgstr ""
+
 #: src/transcribe_ui/gui/jobs/display.py
 #, python-brace-format
 msgid "The text repeats itself (it compresses {ratio}x)"
@@ -3074,6 +3095,20 @@ msgstr ""
 msgid ""
 "The work changed since you saw it. Check the new plan, then press Start "
 "again."
+msgstr ""
+
+#: src/transcribe_ui/i18n/launch_texts.py
+#, python-brace-format
+msgid ""
+"The {gpus} cost more than {ratio}% above the {cheapest} per 100 h of "
+"audio ({figures}; against ${cheapest_cost})."
+msgstr ""
+
+#: src/transcribe_ui/i18n/launch_texts.py
+#, python-brace-format
+msgid ""
+"The {gpu} costs more than {ratio}% above the {cheapest} per 100 h of "
+"audio (${cost}, +{extra}%, against ${cheapest_cost})."
 msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
@@ -3817,6 +3852,11 @@ msgstr[1] ""
 msgid "{duration} left"
 msgstr ""
 
+#: src/transcribe_ui/i18n/launch_texts.py
+#, python-brace-format
+msgid "{earlier} and the {last}"
+msgstr ""
+
 #: src/transcribe_ui/gui/review/status.py
 #, python-brace-format
 msgid "{files}; every one is ready to upload."
@@ -3937,6 +3977,11 @@ msgstr ""
 #: src/transcribe_ui/i18n/code_texts.py
 #, python-brace-format
 msgid "{file} ({language}): {name} is a name Windows reserves for a device."
+msgstr ""
+
+#: src/transcribe_ui/i18n/launch_texts.py
+#, python-brace-format
+msgid "{gpu} ${cost}, +{extra}%"
 msgstr ""
 
 #: src/transcribe_ui/i18n/formats.py

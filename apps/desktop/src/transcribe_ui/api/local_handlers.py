@@ -1,6 +1,7 @@
 """Handlers of the requests that never open the database (architecture §3.1).
 
-App info, the third-party notices, scans, settings, credentials and the cloud setup: a second
+App info, the third-party notices, scans, settings, credentials, the cloud setup and the GPUs
+checked at the last start: a second
 process (the CLI while the GUI holds the writer lock) can run them. `api/routes.py` marks them
 so in the dispatch table.
 """
@@ -18,6 +19,7 @@ from transcribe_ui.discovery.services import preview_selection, scan_tree
 from transcribe_ui.runpod.check import check_runpod_key
 from transcribe_ui.runpod.setup import cloud_setup_status, setup_cloud
 from transcribe_ui.runpod.write_access import RefusingReadOnly
+from transcribe_ui.runs.recent_gpus import get_recent_gpus
 from transcribe_ui.state.requests import get_settings, reset_settings, update_settings
 
 # A request handler: the request and its context in, the response out.
@@ -36,6 +38,7 @@ def local_handlers() -> Mapping[str, RequestRunner]:
             "update_settings": update_settings,
             "reset_settings": reset_settings,
             "get_recent_folder": get_recent_folder,
+            "get_recent_gpus": get_recent_gpus,
             "store_credentials": store_credentials,
             "credentials_status": credentials_status,
             "check_credentials": check_credentials,

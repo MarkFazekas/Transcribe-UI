@@ -42,8 +42,9 @@ flowchart LR
 2. **Review and upload**: the app checks each file (length, audio tracks, subtitles inside the
    file), takes out the audio without re-encoding where it can, and uploads it to your R2
    bucket. Uploads resume where they stopped.
-3. **Transcribe**: one press of **Start transcription** rents one RTX A5000 GPU machine on
-   Runpod. It runs the app's public worker image, transcribes every uploaded job language by
+3. **Transcribe**: one press of **Start transcription** rents one GPU machine on Runpod's
+   Secure Cloud, on the cheapest of seven GPU types for the work ([GPU speeds and
+   costs](docs/gpus.md)). It runs the app's public worker image, transcribes every uploaded job language by
    language, writes the subtitles back to R2 (with a backup copy on a small Runpod volume) and
    terminates itself.
 4. **Download**: the app places the subtitles (`movie.en.srt`, `movie.hu.srt`) next to the
@@ -152,12 +153,15 @@ You bring two accounts; the app sets up the rest.
 
 The app is free; you pay Cloudflare and Runpod directly, at their prices.
 
-- **Runpod** bills the GPU machine (one RTX A5000, On-Demand) from the moment it is deployed
-  until it terminates, its start-up included (pulling the image and loading the model take a
-  few minutes). The app reads the current price from Runpod; it was 0.27 USD per hour in
-  November 2026. Before every start the app shows the total audio length, an estimated cost
+- **Runpod** bills the GPU machine (one GPU, On-Demand, Secure Cloud) from the moment it is
+  deployed until it terminates, its start-up included (pulling the image and loading the model
+  take a few minutes). The app reads the current prices from Runpod; the seven GPU types it can
+  use cost 0.25 to 0.89 USD per hour in November 2026, and it starts on the one whose 100 hours
+  of audio cost least (the RTX A4500 at 0.25 USD per hour then). The command line can also
+  allow dearer types, tried first when the cheapest is not free; it asks first when one costs
+  more than 30% above the cheapest. Before every start the app shows the total audio length, an estimated cost
   range and the time limit, and asks you to confirm; for example, 15 h 50 min of audio was
-  estimated at 0.15 to 0.52 USD. The estimate is not a promise: the real time depends on the
+  estimated at 0.15 to 0.51 USD. The estimate is not a promise: the real time depends on the
   audio. The small Global Volume and the machine's disk are billed by Runpod too. How fast each
   GPU type is, and what 100 hours of audio costs on it:
   [GPU speeds and costs](docs/gpus.md).
@@ -254,7 +258,7 @@ starts.
 
 ![The start dialog: 18 transcriptions, 15 h 50 min of audio, the estimated cost](docs/images/start.png)
 
-![The Cloud page during a run: 6 of 18 transcriptions done, 1 h 3 min left, 0.18 USD so far](docs/images/cloud.png)
+![The Cloud page during a run: 6 of 18 transcriptions done, 1 h 3 min left, 0.17 USD so far](docs/images/cloud.png)
 
 While a run is open or results are awaited, the app checks the cloud every 5 minutes, and when
 you press **Refresh now**.
@@ -401,8 +405,8 @@ Every installation that uses the same R2 bucket works on the same cloud jobs:
   `transcribe-ui-cli.log` into your user log folder: `%LOCALAPPDATA%\Transcribe-UI\Logs` on
   Windows, `~/Library/Logs/Transcribe-UI` on macOS and `~/.local/state/Transcribe-UI/log` on
   Linux (more in [`docs/cli.md`](docs/cli.md#files-and-logs)).
-- **"Waiting for a free machine" for a long time**: RTX A5000 machines are not always free. The
-  machine starts as soon as one is, until the wait you chose runs out; **Stop waiting** on the
+- **"Waiting for a free machine" for a long time**: GPU machines of the chosen type are not
+  always free. The machine starts as soon as one is, until the wait you chose runs out; **Stop waiting** on the
   Cloud page ends the wait.
 - **Test fails in Settings > Accounts**: the message names the problem, such as a wrong key, a
   permission the Runpod key lacks, or a bucket that does not exist.

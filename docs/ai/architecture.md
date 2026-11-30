@@ -17,7 +17,7 @@ so). Research behind the decisions: `docs/ai/research/`.
  └──────────────┬───────────────────────────────┘                         │ stream in/out
                 │ REST v2: create pod (queue = deploy when available)     │
                 ▼                                                         │
- Runpod pod (RTX A5000, public Docker Hub image) ─────────────────────────┘
+ Runpod pod (1 of 7 GPU types, Docker Hub image) ─────────────────────────┘
    supervisor (PID 1) ─► worker process: discover ready batches → transcribe → upload
    watchdog + always-terminate; backup copy of results on the Global Volume
  * MCP: out of scope unless the architect asks; the boundary is designed for it.
@@ -2423,7 +2423,10 @@ database):
   parse (the object exists) raises `AmbiguousCreateError` and is never re-sent. Waits go
   through an injected wait that ends early on the request's cancel token, and no attempt
   starts once it is set (`cancelled`), so a cancel never lags behind a long `Retry-After`;
-  tests record the waits instead of sleeping.
+  tests record the waits instead of sleeping. A create's retries are per create, unchanged; the
+  launch sequence ("Launch" step 5) bounds them with its budget: one create takes at most
+  `CREATE_BOUND_S` (440 s: 5 × (10 s connect + 30 s read) + 4 × 60 s `Retry-After`) in normal
+  operation.
 - Bodies read from the API keep only the fields the app uses: a pod's `env` (R2 secrets and
   the pod-scoped key) is never parsed, template env values are `SecretStr`, and no response,
   log line or error message contains env values, keys or R2 secrets. Templates are validated
@@ -2479,11 +2482,16 @@ database):
 - `runpod/check.py` is the Runpod check of `check_credentials` (§3.6; the scope probes of
   `runpod/scopes.py`, run concurrently, bodies not parsed, 2 attempts each, 5 s connect and
   10 s read timeouts).
-- `POST /v2/pods` with: `gpu {id: "NVIDIA RTX A5000", count: 1, minCudaVersion: "12.8"}` (excludes
-  A5000 hosts that report CUDA 12.4), `cloud: SECURE` (on-demand; spot no longer exists),
-  `disk: 60`, the Global Volume mount, the template (which alone pins the image tag), non-secret
-  env, and `queue: {expiresAt: now + N h}` for **deploy when available**; the user sets the
-  wait at every start, 5 min to 24 h (A19), default 1 hour. A 202 response means "queued";
+- `POST /v2/pods` with: `gpu {id: <one GPU type>, count: 1, minCudaVersion: "12.8"}` (excludes
+  hosts that report an older CUDA, such as A5000 hosts on 12.4), `cloud: SECURE` (on-demand;
+  spot no longer exists), `disk: 60`, the Global Volume mount, the template (which alone pins
+  the image tag), non-secret env, and, on the launch's last step only, `queue: {expiresAt: now +
+  N h}` for **deploy when available**; the user sets the wait at every start, 5 min to 24 h
+  (A19), default 1 hour. A create takes one GPU type and `queue` belongs to that one create, so
+  the launch sends one create per checked GPU ("Launch" step 5). The GPU types are seven Secure
+  Cloud candidates (`runs/constants.py` `GPU_CANDIDATES`, injected through the Runpod port
+  `RunpodAccess.gpus`; speed factors from `docs/gpus.md`): RTX A4500, RTX A5000, RTX A4000, RTX
+  4000 Ada, RTX 3090, RTX PRO 4500 Blackwell, RTX 4090. A 202 response means "queued";
   the app shows the queued state and can cancel it (a queued pod that deploys during the cancel
   is terminated; the run counts as cancelled only once that is verified). Before starting, the
   app shows the total audio duration and an estimated cost range for confirmation; there is no
@@ -2494,8 +2502,9 @@ database):
   sets no maximum, the builder keeps to 63). A queued pod carries the same name as the pod it
   deploys. The deadline is the moment after which nothing legitimate can still be running: the
   queue's `expiresAt` + `MAX_RUNTIME_S` (which includes the start-up allowance for the image
-  pull and model load) + 10 min, rounded up. Every launch sends `queue`, so a pod that starts at
-  once gets the same deadline; the pod may deploy just before the queue expires. The
+  pull and model load) + 10 min, rounded up. Every step of the launch uses the launch's
+  `expiresAt` (only the last carries `queue`), so a pod that starts at once at any step gets the
+  same deadline; the pod may deploy just before the queue expires. The
   external reaper (§5.2, layer 4) relies on this name alone; the parser returns nothing for
   any other shape. A deadline must lie at most 32 days after the creation of the pod or
   queued pod (the reaper's plausibility cap, §5.2).
@@ -2553,9 +2562,11 @@ database):
     taken as at most the run's `deadline_at` + the margin. An older object never counts,
     readable or not, so a broken or far-future heartbeat cannot block for ever;
   - a run lease counts (`runs/<run_id>/launch.json`, kind `lease`; §3.9 "Run scope"), another
-    computer's included, except one written more than `LAUNCH_SETTLE_S` + `HEARTBEAT_MARGIN_S` (the clock difference to R2) ago whose run has no
-    live entry in the Runpod lists (its pod was never created or is gone), so a stale lease
-    does not block Start for hours.
+    computer's included, except one written more than `LEASE_LAUNCH_WINDOW_S` (1580 s:
+    `LAUNCH_SETTLE_S` + `LAUNCH_SEQUENCE_BUDGET_S` + `CREATE_BOUND_S` + `HEARTBEAT_MARGIN_S`, the
+    latest create of a launch sequence, its list lag and the clock difference to R2) ago whose
+    run has no live entry in the Runpod lists (its pod was never created or is gone), so a
+    stale lease does not block Start for hours.
 
   The check fails closed: a Runpod list or lookup that fails (after the client's retries)
   or an R2 list or read that fails raises `cloud_unreachable` (details `part`: `runpod` or
@@ -2575,22 +2586,47 @@ database):
   does not unconfirm a plan) and its file count. The
   fingerprint is the SHA-256 of the sorted covered batch ids, the sorted pending jobs (`<batch>/<item>/<language>/<mode>`) and the total
   pending duration (3 decimals): a new result or another batch changes it.
-- **Plan and estimate** (`runs/planning.py`, `estimate.py`; request `plan_launch`, DB, no
-  lock, reads only; field `test_mode`): the launch scope, `MAX_RUNTIME_S`, the cost range and the
-  wait bounds (default 1 h, 5 min to 24 h, A19). `MAX_RUNTIME_S` = 20 min start-up
+- **Plan and estimate** (`runs/planning.py`, `estimate.py`, `gpu_options.py`; request
+  `plan_launch`, DB, no lock, reads only; fields `test_mode`, `gpu_types`): the launch scope,
+  `MAX_RUNTIME_S`, the GPU options, the cost range and the wait bounds (default 1 h, 5 min to
+  24 h, A19). `MAX_RUNTIME_S` = 20 min start-up
   allowance + per pending job (audio × 0.2 × 2 + 60 s), `careful` jobs counted 3 times
   (`CAREFUL_WEIGHT`: careful decoding takes about three times the GPU time of normal mode,
   about 12 against 34 times real time on the A5000), capped at
   24 h; test mode a fixed 2 h. Cost = price per hour × (5 to 20 min start-up + weighted audio ×
   0.03 to 0.1, Q47: normal mode ran about 30–34 times real time in the architect's long run,
   `research/runpod-run-2026-11-30.md`), rounded to cents; in test mode the pod stays up for its
-  whole 2 h, so that replaces the audio term. The price is the secure price of `NVIDIA RTX A5000` from
-  `GET /v2/catalog/gpus`; any failure of that call (a key error included) or a missing entry
-  gives the fallback 0.27 USD/h with a `note` (the plan is informational; the launch reports key
-  errors itself).
+  whole 2 h, so that replaces the audio term. On each GPU the audio term is divided by its
+  speed factor. Prices: one `GET /v2/catalog/gpus` gives every candidate's Secure price; any
+  failure of that call (a key error included), a missing entry or an unusable price gives that
+  candidate's fallback (`GpuCandidate.fallback_price_usd`, the list of 2026-11-30) with a `note`
+  (the plan is informational; the launch reports key errors itself).
+  - The GPU options (`gpu_options`, every candidate): the cost per 100 h of audio
+    (`per_hundred_hours_usd` = price × (`EXPECTED_STARTUP_S` + `HUNDRED_HOURS_AUDIO_S` ×
+    `EXPECTED_REAL_TIME_FACTOR` / speed factor), an average for comparing GPUs), computed exactly
+    (fractions of the decimal prices and factors); the options are ordered by it, cheapest first
+    (equal figures keep the list's order), so the order does not depend on the run's size. Each
+    has its price and source (a catalog price of 0 or below is not used), speed factor and
+    `speed_source` (`measured`, `article`,
+    `derived`), `cost_ratio` (over the cheapest's, 4 decimals, for display), `extra_percent`
+    (rounded up from the exact ratio), `above_cost_ratio`
+    (exactly `option × 10 > cheapest × 13`, `COST_CONFIRM_RATIO` 1.3, the architect's 30%), its
+    own cost range on these jobs, `checked` and `required` (the cheapest only).
+  - `gpu_types`: the ids checked besides the cheapest, which is always checked; order and
+    repeats do not matter; an id that is not a candidate gives `gpu_type_unknown` (details
+    `unknown`, `candidates`) before anything else. Empty means the cheapest only, never the
+    remembered set (the same request gives the same response from every frontend).
+  - The plan's `cost` is the range across the checked GPUs (least low to largest high), its
+    price the cheapest's, its source `fallback` with a `note` naming the checked GPUs on their
+    fallback price, else `catalog`.
+  - `get_recent_gpus` (no database, a local handler: it reads `recent_gpus.json` in the data
+    folder and the port's candidate list) answers the GPUs of the last start that set
+    `remember`, without ids that are no longer candidates (`runs/recent_gpus.py`; a missing or
+    broken file answers an empty list).
 - **Launch** (`runs/launch.py`, `starting.py`, `creating.py`, `pod_body.py`, `records.py`,
   `payloads.py`;
-  request `launch_worker`: `wait_s`, `test_mode`, `confirm_fingerprint`). Under the runs lock
+  request `launch_worker`: `wait_s`, `test_mode`, `gpu_types`, `remember`, `confirm_fingerprint`,
+  `confirm_gpu_cost`). Under the runs lock
   for the whole sequence, no transaction across a Runpod or R2 call (first, as in `plan_launch`,
   a batch with `cleanup_pending`, an interrupted cloud cleanup, gives `cleanup_pending`, §3.3):
   1. the activity check: any sign of a run (a straggler included) gives `run_active`, an
@@ -2603,36 +2639,69 @@ database):
      nothing changes. Before the activity check (step 1), the key's scopes are probed
      (`runs/guards.py` `require_can_start`): a read-only key is refused
      (`runpod_key_read_only`, §3.6) before it is asked or anything is recorded; probes that fail
-     let the launch go on. The plan's `fingerprint` hashes the scope's fingerprint, `MAX_RUNTIME_S`
-     and the test mode, so a plan confirmed without test mode cannot start a test-mode run;
+     let the launch go on. The plan's `fingerprint` hashes the scope's fingerprint, `MAX_RUNTIME_S`,
+     the test mode, the checked GPU ids in order and the checked ids above the cost ratio, so a
+     plan confirmed without test mode, on other GPUs, or before a price change that reordered
+     them or moved one across the line, cannot start. A checked GPU above the cost ratio also
+     needs `confirm_gpu_cost` (the same fingerprint): otherwise `needs_confirmation` lists
+     `launch_gpu_cost` (details `gpu_names`, `per_hundred_hours_usd`, `extra_percent` rounded up,
+     `cheapest_name`, `cheapest_per_hundred_hours_usd`, `ratio_percent`), after `launch_plan` when
+     that is asked too; every start with such a set asks (`runs/confirming.py`). The plan's
+     confirmation names the checked GPUs (details `gpu_types`, `gpu_names`); `gpu_types` is
+     checked before the lock (`gpu_type_unknown`);
   4. the run row (`launching`, run id from the id source, pod name with the deadline, payload
      `RunPayload`: runtime, test mode, wait, queue `expiresAt`, name deadline, covered batch
-     ids, fingerprint, pending duration, estimate) is committed; the lease
+     ids, fingerprint, pending duration, estimate, `gpu_candidates`: the checked ids in the
+     plan's order) is committed; the lease
      `runs/<run_id>/launch.json` (the covered batch ids, the name deadline) is written next (a
      failed write makes the run `launch_failed` with nothing created, §3.9 "Run scope");
-  5. one `POST /v2/pods` with the body of plan m5 §1 (template id, no image; GPU with
+  5. the launch sequence (`runs/creating.py`, `launch_walk.py`; plans/secure-gpus.md §5): one
+     `POST /v2/pods` per step with the body of plan m5 §1 (template id, no image; GPU with
      `minCudaVersion` 12.8; `SECURE`; 60 GB disk; the Global Volume at `/workspace`; env
-     `TRANSCRIBE_RUN_ID`, `MAX_RUNTIME_S`, `KEEP_POD_ALIVE`; `queue.expiresAt` = now + wait).
-     The name deadline is `expiresAt` + `MAX_RUNTIME_S` + 10 min, rounded up to the minute.
-  The covered batch ids are the scope's: the run's lease lists exactly them. Outcomes (`outcome`): 201 → `pod` (run `running`
-  with the pod id), 202 → `queued` (run `queued` with the queued-pod id). Runpod refusing (any
-  4xx after the client's 429 retries, or no connection before sending) created nothing: the run
-  becomes `launch_failed` and the answer is `launch_refused` (details `http_status`), or the key
-  and reachability codes for 401, 403 and a failed connection. A cancel before the request was
-  sent (only a 429 or a failed connection came before) also makes it `launch_failed`. A 2xx
+     `TRANSCRIBE_RUN_ID`, `MAX_RUNTIME_S`, `KEEP_POD_ALIVE`), all with the run's pod name and
+     bodies identical but for `gpu.id` and the last step's `queue`. The steps: each checked GPU
+     in the plan's order without `queue` (none with only the cheapest checked), then, with
+     `queue.expiresAt` = the launch's now + wait, the first checked GPU whose immediate step
+     was not answered 403 (no access to its pool), else the cheapest. Each attempt's body is
+     built as it is sent (`PodsApi.create` takes a body function): an attempt with less than
+     `QUEUE_MIN_LEFT_S` (60 s) of the wait left, after 429 retries, goes without `queue`. The name deadline is `expiresAt` +
+     `MAX_RUNTIME_S` + 10 min, rounded up to the minute. The budget starts just before the lease
+     write: no immediate step starts more than `IMMEDIATE_STEPS_BUDGET_S` (120 s) after it, no
+     step more than `LAUNCH_SEQUENCE_BUDGET_S` (240 s); a step it no longer allows is not sent.
+  The covered batch ids are the scope's: the run's lease lists exactly them. Outcomes per step:
+  201 ends the sequence → `pod` (run `running` with the pod id), 202 → `queued` (run `queued`
+  with the queued-pod id). On an immediate step, a 400 (a rule or no capacity) or a 403 (no
+  access to that GPU's pool) goes on to the next step, and a 429 still there after the client's
+  retries skips the remaining immediate steps (the queued step may still start until 240 s).
+  Any other refusal, on any step (401, 402, 409, a failed connection ...), and every refusal of
+  the last step end the run: Runpod created nothing, the run becomes `launch_failed` and the
+  answer is `launch_refused` (details `http_status`), or the key and reachability codes for
+  401, 403 and a failed connection (so only the last step's 403 gives the key code, as for a
+  key without pod write access, refused on every step). When the budget no longer allows the
+  last step, the last answer received is mapped so; when it was spent before the first step
+  (a slow lease write or listing), nothing was sent and the answer is `launch_too_slow` (the
+  run `launch_failed`, no `posted_at`). A cancel before a step's attempt (only refusals came
+  before) also makes it `launch_failed`, keeping the steps sent. A 2xx
   whose `status` is not one of the v2 statuses of its kind (pod statuses for 201, queued-pod
-  statuses for 202) is ambiguous too. An ambiguous failure (`AmbiguousCreateError`) is never
-  re-sent: both lists are read once and a pod or queued pod with the run's name is adopted
+  statuses for 202) is ambiguous too. An ambiguous failure (`AmbiguousCreateError`) on any step
+  is never re-sent and ends the sequence (a further create could make a second pod): both lists
+  are read once and a pod or queued pod with the run's name is adopted
   (`adopted`: true; `outcome` `pod`, `queued`, or `ended` for a queued pod found cancelled,
   expired or failed, the run then `cancelled` or `failed`); otherwise, and when that lookup
   fails or is cancelled, the answer is a success with `outcome` `unconfirmed` and the run stays
   `launching`. `sending_at` is written before each attempt of the POST and `posted_at` after it
-  ended, so a crash during the request leaves a time no earlier than the last send. A request
-  that was sent is kept in the payload's `launch_attempts` (the GPU type, the plan's price and
-  its source, the speed factor and its source, Runpod's HTTP status) in the same write as its
-  outcome (the pod or queued-pod id, or the end), so nothing between the answer and that write
-  can lose a pod; it is then logged as a `launch step:` line. A pod answer records the
-  machine's facts it carries ("Pricing log" below).
+  ended, for every step, so a crash between steps leaves the run `launching` and settles from
+  the latest `sending_at` (a pod a step made is adopted by its name). A request that was sent
+  is kept in the payload's `launch_attempts` (the GPU type, the plan's price and its source,
+  the speed factor and its source, whether it carried `queue`, Runpod's HTTP status) in the
+  same write as its outcome (the pod or queued-pod id, the end, or the run staying `launching`
+  for the next step), so nothing between the answer and that write can lose a pod; it is then
+  logged as a `launch step:` line. A pod answer records the machine's facts it carries
+  ("Pricing log" below). The runs lock is held for the whole sequence: at most
+  `LAUNCH_SEQUENCE_BUDGET_S` + `CREATE_BOUND_S` (680 s) after the lease write, normally seconds.
+  A `LaunchWorkerResponse` with `remember` keeps the checked ids (the cheapest included) in
+  `recent_gpus.json` (`runs/recent_gpus.py`, atomic; a failed write is only logged); a
+  `needs_confirmation` or an error keeps nothing.
 - **Resolving a `launching` run** (`runs/settling.py` `resolve_launching`; used by
   `reconcile_cloud`, `cancel_worker`, `refresh_status` and the launch's own lookup): a pod in
   the pod list with the run's name (a live one before a terminated one) is
@@ -2888,8 +2957,8 @@ database):
   `refreshed_at`, never the moment of the request; at its price; a display estimate), with
   `pod_created_at` and `price_per_hour_usd`, so a frontend counts a run that is not final on to
   its own clock by the same rule (`runs/elapsed.py` `elapsed_at`; the GUI each second, M8.8),
-  `gpu_name` (the display name of the GPU type the pod reports, the type id when the app has no
-  name for it; None until a pod read carried it),
+  `gpu_name` (the display name of the GPU type the pod reports, from the default candidate
+  list; the type id when it is not a candidate; None until a pod read carried it),
   `ended_at`, `end_reason`, `stop_error`, the kept `worker_log` path, three progress fields
   below, and once final `downloadable_batches`: its covered batches of this computer whose
   subtitles can be downloaded now, `plan_download` allowed and `subtitles_ready`, by the batch
@@ -2924,8 +2993,9 @@ database):
     `EXPECTED_REAL_TIME_FACTOR` / speed factor)) and the `http_status` (`201` for a pod, `202`
     for a queued pod, a refusal's or ambiguous failure's own, `unknown` without an answer). The
     payload keeps the same per request in `launch_attempts` (its sources as plain texts, so a
-    source a later version adds never makes a stored run unreadable). Today the launch sends one
-    request for the one GPU type.
+    source a later version adds never makes a stored run unreadable). The line also says
+    whether the request carried `queue` (`queue=true`). A launch sends one request per step of
+    its sequence ("Launch" step 5).
   - When a run that had a pod is collected ("Monitoring" step 4; with or without a worker log),
     one `pricing summary:` line, once per run (`pricing_logged`): `run_id`, `gpu`, `dc`,
     `cuda`, `plan_price` and `price_source` (of the launch step whose GPU the pod reports, else
@@ -2977,10 +3047,14 @@ database):
       covered batches of another computer included (their pending jobs read from the result
       listing in R2: the run's lease lists them, so its worker does them too). Before that,
       the typical pace (requirements T13, Q47; per pending job and pass: audio ×
-      `EXPECTED_REAL_TIME_FACTOR` 0.03 + `EXPECTED_JOB_OVERHEAD_S` 5 s, from the architect's
-      long test run), plus the covered batches of another computer (`unknown_runtime_s`, the
-      launch factors over their launch-scope jobs, kept at the launch, scaled by 0.03 / 0.2 as a whole, an approximation: the number of
-      those jobs is not kept); measurements in `research/runpod-run-2026-11-30.md`;
+      `EXPECTED_REAL_TIME_FACTOR` 0.03 / the GPU's speed factor + `EXPECTED_JOB_OVERHEAD_S` 5 s,
+      from the architect's long test run on the RTX A5000), plus the covered batches of another
+      computer (`unknown_runtime_s`, the launch factors over their launch-scope jobs, kept at the
+      launch, scaled by 0.03 / 0.2 / the speed factor as a whole, an approximation: the number of
+      those jobs is not kept); measurements in `research/runpod-run-2026-11-30.md`. The speed
+      factor (`RunPayload.speed_factor`, plans/secure-gpus.md §6) is that of the GPU the pod
+      reports, else of the launch step that answered 201 or 202, else of the first checked
+      candidate (`gpu_candidates`), else 1 (a run of an older version);
       `RunProgress.remaining_measured` says whether the pace was measured;
     - time on the file in progress, on the worker's clock (only differences of the worker's own
       times count, so clock skew does not): the report's `updated_at` minus the latest
@@ -3080,7 +3154,8 @@ directories, the settings store, the locks and the lazily opened database.
   `msvcrt.locking` on Windows), never waited for; the OS releases it when the process ends.
   Another process (or another backend in the same process) gets `app_busy` for any database
   request, while requests that need no database (app info, settings, credentials, scans,
-  cloud setup) are served, so the CLI works while the GUI is open.
+  cloud setup, the last chosen folder and the GPUs of the last start, `get_recent_gpus`) are
+  served, so the CLI works while the GUI is open.
 - **Batch locks** (in-process, one per batch): every request that changes a batch takes its
   lock; it is never waited for: a held lock gives `batch_busy`. Work that skips a busy batch
   instead of failing (`refresh_status` checking the `ready` batches) uses `try_batch`, which
@@ -3172,10 +3247,10 @@ Q28, Q35, A21 and A22.
   before publishing).
   - Lease: the launching desktop writes `runs/<run_id>/launch.json` (contract `RunLease`: the
     covered batch ids and the pod name deadline) after committing the run row and before the
-    single `POST /v2/pods` (`runs/starting.py`). A failed lease write makes the run
+    launch sequence's `POST /v2/pods` requests (`runs/starting.py`). A failed lease write makes the run
     `launch_failed` with nothing created. Two computers with a key can pass their activity
     checks at the same moment, so after writing its lease the launch lists the leases again: a
-    lease of another run written less than `LAUNCH_SETTLE_S` + `HEARTBEAT_MARGIN_S` ago (`concurrent_leases`) makes
+    lease of another run written less than `LEASE_LAUNCH_WINDOW_S` ago (`concurrent_leases`) makes
     the run `launch_failed` with `run_active` before the POST (both may back off; Start again
     then works for one of them). The worker (§5.3) processes only the batches listed
     there; without a readable lease it processes nothing, reports a failed status and its entry
@@ -3225,7 +3300,7 @@ Q28, Q35, A21 and A22.
   - Known leases agree with the launch (`runs/known_leases.py`): the refresh keeps
     only the leases `may_still_run` keeps, judged by the run ids of the live Runpod entries
     (`runs/pods.py` `listed_sources`, the activity check's rules). A lease written more than
-    `LAUNCH_SETTLE_S` + `HEARTBEAT_MARGIN_S` ago whose run has no live entry is not stored (its
+    `LEASE_LAUNCH_WINDOW_S` (1580 s, §3.7 "Run activity") ago whose run has no live entry is not stored (its
     pod request never created a pod, or the pod is gone), so it neither makes a `ready` batch
     wait nor blocks Start for hours. A more recent lease whose run is not listed yet is stored
     with its `until` cut to the end of that settle time; the next refresh judges it again (a
@@ -4240,7 +4315,9 @@ next step are in `docs/ai/status.md`.
   chosen with checkboxes in the start dialog (cheapest per 100 h of audio first and always
   checked), a confirmation when a checked GPU costs more than 30% above the cheapest per 100 h,
   one create per checked candidate and then the queue, per-GPU estimates, and a pricing log in
-  the worker and the desktop (first).
+  the worker and the desktop (first). Parts A1 (worker pricing log), A2 (desktop pricing log)
+  and A3 (the candidates, the launch sequence and the cost question, backend and CLI) are
+  built; A4 (the start dialog's GPU section) is next.
 - **GPUs from the catalog** (future, after the above; `plans/secure-gpus.md` §11): every Secure
   GPU type read from Runpod's catalog and listed in the start dialog with its availability,
   instead of the seven fixed candidates.

@@ -1,9 +1,23 @@
 """Constants of the run-activity check and the launch scope (architecture §3.7)."""
 
 import os
+from decimal import Decimal
 from typing import Final
 
-from transcribe_ui.runpod.constants import QUEUED_POD_CANCELLED, QUEUED_POD_EXPIRED, QUEUED_POD_FAILED
+from transcribe_ui.runpod.classes import GpuCandidate
+from transcribe_ui.runpod.constants import (
+    CONNECT_TIMEOUT_S,
+    HTTP_ACCEPTED,
+    HTTP_CLIENT_ERROR,
+    HTTP_CREATED,
+    HTTP_FORBIDDEN,
+    MAX_ATTEMPTS,
+    QUEUED_POD_CANCELLED,
+    QUEUED_POD_EXPIRED,
+    QUEUED_POD_FAILED,
+    READ_TIMEOUT_S,
+    RETRY_AFTER_MAX_S,
+)
 
 # Local run statuses after which the run can no longer start or run a worker; any other status
 # (`launching`, `queued`, `running`, or one this version does not know) counts as active.
@@ -34,10 +48,14 @@ ERROR_RUN_ACTIVE: Final = "run_active"
 
 # Request field that confirms a launch (set to the plan's fingerprint).
 CONFIRM_FINGERPRINT_FIELD: Final = "confirm_fingerprint"
+# Request field that confirms a selection of GPUs above the cost ratio (set to the plan's fingerprint).
+CONFIRM_GPU_COST_FIELD: Final = "confirm_gpu_cost"
 # Request field that confirms a stop (`cancel_worker`, `terminate_pod`, `cancel_queued_pod`).
 CONFIRM_STOP_FIELD: Final = "confirm"
 # Confirmation code: a worker is started on the launch plan.
 CONFIRMATION_LAUNCH: Final = "launch_plan"
+# Confirmation code: the checked GPUs include one whose cost per 100 h of audio is above the cost ratio.
+CONFIRMATION_GPU_COST: Final = "launch_gpu_cost"
 # Confirmation code: a pod is terminated.
 CONFIRMATION_TERMINATE_POD: Final = "terminate_pod"
 # Confirmation code: a queued pod is cancelled.
@@ -50,14 +68,31 @@ CONFIRMATION_CANCEL_WORKER: Final = "cancel_worker"
 # Launch (plan m5 §1 "Run deadline and wait", "Cost estimate", "Pod create body"). The runtime and
 # cost factors are placeholders until M7 measures a real run.
 
-# GPU type of the worker pod (Runpod catalog id).
-GPU_TYPE_ID: Final = "NVIDIA RTX A5000"
-# Display name of that GPU type (the progress's `gpu_name`; the id is not a display name).
-GPU_NAME: Final = "RTX A5000"
-# Speed of that GPU relative to the A5000 (`docs/gpus.md`, 2026-11-30: the reference itself).
-GPU_SPEED_FACTOR: Final = 1.0
-# Where that speed factor comes from: the app's own runs (`docs/gpus.md`, 2026-11-30).
-GPU_SPEED_SOURCE: Final = "measured"
+# The GPU types a launch may request, all on Secure Cloud (plans/secure-gpus.md §2; architect answers 35, 37, 38), one row
+# each: the Runpod type id, the display name, the memory (GB), the speed factor relative to the RTX A5000
+# and its source (from `docs/gpus.md` of 2026-11-30; only that of the A5000 is measured), and the fallback
+# price per hour (USD, the Runpod Secure list of 2026-11-30). The order here is not the launch order:
+# each plan orders them by their cost per 100 h of audio (`runs/gpu_options.py`).
+GPU_CANDIDATE_ROWS: Final = (
+    ("NVIDIA RTX A4500", "RTX A4500", 20, "0.93", "derived", "0.25"),
+    ("NVIDIA RTX A5000", "RTX A5000", 24, "1.00", "measured", "0.27"),
+    ("NVIDIA RTX A4000", "RTX A4000", 16, "0.86", "article", "0.25"),
+    ("NVIDIA RTX 4000 Ada Generation", "RTX 4000 Ada", 20, "0.80", "derived", "0.28"),
+    ("NVIDIA GeForce RTX 3090", "RTX 3090", 24, "0.97", "article", "0.50"),
+    ("NVIDIA RTX PRO 4500 Blackwell", "RTX PRO 4500", 32, "1.00", "derived", "0.72"),
+    ("NVIDIA GeForce RTX 4090", "RTX 4090", 24, "1.02", "article", "0.89"),
+)
+# Those rows as the candidates the Runpod port gives by default (`runpod/access.py`; tests pass their own).
+GPU_CANDIDATES: Final = tuple(GpuCandidate.of_row(row) for row in GPU_CANDIDATE_ROWS)
+# Speed factor of a run whose GPU is unknown (a run of an older version): that of the RTX A5000.
+REFERENCE_SPEED_FACTOR: Final = 1.0
+# A selection whose cost per 100 h of audio is more than this times that of the cheapest asks first (the
+# architect's 30%; compared exactly, `option x 10 > cheapest x 13`).
+COST_CONFIRM_RATIO: Final = Decimal("1.3")
+# The most GPU type ids a plan or launch request may name (repeats included).
+GPU_TYPES_MAX: Final = 64
+# Longest GPU type id a request may name.
+GPU_TYPE_ID_MAX_LENGTH: Final = 128
 # GPUs per pod.
 GPU_COUNT: Final = 1
 # Lowest CUDA version the host must offer (excludes A5000 hosts that report CUDA 12.4).
@@ -122,26 +157,57 @@ COST_STARTUP_HIGH_S: Final = 1200
 COST_FACTOR_LOW: Final = 0.03
 # Real-time factor of the high cost estimate (Q47: about three times the pace in research/runpod-run-2026-11-30.md).
 COST_FACTOR_HIGH: Final = 0.1
-# Price per GPU hour used when the catalog cannot be read (USD, secure cloud, 2026-11-26).
-FALLBACK_PRICE_PER_HOUR: Final = 0.27
 # Decimals of the dollar amounts of the estimate.
 COST_DECIMALS: Final = 2
 # Seconds per hour.
 SECONDS_PER_HOUR: Final = 3600
 # Audio of the GPUs' comparison figure, the cost per 100 h of audio (seconds): one typical start-up
-# (`EXPECTED_STARTUP_S`) plus 100 h at the typical pace (`EXPECTED_REAL_TIME_FACTOR` / the speed
-# factor). An average for comparing GPUs, unlike the cost range, which bounds one run's cost.
-COMPARISON_AUDIO_S: Final = 360_000
-# Decimals of that comparison figure in the launch log.
-COMPARISON_COST_DECIMALS: Final = 3
+# (`EXPECTED_STARTUP_S`, 7 min) plus 100 h at the typical pace (`EXPECTED_REAL_TIME_FACTOR` / the speed
+# factor). It is an average for comparing GPUs (and ordering them), so it uses the typical figures,
+# while the cost range bounds one run's cost with `COST_STARTUP_LOW_S`/`COST_STARTUP_HIGH_S` and
+# `COST_FACTOR_LOW`/`COST_FACTOR_HIGH`.
+HUNDRED_HOURS_AUDIO_S: Final = 360_000
+# Decimals of that figure in the plan and the launch log.
+HUNDRED_HOURS_DECIMALS: Final = 3
+# Decimals of an option's `cost_ratio` (for display only; the cost question compares exactly).
+COST_RATIO_DECIMALS: Final = 4
+# Percent of a whole (the cost question's percentages).
+PERCENT: Final = 100
 # Runs `list_runs` returns when the request gives no `limit`.
 LIST_RUNS_DEFAULT: Final = 20
 # Most runs one `list_runs` returns.
 LIST_RUNS_MAX: Final = 1000
+# Key of the checked GPU type ids in the file that keeps them for the next start (`recent_gpus.json`).
+RECENT_GPUS_KEY: Final = "gpu_types"
+# Prefix of the temp file that file is written through (its stale ones are removed).
+RECENT_GPUS_TEMP_PREFIX: Final = ".recent_gpus-"
 
 # Seconds after the pod request (`POST /pods`) before an empty name lookup may count; a pod
 # missing from the lists earlier may be list lag.
 LAUNCH_SETTLE_S: Final = 600
+# Seconds after the launch's budget started (just before the lease write) after which no step of
+# the launch sequence starts (plans/secure-gpus.md §5).
+LAUNCH_SEQUENCE_BUDGET_S: Final = 240
+# Seconds after the budget started after which no immediate step starts (the rest go straight to
+# the queued step, which may start until `LAUNCH_SEQUENCE_BUDGET_S`).
+IMMEDIATE_STEPS_BUDGET_S: Final = 120
+# The longest one create takes in normal operation (440 s): every attempt's connect and read
+# timeouts plus the longest `Retry-After` the client honours between them (`runpod/constants.py`).
+CREATE_BOUND_S: Final = round(
+    MAX_ATTEMPTS * (CONNECT_TIMEOUT_S + READ_TIMEOUT_S) + (MAX_ATTEMPTS - 1) * RETRY_AFTER_MAX_S,
+)
+# Seconds after its R2 write a run lease counts without a pod of its run in the Runpod lists: the
+# latest create (`LAUNCH_SEQUENCE_BUDGET_S` + `CREATE_BOUND_S` after the lease write), its list
+# lag (`LAUNCH_SETTLE_S`) and the clock difference to R2 (`HEARTBEAT_MARGIN_S`): 1580 s.
+LEASE_LAUNCH_WINDOW_S: Final = LAUNCH_SETTLE_S + LAUNCH_SEQUENCE_BUDGET_S + CREATE_BOUND_S + HEARTBEAT_MARGIN_S
+# Answers to an immediate step after which the sequence goes on to the next step: a 400 (a rule or no
+# capacity, indistinguishable) or a 403 (no access to that GPU's pool); nothing was created.
+STEP_REFUSALS_GOING_ON: Final = frozenset((HTTP_CLIENT_ERROR, HTTP_FORBIDDEN))
+# Answers of a pod request that created something: a pod (201) or a queued pod (202).
+CREATED_STATUSES: Final = frozenset((HTTP_CREATED, HTTP_ACCEPTED))
+# The least wait for a machine left (seconds) with which the queued step still sends `queue`;
+# with less, it is sent without (an immediate try), so `expiresAt` is never in the past.
+QUEUE_MIN_LEFT_S: Final = 60
 # Seconds between the two empty lookups (both after the settle time) that make a `launching`
 # run `launch_failed`.
 LAUNCH_LOOKUP_GAP_S: Final = 60
@@ -156,6 +222,10 @@ RUNPOD_ID_PATTERN: Final = r"^[A-Za-z0-9_-]{1,64}$"
 ERROR_NOTHING_TO_LAUNCH: Final = "nothing_to_launch"
 # Error code: Runpod refused the pod request; nothing was created (details: the HTTP status).
 ERROR_LAUNCH_REFUSED: Final = "launch_refused"
+# Error code: the launch's budget was spent before its first pod request; nothing was created.
+ERROR_LAUNCH_TOO_SLOW: Final = "launch_too_slow"
+# Error code: a request names a GPU type that is not a candidate (details: the candidates' ids).
+ERROR_GPU_TYPE_UNKNOWN: Final = "gpu_type_unknown"
 # Error code: the request names a run this database does not know.
 ERROR_RUN_NOT_FOUND: Final = "run_not_found"
 # Error code: the run has ended already (finished, failed or launch_failed).

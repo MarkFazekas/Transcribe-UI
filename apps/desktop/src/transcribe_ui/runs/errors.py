@@ -12,7 +12,9 @@ from transcribe_ui.runpod.errors import RunpodApiError
 from transcribe_ui.runs.classes import ActivitySource, RunpodKind
 from transcribe_ui.runs.constants import (
     ERROR_CLEANUP_PENDING,
+    ERROR_GPU_TYPE_UNKNOWN,
     ERROR_LAUNCH_REFUSED,
+    ERROR_LAUNCH_TOO_SLOW,
     ERROR_LAUNCH_UNRESOLVED,
     ERROR_NOT_APP_POD,
     ERROR_NOTHING_TO_LAUNCH,
@@ -62,6 +64,11 @@ def _sign(source: ActivitySource) -> JsonValue:
     return sign
 
 
+def _run_details(run_id: str) -> dict[str, JsonValue]:
+    """Return the details of an error about one run: its id."""
+    return {"run_id": run_id}
+
+
 def runpod_call[ResultT](call: Callable[[], ResultT]) -> ResultT:
     """Return the call's result; a failed Runpod call becomes its domain error.
 
@@ -96,12 +103,40 @@ class LaunchRefusedError(DomainError):
         )
 
 
+class LaunchTooSlowError(DomainError):
+    """The launch's time budget was spent before its first pod request: nothing was sent, nothing created."""
+
+    def __init__(self, run_id: str) -> None:
+        """Name the run (now `launch_failed`)."""
+        super().__init__(
+            ERROR_LAUNCH_TOO_SLOW,
+            "The start took too long; nothing was created. Start again.",
+            _run_details(run_id),
+        )
+
+
+class GpuTypeUnknownError(DomainError):
+    """The request names a GPU type the app does not offer; nothing was changed."""
+
+    def __init__(self, unknown: Sequence[str], candidates: Sequence[str]) -> None:
+        """Name the unknown ids and the candidates' ids."""
+        named: list[JsonValue] = []
+        named.extend(unknown)
+        offered: list[JsonValue] = []
+        offered.extend(candidates)
+        super().__init__(
+            ERROR_GPU_TYPE_UNKNOWN,
+            f"The app does not offer the GPU type {', '.join(unknown)}; it offers {', '.join(candidates)}.",
+            {"unknown": named, "candidates": offered},
+        )
+
+
 class RunNotFoundError(DomainError):
     """The request names a run this database does not know."""
 
     def __init__(self, run_id: str) -> None:
         """Name the run."""
-        super().__init__(ERROR_RUN_NOT_FOUND, "There is no run with this id.", {"run_id": run_id})
+        super().__init__(ERROR_RUN_NOT_FOUND, "There is no run with this id.", _run_details(run_id))
 
 
 class RunNotActiveError(DomainError):
@@ -125,7 +160,7 @@ class LaunchUnresolvedError(DomainError):
             ERROR_LAUNCH_UNRESOLVED,
             "Whether Runpod created this run's worker is not known yet, so it cannot be stopped; "
             "reconcile the cloud in a minute and try again.",
-            {"run_id": run_id},
+            _run_details(run_id),
         )
 
 

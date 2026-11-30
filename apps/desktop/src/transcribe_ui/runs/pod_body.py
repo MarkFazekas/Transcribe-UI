@@ -8,7 +8,7 @@ from transcribe_contracts.pods import parse_pod_name, pod_name
 from transcribe_ui.runpod.bodies import CreatePod, GlobalMount, GpuRequest, Mounts, QueueRequest
 from transcribe_ui.runpod.inventory import CloudSetup
 from transcribe_ui.runs import constants as launch_settings
-from transcribe_ui.runs.classes import LaunchPlan, ScopeBatch
+from transcribe_ui.runs.classes import GpuOption, LaunchPlan, ScopeBatch
 from transcribe_ui.runs.estimate import job_runtime_s, weighted_duration
 from transcribe_ui.runs.manifests import total_duration
 from transcribe_ui.runs.payloads import RunPayload
@@ -42,7 +42,12 @@ class Decided:
             estimate=plan.cost,
             weighted_known_duration_s=self.followed_duration_s(),
             unknown_runtime_s=self.unknown_runtime_s(),
+            gpu_candidates=tuple(option.gpu_type_id for option in self.checked()),
         )
+
+    def checked(self) -> tuple[GpuOption, ...]:
+        """Return the checked GPU options in the plan's order: the launch tries them so (the cheapest first)."""
+        return tuple(option for option in self.plan.gpu_options if option.checked)
 
     def unknown_runtime_s(self) -> float:
         """Return the launch-factor runtime of the covered batches this database does not know (another computer's)."""
@@ -92,8 +97,12 @@ def name_run(run_id: str, now: datetime, wait_s: int, max_runtime_s: int) -> Nam
     return NamedRun(name, expires_at, deadline if parsed is None else parsed.deadline)
 
 
-def create_body(run: NewRun, setup: CloudSetup) -> CreatePod:
-    """Return the `POST /pods` body: the template (which pins the image), GPU, disk, volume, env and queue."""
+def create_body(run: NewRun, setup: CloudSetup, gpu_type_id: str, *, queued: bool) -> CreatePod:
+    """Return the `POST /pods` body of one launch step: the template (which pins the image), GPU, disk, volume, env.
+
+    Every step's body is the same but for the GPU type and, on the queued step only, `queue`
+    (with the launch's `expiresAt`, so the pod name's deadline holds whichever step creates the pod).
+    """
     payload = run.payload
     keep_alive = launch_settings.ENV_TRUE if payload.test_mode else launch_settings.ENV_FALSE
     env = {
@@ -102,7 +111,7 @@ def create_body(run: NewRun, setup: CloudSetup) -> CreatePod:
         launch_settings.ENV_KEEP_POD_ALIVE: keep_alive,
     }
     gpu = GpuRequest(
-        gpu_id=launch_settings.GPU_TYPE_ID,
+        gpu_id=gpu_type_id,
         count=launch_settings.GPU_COUNT,
         min_cuda_version=launch_settings.MIN_CUDA_VERSION,
     )
@@ -115,5 +124,5 @@ def create_body(run: NewRun, setup: CloudSetup) -> CreatePod:
         disk=launch_settings.POD_DISK_GB,
         mounts=Mounts(global_=(mount,)),
         env=env,
-        queue=QueueRequest(expires_at=payload.queue_expires_at),
+        queue=QueueRequest(expires_at=payload.queue_expires_at) if queued else None,
     )

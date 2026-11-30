@@ -15,6 +15,10 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+#: src/transcribe_ui/i18n/launch_texts.py
+msgid ", the "
+msgstr ", "
+
 #: src/transcribe_ui/i18n/credential_texts.py
 msgid "64 hexadecimal characters"
 msgstr "64 hexadecimális karakter"
@@ -2359,16 +2363,20 @@ msgstr "Indítás"
 #, python-brace-format
 msgid ""
 "Start a cloud machine for {jobs} transcription ({audio_s:duration} of "
-"audio); estimated cost {cost_low_usd:.2f}-{cost_high_usd:.2f} USD."
+"audio) on {gpu_names}; estimated cost "
+"{cost_low_usd:.2f}-{cost_high_usd:.2f} USD."
 msgid_plural ""
 "Start a cloud machine for {jobs} transcriptions ({audio_s:duration} of "
-"audio); estimated cost {cost_low_usd:.2f}-{cost_high_usd:.2f} USD."
+"audio) on {gpu_names}; estimated cost "
+"{cost_low_usd:.2f}-{cost_high_usd:.2f} USD."
 msgstr[0] ""
-"Egy felhőgép indul {jobs} átíráshoz ({audio_s:duration} hanganyag); a "
-"becsült költség {cost_low_usd:.2f}–{cost_high_usd:.2f} USD."
+"Egy felhőgép indul {jobs} átíráshoz ({audio_s:duration} hanganyag) "
+"ezeken: {gpu_names}; a becsült költség "
+"{cost_low_usd:.2f}–{cost_high_usd:.2f} USD."
 msgstr[1] ""
-"Egy felhőgép indul {jobs} átíráshoz ({audio_s:duration} hanganyag); a "
-"becsült költség {cost_low_usd:.2f}–{cost_high_usd:.2f} USD."
+"Egy felhőgép indul {jobs} átíráshoz ({audio_s:duration} hanganyag) "
+"ezeken: {gpu_names}; a becsült költség "
+"{cost_low_usd:.2f}–{cost_high_usd:.2f} USD."
 
 #: src/transcribe_ui/gui/selection/view.py
 msgid "Start a new job instead"
@@ -2698,6 +2706,13 @@ msgid ""
 "The Runpod price list does not list the GPU; the estimate uses the usual "
 "price."
 msgstr "A Runpod árlistáján nem szerepel a GPU; a becslés a szokásos árral számol."
+
+#: src/transcribe_ui/i18n/error_texts.py
+#, python-brace-format
+msgid "The app does not offer the GPU type {unknown}; it offers {candidates}."
+msgstr ""
+"Az alkalmazás nem kínálja ezt a GPU-típust: {unknown}; ezeket kínálja: "
+"{candidates}."
 
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "The app stopped the cloud machine at its time limit."
@@ -3186,6 +3201,14 @@ msgstr ""
 "Az átírandó nyelvek kiválasztásakor felkínált nyelvek. Szóidőzítés: "
 "ezeken a nyelveken a feliratok szavanként időzítettek."
 
+#: src/transcribe_ui/i18n/launch_texts.py
+msgid ""
+"The machine starts on the first free GPU from the top, so a dearer GPU is"
+" used only when the ones above it are not free. Start anyway?"
+msgstr ""
+"A gép a lista tetejétől az első szabad GPU-n indul, így drágább GPU-t "
+"csak akkor használ, ha a fölötte lévők nem szabadok. Mégis elindítja?"
+
 #: src/transcribe_ui/i18n/code_texts.py
 msgid ""
 "The media file's extension was added to tell apart files of the same "
@@ -3219,11 +3242,11 @@ msgstr "Az elhelyezési terv hibás; javítsa a hibákat, és próbálja újra."
 
 #: src/transcribe_ui/i18n/code_texts.py
 msgid ""
-"The plan changed since it was confirmed (the work, the time limit or the "
-"test mode)."
+"The plan changed since it was confirmed (the work, the time limit, the "
+"test mode, or the GPUs and their order)."
 msgstr ""
-"A terv a megerősítése óta megváltozott (a munka, az időkorlát vagy a "
-"tesztüzemmód)."
+"A terv a megerősítése óta megváltozott (a munka, az időkorlát, a "
+"tesztüzemmód, vagy a GPU-k és a sorrendjük)."
 
 #: src/transcribe_ui/gui/download/job_view.py
 msgid "The plan has errors; change the choices."
@@ -3297,6 +3320,10 @@ msgstr ""
 "A beállításfájl nem olvasható vagy érvénytelen; a lecseréléséhez mentse a"
 " beállításokat."
 
+#: src/transcribe_ui/i18n/error_texts.py
+msgid "The start took too long; no cloud machine was created. Start again."
+msgstr "Az indítás túl sokáig tartott; nem jött létre felhőgép. Indítsa újra."
+
 #: src/transcribe_ui/gui/jobs/display.py
 #, python-brace-format
 msgid "The text repeats itself (it compresses {ratio}x)"
@@ -3350,6 +3377,24 @@ msgid ""
 msgstr ""
 "A munka megváltozott, mióta megnézte. Ellenőrizze az új tervet, majd "
 "nyomja meg újra az Indítás gombot."
+
+#: src/transcribe_ui/i18n/launch_texts.py
+#, python-brace-format
+msgid ""
+"The {gpus} cost more than {ratio}% above the {cheapest} per 100 h of "
+"audio ({figures}; against ${cheapest_cost})."
+msgstr ""
+"100 óra hanganyag ezeken: {gpus} több mint {ratio}%-kal többe kerül, mint"
+" ezen: {cheapest} ({figures}; szemben ezzel: ${cheapest_cost})."
+
+#: src/transcribe_ui/i18n/launch_texts.py
+#, python-brace-format
+msgid ""
+"The {gpu} costs more than {ratio}% above the {cheapest} per 100 h of "
+"audio (${cost}, +{extra}%, against ${cheapest_cost})."
+msgstr ""
+"100 óra hanganyag ezen: {gpu} több mint {ratio}%-kal többe kerül, mint "
+"ezen: {cheapest} (${cost}, +{extra}%, szemben ezzel: ${cheapest_cost})."
 
 #: src/transcribe_ui/i18n/error_texts.py
 #, python-brace-format
@@ -4156,6 +4201,11 @@ msgstr[1] "{count} kiírva"
 msgid "{duration} left"
 msgstr "{duration} van hátra"
 
+#: src/transcribe_ui/i18n/launch_texts.py
+#, python-brace-format
+msgid "{earlier} and the {last}"
+msgstr "{earlier} és {last}"
+
 #: src/transcribe_ui/gui/review/status.py
 #, python-brace-format
 msgid "{files}; every one is ready to upload."
@@ -4296,6 +4346,11 @@ msgid "{file} ({language}): {name} is a name Windows reserves for a device."
 msgstr ""
 "{file} ({language}): ezt a nevet a Windows egy eszköznek tartja fenn: "
 "{name}"
+
+#: src/transcribe_ui/i18n/launch_texts.py
+#, python-brace-format
+msgid "{gpu} ${cost}, +{extra}%"
+msgstr "{gpu} ${cost}, +{extra}%"
 
 #: src/transcribe_ui/i18n/formats.py
 #, python-brace-format

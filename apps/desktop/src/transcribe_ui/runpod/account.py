@@ -145,8 +145,15 @@ class CatalogApi:
         self._http = http
         self._endpoint = Endpoint(GPU_CATALOG_PATH, "gpu type", "gpu types", SCOPE_CATALOG_READ, SCOPE_CATALOG_READ)
 
-    def secure_price(self, gpu_id: str) -> float | None:
-        """Return the secure-cloud list price (USD/h, one GPU), or None if the type is not listed."""
+    def secure_prices(self) -> dict[str, float]:
+        """Return the Secure Cloud list price (USD/h, one GPU) of every listed type that has one, by type id.
+
+        One listing read; the first entry of a type listed twice wins.
+        """
         catalog = self._http.fetch_one(self._endpoint.listing(), GpuCatalog)
-        prices = [gpu.price.secure for gpu in catalog.gpus if gpu.gpu_id == gpu_id]
-        return prices[0] if prices else None
+        prices: dict[str, float] = {}
+        for gpu in catalog.gpus:
+            secure = gpu.price.secure
+            if secure is not None:
+                prices.setdefault(gpu.gpu_id, secure)
+        return prices

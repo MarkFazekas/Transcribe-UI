@@ -28,7 +28,7 @@ from transcribe_ui.state.models import RunRow
 FORBIDDEN = 403
 NOT_FOUND = 404
 # Another GPU type, data center and CUDA version (a pod that replaced the first).
-OTHER_GPU = "NVIDIA GeForce RTX 4090"
+OTHER_GPU = "NVIDIA H100 80GB HBM3"
 OTHER_DATA_CENTER = "US-TX-3"
 OTHER_CUDA = "12.8"
 # A pod status before the host is known.

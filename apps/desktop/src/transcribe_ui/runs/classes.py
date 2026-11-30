@@ -2,11 +2,14 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveInt, StringConstraints
+from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt, StringConstraints
 
 from transcribe_contracts.classes import TranscriptionMode, Ulid
 from transcribe_ui.api.base import FrozenModel
+from transcribe_ui.runpod.classes import SpeedSource
 from transcribe_ui.runs.constants import (
+    GPU_TYPE_ID_MAX_LENGTH,
+    GPU_TYPES_MAX,
     LIST_RUNS_DEFAULT,
     LIST_RUNS_MAX,
     RUNPOD_ID_PATTERN,
@@ -25,8 +28,10 @@ type RunpodKind = Literal["pod", "queued_pod"]
 type UnreadableReason = Literal["not_a_manifest", "unsupported_schema", "invalid"]
 # Where the price per hour of the estimate comes from: the Runpod catalog, or the built-in fallback.
 type PriceSource = Literal["catalog", "fallback"]
-# Where a GPU's speed factor comes from: the app's own runs, the article of Runpod, or derived from similar GPUs.
-type SpeedSource = Literal["measured", "article", "derived"]
+# A Runpod GPU type id as a request names it (`NVIDIA RTX A5000`).
+type GpuTypeId = Annotated[str, StringConstraints(min_length=1, max_length=GPU_TYPE_ID_MAX_LENGTH)]
+# The GPU types a request checks besides the cheapest (it may be named too; order and repeats do not matter).
+type GpuTypes = Annotated[tuple[GpuTypeId, ...], Field(max_length=GPU_TYPES_MAX)]
 # Id of a Runpod pod or queued pod as the requests accept it.
 type RunpodId = Annotated[str, StringConstraints(pattern=RUNPOD_ID_PATTERN)]
 # Why a run ended (`refresh_status`): its pod went away after the worker reported `finished` or
@@ -129,6 +134,36 @@ class CostEstimate(FrozenModel):
     note: str | None = None
 
 
+class GpuOption(FrozenModel):
+    """One GPU type a launch may request, with its figures for the jobs being started (plans/secure-gpus.md §7)."""
+
+    gpu_type_id: str
+    name: str
+    vram_gb: PositiveInt
+    # The Secure price per hour the plan uses (USD), from the catalog or the candidate's fallback.
+    price_per_hour_usd: NonNegativeFloat
+    price_source: PriceSource
+    # Speed relative to the RTX A5000, and where that figure comes from.
+    speed_factor: PositiveFloat
+    speed_source: SpeedSource
+    # What 100 h of audio costs on average (one typical start-up plus 100 h at the typical pace): the
+    # figure the options are ordered by, cheapest first.
+    per_hundred_hours_usd: NonNegativeFloat
+    # That figure over that of the cheapest (the cheapest: 1.0), rounded for display.
+    cost_ratio: PositiveFloat
+    # How many percent above the cheapest that figure is, from the exact ratio and rounded up (just
+    # above the line never shows 30; the cheapest: 0).
+    extra_percent: NonNegativeInt
+    # Whether it is more than `COST_CONFIRM_RATIO` (30%) above that of the cheapest (exact): checked, a launch asks first.
+    above_cost_ratio: bool
+    # The estimated cost range of the jobs being started on this GPU.
+    cost: CostEstimate
+    # Whether the launch may use it; the cheapest is always checked.
+    checked: bool
+    # True for the cheapest only, which is always checked.
+    required: bool
+
+
 class WaitBounds(FrozenModel):
     """The wait for a machine `launch_worker` accepts (seconds)."""
 
@@ -146,9 +181,14 @@ class LaunchPlan(FrozenModel):
     weighted_duration_s: NonNegativeFloat
     # `MAX_RUNTIME_S` the worker would get.
     max_runtime_s: PositiveInt
+    # The estimated cost range across the checked GPUs (the least of their lows to the largest of
+    # their highs); its price is that of the cheapest, its source `fallback` when any checked GPU's is.
     cost: CostEstimate
-    # Hash of the scope's fingerprint, the test mode and `MAX_RUNTIME_S`: what `launch_worker`
-    # takes as `confirm_fingerprint`, so a plan confirmed without test mode cannot start one with it.
+    # Every GPU candidate, cheapest (per 100 h of audio) first: the launch tries the checked ones in this order.
+    gpu_options: tuple[GpuOption, ...]
+    # Hash of the scope's fingerprint, the test mode, `MAX_RUNTIME_S`, the checked GPUs in order and
+    # those above the cost ratio: what `launch_worker` takes as `confirm_fingerprint` (and
+    # `confirm_gpu_cost`), so a plan confirmed without test mode, or on other GPUs, cannot start another.
     fingerprint: str
     wait: WaitBounds = Field(default_factory=WaitBounds)
 
@@ -162,21 +202,38 @@ class PlanLaunchRequest(FrozenModel):
     action: Literal["plan_launch"]
     # Test mode: `MAX_RUNTIME_S` of 2 h and the pod kept alive until then (for SSH).
     test_mode: bool = False
+    # The GPU type ids checked besides the cheapest (empty: the cheapest only; an unknown id gives `gpu_type_unknown`).
+    gpu_types: GpuTypes = ()
 
 
 class LaunchWorkerRequest(FrozenModel):
     """Start one worker for every pending manifest; needs the fingerprint of the confirmed plan.
 
     Without `confirm_fingerprint`, or when the scope changed since the plan it names, the
-    answer is `needs_confirmation` with the current plan, and nothing is changed.
+    answer is `needs_confirmation` with the current plan, and nothing is changed. A checked GPU
+    more than 30% above the cheapest per 100 h of audio also needs `confirm_gpu_cost`.
     """
 
     action: Literal["launch_worker"]
     # How long Runpod may wait for a free machine (queue `expiresAt`), in seconds.
     wait_s: Annotated[int, Field(ge=WAIT_MIN_S, le=WAIT_MAX_S)] = WAIT_DEFAULT_S
     test_mode: bool = False
-    # The `fingerprint` of the plan the user confirmed (`plan_launch` with the same `test_mode`).
+    # The GPU type ids checked besides the cheapest, as in `plan_launch` (empty: the cheapest only,
+    # never the remembered set).
+    gpu_types: GpuTypes = ()
+    # Keep the checked GPUs (the cheapest included) for the next start (`get_recent_gpus`), once the
+    # launch answers with a run.
+    remember: bool = False
+    # The `fingerprint` of the plan the user confirmed (`plan_launch` with the same `test_mode` and `gpu_types`).
     confirm_fingerprint: str | None = None
+    # The same fingerprint, confirming the cost question (needed only when a checked GPU is above the cost ratio).
+    confirm_gpu_cost: str | None = None
+
+
+class GetRecentGpusRequest(FrozenModel):
+    """Ask for the GPUs checked at the last start (`launch_worker` with `remember`); needs no database."""
+
+    action: Literal["get_recent_gpus"]
 
 
 class RefreshStatusRequest(FrozenModel):
