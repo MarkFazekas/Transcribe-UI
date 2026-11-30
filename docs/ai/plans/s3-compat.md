@@ -100,8 +100,10 @@ differ between providers, and how M9 handles each:
 - Old input names: the request models that carry credentials (`CredentialValues`, the
   `store_credentials` and check requests) declare each field with a Pydantic
   `validation_alias=AliasChoices("storage_bucket", "r2_bucket")` (and so on), so a saved CLI
-  request file with `r2_*` keys keeps validating; serialisation uses the new names only, and a
-  request giving both spellings of one field is `invalid_request`.
+  request file with `r2_*` keys keeps validating; serialisation uses the new names only. A
+  request giving both spellings of one field must be `invalid_request`: with `AliasChoices` the
+  first spelling is taken and the second should be refused as an unknown field by the models'
+  `extra="forbid"` (`api/base.py`); a test pins this (not yet verified).
 - Not renamed (nobody sees them, and renaming them would cost a migration each): the keyring
   entries (`r2_*` under `transcribe-ui`), the Runpod secrets (`transcribe_ui_r2_*`) and the
   worker's environment variables (`R2_ENDPOINT_URL`, ...). Renaming the worker variables would
@@ -145,6 +147,13 @@ differ between providers, and how M9 handles each:
   a derived one that breaks the rule falls back to `us-east-1`. The resolved region and
   whether it was derived are in `credentials_status`, so the GUI shows "Region: us-west-004
   (from the endpoint)" under an empty field.
+- `storage_region` is optional everywhere the others are required: it is not in the sets that
+  `require` and the store's "all storage credentials found" check use (today `CREDENTIAL_ORDER`
+  in `runs/cloud.py` and `runpod/access.py`, `R2_CREDENTIALS` in `credentials/store.py`), and
+  not in `storage_set`. Clearing it: `store_credentials` with `storage_region: ""` deletes the
+  keyring entry (for this field only; an empty value of any other field stays refused, and a
+  field left out keeps what is stored, as today). The GUI's region field shows the stored value
+  (it is not secret), so emptying it and saving sends `""`.
 - The region is a field of `StorageCredentials`, which is the client cache's key together
   with the thread and the limits (§6), so a changed region gets a new client.
 - A wrong region gets its own code, `storage_region_wrong`: an `AuthorizationHeaderMalformed`
@@ -192,7 +201,7 @@ leaves a few bytes and at most one open upload under `_probe/`, which the next p
     rule that removes old versions; for B2 "Keep only the last version"). Off, or not
     implemented (R2): `unversioned`, no warning. `GetBucketVersioning` refused (403):
     `versioning_unknown` (warning naming the missing permission, AWS
-    `s3:GetBucketVersioning`).
+    `s3:GetBucketVersioning`; the app then deletes as on an unversioned bucket).
 - Response: `ServiceCheck` gains `findings` (a tuple of `{code, outcome}`; texts from the
   catalog), so every frontend shows the same; the GUI's Accounts page lists the warnings
   under the storage result, and the wizard shows them before Continue. The probe uses the
@@ -219,9 +228,10 @@ leaves a few bytes and at most one open upload under `_probe/`, which the next p
   - A 412 on either write means `enforced` (a 412 on the first write is a container restarted
     for the same run id, or botocore retrying after a lost first response), and the result
     JSON keeps its conditional PUT.
-  - A 2xx on the second write means `ignored`; a 400 or 501 refusal of either write (B2: 501
-    `NotImplemented`) means `refused`. In both cases the result JSON is written with a plain
-    PUT for the whole run.
+  - A 2xx on the second write means `ignored`; a 501 or the error code `NotImplemented` on
+    either write means `refused` (B2's answer; another provider's code for the same refusal is
+    added once the real-provider checks show it). In both cases the result JSON is written
+    with a plain PUT for the whole run. Every outcome is logged with the status and error code.
   - Any other failure of the probe (a timeout, a 5xx after the retries, an unexpected answer)
     keeps today's conditional PUT, is logged, and never fails the run: the `schema-1` image is
     replaced for every user at the M9.1 merge, before a real run has exercised the probe, so
@@ -248,38 +258,39 @@ leaves a few bytes and at most one open upload under `_probe/`, which the next p
   M9.1 rewrites the contract sentences that promise more: §4 "Result write order" ("an
   existing result is never overwritten, even if two workers overlapped"), §5.3 "Idempotent"
   ("never redone or overwritten (conditional PUT)") and §5.3 "Upload".
-- **Versioned deletes (desktop, A32).** `S3ObjectStore` learns the bucket's versioning once
-  per store and keeps the answer, a refusal included (one call per store, never one per
-  delete): `GetBucketVersioning` → `Enabled` or `Suspended` is versioned; `NotImplemented`,
-  501 or 405 is unversioned (R2); a refusal (403) is unknown, handled as versioned so the
-  deletes try, and when the version listing is refused too the plain delete stands (logged
-  once per store). On a versioned bucket every delete runs in this order, so an interruption
-  never brings back an old version (an old manifest or `status.json` would be read as current):
-  1. a plain `DeleteObject`, whose delete marker hides the key at once;
+- **Versioned deletes (desktop, A32).** `S3ObjectStore` keeps one versioning mode per store
+  (a store lives for one request), learnt at its first delete or delete-path listing
+  (`GetBucketVersioning`, one call per request that deletes, never one per delete; requests
+  that delete nothing make no call) and only ever lowered:
+  - `versioned`: the answer is `Enabled` or `Suspended`;
+  - `plain`: the answer is off, `NotImplemented`, 501 or 405 (R2), or a refusal (403: a key
+    that may not read the setting is taken as one that may not touch versions either; logged
+    once). A versioned store drops to `plain` for the rest of its life, logged once, the first
+    time `ListObjectVersions` or a version delete is refused: its listings go back to
+    `ListObjectsV2` and its deletes to plain ones, so a key with only the base permissions
+    never fails a request it passes today.
+  In `versioned` mode a delete runs in this order, so an interruption never brings back an old
+  version (an old manifest would be read as current):
+  1. a plain `DeleteObject`, whose delete marker hides the key at once; skipped when the
+     key's newest version is already a delete marker (a resumed delete adds no second marker);
   2. the key's versions that are not delete markers, oldest first, by `VersionId`;
-  3. the delete markers, newest last.
+  3. the delete markers.
   Versions are listed with `ListObjectVersions` (the key as prefix, exact key matches only,
   all pages). A key that is gone with no versions is success, as today.
-  - Resume: a hidden key is invisible to `ListObjectsV2`, so on a versioned bucket every
-    "what is left" listing of a delete path (the cleanup stages, the exclusion, the orphan
-    sweep, the withdrawal, the run collection) lists versions instead, and its counts count
-    keys that still had a current version. An interrupted delete of any of them is finished by
-    the next attempt.
-  - Overwritten objects leave versions too (the heartbeat every 30 s, the worker log, a
-    rewritten manifest), so a run's prefix holds hundreds of versions: a 3-hour run about 360
-    of `status.json` and as many of `worker.log`, roughly 700 single deletes, about a minute
-    at 50-100 ms each. The run collection, which runs in `refresh_status` under the runs lock,
-    therefore deletes at most `COLLECT_DELETES_PER_REFRESH` (200) versions per refresh and
-    marks the run collected only when nothing is left; the next refreshes continue. The user's
-    own cleanup (`cleanup_cloud`) deletes everything in one request, with progress and the
-    cancel token per delete, and for a known batch holds only the batch lock across the
-    deletes (§3.3).
-    `DeleteObjects` stays unused: it requires a checksum header, which is where providers
-    broke in 2025.
-  - A refused version delete (`AccessDenied`) does not fail the request: the key is already
-    hidden, which is what the app's logic needs; it is logged once per request and the
-    response's counts stay "objects deleted". The probe's `versions_kept` warning is where the
-    user learns it.
+  - Where: the batch data, which is what costs storage (audio, results, manifests,
+    `_done.json`): the cloud cleanup, the exclusion, the orphan sweep and the withdrawal. A
+    hidden key is invisible to `ListObjectsV2`, so in `versioned` mode their "what is left"
+    listings list versions, their counts count keys that still had a current version, and an
+    interrupted delete is finished by the next attempt. The cleanup is user-started, reports progress per
+    delete, checks the cancel token between deletes and, for a known batch, holds only the
+    batch lock across the deletes (§3.3).
+  - Not the run collection: `runs/<run_id>/` keeps its plain deletes, as today, so a
+    refresh under the runs lock never runs hundreds of version deletes and a run is collected
+    in one pass. Its old versions (the heartbeat every 30 s, the worker log uploaded with it,
+    the lease, the write probe) stay to the bucket's lifecycle rule: a 3-hour run leaves
+    about 720 small versions, at most a few hundred MB with the growing log, a fraction of a
+    cent per month on B2. The README's B2 section and the probe's versioning text say to set
+    the "Keep only the last version" rule (or `NoncurrentVersionExpiration`).
   - Listings for the app's logic stay `ListObjectsV2` (current versions only), so hidden
     versions never look like objects.
 - **Multipart copy (desktop).** `copy` keeps boto3's managed copy; when it fails with
@@ -292,21 +303,23 @@ leaves a few bytes and at most one open upload under `_probe/`, which the next p
 
 - The desktop passes the resolved region per launch as a plain pod variable,
   `TRANSCRIBE_STORAGE_REGION`, beside `TRANSCRIBE_RUN_ID` in the pod body
-  (`runs/pod_body.py`); unset means `auto` (a pod started by an older desktop: today's R2
-  behaviour). The worker needs no derivation of its own. The endpoint, bucket and keys stay
-  the four Runpod secrets of the template, which does not change, so no cloud setup is forced
-  by M9 and an older image simply ignores the variable.
-- Stale secrets after a storage change: today the template's secrets are written only by
-  `setup_cloud`, and nothing notices when the user stores other storage settings later: the
-  pod then starts with the old endpoint or bucket, finds no lease there and fails after
-  being billed. M9 closes this for a changed endpoint or bucket (a provider switch) without a
-  template variable: `setup_cloud` records the `bucket_identity` it wrote the secrets for in
-  the local config, and `launch_worker` refuses with `cloud_setup_outdated` while the current
-  identity differs from the recorded one. The check is per installation and needs no Runpod
-  call. Not covered: a rotated key for the same bucket (§5.4 already says that rotating means
-  running the cloud setup again), and another installation's cloud setup for a different
-  bucket on the same Runpod account (installations sharing a Runpod account share the bucket,
-  §3.9). The region needs no such check (it is sent per launch).
+  (`runs/pod_body.py` `create_body`); unset means `auto` (a pod started by an older desktop:
+  today's R2 behaviour). The launch already opens the store (`CloudAccess.store`); the store
+  exposes the resolved region next to its `identity` (`ObjectStore.region`, from the
+  credentials it was opened with), and the launch passes it to `create_body`. The worker
+  needs no derivation of its own. The endpoint, bucket and keys stay the four Runpod secrets
+  of the template, which does not change, so no cloud setup is forced by M9 and an older image
+  simply ignores the variable.
+- Stale secrets after a storage change (accepted gap, as today): the template's secrets are
+  written only by `setup_cloud`, and nothing notices when the user stores another endpoint or
+  bucket later; the pod then starts with the old ones, finds no lease there and fails after a
+  short billed start. Recording what the secrets were written for would need a new local store
+  (the cloud setup is stateless and database-free today, §3.7) and a second notion of "set
+  up" beside `cloud_setup_status`, for a mistake that one click fixes. Instead the Accounts
+  page, after saving an endpoint or bucket that differs from the one it showed (both are shown
+  fields) on an installation with a Runpod key, says "Run Cloud setup again so the cloud
+  machine uses the new storage", and the README's provider-switch steps include the cloud
+  setup.
 - Contracts: no major bump and no new stored object field. Pod variables are not a contract.
   `_probe/` and `runs/<run_id>/write_probe.json` are added to §4 as layout entries that no
   reader parses. The worker image with the region variable is pushed by the M9.1 merge; a
@@ -318,12 +331,9 @@ leaves a few bytes and at most one open upload under `_probe/`, which the next p
 - No data moves. An R2 installation keeps its keyring entries, environment and bucket; the
   derived region of its endpoint is `auto`, the same signing as today; its `bucket_identity` is
   unchanged, so pending cleanups and known leases stay attached.
-- The template is unchanged, so no cloud setup is needed after the upgrade. The recorded
-  identity of the stale-secrets check starts empty: the first launch after the upgrade
-  records the current identity without refusing (the secrets were written for it, as nothing
-  could change them before), so only a later change refuses.
+- The template is unchanged, so no cloud setup is needed after the upgrade.
 - Switching provider is a new bucket: the README advises downloading and cleaning up the
-  jobs in the old bucket first, then running the cloud setup (the launch refuses until then).
+  jobs in the old bucket first, then storing the new values and running the cloud setup.
   Jobs left in the old bucket behave as §3.9 describes for another bucket (marked removed from
   the cloud by the refresh, followed again after switching back). No copy tool is built
   (rclone is the general answer; one README sentence).
@@ -337,21 +347,26 @@ leaves a few bytes and at most one open upload under `_probe/`, which the next p
   - `b2`: `If-None-Match` answered 501, the bucket versioned (moto's real versioning);
   - `ignores_conditional`: the header removed before sending;
   - `no_part_copy`: `UploadPartCopy` answered 501;
-  - `exact_upload_listing`: `ListMultipartUploads` by folder prefix answers empty.
+  - `exact_upload_listing`: `ListMultipartUploads` by folder prefix answers empty;
+  - `versions_refused`: a versioned bucket whose key may not list or delete versions (403);
+  - `versioning_unreadable`: `GetBucketVersioning` answered 403.
   Every profile but `r2` signs with a region other than `auto` (moto accepts any), so the
   region reaches both clients. The worker flows run the result-marker paths for `enforced`
   (also a 412 on the first write), `ignored`, `refused` and a probe failure (the run goes on
-  with the conditional PUT); the desktop's cleanup, exclusion, sweep and run collection end
-  with no versions left under the batch's or run's prefix on the versioned profile; the probe's
-  findings are goldens per profile; the end-to-end flow runs once on the `b2` profile.
+  with the conditional PUT); the desktop's cleanup, exclusion, sweep and withdrawal end with
+  no versions left under the batch's prefix on `b2`; on `versions_refused` and
+  `versioning_unreadable` the same requests succeed as on an unversioned bucket (the store
+  drops to `plain`, logged once); on every profile a final run is collected in one refresh;
+  the probe's findings are goldens per profile; the end-to-end flow runs once on `b2`.
 - Interruptions on the versioned profile: the `Tripwire` loops of `support/interrupt.py`
   (a kill or cancel before and after every storage call) run for `cleanup_cloud`,
-  `exclude_items`, the orphan sweep and the run collection on `b2`; each attempt must end, after
-  re-sending, with no versions left and no old version ever current between the attempts.
+  `exclude_items` and the orphan sweep on `b2`; each attempt must end, after re-sending, with
+  no versions left and no old version ever current between the attempts.
 - Unit-level tests (few): `signing_region` over every pattern above and against look-alike
   hosts (`s3.x.amazonaws.com.evil.example`), `expected_region` refused when it breaks the
   region rule, `bucket_identity` of an existing R2 endpoint unchanged (a fixed digest), the
-  path-style and checksum-header pins, the bucket rule, the `r2_*` input aliases.
+  path-style and checksum-header pins, the bucket rule, the `r2_*` input aliases (both
+  spellings of one field refused), clearing `storage_region` with `""`.
 - Real providers: per A34 (proposed: a manually started, `main`-only workflow against
   dedicated test buckets on R2 and B2, plus AWS if the architect provides an account). No
   self-hosted S3 server in CI: MinIO's images are gone from Docker Hub and its repository is
@@ -371,43 +386,49 @@ with `effort: "high"` (CLAUDE.md "Effort").
     write order, `write_probe.json`), §5.3 (idempotence, upload, configuration; the audio cache
     no longer says egress is free everywhere), §6 (the worker's client), §7 (worker flow tests).
   - Files: `pipeline/{config,constants,storage,results,runner}.py` of
-    `apps/worker/src/transcribe_worker/`, worker flow tests, `apps/worker/tests/support/providers.py` (new). No desktop file, so it
-    runs in parallel with M9.2.
-- **M9.2 Names, credentials and texts** (A30, A31)
+    `apps/worker/src/transcribe_worker/`, worker flow tests,
+    `apps/worker/tests/support/providers.py` (new). No desktop file, so it runs in parallel
+    with M9.2.
+- **M9.2 Names, credentials and the region** (A30, A31)
   - Scope: the renames of "Names" (API with the input aliases, error codes, modules, the client
     cache and its port), `storage_region` with its keyring entry, environment variable,
-    validation, derivation (`storage/regions.py`) and display, the environment fallbacks (new
-    and old names), the general bucket rule, `storage_region_wrong` and
-    `storage_clock_skewed`, the endpoint help texts with the R2, B2 and AWS forms, en/hu
-    catalogs, every golden and schema snapshot that shows a renamed name; the README (storage
-    set-up for R2 and other providers, the minimum permissions per provider, cost notes:
-    egress, Wasabi's minimum duration, B2's kept versions and its lifecycle rule, MinIO's
-    upload listing) and `docs/cli.md`; `architecture.md` §3.6, §6 (client, codes, cache key).
-  - Files: `credentials/*`, `storage/*`, `i18n/*`, `gui/settings/*`, `locale/*`, `api/ports.py`,
-    the CLI request docs, goldens. Mechanical but wide: no other desktop part runs in parallel
-    with it.
+    validation, clearing, derivation (`storage/regions.py`) and display, the region in the pod
+    body (`ObjectStore.region`, `create_body`), the environment fallbacks (new and old names),
+    the general bucket rule, `storage_region_wrong` and `storage_clock_skewed`, the Accounts
+    page's "run Cloud setup again" note, neutral texts (the endpoint example stays R2's),
+    en/hu catalogs, every golden and schema snapshot that shows a renamed name, `docs/cli.md`
+    and the README's renamed names; `architecture.md` §3.6, §3.7 (pod body), §6 (client, codes,
+    cache key).
+  - Files: `credentials/*`, `storage/*`, `runs/pod_body.py` and the launch, `i18n/*`,
+    `gui/settings/*`, `locale/*`, `api/ports.py`, the CLI request docs, goldens. Mechanical but
+    wide: no other desktop part runs in parallel with it.
 - **M9.3 Runtime fallbacks in the desktop** (A32; high effort)
-  - Scope: versioned deletes in `S3ObjectStore` (order, single key and prefix, version-aware
-    "what is left" listings), the bounded run collection, the copy fallback, removal of
-    `write_new`, the desktop's moto provider profiles, the flow parametrisation and the
-    interruption loops on `b2`; `architecture.md` §3.3 (deletes, copy), §3.7 (collection),
-    §6 (`ObjectStore` operations), §7.
+  - Scope: the versioning modes and versioned deletes of `S3ObjectStore` (order, single key and
+    prefix, version-aware "what is left" listings of the batch delete paths), the copy
+    fallback, removal of `write_new`, the desktop's moto provider profiles, the flow
+    parametrisation and the interruption loops on `b2`; `architecture.md` §3.3 (deletes,
+    copy), §6 (`ObjectStore` operations), §7.
 - **M9.4 Capability probe** (A31, A32, A33)
   - Scope: `storage/probe.py`, `ServiceCheck.findings`, `_probe/` in §4, the Accounts page and
     wizard display, the probe goldens per profile; `architecture.md` §3.6, §4.
-- **M9.5 Launch** (after M9.1 and M9.2)
-  - Scope: `TRANSCRIBE_STORAGE_REGION` in the pod body, the recorded identity of the cloud
-    setup and the launch's `cloud_setup_outdated` refusal for a changed bucket;
-    `architecture.md` §3.7, §5.4.
+- **M9.5 Other providers in the docs and texts** (after M9.1-M9.4)
+  - Scope: the endpoint help text with the R2, B2 and AWS forms, the wizard's "other
+    providers" hint, the README's storage set-up for other providers (minimum permissions per
+    provider, the provider-switch steps with the cloud setup, cost notes: egress, Wasabi's
+    minimum duration, B2's kept versions and its lifecycle rule, MinIO's upload listing),
+    "should work: run Test" for every provider until M9.6. Other providers are first
+    advertised here, in the release that already has every fallback.
 - **M9.6 Real-provider checks** (A34)
   - Scope: the workflow or marker A34 decides, its `tooling.md` section and `architecture.md`
     §7-§8, the README's list of tested providers. Needs the architect's test buckets and keys
     as GitHub secrets.
 
 Order: M9.1 and M9.2 in parallel; then M9.3 and M9.4 (both on M9.2's names; they touch
-different modules of `storage/`, with `storage/s3.py` only in M9.3); M9.5 after M9.1 and
-M9.2; M9.6 last. M9 is marked **(built)** when M9.6's first run passes on the providers A34
-names.
+different modules of `storage/`, with `storage/s3.py` only in M9.3); M9.5 after M9.1-M9.4;
+M9.6 last. Every merge to `main` is a release: between M9.2 and M9.5 a user could already enter
+another provider's endpoint (the endpoint rule never limited the host), but nothing points
+there before M9.5, when every fallback is in place. M9 is marked **(built)** when M9.6's first
+run passes on the providers A34 names.
 
 ## 3. Risks
 
@@ -424,8 +445,9 @@ names.
   request on a new connection. The real-provider checks do not cover Scaleway; a user report
   would be the signal.
 - **Cost surprises on other providers**: egress (AWS, GCS), minimum durations (Wasabi), kept
-  versions (B2 without a key that may delete versions). Mitigation: README cost notes per
-  provider, the probe's `versions_kept` warning.
+  versions (B2 without a key that may delete versions, and the run prefix's old versions,
+  which the app leaves to the lifecycle rule). Mitigation: README cost notes per provider, the
+  probe's `versions_kept` warning and its lifecycle-rule text.
 - **botocore upgrades** (Dependabot) changing defaults again, as 1.36 did with checksums:
   the path-style and checksum-header pins fail CI first.
 - **Region derivation guesses wrong** for an unknown host: the check fails with

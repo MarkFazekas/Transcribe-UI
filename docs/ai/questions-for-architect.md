@@ -35,13 +35,15 @@ Background for most items: `docs/ai/architecture.md` and `docs/ai/research/`.
   - Proposed default: all four.
 - **A32 (M9).** Versioned buckets (Backblaze B2 keeps every version by default, so an S3
   delete only hides the file and it stays billed; also AWS and others when versioning is on).
-  - Options: (a) the app deletes every version of what it deletes (cleanup, exclusion, sweep,
-    the run collection, which also removes the 30-second heartbeat's old versions), hiding
-    the key first so an interruption never brings an old version back, and needing a key
-    allowed to delete versions; (b) the app deletes as today and the README and the Test's
-    warning ask for a lifecycle rule that removes old versions.
-  - Proposed default: (a), plus the README's lifecycle advice and the Test's warning when the
-    key may not delete versions. Cleanup then really frees the storage on every provider.
+  - Options: (a) the app deletes every version of the job data it deletes (cleanup,
+    exclusion, sweep, withdrawal), hiding the key first so an interruption never brings an old
+    version back, when its key may delete versions (otherwise it deletes as today); (b) the
+    app deletes as today and the README and the Test's warning ask for a lifecycle rule that
+    removes old versions.
+  - Proposed default: (a), plus the lifecycle rule for what the app leaves: the small old
+    versions of the run's heartbeat and log (a few hundred MB per long run at most), which are
+    not worth hundreds of deletes during a status refresh. Cleanup then really frees the job's
+    storage on every provider.
 - **A33 (M9).** Providers without the conditional write (B2 answers `If-None-Match: *` with
   501; others may ignore it), used only for the worker's result JSON.
   - Proposed default: the worker probes once per run and, when the header is refused or
