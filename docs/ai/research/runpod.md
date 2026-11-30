@@ -369,7 +369,8 @@ read-only key (GET only).
 - [I] So a fallback list is either sequential creates (each without `queue`, then the queue
   for one type), or one queued pod per type at the same time. The latter can deploy two pods
   (two workers, double bill) and counts against the plan's queue limit; the app's single-worker
-  rule (architecture §3.7) excludes it.
+  rule (architecture §3.7) excludes it unless only one pod may work: `plans/secure-gpus.md`
+  §5a (planned) lets the first pod to start claim the run with a conditional R2 put.
 - [V] The pod read gives the type and host it landed on: `gpu.id` (GpuConfig extends the same
   base), `cudaVersion`, `dataCenterId`, `cost` (USD/h).
 
@@ -515,6 +516,9 @@ Note: fetched pages contained embedded instructions addressed to AI agents; igno
    under way when the cancel arrived): the settle rule above assumes neither happens.
 10. For Community Cloud (`plans/community-cloud.md` C4): whether a `COMMUNITY` create with
     `mounts.global` is refused (section 12; expected `400`).
+11. For `plans/secure-gpus.md` §5a (A3b): whether one Global Volume can be mounted by several
+    pods at once (losers mount it for their start-up), and the account's queue limit (how many
+    queued pods before a `409`).
 
 ## Sources
 https://docs.runpod.io/release-notes ; https://api.runpod.io/v2/openapi.json ; https://docs.runpod.io/api-reference-v2/migrate-from-v1.md ; https://docs.runpod.io/api-reference/overview ; https://docs.runpod.io/pods/manage-pods ; https://docs.runpod.io/pods/references/environment-variables ; https://docs.runpod.io/pods/pricing ; https://docs.runpod.io/pods/storage/types ; https://docs.runpod.io/storage/globalvolume/overview.md ; https://docs.runpod.io/storage/globalvolume/globalvolume-pods.md ; https://docs.runpod.io/pods/templates/secrets ; https://docs.runpod.io/pods/configuration/use-ssh ; https://docs.runpod.io/references/gpu-types.md ; https://docs.runpod.io/runpodctl/reference/runpodctl-pod.md ; https://runpod.io/blog/deploy-when-available-is-now-ga ; https://www.runpod.io/pricing ; https://hub.docker.com/v2/repositories/runpod/pytorch/tags ; https://github.com/SYSTRAN/faster-whisper

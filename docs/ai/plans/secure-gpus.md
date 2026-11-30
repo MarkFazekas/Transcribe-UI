@@ -12,7 +12,8 @@ The architect's decisions (requirements "Cloud GPU types and Community Cloud", 2
 Secure Cloud only (A38); the top seven of the cost list go into the app (A35); all are
 selectable at once (A37); a selection more than 30% above the cheapest asks back; the log
 collects what refines the pricing; later, every GPU from the catalog API with its availability
-(§11).
+(§11). When no checked GPU can start at once, every checked GPU is queued and the first pod to
+start claims the run (part A3b, §5a).
 
 The design it builds on: `architecture.md` §3.7 (launch, plan and estimate, resolving and
 cancelling runs, monitoring and the remaining time), §5 (worker image, pipeline, phase log),
@@ -295,8 +296,9 @@ Outcomes per step:
 
 Rejected alternatives:
 
-- One queued pod per GPU type: two may deploy (two workers, double bill), against the
-  single-worker rule and the plan's queue limit.
+- One queued pod per GPU type, without more: two may deploy (two workers, double bill), against
+  the single-worker rule. Part A3b (§5a) takes it up with a claim: the first pod to start owns
+  the run, and the others end themselves before any work.
 - Retrying the other GPUs from the desktop while the cheapest waits in the queue: a queued pod
   that deploys during that create gives two pods. It needs a "stop the other" path and works
   only while the app is open. It could come later if waits stay long (§12).
@@ -304,6 +306,228 @@ Rejected alternatives:
   sample and reserves nothing.
 - Ordering by the catalog's availability: the catalog is a sample and reserves nothing. The
   order follows the cost per 100 h only (§7).
+
+## 5a. Queue on every checked GPU; the first to start claims the run (part A3b)
+
+The architect's question (requirements "Cloud GPU types and Community Cloud", 2026-11-30): when
+no checked GPU can start at once, queue all of them (deploy when available), and let the first
+machine that starts claim the job atomically. Two pods may still deploy, but the second ends
+itself before it does any work. With only the cheapest checked (the default), nothing changes:
+one queued create, as in A3.
+
+### Rounds
+
+- **Round 1** is A3's immediate steps, unchanged: each checked candidate in the plan's order,
+  without `queue`; a `201` ends the sequence (§5). It is skipped with only the cheapest checked,
+  as in A3.
+- **Round 2**, when round 1 placed nothing: one create with `queue: {expiresAt}` per checked
+  candidate, in the plan's order (cheapest first), instead of only the cheapest. Every create
+  carries the run's pod name and the launch's `expiresAt`, so all share one name deadline. The
+  bodies differ only in `gpu.id`; A3's rule that a create with less than 60 s of the wait left
+  goes without `queue` applies to each.
+- A queued create tries to deploy first (`research/runpod.md` §2), so a round-2 create may
+  answer `201`. That ends the sequence (`outcome` `pod`), and the launch at once cancels the
+  queued pods round 2 already made (cheaper GPUs that answered `202`), each verified as on the
+  cancel path below. A cancel that does not verify leaves them recorded on the run, and the
+  refresh finishes it.
+- Per create in round 2:
+  - `202`: the queued-pod id and its GPU are recorded (`launch_attempts` and the run's queued
+    pods, in one write), and round 2 goes on;
+  - `400` or `403`: the next create, as in round 1;
+  - `409` (the account's queue is full, `research/runpod.md` §2) or a `429` still there after
+    the client's retries: round 2 stops. With at least one `202` the run is `queued` on those
+    GPUs (logged); without one, the answer is mapped as A3's last step;
+  - an ambiguous create stops the sequence, as in A3; the lookup by name adopts every queued
+    pod and pod under the run's name (below);
+  - when every create of round 2 answers `400` or `403`, the last answer is mapped as A3's last
+    step (`launch_refused`, or the key code for a `403`).
+- The budget (§5) is unchanged: no create starts after `LAUNCH_SEQUENCE_BUDGET_S`, and the
+  immediate share (`IMMEDIATE_STEPS_BUDGET_S`) now leaves room for all of round 2. A create the
+  budget no longer allows is not sent; with at least one `202` the run is `queued` on those,
+  else A3's mapping applies.
+- The answer: `outcome` `queued` with every queued pod (id and GPU type, in the plan's order);
+  `queued_pod_id` stays the first one's.
+
+### The claim (worker)
+
+- The object: `runs/<run_id>/claim.json`, a new contract `RunClaim` (`packages/contracts`, a
+  minor version): `pod_id` (`RUNPOD_POD_ID`), `gpu` (the NVML device name, read in the child
+  through A1's NVML reader, which opens no CUDA context; `unknown` without NVML) and
+  `claimed_at` (the worker's clock, UTC; information only).
+- When: the child's first R2 action, at the start of `run_worker`, before `start_status` (the
+  first `status.json`), the lease read, the backup restore, the first log upload and the engine
+  start (the model download and load). Every pod claims, also a round-1 pod and a run's single
+  queued pod: one code path, and with one pod the put simply succeeds.
+- How: the conditional put `write_new` (`pipeline/storage.py`, `If-None-Match: *`; R2 supports
+  it, and the desktop's `storage/r2.py` uses the same call):
+  - `True`: this pod owns the run; it logs "claimed run {run_id} on {gpu}" and goes on as today;
+  - `False` (`412`): the worker reads the claim. When its `pod_id` is this pod's, the pod owns
+    the run: botocore retried a put whose first answer was lost (the ambiguity `storage/r2.py`
+    `write_new` documents), or Runpod restarted this pod's container (§5.2). Another pod's id
+    means the claim is lost;
+  - an unreadable claim (invalid, another major) counts as lost: a second worker is worse than
+    a run that has to be started again;
+  - an error that is not a `412` (a timeout, a `5xx` after botocore's retries, a dropped
+    connection) is ambiguous: the worker reads the claim. Its own id means it owns the run,
+    another pod's id means the claim is lost, and a missing claim is put again (conditionally,
+    so a second put is safe). This repeats with backoff until `CLAIM_BUDGET_S` (300 s) after
+    the first attempt.
+- R2 unreachable for the whole budget: the child logs "could not claim run {run_id}: R2 is
+  unreachable", writes nothing and exits `EXIT_FAILED`; the entry ends the pod as for any failed
+  run (test mode keeps it until the deadline, as today). Such a pod fails today too: it cannot
+  read the lease. With the app closed, another queued pod of the run may still deploy and
+  claim; with the app open the others were cancelled at the first deploy (below), so the run
+  ends `failed` (`pod_gone`), as a failed worker does today.
+- A lost claim: the child logs "run {run_id} is claimed by pod {pod_id} ({gpu}) since
+  {claimed_at}; this pod ({gpu}) ends itself" to the container log only (Runpod's console). It
+  writes nothing in R2: no `status.json` (it would replace the owner's heartbeat), no
+  `worker.log` (the owner's key), no backup read. It exits with the new `EXIT_CLAIM_LOST` (2),
+  and the entry, on that code, terminates the pod at once through the existing path
+  (`entry/supervisor.py` `terminate_until_gone` with the pod-scoped key, `entry/pod_api.py`),
+  even with `KEEP_POD_ALIVE`: test mode keeps only the owner.
+- A pod of an older image does not claim. So the worker part is released first (the image
+  published by the usual workflow), and the desktop part, which sends more than one queued
+  create, comes after it.
+- Its cost: one conditional `PUT` (Class A) and at most a few reads per pod.
+
+### The desktop
+
+- What the run records:
+  - `queued_pods` in the payload (queued-pod id and GPU type id each, in the plan's order),
+    written with each `202` in the same write as its `launch_attempts` entry. The paths that
+    follow, cancel and settle a queued pod (below) take the list instead of the single
+    `queued_pod_id`, which stays the first one's for the run list.
+  - `claimed_pod_id`, `claimed_gpu` and `claimed_at` from the claim, all optional.
+- Following (`refresh_status` step 1, `runs/following.py`):
+  - A `queued` run follows each of its queued pods by today's rules for one. It stays `queued`
+    while any of them is `QUEUED`. A queued pod that ended without a pod (`CANCELLED`,
+    `EXPIRED`, `FAILED`, or gone by the settle rule) stops counting; the run ends
+    (`queue_ended`) only when every one has.
+  - The first deploy: a queued pod that reads `DEPLOYED` with a `podId`, or a pod listed under
+    the run's name, makes the run `running` and followed on that pod (today's rule). The run's
+    queued pods that still read `QUEUED` are cancelled right away, each verified as a queued
+    stop (`halting.cancel_waiting_queue`'s rule, per queued pod). It does not wait for the
+    claim, which comes 4–5 min after the deploy: every queued pod deploying meanwhile would be
+    a loser's start-up cost. A deployed pod that fails before its claim then fails the run, as
+    a single pod does today.
+  - Several pods already deployed (two deploys between two refreshes): none is terminated
+    before the claim decides; the run follows the first.
+  - The claim: while a `running` run recorded more than one queued pod, or sees more than one
+    live pod under its name, and has no `claimed_pod_id`, each refresh reads
+    `runs/<run_id>/claim.json` (one `GET`; missing: no claim yet; an R2 failure or an
+    unreadable claim: logged, read again at the next refresh). When it names a pod, the run
+    records it. If the run follows another pod, it switches to the claimant: it drops the old
+    pod's facts (A2's rule for a follow change), and `first_running_at` comes from the
+    claimant's reads, so the desktop deadline runs from the claimant's start. Every other live
+    pod under the run's name is then terminated, verified (`stopping.stop_named_pods`), as a
+    backup to its own termination.
+  - A run with a single queued pod (today's) reads no claim.
+- The activity check (`check_activity`): unchanged. Every queued pod is named `transcribe-ui-*`
+  and counts until it ends, so Start stays refused on every computer while any of them waits,
+  and the refusal names the run.
+- `may_still_run` and the lease window: unchanged. Every queued pod carries the run's name, so a
+  lease older than the window stays live while any of them is in the lists. The window bounds
+  the last create's send whatever the number of creates (§5), so 1580 s still holds.
+- Deadlines: one name deadline for all (the same `expiresAt`). A loser that deploys just before
+  `expiresAt` is still inside it and ends itself at its claim. The desktop deadline follows the
+  claimant (above).
+- The reaper (`reaper.yml`): unchanged. It cancels each `QUEUED` queued pod and terminates each
+  pod past the shared name deadline; the queues expire long before that.
+- Cancel (`cancel_worker`) and the deadline stop (`halting.stop_run`): every recorded queued pod
+  is cancelled, each verified by today's rules (a read shows it ended, the pod it names is
+  stopped, or it is gone by the settle rule), then the followed pod is stopped and every other
+  live pod under the run's name (`stop_named_pods`). Every one is tried when one fails;
+  unverified ones stay recorded and the answer is `stop_unverified`. So the invariant holds: a
+  run becomes final only while no queued pod of it can still deploy and no live pod carries
+  its name.
+- Resolving (`resolve_launching`, and the launch's lookup after an ambiguous create): every
+  queued pod listed under the run's name is adopted, not only one; a pod under the name wins,
+  as today.
+- `reconcile_cloud`: live losers are entries of the open run (`role` `current`); after the run's
+  end they are stragglers, as today.
+- Collection: `runs/lingering.py` already waits while any live pod or queued pod carries the
+  run's name, so `claim.json` is deleted with `runs/<run_id>/` only when none can start. A pod
+  that still started later would claim, find no lease (deleted at the run's end) and process
+  nothing: today's straggler.
+- The Cloud page and the CLI: `RunProgress.queued_gpu_names`, the display names of the queued
+  pods still waiting, in the plan's order. The run panel (A4) shows "Waiting for a machine:
+  queued on 3 GPU types (RTX A4500, RTX A5000, RTX A4000)"; with one, today's text.
+- The pricing and attempt log (§8): each queued create is an attempt (`launch_attempts`, a
+  `launch step:` line with status `202` and its queued-pod id). Each loser pod the desktop
+  stops or sees end logs a `loser pod:` line (pod id, GPU, its price, its time from creation to
+  the end when known). The desktop's `pricing summary:` adds `queued_gpus` (the number of
+  queued creates), `losers` and `loser_cost_usd` (`unknown` when a loser was not seen, for
+  example while the app was closed); `pod_s` and `cost_usd` stay the claimant's.
+
+### The app closed
+
+- A queued pod that deploys while the app is closed starts, claims, gets `412` and ends itself.
+  It costs its price for the start-up until the claim: the image pull and container start (4
+  min 17 s in the A5000 run, `docs/gpus.md`), the child's start, the claim and the terminate
+  call; about 5 min. Billing is per second (`research/runpod.md` §12).
+- Per loser at 5 min, with the prices of `docs/gpus.md` (2026-11-30):
+  - RTX A4500 and RTX A4000 ($0.25/h): about $0.021;
+  - RTX A5000 ($0.27/h): about $0.023;
+  - RTX 4000 Ada ($0.28/h): about $0.023;
+  - RTX 3090 ($0.50/h): about $0.042;
+  - RTX PRO 4500 ($0.72/h): about $0.060;
+  - RTX 4090 ($0.89/h): about $0.074.
+- Each queued pod deploys at most once, so a run has at most one loser per checked GPU other
+  than the owner's. The worst case, all seven checked and a $0.25/h GPU winning, is six losers
+  at $2.91/h together: about $0.24 per run. A slower start-up scales it (10 min doubles it).
+- A loser stuck before Python (an image pull failure, a crash loop) never reaches its claim.
+  The reaper ends it at the name deadline, as it ends a single pod today (§5.2 of the
+  architecture, layer 4); the risk is today's, once per queued pod.
+- Queued pods still `QUEUED` after the owner finished keep waiting until `expiresAt` and block
+  Start meanwhile; each may still deploy and cost a loser's start-up. The app's next refresh
+  cancels them (the run is still open by the invariant). Open point 4 is the alternative.
+
+### The cost question
+
+- The 30% confirmation (§7) already covers the checked set: it asks whenever a checked GPU is
+  above the line, and in round 2 any checked GPU may win (the first to free up, not the
+  cheapest). So A3b adds no question.
+- The texts change (English and Hungarian):
+  - the confirmation's second sentence, "The machine starts on the first free GPU from the top,
+    so a dearer GPU is used only when the ones above it are not free.", becomes "The machine
+    starts on the first free GPU from the top; if none is free, it waits for all the checked
+    GPUs and takes the first that frees up, which may be a dearer one.";
+  - the line below the grid, "if none is free, Runpod waits for the top one.", becomes "if none
+    is free, it waits for all the checked GPUs and takes the first that frees up." (A4).
+- The overall cost range (§6): its high end is already the largest of the checked GPUs' highs.
+  With more than one GPU checked, A3b adds the losers' bound to it: the sum of the checked GPUs'
+  prices except the lowest, × `LOSER_STARTUP_S` (5 min). The low end is unchanged (no loser).
+
+### Open points (A39, proposed defaults)
+
+1. **Round 1 stays.** Default: yes. When a GPU is free now, the run gets the cheapest free one
+   with no queue entry to cancel and no loser, and a refused create costs nothing. With round 2
+   alone, the cheapest could be queued and then a dearer GPU placed at once by a later create,
+   leaving a queued pod to cancel.
+2. **A cap on the number of queued creates.** Default: none besides the checked set (at most
+   seven); the account's queue limit (`409`) ends round 2 and keeps what is queued. The losers
+   cost at most about $0.24 per run. The alternative: at most the three cheapest checked.
+3. **The queue expiry.** The plan (§5): one `expiresAt` per launch, computed once at the start
+   from the user's wait (5 min to 24 h), never moved, with the name deadline resting on it; a
+   create with less than 60 s of it left goes without `queue`. Default: every queued create
+   uses that same `expiresAt`, so one name deadline covers all. Shorter expiries for the dearer
+   GPUs would save nothing per loser (its cost does not depend on when it deploys) and would
+   only narrow the wait.
+4. **The owner cancels the other queued pods itself** (for the app-closed case). Default: no,
+   not in A3b. Whether the pod-scoped key may read and cancel queued pods is unverified
+   (`research/runpod.md` "Items to test" 1 covers only its own pod), the reaper and the app's
+   next refresh cover them, and their cost is bounded above.
+
+### Risks of A3b
+
+- **A Global Volume on several pods at once**: losers mount `transcribe-ui-backups` for their
+  minutes. Whether Runpod allows concurrent mounts of a Global Volume is not verified
+  (`research/runpod.md` §3, "Items to test" 11). If it refuses, a later deploy fails (its queued
+  pod `FAILED` or its pod `ERROR`), which does not harm the owner.
+- **The account's queue limit** is not documented; a `409` keeps what was queued (above).
+- **An older worker image** would not claim: hence the release order above.
+- **A deployed pod that fails before its claim** fails the run with the app open (the others
+  were cancelled at the first deploy). That is today's single-pod risk.
 
 ## 6. Time, cost and limits
 
@@ -425,7 +649,8 @@ The cost question (more than 30% above the cheapest):
   - "The RTX 3090 and the RTX 4090 cost more than 30% above the RTX A4500 per 100 h of audio
     (RTX 3090 $1.60, +92%; RTX 4090 $2.72, +226%; against $0.84)."
   - Both continue: "The machine starts on the first free GPU from the top, so a dearer GPU is
-    used only when the ones above it are not free. Start anyway?"
+    used only when the ones above it are not free. Start anyway?" (A3b changes the first
+    sentence, §5a "The cost question".)
 - Every Start with such a set asks; nothing remembers the answer. Test mode follows the same
   rule (the GPU choice is the same).
 - The GUI: Start sends `confirm_fingerprint` as today. A `needs_confirmation` whose only
@@ -518,7 +743,7 @@ The GUI (part A4; display data Qt-free in `gui/cloud/plan_display.py`):
   used."
 - Below the grid, two lines: "Ordered by the cost of 100 h of audio; the cheapest is always
   used." and "The machine starts on the first free GPU from the top; if none is free, Runpod
-  waits for the top one."
+  waits for the top one." (A4 shows A3b's text instead, §5a "The cost question".)
 - The plan section's cost line ("Estimated cost: {low} to {high} ({price} per hour)") becomes
   the overall range, "Estimated cost with the checked GPUs: {low} to {high}"; the price per
   hour moves to the rows. The fallback note stays once, as today.
@@ -820,7 +1045,72 @@ its estimate (A5).
     (`tests/snapshots/Request.schema.json`, `Response.schema.json`) and the golden listing
     the actions (`tests/golden/invalid_request_unknown_action.json`) are updated.
   - After A2. **High effort** (launch failure handling, CLAUDE.md "Effort"). Size: M.
-- **A4 GUI** (after A3)
+- **A3b Queue on every checked GPU, first start claims the run** (worker, desktop backend and
+  CLI; §5a)
+  - Two PRs, the worker's first: its image must be published before a desktop sends more than
+    one queued create (an older image does not claim).
+  - Worker:
+    - `RunClaim` in `packages/contracts` (a minor version) and its key
+      `runs/<run_id>/claim.json` in the contracts' layout;
+    - a new `pipeline/claim.py`: the conditional put, the read-back on `412` and on an
+      ambiguous error, the retry until `CLAIM_BUDGET_S`, an unreadable claim counted as lost;
+    - `run_worker` claims before `start_status`; a lost claim writes nothing in R2 and returns
+      `EXIT_CLAIM_LOST`;
+    - the entry (`entry/supervisor.py`) terminates the pod at once on `EXIT_CLAIM_LOST`, also
+      with `KEEP_POD_ALIVE`;
+    - constants `CLAIM_BUDGET_S` and `EXIT_CLAIM_LOST` (`pipeline/constants.py`; the entry's
+      copy of the exit code in `entry/constants.py`, as the entry imports no app module).
+  - Desktop:
+    - `creating.py`, `starting.py`: round 2 and its outcome rules; the launch's cancel of round
+      2's queued pods after a `201`;
+    - the payload: `queued_pods`, `claimed_pod_id`, `claimed_gpu`, `claimed_at`, optional;
+    - `settling.py`, the launch lookup: adopt every queued pod under the run's name;
+    - `following.py`, `refreshing.py`: the run follows several queued pods, the first deploy
+      cancels the ones still `QUEUED`, the claim read and the switch to the claimant, the
+      other live pods under the name stopped;
+    - `halting.py`, `stopping.py`, `cancel.py`, `straggler_stops.py`: every recorded queued pod
+      cancelled and verified;
+    - `progress.py`: `RunProgress.queued_gpu_names`;
+    - `estimate.py`: the losers' bound in the overall range's high end (`LOSER_STARTUP_S`);
+    - `pricing.py`, `pricing_summary.py`: the `launch step:` lines of round 2, the `loser pod:`
+      lines and the summary's `queued_gpus`, `losers`, `loser_cost_usd`;
+    - the confirmation `launch_gpu_cost`'s changed sentence and the CLI catalog text, in
+      English and Hungarian.
+  - Docs:
+    - architecture §3.7: "Pod name" and "Single worker at a time" (one run, possibly several
+      queued pods, one worker by the claim), "Launch" step 5, "Resolving a `launching` run",
+      "Cancel", "Monitoring" step 1, "Pricing log";
+    - architecture §4 (the R2 layout: `claim.json`), §5.2 (`EXIT_CLAIM_LOST` ends the pod also
+      in test mode), §5.3 (the claim before Discover);
+    - `docs/cli.md` (`queued_pods`, `queued_gpu_names`);
+    - `research/runpod.md` "Items to test" 11, once checked.
+  - Tests:
+    - worker (fake store and fake pod API): a claim put succeeds and the run goes on; a `412`
+      with another pod's claim exits `EXIT_CLAIM_LOST` with nothing written in R2 and the
+      entry terminates the pod, also with `KEEP_POD_ALIVE`; a `412` with this pod's claim goes
+      on (a botocore retry, a restarted container); an ambiguous error then this pod's claim
+      goes on; an ambiguous error then no claim puts again; R2 unreachable until
+      `CLAIM_BUDGET_S` exits `EXIT_FAILED` with nothing written; an unreadable claim is lost;
+    - desktop launch (fake Runpod transport): all seven checked, round 1 all `400` → seven
+      queued creates in the plan's order, `outcome` `queued` with seven queued pods; a `201` on
+      round 2's third create after two `202`s → those two cancelled and verified; a `409` after
+      two `202`s → `queued` on two; a `409` on the first queued create → A3's mapping; the
+      budget cutting round 2 after one `202`; an ambiguous create in round 2 adopts every queued
+      pod under the name; only the cheapest checked sends today's single queued body;
+    - desktop refresh and stops: a queued run stays `queued` while one of several is `QUEUED`
+      and ends `queue_ended` only when all ended; the first `DEPLOYED` makes the run `running`
+      and cancels the others still `QUEUED`; two deployed pods, the claim naming the second:
+      the run switches to it (facts dropped, `first_running_at` the claimant's) and the first
+      is terminated, verified; a missing or unreadable claim is read again at the next
+      refresh; a single-queued-pod run reads no claim; `cancel_worker` and the deadline stop
+      cancel every queued pod and leave the run open while one is unverified; the activity
+      check refuses Start while any queued pod waits; collection waits while a loser is live;
+      `queued_gpu_names`; the overall range's high end with the losers' bound; the pricing
+      summary's loser fields; a stored payload without the new fields loads.
+    The parity goldens and the schema snapshots are updated.
+  - After A3. **High effort** (desktop and worker concurrency and failure handling, CLAUDE.md
+    "Effort"). Size: L (worker S, desktop M to L).
+- **A4 GUI** (after A3b)
   - Scope:
     - the start dialog's "GPUs" section (§7): the rows in the response's order, the
       cheapest's box checked and disabled, the speed-source marks, the lines below the grid,
@@ -830,7 +1120,8 @@ its estimate (A5).
     - the cost question box (§7);
     - the dialog's changed notices naming the GPUs (§7);
     - the plan section's cost line as the overall range;
-    - the run panel's GPU;
+    - the run panel's GPU, and its "queued on N GPU types" line (A3b, §5a);
+    - A3b's line below the grid (§5a "The cost question");
     - the Hungarian texts, and the screenshots of those pages.
   - Docs: architecture §3.1 "Cloud" (the start dialog, the cost question, the run panel).
   - Tests (GUI, fake backend):
@@ -856,8 +1147,10 @@ its estimate (A5).
   - Size: XS each.
 
 Order: A1 and A2 in parallel first (they share no file; the pricing log is useful before any
-new GPU is tried); A3 after A2 (the pod parser and payload); A4 after A3; A5 after each GPU's
-first run. `docs/human/requirements.md` "Deployed app (worker)" ("Pod: RTX A5000") is the
+new GPU is tried); A3 after A2 (the pod parser and payload); A3b after A3 (its worker PR
+first); A4 after A3b; A5 after each GPU's first run. So: A3 (in progress, unchanged) → A3b →
+A4 → A5. Parallel machines (A29) come after this GPU chooser (requirements "Runpod control",
+A29, 2026-11-30). `docs/human/requirements.md` "Deployed app (worker)" ("Pod: RTX A5000") is the
 earlier human input; the A35 answer in "Cloud GPU types and Community Cloud" supersedes it.
 
 ## 11. Follow-up: every GPU from the catalog (planned, not part of A1-A5)
@@ -901,9 +1194,8 @@ their availability. A separate plan before it is built; the points it starts fro
   every job may fail, the pod ends, the user pays the start-up and the time used, and re-runs
   on another GPU.
 - **Scarcity**: the candidates were mostly `NONE` or `LOW` in the reads. More types make an
-  immediate start likelier, but the queue still waits for the cheapest only. The later option
-  is a desktop retry of the others while the cheapest is queued, with the two-pod race handled
-  by the existing verified stops.
+  immediate start likelier, but until A3b the queue waits for the cheapest only. A3b (§5a)
+  queues every checked GPU and lets the first pod to start claim the run.
 - **The CUDA 12.8 image on 13.x hosts**: mostly 13.x hosts were free. If the image fails there,
   every candidate fails the same way; the fix is in the image, not here.
 - **The `400` ambiguity**: a request error is sent once per step. Nothing is created, and the

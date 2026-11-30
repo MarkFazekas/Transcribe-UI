@@ -3,7 +3,7 @@
 Answer each with "default" to accept the proposed default, or with a different decision.
 Answered questions are removed from this file; the answer goes to
 `docs/human/requirements.md` and its consequences to the affected docs. IDs are never reused
-(next: A39).
+(next: A40).
 Background for most items: `docs/ai/architecture.md` and `docs/ai/research/`.
 
 ## Open
@@ -12,7 +12,19 @@ Background for most items: `docs/ai/architecture.md` and `docs/ai/research/`.
   starts one machine at a time and one batch belongs to exactly one machine, so a newly
   assembled batch could start a new machine (`docs/human/requirements.md` "Runpod control").
   Today only one run is active at a time (A21 lease and `check_activity`).
-  - Proposed default: keep one run at a time until the architect picks this up.
+  - Proposed default: keep one run at a time until the architect picks this up. The architect
+    placed it after the GPU chooser (`plans/secure-gpus.md` A1 to A5, A3b included).
+- **A39 (before A3b).** Queue on every checked GPU, the first pod to start claims the run
+  (`plans/secure-gpus.md` §5a "Open points"); each part can be answered on its own.
+  - (a) Round 1 (an immediate create per checked GPU) stays before the queued creates. Proposed
+    default: yes; a free GPU then gives the cheapest free one with no queue entry and no loser.
+  - (b) No cap on the queued creates besides the checked set (at most seven); the account's
+    queue limit (`409`) keeps what was queued. Proposed default: no cap; the losers' start-ups
+    cost at most about $0.24 per run. The alternative: the three cheapest checked.
+  - (c) Every queued create uses the launch's one `expiresAt` (the user's wait), so one name
+    deadline covers all. Proposed default: yes.
+  - (d) The owner pod does not cancel the other queued pods itself (the pod-scoped key's scope
+    is unverified); the app's next refresh and the reaper do. Proposed default: yes.
 - **A30 (deferred, not now; M9, S3 compatibility).** Names once storage is not only R2
   (`plans/s3-compat.md` §1 "Names").
   - Options: (a) only the texts change; (b) the texts and the public API (credential names in
