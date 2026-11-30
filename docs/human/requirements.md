@@ -637,6 +637,16 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
   say how much transcribing 100 hours of audio costs on average, and the estimated total cost
   too."
 
+*(architect, 2026-11-30)*
+
+- "Legyen egy Runpod cikk alapú becslésünk, hogy mleyik GPU-tól milyen sebességet eredményt
+  várunk. És akkor legyen egy saját mérésünk is. Ahogy próbálgatjuk a GPU-kat, tudjuk frissíteni
+  majd a listát. Valahova kerüljön be a Readme-ről navigálható oldalra." = "Let's have an
+  estimate based on a Runpod article of what speed we expect from which GPU. And then let's
+  have our own measurement too. As we try the GPUs, we can update the list. It should go on a
+  page reachable from the README."
+- "A top 7 kerüljön be akkor ne a top 6" = "Then the top 7 should go in, not the top 6."
+
 ## Name
 
 - "It comes across a bit silly that Transcribe UI has a CLI :D What would be a good name for

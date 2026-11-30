@@ -394,6 +394,9 @@ read-only key (GET only).
   0.83–0.87 times the A5000 on GPU-bound work; RTX 4000 Ada has 360 GB/s (Whisper's decoder is
   memory-bound, so likely slower than the A4500); A4000 6144 cores, 448 GB/s (about 0.7x);
   RTX 3090 936 GB/s (about 1.1–1.2x). Not measured for this worker.
+- [V] The speed source: `docs/gpus.md`, from Runpod's
+  https://www.runpod.io/articles/guides/best-gpu-for-whisper (faster-whisper `large-v3` int8,
+  single stream) and our measured runs.
 - [V] VRAM: WhisperX's README: the faster-whisper backend "requires <8GB gpu memory for
   large-v2 with beam_size=5" (its default batch); for low memory it advises a smaller batch
   first. [I] The worker runs `large-v3` fp16 at batch 16 plus one wav2vec2-large alignment

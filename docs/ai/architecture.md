@@ -4083,7 +4083,7 @@ next step are in `docs/ai/status.md`.
   and A37): candidate GPU types (RTX A5000, and RTX A4500 once the GPU memory gate passes),
   chosen with checkboxes in the start dialog (cheapest per 100 h of audio first and always
   checked), one create per checked candidate and then the queue, per-GPU estimates, and the
-  worker's GPU memory log.
+  worker's GPU memory log. Speed factors and the cost per 100 h of audio: `docs/gpus.md`.
 - **Community Cloud support** (planned in `plans/community-cloud.md`; waits on A38): Community
   candidates after the Secure ones, without the backup volume and the queue, as an opt-in
   setting; it first needs a pod without a long-lived bucket-wide R2 key.

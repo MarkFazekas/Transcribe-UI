@@ -20,7 +20,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # The user docs whose links are checked.
-DOCS = ("README.md", "docs/cli.md")
+DOCS = ("README.md", "docs/cli.md", "docs/gpus.md")
 # A Markdown link or image: its target (no spaces in targets), then an optional quoted title.
 LINK = re.compile(r"!?\[[^\]]*\]\((?P<target>[^)\s]+)(?:\s+\"[^\"]*\")?\)")
 # An inline code span: a run of "`" marks, its text, the same run again.
