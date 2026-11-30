@@ -4079,5 +4079,12 @@ next step are in `docs/ai/status.md`.
   others), with R2 kept as the default. Today only R2 is built and tested: both sides sign
   with the region `auto`, and the worker's result marker needs `If-None-Match: *`. Comes before
   MCP. Open questions A30-A34.
+- **Several GPU types on Secure Cloud** (planned in `plans/secure-gpus.md`; waits on
+  A35–A37): an ordered list of candidate GPU types (RTX A5000, then RTX A4500 once the GPU
+  memory gate passes), one create per candidate and then the queue, per-GPU estimates, and the
+  worker's GPU memory log.
+- **Community Cloud support** (planned in `plans/community-cloud.md`; waits on A38): Community
+  candidates after the Secure ones, without the backup volume and the queue, as an opt-in
+  setting; it first needs a pod without a long-lived bucket-wide R2 key.
 - **Out of scope**: MCP (only on the architect's explicit request; after M9); the requests
   would be reused.
