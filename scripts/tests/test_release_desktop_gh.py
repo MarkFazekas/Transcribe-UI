@@ -8,7 +8,16 @@ from types import MappingProxyType
 
 import pytest
 from release_desktop_classes import Asset, GitHubError, Release, ReleaseRequest
-from release_desktop_gh import API_TIMEOUT_S, CREATE_TIMEOUT_S, GhCli, create_command, parse_release, tag_target
+from release_desktop_gh import (
+    API_TIMEOUT_S,
+    CREATE_TIMEOUT_S,
+    GhCli,
+    create_command,
+    edit_notes_command,
+    parse_release,
+    tag_target,
+    upload_command,
+)
 
 # The commit of the release.
 COMMIT = "abc1234def5678abc1234def5678abc1234def56"
@@ -155,3 +164,28 @@ def test_the_create_command() -> None:
         str(REQUEST.notes),
         "--latest",
     ]
+
+
+def test_adding_files_edits_the_notes_then_uploads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The notes are replaced (nothing else: no latest flag), then only the named files uploaded, replacing a half one."""
+    fake = FakeRun()
+    gh = _gh(monkeypatch, fake)
+    gh.edit_notes(REQUEST)
+    gh.upload_files(REQUEST, ["ffmpeg-9.1.tar.xz"])
+    edit = [GH, "release", "edit", TAG, "--repo", REPOSITORY, "--notes-file", str(REQUEST.notes)]
+    upload = [GH, "release", "upload", TAG, "/release/ffmpeg-9.1.tar.xz", "--repo", REPOSITORY, "--clobber"]
+    assert fake.commands == [edit, upload]
+    assert (
+        edit_notes_command(GH, REPOSITORY, REQUEST),
+        upload_command(GH, REPOSITORY, REQUEST, ["ffmpeg-9.1.tar.xz"]),
+    ) == (
+        edit,
+        upload,
+    )
+    assert fake.timeouts == [API_TIMEOUT_S, CREATE_TIMEOUT_S]
+
+
+def test_a_failed_upload_is_a_github_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An upload that fails is a `GitHubError`, which costs the publication a round."""
+    with pytest.raises(GitHubError, match=r"gh release upload failed \(exit 1\)"):
+        _gh(monkeypatch, FakeRun(returncode=1)).upload_files(REQUEST, ["transcribe-ui-linux-x64-cli"])

@@ -413,6 +413,10 @@ After the first long run (run `01M8JAJHZPJ0EQJKZT9C1CCH30`, 2026-11-29) *(archit
 - Release name and pre-release *(architect, 2026-11-30)*: "Oké, a release neve tartalmazza az
   órát percet és a következő release ne pre release legyen" (translated: "OK, the release name
   should contain the hour and minute, and the next release should not be a pre-release").
+- Partial release without macOS *(architect, 2026-11-30)*: "macOS: partial release." (The
+  question: the `build (macos-arm64)` leg on `macos-15` repeatedly ended cancelled after 15
+  minutes without a runner, and since every build leg was required, no desktop release was
+  published.)
 - A Claude hook runs a code review in a sub-agent before the session returns with code or any
   other change.
 
