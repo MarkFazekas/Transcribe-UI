@@ -30,6 +30,8 @@ from transcribe_ui.gui.application import use_appearance
 from transcribe_ui.gui.constants import FALLBACK_ACCENT, MINIMUM_WINDOW_SIZE, PAGE_CLOUD, PAGE_JOBS
 from transcribe_ui.gui.dialogs import ConfirmationDialog
 from transcribe_ui.gui.jobs.view import JobsPage
+from transcribe_ui.gui.navigation.constants import STEP_LEVEL
+from transcribe_ui.gui.navigation.view import NavigationList, SubEntry
 from transcribe_ui.gui.review.view import ReviewPage
 from transcribe_ui.gui.shell import MainWindow
 
@@ -52,6 +54,8 @@ MARKUP_NAME = "<b>Bold</b> lectures"
 PAGE_TITLES = ("New job", "Jobs", "Cloud", "Settings")
 # The first step.
 FILES = "files"
+# A job's id in a navigation list of its own.
+JOB_ID = "batch_20261130_120000"
 # The titles of a job's step entries.
 STEP_TITLES = ("1. Files", "2. Check", "3. Extract audio and upload", "4. Transcription", "5. Download")
 
@@ -298,6 +302,42 @@ def test_a_click_activating_style_opens_once(qtbot: QtBot, window: MainWindow) -
     navigation.setCurrentRow(_row(window, REVIEWING, FILES))
     QTest.keyClick(navigation, Qt.Key.Key_Return)
     assert opened[1:] == [(scenario_batch_id(REVIEWING), FILES)]
+
+
+def _job_entries(*, check_enabled: bool) -> tuple[SubEntry, ...]:
+    """Return a job's entry and two of its steps below Jobs; the check enabled or not."""
+    job = SubEntry((JOB_ID, ""), "Job", "Job Job", "Job")
+    files = SubEntry((JOB_ID, FILES), "1. Files", "1. Files", "1. Files", level=STEP_LEVEL)
+    check = SubEntry((JOB_ID, "check"), "2. Check", "2. Check", "2. Check", level=STEP_LEVEL, enabled=check_enabled)
+    return (job, files, check)
+
+
+@pytest.fixture
+def navigation(qtbot: QtBot) -> NavigationList:
+    """Return a shown navigation list with Jobs and Cloud, a job's steps below Jobs, its files selected."""
+    shown = NavigationList()
+    qtbot.addWidget(shown)
+    moves: list[bool] = []
+    shown.moved_by_user.connect(lambda: moves.append(True))
+    shown.add_page(PAGE_JOBS, "Jobs")
+    shown.add_page(PAGE_CLOUD, "Cloud")
+    shown.show_sub_entries(PAGE_JOBS, _job_entries(check_enabled=True), (JOB_ID, FILES))
+    shown.show()
+    # The first page is selected without a move of the user, so the job's selected step follows.
+    assert (moves, shown.currentRow()) == ([], shown.sub_row(PAGE_JOBS, (JOB_ID, FILES)))
+    return shown
+
+
+def test_a_highlight_on_a_disabled_entry_goes_back(navigation: NavigationList) -> None:
+    """The highlight moved to a step that a refresh disables goes back to the selected step; Enter opens that."""
+    chosen: list[object] = []
+    navigation.sub_entry_chosen.connect(chosen.append)
+    QTest.keyClick(navigation, Qt.Key.Key_Down)
+    assert navigation.currentRow() == navigation.sub_row(PAGE_JOBS, (JOB_ID, "check"))
+    navigation.show_sub_entries(PAGE_JOBS, _job_entries(check_enabled=False), (JOB_ID, FILES))
+    assert navigation.currentRow() == navigation.sub_row(PAGE_JOBS, (JOB_ID, FILES))
+    QTest.keyClick(navigation, Qt.Key.Key_Return)
+    assert chosen == [(JOB_ID, FILES)]
 
 
 def _plain(text: str) -> str:

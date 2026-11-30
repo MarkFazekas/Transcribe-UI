@@ -137,8 +137,10 @@ class NavigationList(QListWidget):  # noqa: WPS214 -- the entries' lookups, the 
         self.currentRowChanged.connect(self._moved)
 
     def add_page(self, key: str, title: str) -> None:
-        """Add the entry of the page `key` at the end."""
+        """Add the entry of the page `key` at the end; the first page's entry is selected (no user move)."""
         self.addItem(_entry(key, title, PAGE_LEVEL))
+        if self.currentRow() < 0:
+            self.select_page(key)
 
     def key_at(self, row: int) -> str:
         """Return the key of the page an entry belongs to (an entry below a page: that page)."""
@@ -182,7 +184,7 @@ class NavigationList(QListWidget):  # noqa: WPS214 -- the entries' lookups, the 
         The rows are rebuilt only when the entries changed. While the page is selected, the
         selection moves to `selected` (or to the page's own entry), unless the user moved the
         highlight within the page's entries and has not chosen yet: it stays on that entry while
-        the entry is still shown.
+        the entry is still shown and can be chosen.
         """
         current = self.currentRow()
         page_selected = current >= 0 and self.key_at(current) == key
@@ -199,6 +201,9 @@ class NavigationList(QListWidget):  # noqa: WPS214 -- the entries' lookups, the 
         if not page_selected:
             return
         held = _row_of(self, key, highlighted) if self._pending else None
+        if held is not None and not _enabled(self.item(held)):
+            # The entry can no longer be chosen (a step that cannot be opened now): as if it were gone.
+            held = None
         if held is None:
             self.select_page(key)
             return
@@ -283,6 +288,10 @@ def _put(navigation: "NavigationList", key: str, change: tuple[int, SubEntries])
             usable = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             entry.setFlags(entry.flags() & ~usable)
         navigation.insertItem(first + offset, entry)
+
+
+def _enabled(entry: QListWidgetItem) -> bool:
+    return bool(entry.flags() & Qt.ItemFlag.ItemIsEnabled)
 
 
 def _level_of(entry: QListWidgetItem) -> int:

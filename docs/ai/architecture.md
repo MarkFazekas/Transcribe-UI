@@ -546,13 +546,19 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   greyed, no Tab stop); the download dialog shows
   it at its bottom; the start dialog shows none (it covers every uploaded job, D13).
   - Full width at the bottom (M8.12; the architect: "the stepper state / step should be visible
-    at the bottom, filling the full width"): each step is a track (a 4 px bar) above its title,
-    every step an equal share of the header's width. The tracks of the done steps and the
+    at the bottom, filling the full width"): each step is a track (a 4 px bar) above its title.
+    The steps share the header's width by need (`steps/widths.py`, placed by `StepsLayout`):
+    equal shares while every title fits one; otherwise each step gets the width its title asks
+    for and the steps with shorter titles share the rest equally; narrower than the titles ask
+    in all, the widest steps give way first (their titles are cut), each down to its least
+    width. The five titles ask for about 520 px in all, every one done and bold (English and
+    Hungarian, measured with DejaVu Sans 9 pt, which is wider than Segoe UI 9 pt at 96 dpi), so
+    the step bar at the window's least width (800 px) shows them whole. The tracks of the done steps and the
     current one are the accent colour, mixed towards the window's text only as far as needed to
     keep 3:1 against the window (WCAG 1.4.11; the window's text colour in high contrast); an
     upcoming step's track is the window colour with 25 % of its text colour. The titles carry
-    the state too, so colour is never its only sign. A title too long for its share (Hungarian
-    titles are longer) is cut with "…" and has its full text as tooltip, so the header never
+    the state too, so colour is never its only sign. A title too long for its share is cut
+    with "…" and has its full text as tooltip, so the header never
     makes the window wider. Its least width
     is five times the width of "✓ 1. …" and the buttons' margins plus the gaps, well inside the
     1280x720 the window must fit.

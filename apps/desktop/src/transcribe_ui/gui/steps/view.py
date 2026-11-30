@@ -11,10 +11,12 @@ from collections.abc import Callable
 from functools import partial
 from typing import override
 
-from PySide6.QtCore import QRectF, QSize, Qt
+from PySide6.QtCore import QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QFont, QPainter, QPaintEvent, QPalette, QResizeEvent
 from PySide6.QtWidgets import (
     QHBoxLayout,
+    QLayout,
+    QLayoutItem,
     QPushButton,
     QSizePolicy,
     QStyle,
@@ -39,6 +41,7 @@ from transcribe_ui.gui.steps.constants import (
     StepState,
 )
 from transcribe_ui.gui.steps.flow import FlowStep, JobFlow, job_flow, stage_flow
+from transcribe_ui.gui.steps.widths import share_widths
 
 # Opens a step of the shown job (None: the titles open nothing).
 type OpenStep = Callable[[StepKey], object] | None
@@ -202,6 +205,52 @@ class StepTitle(QPushButton):
         self.setToolTip(tooltip)
 
 
+class StepsLayout(QHBoxLayout):
+    """The header's row of steps, each as wide as `share_widths` gives it.
+
+    Its size hint and least size are the box layout's: the steps' together with the gaps. It
+    places the steps itself: equal shares while every title fits one, else by need (the
+    shorter titles share the rest), the widest titles cut first when the row is narrower.
+    """
+
+    @override
+    def setGeometry(self, rect: QRect) -> None:
+        """Place the steps in `rect` from the leading edge, each as wide as its share."""
+        QLayout.setGeometry(self, rect)
+        area = rect.marginsRemoved(self.contentsMargins())
+        steps = _laid_out(self)
+        gap = self._gap()
+        widths = share_widths(
+            area.width() - gap * (len(steps) - 1),
+            [step.sizeHint().width() for step in steps],
+            [step.minimumSize().width() for step in steps],
+        )
+        owner = self.parentWidget()
+        direction = Qt.LayoutDirection.LeftToRight if owner is None else owner.layoutDirection()
+        left = area.left()
+        for step, width in zip(steps, widths, strict=True):
+            placed = QRect(left, area.top(), width, area.height())
+            step.setGeometry(QStyle.visualRect(direction, area, placed))
+            left += width + gap
+
+    def _gap(self) -> int:
+        """Return the space between two steps: the layout's spacing (a style without one: its spacing of controls)."""
+        spacing = self.spacing()
+        owner = self.parentWidget()
+        if spacing >= 0 or owner is None:
+            return max(spacing, 0)
+        control = QSizePolicy.ControlType.DefaultType
+        horizontal = Qt.Orientation.Horizontal
+        spacing = owner.style().layoutSpacing(control, control, horizontal, None, owner)
+        return max(spacing, 0)
+
+
+def _laid_out(layout: QLayout) -> list[QLayoutItem]:
+    """Return the layout's steps in order."""
+    found = (layout.itemAt(index) for index in range(layout.count()))
+    return [step for step in found if step is not None]
+
+
 class StepHeader(QWidget):
     """A track and a title per step, sharing its full width (the current one bold, the shown one underlined).
 
@@ -211,14 +260,14 @@ class StepHeader(QWidget):
     def __init__(self, parent: QWidget | None = None, open_step: OpenStep = None) -> None:
         """Start at the first step of a job not created yet; a title calls `open_step` (None: nothing)."""
         super().__init__(parent)
-        layout = QHBoxLayout(self)
+        layout = StepsLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.tracks: list[StepTrack] = []
         self.step_labels: list[StepTitle] = []
         self.titles: dict[StepKey, StepTitle] = {}
         for key in STEPS:
-            # Every step gets the same share of the width.
-            layout.addWidget(self._step(key), 1)
+            # Equal shares while every title fits one, else by need (`StepsLayout`).
+            layout.addWidget(self._step(key))
         self._open_step = open_step
         self.steps: tuple[FlowStep, ...] = ()
         self.shown: StepKey = FIRST_STEP

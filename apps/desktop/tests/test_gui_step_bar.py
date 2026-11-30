@@ -35,6 +35,7 @@ from transcribe_ui.gui.shell import MainWindow, opening_size
 from transcribe_ui.gui.steps.colours import filled_track, track_colour
 from transcribe_ui.gui.steps.constants import STEPS, TITLE_LEAST_TEXT, TRACK_CONTRAST
 from transcribe_ui.gui.steps.view import StepHeader, StepTitle, StepTrack
+from transcribe_ui.gui.steps.widths import share_widths
 
 # Two window sizes the step bar is measured at (width, height), in pixels: the size the window opens
 # at on the small screen it must fit (`test_gui_window_size.py`), and a wide one.
@@ -47,6 +48,13 @@ DOWNLOADABLE = "transcribed_clean"
 PAGES_WITH_STEPS = 2
 # Widest difference between two steps' tracks, in pixels (the layout rounds the shares).
 TRACK_SLACK = 1
+# Widths a header is tried at, as multiples of the width its titles ask for in all (its size hint).
+ROOMS = (1.0, 1.5, 3.0)
+# How much narrower than its titles ask in all a header is made, in pixels.
+SHORT_BY = 20
+# What five titles ask for, in pixels, and the least width of each step (`share_widths`).
+WANTED = (60, 60, 170, 100, 80)
+LEAST_SHARE = 50
 # Window colours and accents the tracks are checked on: light and dark windows, a light and a dark accent.
 WINDOWS: tuple[Rgb, ...] = ((255, 255, 255), (243, 243, 243), (32, 32, 32), (0, 0, 0))
 ACCENTS: tuple[Rgb, ...] = ((255, 235, 59), (0, 120, 212), (0, 40, 90), (0, 183, 195))
@@ -73,7 +81,7 @@ def _in(widget: QWidget, ancestor: QWidget) -> QRect:
 
 @pytest.mark.parametrize("size", SIZES)
 def test_the_step_bar_spans_the_window_at_its_bottom(qtbot: QtBot, window: MainWindow, size: tuple[int, int]) -> None:
-    """The job page's steps fill the window's full width below the pages, each step an equal share."""
+    """The job page's steps fill the window's full width below the pages, shared by need, every title whole."""
     jobs = open_scenario_job(qtbot, window, READY)
     resize_window(qtbot, window, size)
     central = window.centralWidget()
@@ -87,12 +95,46 @@ def test_the_step_bar_spans_the_window_at_its_bottom(qtbot: QtBot, window: MainW
     assert (placed.left(), placed.right(), placed.bottom()) == (inner.left(), inner.right(), inner.bottom())
     assert placed.top() > window.pages.geometry().bottom()
     tracks = [_in(track, step_bar) for track in header.findChildren(StepTrack)]
-    widths = [track.width() for track in tracks]
-    # Equal shares; the tracks reach both ends of the bar.
-    reach = (tracks[0].left(), tracks[-1].right())
-    assert (max(widths) - min(widths) <= TRACK_SLACK, reach) == (True, (0, step_bar.width() - 1))
+    # The tracks reach both ends of the bar; the steps share it by need (equal while every title fits one).
+    assert (tracks[0].left(), tracks[-1].right()) == (0, step_bar.width() - 1)
+    _assert_shared_by_need(header)
     # At the window's opening size every title shows whole (the current one bold).
     _wait_whole(qtbot, header.findChildren(StepTitle))
+
+
+def _columns(header: StepHeader) -> list[QWidget]:
+    """Return the header's steps (a track above a title each), in order."""
+    found = [header.findChild(QWidget, key) for key in STEPS]
+    return [column for column in found if column is not None]
+
+
+def _title_of(column: QWidget) -> StepTitle:
+    """Return the title of a step."""
+    title = column.findChild(StepTitle)
+    assert isinstance(title, StepTitle)
+    return title
+
+
+def _assert_shared_by_need(header: StepHeader) -> None:
+    """Assert that each step has the width its title asks for, and the steps given more share it equally.
+
+    So the steps are equal while every title fits an equal share; a step with a longer title is
+    as wide as it asks, and no step given more is narrower than one at its need.
+    """
+    columns = _columns(header)
+    widths = [column.width() for column in columns]
+    wanted = [column.sizeHint().width() for column in columns]
+    raised = [width for width, need in zip(widths, wanted, strict=True) if width > need]
+    assert all(width >= need for width, need in zip(widths, wanted, strict=True)), (widths, wanted)
+    if raised:
+        level = min(raised)
+        assert max(raised) - level <= TRACK_SLACK, (widths, wanted)
+        assert all(width >= level - TRACK_SLACK for width in widths), (widths, wanted)
+
+
+def _placed(header: StepHeader, width: int) -> bool:
+    """Return whether the header is `width` wide and its layout placed its steps across it."""
+    return header.width() == width and _columns(header)[-1].geometry().right() == width - 1
 
 
 def _shown(qtbot: QtBot, window: MainWindow, key: str) -> tuple[StepHeader | None, int]:
@@ -192,24 +234,62 @@ def _styled_header(qtbot: QtBot, style_name: str) -> StepHeader:
 
 
 @pytest.mark.parametrize("style_name", QStyleFactory.keys())
-@pytest.mark.parametrize("width", [size[0] for size in SIZES])
-def test_a_wide_header_shows_whole_titles(qtbot: QtBot, style_name: str, width: int) -> None:
-    """Wide enough for its titles, the header shows them whole, in every style the platform has.
+@pytest.mark.parametrize("room", ROOMS)
+def test_a_wide_header_shows_whole_titles(qtbot: QtBot, style_name: str, room: float) -> None:
+    """As wide as its titles ask in all (its size hint), or wider, the header shows them whole, in every style.
 
-    The widths are the window's at its opening size on the small screen and a wide one (in the
-    window the header is a little narrower, by the window's margins: the step bar's test checks
-    there). The titles get their width from the header's layout after it was resized (a posted
-    layout request, later on Windows), so the test waits for each title's final width first.
+    The titles get their width from the header's layout after it was resized (a posted layout
+    request, later on Windows), so the test waits until the layout placed the steps.
     """
     header = _styled_header(qtbot, style_name)
     header.show_stage("check")
     header.show()
+    width = round(header.sizeHint().width() * room)
     header.resize(width, header.sizeHint().height())
+    wait_for(qtbot, lambda: _placed(header, width))
+    _wait_whole(qtbot, header.findChildren(StepTitle))
+    _assert_shared_by_need(header)
+
+
+def test_a_narrower_header_cuts_the_longest(qtbot: QtBot) -> None:
+    """Narrower than its titles ask in all, the header cuts the longest titles first; the others stay whole."""
+    header = StepHeader()
+    qtbot.addWidget(header)
+    header.show_stage("check")
+    header.show()
+    width = header.sizeHint().width() - SHORT_BY
+    header.resize(width, header.sizeHint().height())
+    wait_for(qtbot, lambda: _placed(header, width))
     titles = header.findChildren(StepTitle)
-    share = width // len(STEPS) - TRACK_SLACK * len(STEPS)
-    wait_for(qtbot, lambda: header.width() == width and all(title.width() >= share // 2 for title in titles))
-    _wait_whole(qtbot, titles)
-    assert len(titles) == len(STEPS)
+    cut = [title.sizeHint().width() for title in titles if title.toolTip()]
+    whole = [title.sizeHint().width() for title in titles if not title.toolTip()]
+    assert cut, "a title must be cut"
+    assert min(cut) >= max(whole), (cut, whole)
+    # The whole titles get what they ask for, no more: the rest goes to the cut ones.
+    whole_steps = [column for column in _columns(header) if not _title_of(column).toolTip()]
+    assert all(column.width() == column.sizeHint().width() for column in whole_steps)
+
+
+@pytest.mark.parametrize(
+    ("total", "shares"),
+    [
+        (1000, (200, 200, 200, 200, 200)),
+        (600, (108, 108, 170, 107, 107)),
+        (450, (60, 60, 150, 100, 80)),
+        (300, (60, 60, 60, 60, 60)),
+        (100, (50, 50, 50, 50, 50)),
+    ],
+)
+def test_the_shares_by_need(total: int, shares: tuple[int, ...]) -> None:
+    """Equal shares while every title fits one; else each its need and the rest shared; narrower: the longest give way.
+
+    The titles ask for `WANTED`, each step for 50 px at least; the shares always fill the total
+    once it is above the least widths.
+    """
+    least = (LEAST_SHARE,) * len(WANTED)
+    assert share_widths(total, WANTED, least) == shares
+    tried = range(sum(least), sum(WANTED) * 2)
+    assert all(sum(share_widths(width, WANTED, least)) == width for width in tried)
 
 
 def _themed(scheme: AppearanceSetting, stack: ExitStack) -> None:
