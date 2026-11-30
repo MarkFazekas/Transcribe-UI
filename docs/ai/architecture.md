@@ -3848,8 +3848,8 @@ Few unit tests; mostly regression and flow tests:
   and stamps the version `<base>+<YYYYMMDD>.<HHMMSS>.<short sha>` (commit time in UTC) into
   `transcribe_ui/version.txt`, which `app_version()` prefers to the metadata version (from
   source there is none). A pull request run builds GitHub's temporary merge commit
-  (`refs/pull/<n>/merge`), so the hash and date in a pull request artifact's version name that
-  commit, which is not in the branch's history. Only uv's own CPython builds
+  (`refs/pull/<n>/merge`), so the date, time and hash in a pull request artifact's version
+  name that commit, which is not in the branch's history. Only uv's own CPython builds
   (`UV_PYTHON_PREFERENCE=only-managed`), never a Python found on the runner. On macOS the build
   checks a floor of macOS 14 (`scripts/build_desktop_macos.py`). It is a regression guard, not
   a support claim (architect): it keeps our own binaries (bootloader, libpython, ffmpeg) from
@@ -3878,7 +3878,8 @@ Few unit tests; mostly regression and flow tests:
   (which must be `<base>+<YYYYMMDD>.<HHMMSS>.<short sha>` with a real date and time, else the
   build stops)
   `CFBundleShortVersionString`, the release segment of its public part, and `CFBundleVersion`,
-  the commit date as `YYYY.M.D` (three integers, as Apple asks), and `NSHighResolutionCapable`
+  the commit date as `YYYY.M.D` (Apple allows three integers, so the time is left out and one
+  day's builds share it, deliberately), and `NSHighResolutionCapable`
   (no `LSMinimumSystemVersion`: the entry is fixed before PyInstaller writes the executable, so
   an exact value would need PyInstaller's internals, and macOS enforces the executable's own
   `minos` anyway);
@@ -4029,8 +4030,8 @@ next step are in `docs/ai/status.md`.
 - **M8** (planned in `plans/m8.md`): Desktop release: `release-desktop.yml` builds the GUI
   and the CLI for each of the four platforms, eight files (§8: one-file executables, the
   macOS GUI an `.app` in a `.dmg` per A23; built and smoke-tested since M8.1
-  **(built)**, published as a GitHub pre-release with the FFmpeg source on every relevant push
-  to `main` since M8.5 **(built)**), each bundling the static LGPL ffmpeg and ffprobe (M8.2
+  **(built)**, published as a GitHub release marked as the latest, with the FFmpeg source, on
+  every relevant push to `main` since M8.5 **(built)**), each bundling the static LGPL ffmpeg and ffprobe (M8.2
   **(built)**) and its third-party notices, with the app icon (M8.3 **(built)**); both builds
   are smoke-tested (CLI `--version`, GUI offscreen start and quit, and on Linux the CLI's
   `--help` with `LANGUAGE=hu` showing an app help text in Hungarian) and bundle the `.mo`

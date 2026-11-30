@@ -31,6 +31,12 @@ EARLY_UTC = datetime.fromisoformat("2026-11-28T00:36:00+00:00")
 BUDAPEST = timezone(timedelta(hours=1))
 
 
+def _local_parts(version: str) -> tuple[int, int]:
+    """Return the date and time of a stamped version's local segment as numbers, as PEP 440 compares them."""
+    day, time_of_day, _sha = version.partition("+")[2].split(".")
+    return int(day), int(time_of_day)
+
+
 def _paths() -> BuildPaths:
     return BuildPaths(Path("/out/dist"), Path("/out/work/cli"), Path("/out/ffmpeg"))
 
@@ -42,12 +48,21 @@ def test_stamp_and_tag_use_the_utc_commit_time() -> None:
     assert release_tag(commit) == "desktop-20261128-233007-abc1234"
 
 
-def test_tags_of_one_day_sort_by_time() -> None:
-    """GitHub lists one day's releases by tag: a later commit's tag sorts after an earlier one's, whatever the hashes."""
+def test_tags_and_versions_of_one_day_sort_by_time() -> None:
+    """A later commit's tag and stamped version sort after an earlier one's, whatever the hashes.
+
+    GitHub lists one day's releases by tag; the version's local segment compares the time first, too.
+    """
     early = Commit("f" * len(SHA), EARLY_UTC)
     late = Commit(SHA, LATE_UTC)
     assert release_tag(early) < release_tag(late)
     assert release_tag(early) == "desktop-20261128-003600-fffffff"
+    early_version = stamped_version("0.1.0", early)
+    late_version = stamped_version("0.1.0", late)
+    assert early_version == "0.1.0+20261128.003600.fffffff"
+    assert early_version < late_version
+    # PEP 440 compares the local segment part by part, numbers as numbers: the time before the hash.
+    assert _local_parts(early_version) < _local_parts(late_version)
 
 
 @pytest.mark.parametrize(
