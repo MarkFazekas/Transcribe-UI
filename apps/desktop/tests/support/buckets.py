@@ -18,6 +18,7 @@ from support.storage import store_client
 from transcribe_ui.api.ports import Ports
 from transcribe_ui.credentials.classes import R2Credentials
 from transcribe_ui.storage.client import ClientLimits, r2_client
+from transcribe_ui.storage.client_cache import R2ClientCache
 from transcribe_ui.storage.r2 import R2ObjectStore
 
 if TYPE_CHECKING:
@@ -88,13 +89,14 @@ class UploadLegs:
 
 
 def shared_r2_clients(ports: Ports) -> Ports:
-    """Make the ports reuse one R2 client per connection settings, whatever the bucket.
+    """Make the ports reuse one R2 client per connection settings, whatever the bucket, across tests.
 
-    Building a boto3 client loads the S3 service model (the app builds one per request); the
-    interruption tests send hundreds of requests, each attempt on its own bucket, so they reuse
-    the clients. A client is not tied to a bucket: the object store names the bucket per call.
+    Building a boto3 client loads the S3 service model (the app keeps one per bucket and thread,
+    in a cache per ports); the interruption tests send hundreds of requests, each attempt on its
+    own bucket and ports, so they share the clients beyond that. A client is not tied to a
+    bucket: the object store names the bucket per call.
     """
-    return replace(ports, r2_clients=_shared_client)
+    return replace(ports, r2_clients=R2ClientCache(_shared_client))
 
 
 # What a client is built from: the endpoint, the key pair and the limits (not the bucket).

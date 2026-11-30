@@ -8,13 +8,13 @@ load keyring, boto3, httpx or the media tools (and `media.ports`, which uses the
 from transcribe_ui.credentials.store import CredentialStore
 from transcribe_ui.media.ports import MediaTools
 from transcribe_ui.runpod.access import RunpodAccess
-from transcribe_ui.storage.client import R2ClientFactory
+from transcribe_ui.storage.client_cache import R2ClientCache
 
 # The credential store (keyring first, then the environment).
 type CredentialsPort = CredentialStore
 # The ffprobe/ffmpeg adapter.
 type MediaPort = MediaTools
-# Builds the S3 client for R2 from the credentials.
-type R2ClientsPort = R2ClientFactory
+# The R2 clients, one per bucket and settings per thread, built from the credentials on first use.
+type R2ClientsPort = R2ClientCache
 # The Runpod API: transport, retry waits and clock.
 type RunpodPort = RunpodAccess

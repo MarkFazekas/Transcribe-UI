@@ -80,8 +80,8 @@ def run_gui(
     The language of the texts is resolved first (the `language` setting, with `system` the OS
     language; `os_language` replaces the OS's in tests), so every text is shown in it. The
     start-up hooks run once the window shows; the window is painted in the scheme of the
-    `appearance` setting from its first paint (`gui/appearance.py`). On a normal close the local state of the backend
-    is closed last. When the user chose to restart (a language change, Q32), the GUI is started
+    `appearance` setting from its first paint (`gui/appearance.py`). On a normal close the backend's R2 clients and
+    local state are closed last. When the user chose to restart (a language change, Q32), the GUI is started
     again after that, so the new process can take the writer lock (`relaunch` replaces the start
     in tests). With `TRANSCRIBE_UI_SMOKE_TEST=1` and no `on_window` of its own, the smoke mode
     watches the start-up and closes the window (`gui/smoke.py`); its verdict is the exit code.

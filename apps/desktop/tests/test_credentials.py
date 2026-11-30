@@ -37,6 +37,7 @@ from transcribe_ui.credentials.classes import CheckCredentialsRequest, R2Credent
 from transcribe_ui.credentials.services import check_credentials, credentials_status, store_credentials
 from transcribe_ui.credentials.store import CredentialStore, SecretBackend
 from transcribe_ui.storage.client import CHECK_LIMITS, ClientLimits, r2_client
+from transcribe_ui.storage.client_cache import R2ClientCache
 
 if TYPE_CHECKING:
     from types_boto3_s3.client import S3Client
@@ -328,7 +329,7 @@ def test_check_uses_short_limits(tmp_path: Path) -> None:
     """`check_credentials` builds its client with 2 attempts and short timeouts."""
     clients = RecordingClients()
     store = CredentialStore(NoKeyring, R2_ENVIRONMENT)
-    ports = dataclasses.replace(seeded_ports(tmp_path), credentials=store, r2_clients=clients)
+    ports = dataclasses.replace(seeded_ports(tmp_path), credentials=store, r2_clients=R2ClientCache(clients))
     context = RequestContext(ports, DiscardProgress(), CancelFlag())
     response = check_credentials(CheckCredentialsRequest(action="check_credentials"), context)
     # The environment holds no Runpod key, so the Runpod check reports it missing.

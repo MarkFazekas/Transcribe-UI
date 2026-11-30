@@ -1,9 +1,10 @@
 """Handlers of `store_credentials`, `credentials_status` and `check_credentials` (DB-free, §3.6)."""
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 
 from transcribe_ui.api.errors import DomainError
-from transcribe_ui.api.ports import RequestContext
+from transcribe_ui.api.ports import Ports, RequestContext
 from transcribe_ui.credentials.checks import failed_check
 from transcribe_ui.credentials.classes import (
     CheckCredentialsRequest,
@@ -15,9 +16,10 @@ from transcribe_ui.credentials.classes import (
     StoreCredentialsRequest,
     StoreCredentialsResponse,
 )
-from transcribe_ui.credentials.constants import R2_CHECK_PASSED, R2_CHECK_PASSED_CODE
+from transcribe_ui.credentials.constants import R2_CHECK_PASSED, R2_CHECK_PASSED_CODE, R2_CREDENTIALS
 from transcribe_ui.runpod.check import check_runpod
-from transcribe_ui.storage.client import CHECK_LIMITS, open_object_store
+from transcribe_ui.storage.client import CHECK_LIMITS, open_object_store, store_on
+from transcribe_ui.storage.r2 import R2ObjectStore
 
 
 def store_credentials(request: StoreCredentialsRequest, context: RequestContext) -> StoreCredentialsResponse:
@@ -50,9 +52,27 @@ def check_credentials(request: CheckCredentialsRequest, context: RequestContext)
 
 
 def _check_r2(context: RequestContext, given: Mapping[CredentialName, str]) -> ServiceCheck:
-    ports = context.ports
     try:
-        open_object_store(ports.credentials, ports.r2_clients, CHECK_LIMITS, given).check_access()
+        with _check_store(context.ports, given) as store:
+            store.check_access()
     except DomainError as error:
         return failed_check("r2", error)
     return ServiceCheck(service="r2", outcome="ok", code=R2_CHECK_PASSED_CODE, message=R2_CHECK_PASSED)
+
+
+@contextmanager
+def _check_store(ports: Ports, given: Mapping[CredentialName, str]) -> Iterator[R2ObjectStore]:
+    """Yield the store to check: on the app's kept client, or with given R2 credentials on one closed afterwards.
+
+    Credentials typed but not saved (the set-up wizard, possibly wrong) never reach the cache.
+
+    Raises:
+        DomainError: `credentials_missing` or `credentials_invalid`; `StorageError` when the
+            client cannot be built.
+    """
+    if not any(name in given for name in R2_CREDENTIALS):
+        yield open_object_store(ports.credentials, ports.r2_clients, CHECK_LIMITS, given)
+        return
+    r2 = ports.credentials.r2(given)
+    with ports.r2_clients.single_use(r2, CHECK_LIMITS) as client:
+        yield store_on(client, r2)

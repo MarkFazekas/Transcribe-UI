@@ -15,7 +15,7 @@ from transcribe_ui.runpod.timing import Stopped
 from transcribe_ui.state.installation import InstallationIdFile
 from transcribe_ui.state.paths import AppPaths
 from transcribe_ui.state.store import LocalState
-from transcribe_ui.storage.client import r2_client
+from transcribe_ui.storage.client_cache import R2ClientCache
 
 # The fixed "now" of every test backend.
 FIXED_NOW = datetime.fromisoformat("2026-11-27T12:00:00+00:00")
@@ -68,7 +68,8 @@ def seeded_ports(
         media=FakeMediaTools() if media is None else media,
         state=state,
         credentials=memory_store(),
-        r2_clients=r2_client,
+        # A cache per ports, so no two tests share a client.
+        r2_clients=R2ClientCache(),
         # Never the real Runpod API: a fake account that accepts the test key.
         runpod=RunpodAccess(transport=FakeRunpodApi(clock.now).transport(), wait=skip_wait),
         # Its own seeded source per root: two test installations get two ids, the same each run.

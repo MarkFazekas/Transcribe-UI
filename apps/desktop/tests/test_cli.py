@@ -7,6 +7,7 @@ import sys
 import sysconfig
 from functools import partial
 from pathlib import Path
+from typing import override
 
 import pytest
 
@@ -36,6 +37,8 @@ GET_APP_INFO = b'{"action": "get_app_info"}'
 NON_ASCII_INVALID = '{"action": "get_app_info", "kérés": 1}'.encode()
 SUBPROCESS_TIMEOUT_S = 60
 CRASH_DETAIL = "internal detail that must not leak"
+# Name of the request files the tests write.
+REQUEST_FILE = "request.json"
 
 
 def _interrupt_then_finish(interrupts: int, request: GetAppInfoRequest, context: RequestContext) -> Response:
@@ -46,7 +49,7 @@ def _interrupt_then_finish(interrupts: int, request: GetAppInfoRequest, context:
 
 
 def _seeded_backend(root: Path) -> Backend:
-    # Only requests without a database run here, so the state never needs closing.
+    # The CLI closes the backend when the command ends (its R2 clients and local state).
     return Backend(seeded_ports(root))
 
 
@@ -71,7 +74,7 @@ def test_ctrl_c_cancels_the_request(tmp_path: Path, interrupts: int) -> None:
     """The first Ctrl+C cancels at the next check, a second one at once; both answer alike with 130."""
     run = partial(_interrupt_then_finish, interrupts)
     backend = Backend(seeded_ports(tmp_path), {"get_app_info": Route(run=run, needs_database=False)})
-    request_file = tmp_path / "request.json"
+    request_file = tmp_path / REQUEST_FILE
     request_file.write_bytes(GET_APP_INFO)
     original_handler = signal.getsignal(signal.SIGINT)
     code, response = _run(request_file, lambda: backend)
@@ -89,7 +92,7 @@ def test_unreadable_request_file_is_refused(tmp_path: Path) -> None:
 
 def test_utf8_bom_is_accepted(tmp_path: Path) -> None:
     """A UTF-8 request file with a byte order mark (Windows editors) is read."""
-    request_file = tmp_path / "request.json"
+    request_file = tmp_path / REQUEST_FILE
     request_file.write_bytes(UTF8_BOM + GET_APP_INFO)
     code, response = _run(request_file)
     assert code == EXIT_OK
@@ -98,7 +101,7 @@ def test_utf8_bom_is_accepted(tmp_path: Path) -> None:
 
 def test_utf16_request_file_is_refused(tmp_path: Path) -> None:
     """A UTF-16 request file (PowerShell 5.1 redirection) is refused with a clear message."""
-    request_file = tmp_path / "request.json"
+    request_file = tmp_path / REQUEST_FILE
     request_file.write_bytes(GET_APP_INFO.decode("utf-8").encode("utf-16"))
     code, response = _run(request_file)
     assert code == EXIT_INVALID_REQUEST
@@ -108,12 +111,35 @@ def test_utf16_request_file_is_refused(tmp_path: Path) -> None:
 
 def test_failure_outside_a_request_answers_json(tmp_path: Path) -> None:
     """A failure outside `Backend.execute` (here building the backend) gives `internal_error`, exit 1."""
-    request_file = tmp_path / "request.json"
+    request_file = tmp_path / REQUEST_FILE
     request_file.write_bytes(GET_APP_INFO)
     code, response = _run(request_file, _broken_backend)
     assert code == EXIT_ERROR
     assert _error_code(response) == "internal_error"
     assert CRASH_DETAIL not in response_adapter().dump_json(response).decode("utf-8")
+
+
+class CloseFails(Backend):
+    """A backend whose `close` fails (a client or the database that cannot be closed)."""
+
+    @override
+    def close(self) -> None:
+        """Fail.
+
+        Raises:
+            OSError: Always.
+        """
+        raise OSError(CRASH_DETAIL)
+
+
+def test_a_failing_close_keeps_the_answer(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """A backend that fails to close after the command is only logged: one response, the command's exit code."""
+    request_file = tmp_path / REQUEST_FILE
+    request_file.write_bytes(GET_APP_INFO)
+    code, response = _run(request_file, lambda: CloseFails(seeded_ports(tmp_path)))
+    assert code == EXIT_OK
+    assert isinstance(response, GetAppInfoResponse)
+    assert "Closing the backend failed after the command" in caplog.text
 
 
 def test_missing_command_is_refused() -> None:
@@ -168,7 +194,7 @@ def test_installed_entry_point_prints_the_version() -> None:
 )
 def test_installed_entry_point_reads_stdin(tmp_path: Path, document: bytes, expected: int) -> None:
     """The installed script reads a piped UTF-8 request with `run -` and answers like `run <file>`."""
-    request_file = tmp_path / "request.json"
+    request_file = tmp_path / REQUEST_FILE
     request_file.write_bytes(document)
     piped = _run_entry_point("run", "-", stdin=document)
     assert piped.returncode == expected, piped.stderr

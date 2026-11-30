@@ -16,7 +16,7 @@ from transcribe_ui.state.installation import InstallationIdFile
 from transcribe_ui.state.paths import AppPaths
 from transcribe_ui.state.settings import SettingsStore
 from transcribe_ui.state.store import LocalState
-from transcribe_ui.storage.client import r2_client
+from transcribe_ui.storage.client_cache import R2ClientCache
 
 
 def build_backend(paths: AppPaths | None = None) -> Backend:
@@ -34,7 +34,7 @@ def build_backend(paths: AppPaths | None = None) -> Backend:
         media=media,
         state=state,
         credentials=credentials,
-        r2_clients=r2_client,
+        r2_clients=R2ClientCache(),
         runpod=RunpodAccess(),
         installation=InstallationIdFile(state.paths.installation_id_file, UlidSource(clock).new_id),
     )

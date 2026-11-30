@@ -373,6 +373,8 @@ After the first long run (run `01M8JAJHZPJ0EQJKZT9C1CCH30`, 2026-11-29) *(archit
   executables. The macOS CLI stays a bare binary (it is used from Terminal anyway). Windows and
   Linux are unchanged. The answer is recorded next to the working-agreements rule on uploaded
   files as its exception.
+- Reuse of boto3 S3 clients *(A27, architect: "default")*: one client per bucket per thread,
+  kept for the app's lifetime, built in a separate PR after the test-speed work.
 - macOS minimum version *(architect, 2026-11-28)*: "It might work even below the macOS 14
   minimum, no? Put a note saying what we tested it on, and do not restrict it needlessly."
 - Manual acceptance of the release builds *(A24, architect)*: "I'll click through it on Windows.

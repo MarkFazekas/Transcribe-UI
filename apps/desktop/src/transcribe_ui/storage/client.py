@@ -97,7 +97,12 @@ def open_object_store(
             client cannot be built.
     """
     r2 = credentials.r2(given)
-    return R2ObjectStore(clients(r2, limits), r2.bucket, identity=bucket_identity(r2))
+    return store_on(clients(r2, limits), r2)
+
+
+def store_on(client: "S3Client", r2: "R2Credentials") -> R2ObjectStore:
+    """Return the object store on the credentials' bucket over a client that already exists."""
+    return R2ObjectStore(client, r2.bucket, identity=bucket_identity(r2))
 
 
 def bucket_identity(r2: "R2Credentials") -> str:
