@@ -1,6 +1,6 @@
-"""What the download dialog loads, and the delay of its plan loads (architecture §3.1 "GUI" "Download").
+"""What the download page loads, and the delay of its plan loads (architecture §3.1 "GUI" "Download").
 
-Qt-free. Each answer of a load becomes the dialog's `Loaded` state; a plan's rows, errors and
+Qt-free. Each answer of a load becomes the page's `Loaded` state; a plan's rows, errors and
 summary are built once, when it arrives.
 """
 
@@ -12,6 +12,7 @@ from transcribe_ui.api.classes import ErrorResponse, Response
 from transcribe_ui.batches.responses import BatchSummary, GetBatchResponse
 from transcribe_ui.gui.download.display import PlanView, plan_view
 from transcribe_ui.gui.feedback import ErrorView, error_view
+from transcribe_ui.i18n.catalog import tr
 from transcribe_ui.placement.classes import (
     FolderLevel,
     ImportCustomPlanResponse,
@@ -35,7 +36,7 @@ class Deferral(Protocol):
 
 @dataclass(frozen=True)
 class Loaded:
-    """What the dialog loaded: the batch, its folder levels and the plan of the current choices."""
+    """What the page loaded: the batch, its folder levels and the plan of the current choices."""
 
     summary: BatchSummary | None = None
     levels: tuple[FolderLevel, ...] = ()
@@ -45,17 +46,23 @@ class Loaded:
     view: PlanView | None = None
     # Whether a plan for the current choices is on its way (the plan shown may be the previous one).
     loading: bool = False
-    # The error of the last load, shown in the dialog with Retry; None after a load that succeeded.
+    # The error of the last load, shown on the page with Retry; None after a load that succeeded.
     error: ErrorView | None = None
     # The error is of a batch load: the next batch that loads clears it (a plan's error waits for a plan).
     batch_failed: bool = False
 
 
-def failed_some(response: Response) -> bool:
-    """Return whether a download's answer lists jobs it could not place."""
+def failures_note(response: Response, job: str) -> str | None:
+    """Return the status bar's note for a download whose answer lists files it could not place (None: it lists none).
+
+    The activity panel's "Finished" would hide them: the note says where they are listed.
+    """
     if not isinstance(response, RunDownloadResponse | ImportCustomPlanResponse) or response.download is None:
-        return False
-    return bool(response.download.failures)
+        return None
+    if not response.download.failures:
+        return None
+    note = tr("Some subtitles of job {job} were not placed; its Download step lists them.")
+    return note.format(job=job)
 
 
 def _after_error(loaded: Loaded, response: ErrorResponse) -> Loaded:
@@ -74,7 +81,7 @@ def _batch_loaded(loaded: Loaded, summary: BatchSummary) -> Loaded:
 
 
 def plan_asked(loaded: Loaded, *, planning: bool) -> Loaded:
-    """Return what the dialog shows once the current choices asked for their plan (`planning`) or make none.
+    """Return what the page shows once the current choices asked for their plan (`planning`) or make none.
 
     Choices that make no plan (a choice is missing) drop the error of an earlier choices' plan; the
     error of a batch load stays until a batch loads.
@@ -89,7 +96,7 @@ def _planned(summary: BatchSummary, levels: tuple[FolderLevel, ...], plan: Place
 
 
 def after_load(loaded: Loaded, response: Response) -> Loaded:
-    """Return what the dialog has loaded once a load answered."""
+    """Return what the page has loaded once a load answered."""
     if isinstance(response, GetBatchResponse):
         return _batch_loaded(loaded, response.batch.summary)
     if isinstance(response, PlanDownloadResponse):

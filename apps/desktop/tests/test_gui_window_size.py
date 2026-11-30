@@ -42,6 +42,7 @@ from support.step_window import (
     show_step_page,
     step_pages,
 )
+from transcribe_ui.gui.cloud.constants import CLOUD_SECTIONS
 from transcribe_ui.gui.constants import (
     DEFAULT_WINDOW_SIZE,
     MINIMUM_WINDOW_SIZE,
@@ -80,11 +81,15 @@ PADDED_CONTROLS = frozenset(
 # The tick boxes and option buttons `PaddedStyle` pads by `PADDED_TICK`.
 PADDED_TICKS = frozenset((QStyle.ContentsType.CT_CheckBox, QStyle.ContentsType.CT_RadioButton))
 # The pages of a step, by their class name.
-STEP_PAGES = ("NewJobPage", "JobPageView", "ReviewPage")
+STEP_PAGES = ("NewJobPage", "JobPageView", "ReviewPage", "UploadPage", "DownloadStepPage")
 # Most Tab presses from a page's first control to its last step title.
 MOST_TABS = 500
 # The pages besides the step pages, by key, with the Settings tab shown ("": a page without tabs).
-OTHER_PAGES = ((PAGE_JOBS, ""), (PAGE_CLOUD, ""), *((PAGE_SETTINGS, section) for section in SECTIONS))
+OTHER_PAGES = (
+    (PAGE_JOBS, ""),
+    *((PAGE_CLOUD, section) for section in CLOUD_SECTIONS),
+    *((PAGE_SETTINGS, section) for section in SECTIONS),
+)
 
 
 @pytest.fixture
@@ -363,13 +368,15 @@ def _round_from_navigation(window: MainWindow) -> tuple[list[QWidget], bool]:
 def test_tab_reaches_the_other_pages_controls_in_order(
     qtbot: QtBot, window: MainWindow, key: str, section: str
 ) -> None:
-    """From the navigation, Tab reaches every control of the jobs list, Cloud and each Settings tab, in reading order.
+    """From the navigation, Tab reaches every control of the jobs list, each Cloud section and Settings tab, in reading order.
 
     The Cloud page is a scroll area that is no Tab stop itself. Tab comes back to the navigation.
     """
     _only_the_window(window)
     navigate(qtbot, window, key)
-    if section:
+    if key == PAGE_CLOUD:
+        window.context.signals.open_cloud.emit(section)
+    elif section:
         _settings_page(window).show_section(section)
     # The page's loads answered: the controls they show are laid out.
     settle(qtbot, window)

@@ -1,7 +1,7 @@
 """A batch's download in the activity panel: start, the overwrite confirmation, Cancel, Resume (§3.1 "GUI").
 
 Qt-free. `run_download` (or the import of a custom plan) runs as an activity of the window, so
-it shows in the activity panel and in the dialog alike, one at a time per batch. A
+it shows in the activity panel and on the job's download page alike, one at a time per batch. A
 `needs_confirmation` answer (existing files would be replaced) is asked through the outlet and
 confirmed by sending the same request again with each `set_to`; the backend decides what needs
 it. A cancelled download is "Stopped; continue any time" with Resume, which sends the same
@@ -32,14 +32,14 @@ logger = logging.getLogger(__name__)
 
 # Told that the download's display data changed.
 type Changed = Callable[[], None]
-# What of an entry the dialog shows: its state, its last progress event and its error.
+# What of an entry the page shows: its state, its last progress event and its error.
 type EntryShown = tuple[object, ...]
 # Gets the answer of a download that ran (succeeded, stopped or failed; not a confirmation question).
 type Finished = Callable[[Response], None]
 
 
 class DownloadOutlet(Protocol):
-    """What the download dialog tells the window: a bus signal, a confirmation to ask, an error to show."""
+    """What the download tells the window: a bus signal, a confirmation to ask, an error to show, a status note."""
 
     def emit(self, signal_name: str, *arguments: object) -> None:
         """Emit the bus signal `signal_name` (`gui/signals.py`) with `arguments`."""
@@ -50,8 +50,11 @@ class DownloadOutlet(Protocol):
     def show_error(self, view: ErrorView, retry: Callable[[], object] | None) -> None:
         """Show an error; `retry` sends the request again (the `app_busy` fix)."""
 
-    def show_dialog(self) -> None:
-        """Show the download dialog (again, if it was closed), raised; it may take the focus, depending on the platform."""
+    def show_status(self, text: str) -> None:
+        """Show a short message in the status bar."""
+
+    def job_label(self, batch_id: str) -> str:
+        """Return how the window names the job `batch_id` (its name once known, T15)."""
 
 
 def _entry_shown(entry: ActivityEntry) -> EntryShown:
@@ -90,7 +93,8 @@ class DownloadRun:
 
     def start(self, request: Request) -> bool:
         """Start the download (refused while the batch's download is in flight); return whether it started."""
-        title = tr("Download of job {batch_id}").format(batch_id=self._batch_id)
+        job = self._outlet.job_label(self._batch_id)
+        title = tr("Download of job {job}").format(job=job)
         entry = self._activity.start(request, title, self._done, self._key)
         if entry is None:
             return False

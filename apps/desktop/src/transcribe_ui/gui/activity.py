@@ -4,9 +4,13 @@ Qt-free. Areas start their long requests here instead of on the executor: each c
 current stage, `completed`/`total` and path; Cancel sets the call's cancel flag; the `cancelled`
 error is shown as a neutral "Stopped; continue any time" with Resume, which re-sends the same
 request (re-sending resumes, §3.1). One call per key runs at a time (`ExclusiveChannel`).
+
+An entry whose own page shows it (a job's upload on its step 3, its download on its step 5) is
+focused: the panel hides its row meanwhile, so the progress and its Stop show once (requirements
+Q46). The pages tell which entries they show (`ActivityFocus.add`) and when that changes (`moved`).
 """
 
-from collections.abc import Hashable
+from collections.abc import Callable, Hashable
 from dataclasses import dataclass, field
 from functools import partial
 
@@ -66,6 +70,28 @@ class ActivityEntry:
         return self.state in {"stopped", "failed"}
 
 
+class ActivityFocus:
+    """Which entries a visible page shows itself (a job's upload on its step 3, its download on its step 5)."""
+
+    def __init__(self, changed: Callable[[], None]) -> None:
+        """Start with no page; `changed` repaints the panel."""
+        self._changed = changed
+        # Each tells whether a page shows an entry itself now.
+        self._shows: list[Callable[[ActivityEntry], bool]] = []
+
+    def add(self, shows: Callable[[ActivityEntry], bool]) -> None:
+        """Hide the entries `shows` says a visible page shows itself (asked at each repaint)."""
+        self._shows.append(shows)
+
+    def focused(self, entry: ActivityEntry) -> bool:
+        """Return whether a visible page shows the entry itself (the panel hides its row meanwhile)."""
+        return any(shows(entry) for shows in self._shows)
+
+    def moved(self) -> None:
+        """A page that shows entries itself was shown or hidden, or shows another job: repaint."""
+        self._changed()
+
+
 class Activity(ViewModel):
     """The window's long calls."""
 
@@ -74,6 +100,8 @@ class Activity(ViewModel):
         super().__init__(executor)
         self._channel = ExclusiveChannel(executor)
         self.entries: list[ActivityEntry] = []
+        # The entries visible pages show themselves.
+        self.focus = ActivityFocus(self.changed)
 
     def busy(self, key: Hashable) -> bool:
         """Return whether the key's call is queued or running."""

@@ -67,8 +67,14 @@ def _error(code: str, details: dict[str, object] | None = None) -> ErrorResponse
 
 
 def test_the_shell_shows_the_four_pages(window: MainWindow) -> None:
-    """New job, Jobs, Cloud and Settings are each their area's page (no placeholder is left)."""
-    assert window.pages.navigation.count() == len(PAGES)
+    """New job, Jobs, Cloud and Settings are each their area's page (no placeholder is left); Cloud's sections below it."""
+    navigation = window.pages.navigation
+    own = [navigation.key_at(row) for row in range(navigation.count()) if navigation.target_at(row) is None]
+    assert own == [key for key, _needs_database in PAGES]
+    below_cloud = [
+        navigation.target_at(row) for row in range(navigation.count()) if navigation.key_at(row) == PAGE_CLOUD
+    ]
+    assert below_cloud == [None, (PAGE_CLOUD, "history"), (PAGE_CLOUD, "others"), (PAGE_CLOUD, "machines")]
     assert window.pages.current_page() == PAGE_NEW_JOB
     pages = (PAGE_JOBS, PAGE_SETTINGS, PAGE_NEW_JOB, PAGE_CLOUD)
     built = tuple(type(window.pages.page(key)) for key in pages)
@@ -82,8 +88,15 @@ def test_navigation_signals_open_their_pages(window: MainWindow) -> None:
     assert window.pages.current_page() == PAGE_SETTINGS
     signals.open_job.emit(BATCH)
     assert window.pages.current_page() == PAGE_JOBS
-    signals.open_cloud_machines.emit()
+    signals.open_cloud.emit("machines")
     assert window.pages.current_page() == PAGE_CLOUD
+    cloud = window.pages.page(PAGE_CLOUD)
+    assert isinstance(cloud, CloudPage)
+    navigation = window.pages.navigation
+    assert (cloud.shown, navigation.currentRow()) == (
+        "machines",
+        navigation.sub_row(PAGE_CLOUD, (PAGE_CLOUD, "machines")),
+    )
 
 
 def test_the_error_dialog_fix_opens_the_named_batch(window: MainWindow) -> None:

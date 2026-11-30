@@ -37,11 +37,13 @@ MATCH_KEY: Final = "new_job_matches"
 SETTINGS_KEY: Final = "new_job_settings"
 # Channel key of the load of a job whose selection is edited.
 EDIT_KEY: Final = "new_job_edit"
-# Channel key of creating or saving the job (one at a time).
+# Channel key of creating or saving the job, then starting its check (one at a time).
 SAVE_KEY: Final = "new_job_save"
 
-# Signal that opens a job page (`batch_id`).
-OPEN_JOB_SIGNAL: Final = "open_job"
+# Signal that opens a step of a job (`batch_id`, the step; "" for its current step).
+OPEN_STEP_SIGNAL: Final = "open_step"
+# The step a created or saved job opens at: its check, which checks the files (requirements Q39).
+CHECK_STEP: Final = "check"
 
 # Column of the tree with the name and the tick box.
 NAME_COLUMN: Final = 0

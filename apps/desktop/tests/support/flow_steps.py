@@ -1,7 +1,7 @@
 """The user's steps of the GUI's end-to-end flow, in the CLI flow's order (plan m6 M6.11).
 
 Settings (Test the accounts, Check the cloud setup; the leg's settings list English first), New job (scan, tick,
-languages, the silent video in Hungarian only, Create job, confirmed), Continue to review, Upload,
+languages, the silent video in Hungarian only, Create job, confirmed, which goes on to the check), Upload,
 Start transcription, the poll's interval three times (the simulated worker changes the cloud before
 the second and the third, as in the CLI flow), Download (mirror), Retry, the retry's plan, and the
 three cleanups. Each step waits until every call it caused has answered.
@@ -40,7 +40,7 @@ from transcribe_ui.gui.constants import PAGE_NEW_JOB, PAGE_SETTINGS
 from transcribe_ui.gui.dialogs import ConfirmationDialog
 from transcribe_ui.gui.download.constants import STRATEGY_CHOICES
 from transcribe_ui.gui.download.install import DownloadArea
-from transcribe_ui.gui.download.view import DownloadDialog
+from transcribe_ui.gui.download.job_view import DownloadView
 from transcribe_ui.gui.jobs.constants import JobButtonKey
 from transcribe_ui.gui.review.view import ReviewPage
 from transcribe_ui.gui.selection.models import SelectionTreeModel
@@ -117,7 +117,8 @@ def _create_confirmed(qtbot: QtBot, window: MainWindow, page: NewJobPage) -> Non
     wait(qtbot, lambda: isinstance(window.dialog, ConfirmationDialog))
     dialog = window.dialog
     assert isinstance(dialog, ConfirmationDialog)
-    with qtbot.waitSignal(window.context.signals.open_job, timeout=WAIT_MS):
+    # Created, the job goes on to its check (requirements Q39).
+    with qtbot.waitSignal(window.context.signals.open_step, timeout=WAIT_MS):
         dialog.confirm_button.click()
     settle(qtbot, window)
 
@@ -138,8 +139,7 @@ def _new_job(qtbot: QtBot, flow: GuiFlow, monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def _review_and_upload(qtbot: QtBot, window: MainWindow) -> None:
-    """Step 1: Continue to review; step 2 checks the files; Start upload; step 3 uploads and moves on to step 4."""
-    job_button(qtbot, window, FIRST_BATCH_ID, "continue_review").click()
+    """Step 2 (the created job opened there) checks the files; Start upload; step 3 uploads and moves on to step 4."""
     page = jobs_page(window).page_view
     review = page.pages["check"]
     assert isinstance(review, ReviewPage)
@@ -172,22 +172,23 @@ def _poll(qtbot: QtBot, flow: GuiFlow, step: str) -> None:
     settle(qtbot, flow.window)
 
 
-def _download_dialog(qtbot: QtBot, window: MainWindow) -> DownloadDialog:
-    """The job page's Download; return its dialog once the plan of the default choices can download."""
+def _download_step(qtbot: QtBot, window: MainWindow) -> DownloadView:
+    """Open the transcribed job (it lands on step 5, the download); return its view once its plan can download."""
     open_job(qtbot, window, FIRST_BATCH_ID)
-    job_button(qtbot, window, FIRST_BATCH_ID, "download").click()
+    download = job_button(qtbot, window, FIRST_BATCH_ID, "download")
     area = window.findChild(DownloadArea)
     assert isinstance(area, DownloadArea)
-    wait(qtbot, lambda: FIRST_BATCH_ID in area.dialogs)
-    dialog = area.dialogs[FIRST_BATCH_ID]
-    wait(qtbot, dialog.download_button.isEnabled)
-    return dialog
+    page = area.page
+    assert page is not None
+    wait(qtbot, lambda: page.shows(FIRST_BATCH_ID))
+    wait(qtbot, download.isEnabled)
+    return page.job_views[FIRST_BATCH_ID]
 
 
-def _mirror_into(qtbot: QtBot, dialog: DownloadDialog, folder: Path) -> None:
+def _mirror_into(qtbot: QtBot, view: DownloadView, folder: Path) -> None:
     """Choose mirror; type the output folder and Enter."""
-    dialog.options.strategy.setCurrentIndex(STRATEGY_CHOICES.index("mirror"))
-    field = dialog.options.output_folder
+    view.options.strategy.setCurrentIndex(STRATEGY_CHOICES.index("mirror"))
+    field = view.options.output_folder
     wait(qtbot, field.isEnabled)
     field.setFocus()
     QTest.keyClicks(field, str(folder))
@@ -195,14 +196,14 @@ def _mirror_into(qtbot: QtBot, dialog: DownloadDialog, folder: Path) -> None:
 
 
 def _download(qtbot: QtBot, flow: GuiFlow) -> None:
-    """Download: mirror into the typed output folder; Close."""
+    """Download (step 5's primary): mirror into the typed output folder."""
     window = flow.window
-    dialog = _download_dialog(qtbot, window)
-    _mirror_into(qtbot, dialog, flow.root / "out")
-    settle(qtbot, window, dialog.download_button.isEnabled)
-    dialog.download_button.click()
-    settle(qtbot, window, lambda: dialog.run_panel.outcome.text().startswith("Last download"))
-    dialog.reject()
+    view = _download_step(qtbot, window)
+    _mirror_into(qtbot, view, flow.root / "out")
+    download = job_button(qtbot, window, FIRST_BATCH_ID, "download")
+    settle(qtbot, window, download.isEnabled)
+    download.click()
+    settle(qtbot, window, lambda: view.run_panel.outcome.text().startswith("Last download"))
 
 
 def _retry(qtbot: QtBot, window: MainWindow) -> str:

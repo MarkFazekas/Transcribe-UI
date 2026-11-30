@@ -1,15 +1,14 @@
-"""The window's status bar line: the cloud run and the jobs with a long step running (plan m6 §1 "Layout").
+"""The window's status bar line: the cloud run, the machines and the cloud's checks (plan m6 §1 "Layout").
 
 Qt-free. Each item links back to where it is shown: the run (its stage and the remaining time,
-counted down) to the Cloud page, a cloud machine that needs attention to the cloud machines list,
-a failed check of the cloud to the Cloud page, and each job whose long step (converting,
-uploading, downloading, cleaning up) is queued or running in the activity panel to its job.
+counted down) to the Cloud page, a cloud machine that needs attention to the cloud machines, a
+failed check of the cloud to the Cloud page. The jobs' long steps show in the activity panel and
+on their step pages only, not here (requirements Q46: one progress per view).
 """
 
 from dataclasses import dataclass
 from datetime import datetime
 
-from transcribe_ui.gui.activity import Activity
 from transcribe_ui.gui.cloud.area import CloudModels
 from transcribe_ui.gui.cloud.constants import StatusTarget
 from transcribe_ui.gui.cloud.display import countdown_text, is_final
@@ -24,8 +23,6 @@ class StatusItem:
 
     text: str
     target: StatusTarget
-    # The job of a `job` item; "" otherwise.
-    argument: str = ""
 
 
 def _run_item(runs: RunList, now: datetime) -> StatusItem | None:
@@ -40,18 +37,8 @@ def _run_item(runs: RunList, now: datetime) -> StatusItem | None:
     return StatusItem(text, "cloud")
 
 
-def _job_items(activity: Activity) -> list[StatusItem]:
-    found = []
-    for entry in activity.entries:
-        batch_id = getattr(entry.request, "batch_id", None)
-        if entry.can_cancel and isinstance(batch_id, str):
-            text = tr("Job {batch_id}: {status}").format(batch_id=batch_id, status=entry.status)
-            found.append(StatusItem(text, "job", batch_id))
-    return found
-
-
-def status_items(models: CloudModels, activity: Activity, now: datetime) -> tuple[StatusItem, ...]:
-    """Return the status bar's items: the run, the machines' attention, a failed check, the busy jobs.
+def status_items(models: CloudModels, now: datetime) -> tuple[StatusItem, ...]:
+    """Return the status bar's items: the run, the machines' attention, a failed check.
 
     A failed check is one of the machines (only with a Runpod key), or one of the runs that the next
     check does not simply retry.
@@ -65,5 +52,4 @@ def status_items(models: CloudModels, activity: Activity, now: datetime) -> tupl
         found.append(StatusItem(tr("A cloud machine needs attention"), "machines"))
     if models.machines_error() is not None or models.poll.shown_error() is not None:
         found.append(StatusItem(tr("The cloud could not be checked"), "cloud"))
-    found.extend(_job_items(activity))
     return tuple(found)

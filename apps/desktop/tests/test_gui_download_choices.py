@@ -121,14 +121,15 @@ def test_a_large_folder_count_is_clamped() -> None:
     assert form_from_settings(defaults).folder_count == MAX_FOLDER_COUNT
 
 
-def test_failures_show_the_dialog_every_time(world: RunsWorld, area: DownloadArea) -> None:
-    """Each download that could not place a file asks to show the dialog, also when the failure repeats."""
+def test_failures_are_noted_every_time(world: RunsWorld, area: DownloadArea) -> None:
+    """Each download that could not place a file says so in the status bar (naming its step), also when it repeats."""
     world.store.delete(result_srt_key(FIRST_BATCH_ID, FILM_ID, "en"))
     area.model.edit(strategy="mirror", output_folder=area.folder(OUT))
     assert area.model.download()
-    assert area.outlet.shown_again == 1
+    note = f"Some subtitles of job {FIRST_BATCH_ID} were not placed; its Download step lists them."
+    assert area.outlet.notes == [note]
     assert area.model.download()
-    assert (area.outlet.shown_again, len(area.shown().run.failures)) == (2, 1)
+    assert (area.outlet.notes, len(area.shown().run.failures)) == ([note, note], 1)
 
 
 def _dispatch(area: DownloadArea, signal_name: str, arguments: tuple[object, ...]) -> None:

@@ -1,0 +1,62 @@
+"""A job as the window names it: its display name, its id only where no name is known (requirements T15).
+
+Qt-free. `job_label` is the one formatter: the job's name (the user's, else its default
+`YYYYMMDD_<folder>`), or its id for a job whose name this computer does not know (another
+computer's job, which the backend sends without a name); `job_tooltip` adds the id. Texts that
+only have a job's id (the activity panel's titles, the cleanup's texts, the status bar's notes)
+ask `JobNames`, a lookup the window keeps from every answer that carries a job's summary
+(`list_batches`, `get_batch`, a rename, ...), so a renamed job shows its new name from the next
+answer on.
+"""
+
+from collections.abc import Callable, Iterable
+
+from transcribe_ui.api.classes import Request, Response
+from transcribe_ui.batches.responses import BatchDetail, BatchSummary, ListBatchesResponse
+
+# Names a job by its id (`JobNames.label` in the window).
+type JobLabel = Callable[[str], str]
+
+
+def same_id(batch_id: str) -> str:
+    """Return the job's id as its name (where no lookup is given: tests of a part alone)."""
+    return batch_id
+
+
+def job_label(name: str | None, batch_id: str) -> str:
+    """Return how the window names a job: its name, else (another computer's job) its id."""
+    return name or batch_id
+
+
+def job_tooltip(name: str | None, batch_id: str) -> str:
+    """Return a job's tooltip: its name with its id, or the id alone when it has no other name."""
+    if not name or name == batch_id:
+        return batch_id
+    return f"{name} ({batch_id})"
+
+
+def _summaries(response: Response) -> Iterable[BatchSummary]:
+    """Return the job summaries an answer carries (none for most answers)."""
+    if isinstance(response, ListBatchesResponse):
+        return response.batches
+    batch = getattr(response, "batch", None)
+    if isinstance(batch, BatchDetail):
+        return (batch.summary,)
+    return (batch,) if isinstance(batch, BatchSummary) else ()
+
+
+class JobNames:
+    """The names of this computer's jobs the window has seen, by id."""
+
+    def __init__(self) -> None:
+        """Start knowing no name."""
+        self._names: dict[str, str] = {}
+
+    def note(self, _request: Request, response: Response) -> None:
+        """Learn the names an answer carries (an executor's observer: it sees every answer)."""
+        for summary in _summaries(response):
+            self._names[summary.batch_id] = summary.name
+
+    def label(self, batch_id: str) -> str:
+        """Return the job's name if known, else its id (`job_label`)."""
+        return job_label(self._names.get(batch_id), batch_id)

@@ -3,9 +3,11 @@
 Qt-free. `create_batch` (or `edit_batch` for a job reopened with "Edit selection") goes out one
 at a time. When a selected file already has a subtitle in a target language, the backend asks
 first (`existing_languages`); Confirm re-sends the same request with the confirmation's
-`set_to`. An error opens the window's error dialog; a saved job emits `batches_changed` and
-opens its job page. An answer about a job the page no longer shows (the user started a new job,
-or edits another one) only emits `batches_changed`.
+`set_to`. An error opens the window's error dialog; a saved job emits `batches_changed`, goes
+on to its check (`start_review`) and opens there, step 2, which checks the files (requirements
+Q39; Q38 for an edited job, which the edit moved back to step 1). A `start_review` that fails
+shows its error (Retry sends it again); the job stays at step 1. An answer about a job the page
+no longer shows (the user started a new job, or edits another one) only emits `batches_changed`.
 """
 
 import logging
@@ -17,8 +19,14 @@ from typing import Protocol
 from pydantic import ValidationError
 
 from transcribe_ui.api.classes import ErrorResponse, NeedsConfirmation, Response
-from transcribe_ui.batches.classes import CreateBatchRequest, EditBatchRequest, ItemLanguages
-from transcribe_ui.batches.responses import BatchDetail, BatchStage, CreateBatchResponse, EditBatchResponse
+from transcribe_ui.batches.classes import CreateBatchRequest, EditBatchRequest, ItemLanguages, StartReviewRequest
+from transcribe_ui.batches.responses import (
+    BatchDetail,
+    BatchStage,
+    CreateBatchResponse,
+    EditBatchResponse,
+    StartReviewResponse,
+)
 from transcribe_ui.discovery.classes import SelectionOperation
 from transcribe_ui.gui.constants import BATCHES_CHANGED_SIGNAL
 from transcribe_ui.gui.executor import ExclusiveChannel, Executor
@@ -30,13 +38,15 @@ from transcribe_ui.gui.feedback import (
     confirmed_request,
     error_view,
 )
-from transcribe_ui.gui.selection.constants import OPEN_JOB_SIGNAL, SAVE_KEY
+from transcribe_ui.gui.selection.constants import CHECK_STEP, OPEN_STEP_SIGNAL, SAVE_KEY
 from transcribe_ui.gui.selection.tree import Scanned
 
 logger = logging.getLogger(__name__)
 
 # A request that saves a job's selection.
 type SaveRequest = CreateBatchRequest | EditBatchRequest
+# A request the page sends: a save, or the start of the saved job's check.
+type SentRequest = SaveRequest | StartReviewRequest
 
 
 class SelectionOutlet(Protocol):
@@ -54,10 +64,11 @@ class SelectionOutlet(Protocol):
 
 @dataclass(frozen=True)
 class EditTarget:
-    """The job whose selection the page edits."""
+    """The job whose selection the page edits, and its name (requirements T15)."""
 
     batch_id: str
     stage: BatchStage
+    name: str = ""
 
 
 @dataclass(frozen=True)
@@ -128,25 +139,25 @@ class SaveCommands:
         self._on_leave()
 
     def busy(self) -> bool:
-        """Return whether a save is in flight."""
+        """Return whether a save, or the start of its check, is in flight."""
         return self._channel.busy(SAVE_KEY)
 
     def send(self, request: SaveRequest) -> None:
         """Send the save (refused while one is in flight: a double click)."""
         self._send(request, self._generation)
 
-    def _send(self, request: SaveRequest, generation: int) -> None:
+    def _send(self, request: SentRequest, generation: int) -> None:
         """Send the save for the page as it was at `generation` (a retry keeps the first send's)."""
         answered = partial(self._answered, request, generation)
         self._channel.send(SAVE_KEY, request, answered)
 
-    def _current(self, request: SaveRequest, generation: int) -> bool:
+    def _current(self, request: SentRequest, generation: int) -> bool:
         """Return whether the page still shows what `request` saves (the same edited job, or the same new job)."""
         edited = request.batch_id if isinstance(request, EditBatchRequest) else None
         shown = None if self.editing is None else self.editing.batch_id
         return generation == self._generation and edited == shown
 
-    def _answered(self, request: SaveRequest, generation: int, response: Response) -> None:
+    def _answered(self, request: SentRequest, generation: int, response: Response) -> None:
         current = self._current(request, generation)
         if isinstance(response, NeedsConfirmation):
             if current:
@@ -157,8 +168,10 @@ class SaveCommands:
             self._outlet.show_error(error_view(response), retry)
         elif isinstance(response, CreateBatchResponse | EditBatchResponse):
             self._saved(response.batch, current=current)
+        elif isinstance(response, StartReviewResponse):
+            self._review_started(response.batch.batch_id, current=current)
 
-    def _confirmed(self, request: SaveRequest, asked: NeedsConfirmation, generation: int) -> None:
+    def _confirmed(self, request: SentRequest, asked: NeedsConfirmation, generation: int) -> None:
         try:
             confirmed = confirmed_request(request, asked)
         except ValidationError:
@@ -169,11 +182,18 @@ class SaveCommands:
             self._send(confirmed, generation)
 
     def _saved(self, detail: BatchDetail, *, current: bool) -> None:
-        """Tell the pages; when the page still shows this job, start a new one and open the job's page."""
+        """Tell the pages; when the page still shows this job, start a new one and move the job on to its check."""
         batch_id = detail.summary.batch_id
         if current:
             self.editing = None
             self._on_saved()
         self._outlet.emit(BATCHES_CHANGED_SIGNAL, (batch_id,))
         if current:
-            self._outlet.emit(OPEN_JOB_SIGNAL, batch_id)
+            # One at a time with the saves (the key is free once the save answered).
+            self._send(StartReviewRequest(action="start_review", batch_id=batch_id), self._generation)
+
+    def _review_started(self, batch_id: str, *, current: bool) -> None:
+        """Tell the pages; open the job's check unless the user left the new job meanwhile."""
+        self._outlet.emit(BATCHES_CHANGED_SIGNAL, (batch_id,))
+        if current:
+            self._outlet.emit(OPEN_STEP_SIGNAL, batch_id, CHECK_STEP)

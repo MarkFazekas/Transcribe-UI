@@ -1,4 +1,4 @@
-"""The choice panels of the download dialog: strategy and options, the folders kept in the names, the custom plan.
+"""The choice panels of the download page: strategy and options, the folders kept in the names, the custom plan.
 
 They bind to the view-model and decide nothing: a change of a widget becomes a changed form
 (`DownloadModel.edit`), and the widgets show the model's form. A widget is set only when the

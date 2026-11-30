@@ -2,7 +2,7 @@
 
 A move is anything that takes the user elsewhere: a navigation signal (`gui/signals.py`
 `NAVIGATION_SIGNALS`), another page in the navigation list, the job page or the jobs list
-("All jobs" switches the Jobs page's stack without a signal), and the start dialog opened or
+(choosing the Jobs entry switches the Jobs page's stack without a signal), and the start dialog opened or
 closed. An answer from before a move asks nothing and opens nothing.
 """
 

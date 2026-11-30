@@ -1,4 +1,4 @@
-"""What the download dialog shows now, from its view-model's state (architecture §3.1 "GUI" "Download").
+"""What the download page shows now, from its view-model's state (architecture §3.1 "GUI" "Download").
 
 Qt-free, so the tests read exactly what the widgets show. The plan's rows give way to the hint
 while a choice is missing; Download is enabled only for a plan of the current choices without
@@ -47,7 +47,7 @@ class RunData:
 
 @dataclass(frozen=True)
 class DialogData:
-    """Everything the dialog shows besides the choices themselves."""
+    """Everything the page shows besides the choices themselves."""
 
     stage: BatchStage | None
     # The folder levels to choose from: level and its text.
@@ -101,7 +101,7 @@ def _file_text(template: str, path: str | None) -> str:
 
 
 def dialog_data(model: DownloadModel) -> DialogData:
-    """Return what the dialog shows for the model's state now."""
+    """Return what the page shows for the model's state now."""
     loaded = model.loaded
     summary = loaded.summary
     exported = tr("The plan was saved to {path}. Fill in output_folder and output_file_name, then import it.")

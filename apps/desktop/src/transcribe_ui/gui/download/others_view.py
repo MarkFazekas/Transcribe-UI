@@ -25,7 +25,10 @@ from transcribe_ui.gui.download.others import OtherJobsModel
 from transcribe_ui.gui.download.others_display import CloudJobRow
 from transcribe_ui.gui.download.others_table import OtherJobsTableModel
 from transcribe_ui.gui.feedback import ConfirmationView, ErrorView
+from transcribe_ui.gui.jobs.constants import OPEN_STEP_SIGNAL
+from transcribe_ui.gui.steps.constants import DOWNLOAD_STEP
 from transcribe_ui.gui.tables import fit_rows, set_up_columns, size_columns
+from transcribe_ui.gui.texts import cloud_section_title
 from transcribe_ui.i18n.catalog import tr
 
 if TYPE_CHECKING:
@@ -85,13 +88,17 @@ class OthersWindowOutlet:
         """Open the error dialog."""
         self._window.show_error(view, retry)
 
+    def open_download(self, batch_id: str) -> None:
+        """Open the job's download, its step 5 (an adopted job's next step)."""
+        self.emit(OPEN_STEP_SIGNAL, batch_id, DOWNLOAD_STEP)
+
 
 class OtherJobsSection(QGroupBox):
     """Other computers' jobs in the cloud (Look in the cloud), and Download for the selected one."""
 
     def __init__(self, model: OtherJobsModel, parent: QWidget | None = None) -> None:
         """Bind to `model`."""
-        super().__init__(tr("Jobs of other computers"), parent)
+        super().__init__(cloud_section_title("others"), parent)
         self.model = model
         layout = QVBoxLayout(self)
         intro = tr(

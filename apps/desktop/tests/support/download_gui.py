@@ -1,4 +1,4 @@
-"""The download dialog's view-model over the seeded download batch, with recording runners (plan m6 M6.9)."""
+"""The download's view-model over the seeded download batch, with recording runners (plan m6 M6.9)."""
 
 import json
 from collections.abc import Callable, Sequence
@@ -101,15 +101,21 @@ class ManualDeferral:
 
 @dataclass
 class DialogOutlet(RecordingOutlet):
-    """Records what the download dialog tells the window, also how often it asked to be shown again."""
+    """Records what the download tells the window, also the notes it shows in the status bar."""
 
-    shown_again: int = 0
+    notes: list[str] = field(default_factory=list)
+    # The jobs' names the window would know, by id (none: each job named by its id).
+    names: dict[str, str] = field(default_factory=dict)
     # Called with each emitted signal (a test re-dispatches `batches_changed` to the model).
     on_emit: Callable[[str, tuple[object, ...]], None] | None = None
 
-    def show_dialog(self) -> None:
-        """Count the request to show the dialog."""
-        self.shown_again += 1
+    def show_status(self, text: str) -> None:
+        """Record a note of the status bar."""
+        self.notes.append(text)
+
+    def job_label(self, batch_id: str) -> str:
+        """Name the job by its name in `names`, else by its id."""
+        return self.names.get(batch_id, batch_id)
 
     def emit(self, signal_name: str, *arguments: object) -> None:
         """Record a signal and pass it on."""

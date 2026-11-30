@@ -26,7 +26,7 @@ type ColumnSet = frozenset[int]
 
 # The button of the review step, which serves `review_batch` and `resolve_review`.
 REVIEW_BUTTON: Final[JobButtonKey] = "review"
-# The button of the download dialog, which serves every download action.
+# The button of the download (the job's step 5), which serves every download action.
 DOWNLOAD_BUTTON: Final[JobButtonKey] = "download"
 # The button of each allowed action, in the order of the actions. Several actions can share one
 # button (the review and the downloads); `exclude_items` has none here (the review page offers it).
@@ -55,24 +55,25 @@ SIGNAL_BUTTONS: Final[Mapping[JobButtonKey, str]] = MappingProxyType(
         "edit_selection": "edit_selection",
         REVIEW_BUTTON: "open_review",
         "upload": "run_upload",
-        DOWNLOAD_BUTTON: "open_download",
     },
 )
 # Cleanup buttons and the scope their `clean_up` signal carries.
 CLEANUP_BUTTONS: Final[Mapping[JobButtonKey, str]] = MappingProxyType(
     {"cleanup_audio": "audio", "cleanup_everything": "everything"},
 )
-# The job's maintenance buttons, which follow the results: on the transcription (a job whose results
-# are not all in, or whose step 5 cannot open yet) and on the download.
-RESULT_BUTTONS: Final[ButtonSet] = frozenset((DOWNLOAD_BUTTON, "retry", *CLEANUP_BUTTONS, "hide", "show"))
+# The job's maintenance buttons, which follow the results (requirements Q48): on the download, and
+# on the transcription (a job whose results are not all in, or whose step 5 cannot open yet).
+RESULT_BUTTONS: Final[ButtonSet] = frozenset(("retry", *CLEANUP_BUTTONS, "hide", "show"))
 # The job's buttons each step of the job page shows besides the flow's Back and primary (plan m8
-# §M8.14): the files Edit selection and Delete; the transcription and the download the results'
-# (Retry on the download only, beside its tick boxes).
+# §M8.14, §M8.15): the files Edit selection and Delete; the check Delete (Q48: Delete on steps 1
+# and 2); the transcription the results' and Download (plain: its step 5); the download the
+# results' (Download is the page's primary).
 STEP_BUTTONS: Final[Mapping[str, ButtonSet]] = MappingProxyType(
     {
         "files": frozenset(("edit_selection", "delete", "show")),
+        "check": frozenset(("delete",)),
         # No Retry: the tick boxes it acts on show on step 5 only.
-        "transcription": RESULT_BUTTONS - {"retry"},
+        "transcription": (RESULT_BUTTONS - {"retry"}) | {DOWNLOAD_BUTTON},
         "download": RESULT_BUTTONS,
     },
 )

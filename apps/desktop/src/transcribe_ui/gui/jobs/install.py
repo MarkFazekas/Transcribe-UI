@@ -42,6 +42,16 @@ def _run_active(context: "GuiContext") -> bool:
     return context.run_active()
 
 
+def _follow_changes(context: "GuiContext", page: JobsPage, commands: JobCommands) -> None:
+    """Reload on `batches_changed`, close a deleted job, and hide the activity row the step page shows (Q46)."""
+    commands.on_deleted = page.close_job
+    context.signals.batches_changed.connect(page.list_view.model.on_batches_changed)
+    context.signals.batches_changed.connect(page.page_view.model.on_batches_changed)
+    stack = page.page_view.stack
+    context.activity.focus.add(stack.shows_entry)
+    stack.focus_listeners.append(context.activity.focus.moved)
+
+
 def install_jobs(window: "MainWindow") -> JobsPage:
     """Register the Jobs page, connect its navigation and `batches_changed`, and add the start-up load."""
     context = window.context
@@ -53,14 +63,12 @@ def install_jobs(window: "MainWindow") -> JobsPage:
     job_window = JobWindow(run_active=partial(_run_active, context))
     navigator = JobNavigator(page_model, outlet, job_window)
     page = JobsPage(list_model, page_model, navigator, commands.rename, window)
-    commands.on_deleted = page.close_job
+    _follow_changes(context, page, commands)
     window.pages.add_page(PAGE_JOBS, page_title(PAGE_JOBS), page, needs_database=True)
     signals = context.signals
     signals.open_job.connect(page.open_job)
     signals.open_step.connect(page.open_step)
     signals.open_jobs.connect(page.show_list)
     signals.runs_changed.connect(navigator.refresh)
-    signals.batches_changed.connect(list_model.on_batches_changed)
-    signals.batches_changed.connect(page_model.on_batches_changed)
     context.hooks.register(StartupSlot.BATCHES, list_model.reload)
     return page

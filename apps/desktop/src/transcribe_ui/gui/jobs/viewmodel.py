@@ -29,6 +29,7 @@ from transcribe_ui.gui.jobs.display import (
     transcription_rows,
     with_retry_state,
 )
+from transcribe_ui.gui.steps.constants import DOWNLOAD_STEP
 from transcribe_ui.gui.viewmodel import ViewModel
 
 # Called once a start-up step's request answered.
@@ -50,7 +51,10 @@ def _carry_out(pressed: Pressed, outlet: JobOutlet, commands: JobCommands) -> No
     batch_id = pressed.batch_id
     signal_name = constants.SIGNAL_BUTTONS.get(key)
     scope = constants.CLEANUP_BUTTONS.get(key)
-    if signal_name:
+    if key == constants.DOWNLOAD_BUTTON:
+        # The download is the job's step 5.
+        outlet.emit(constants.OPEN_STEP_SIGNAL, batch_id, DOWNLOAD_STEP)
+    elif signal_name:
         outlet.emit(signal_name, batch_id)
     elif scope:
         outlet.emit(constants.CLEAN_UP_SIGNAL, batch_id, scope)
@@ -198,13 +202,15 @@ class JobPageModel(ViewModel):
         self.buttons = with_retry_state(self.buttons, ticked=bool(self.ticked()))
         self.changed()
 
-    def press(self, key: constants.JobButtonKey) -> None:
-        """Do what a shown, enabled button does: emit its signal, or send the request the jobs pages handle."""
+    def press(self, key: str) -> None:
+        """Do what the shown, enabled button `key` does: emit its signal, or send the request the jobs pages handle."""
         batch_id = self.batch_id
-        usable = {button.key for button in self.buttons if button.enabled}
-        if batch_id is not None and key in usable:
-            pressed = Pressed(key, batch_id, self.ticked())
-            _carry_out(pressed, self._outlet, self._commands)
+        usable = [button for button in self.buttons if button.enabled]
+        chosen = [button.key for button in usable if button.key == key]
+        if batch_id is None or not chosen:
+            return
+        pressed = Pressed(chosen[0], batch_id, self.ticked())
+        _carry_out(pressed, self._outlet, self._commands)
 
     def _loaded(self, batch_id: str, response: Response) -> None:
         if batch_id != self.batch_id:

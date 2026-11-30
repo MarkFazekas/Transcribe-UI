@@ -23,7 +23,7 @@ class JobsPage(QStackedWidget):
         """Start on the list; a job's Rename calls `on_rename` (`JobCommands.rename`)."""
         super().__init__(parent)
         self.list_view = JobsListView(list_model, self)
-        self.page_view = JobPageView(page_model, navigator, (self.show_list, on_rename), self)
+        self.page_view = JobPageView(page_model, navigator, on_rename, self)
         self.addWidget(self.list_view)
         self.addWidget(self.page_view)
 

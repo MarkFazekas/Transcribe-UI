@@ -176,8 +176,32 @@ def _record_and_quit(shown: list[tuple[str, ...]], window: MainWindow) -> None:
 @pytest.mark.parametrize(
     ("language", "expected"),
     [
-        (HUNGARIAN, ("Új feladat", "Feladatok", "Felhő", "Beállítások", "Mégse")),
-        (ENGLISH, ("New job", "Jobs", "Cloud", "Settings", "Cancel")),
+        (
+            HUNGARIAN,
+            (
+                "Új feladat",
+                "Feladatok",
+                "Felhő",
+                "Korábbi futások",
+                "Más gépek feladatai",
+                "Felhőgépek",
+                "Beállítások",
+                "Mégse",
+            ),
+        ),
+        (
+            ENGLISH,
+            (
+                "New job",
+                "Jobs",
+                "Cloud",
+                "Earlier runs",
+                "Other computers' jobs",
+                "Cloud machines",
+                "Settings",
+                "Cancel",
+            ),
+        ),
     ],
 )
 def test_the_gui_starts_in_the_set_language(

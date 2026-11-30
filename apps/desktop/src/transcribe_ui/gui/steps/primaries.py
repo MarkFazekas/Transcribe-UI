@@ -71,7 +71,8 @@ def _upload_primary(summary: BatchSummary, window: WindowState) -> Primary | Non
     return Primary("resume_upload", tr("Resume upload"), enabled=UPLOAD_ACTION in summary.actions)
 
 
-def _download_primary(summary: BatchSummary) -> Primary | None:
+def download_primary(summary: BatchSummary) -> Primary | None:
+    """Return the download page's primary: Download while the job allows a download (None: it does not)."""
     return Primary("download", tr("Download")) if DOWNLOAD_ACTION in summary.actions else None
 
 
@@ -88,7 +89,7 @@ def current_primary(summary: BatchSummary | None, window: WindowState, current: 
         "check": lambda: _check_primary(summary),
         "upload": lambda: _upload_primary(summary, window),
         "transcription": lambda: _transcription_primary(summary, window),
-        "download": lambda: _download_primary(summary),
+        "download": lambda: download_primary(summary),
     }
     chosen = None if current is None else by_stage.get(current)
     return None if chosen is None else chosen()

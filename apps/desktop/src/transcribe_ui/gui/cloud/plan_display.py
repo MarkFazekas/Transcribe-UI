@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from transcribe_ui.gui.cloud.constants import WAIT_CHOICES_S
 from transcribe_ui.gui.cloud.display import money
+from transcribe_ui.gui.job_names import job_label
 from transcribe_ui.i18n.catalog import ntr, tr
 from transcribe_ui.i18n.formats import format_duration, format_number
 from transcribe_ui.i18n.texts import code_text
@@ -22,6 +23,8 @@ class PlanBatchRow:
     """A job the start would transcribe."""
 
     batch_id: str
+    # How the job is named: its name, or its id for another computer's job.
+    name: str
     # Whether this computer knows the job (a job of another computer can be deleted from the cloud, Q28).
     known: bool
     origin: str
@@ -63,6 +66,7 @@ class MachineRow:
 def _plan_batch(batch: ScopeBatch) -> PlanBatchRow:
     return PlanBatchRow(
         batch_id=batch.batch_id,
+        name=job_label(batch.name, batch.batch_id),
         known=batch.known,
         origin=tr("This computer") if batch.known else tr("Another computer"),
         files=format_number(batch.files),

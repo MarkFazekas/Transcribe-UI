@@ -93,6 +93,12 @@ class UploadPage(StepPage):
         self.step_actions = actions
         self.refresh()
 
+    @override
+    def shows_entry(self, entry: object) -> bool:
+        """Return whether the entry is the shown job's upload (its row hides while the page shows it)."""
+        status = self._uploads.status(self._batch_id) if self._batch_id else None
+        return status is not None and entry is status.entry
+
     def refresh(self) -> None:
         """Show the upload's state, its file and phase, and the buttons that apply."""
         status = self._uploads.status(self._batch_id) if self._batch_id else None

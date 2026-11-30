@@ -20,14 +20,15 @@ from PySide6.QtWidgets import QFileDialog, QStyle, QStyleOptionToolButton, QWidg
 from pytestqt.qtbot import QtBot
 
 from support.discovery import FILM, PODCAST, media_dir
-from support.gated import wait_for
+from support.gated import WAIT_MS, wait_for
 from support.gui import qt_messages
 from support.selection import HeldUploads, media_path, media_ports, selection_area
 from support.selection_window import ChangedSpans, released, settled_window
+from support.step_window import jobs_of
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.ports import Ports
-from transcribe_ui.batches.classes import CreateBatchRequest
-from transcribe_ui.batches.responses import CreateBatchResponse
+from transcribe_ui.batches.classes import CreateBatchRequest, GetBatchRequest
+from transcribe_ui.batches.responses import CreateBatchResponse, GetBatchResponse
 from transcribe_ui.discovery.classes import ScanSpec, SelectionOperation
 from transcribe_ui.gui.constants import LONG_POOL_THREADS, PAGE_JOBS, PAGE_NEW_JOB
 from transcribe_ui.gui.dialogs import ConfirmationDialog
@@ -165,7 +166,7 @@ def test_choose_tick_and_create(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Choose folder scans; a click on a tick box selects; a language enables Create job, which opens the job."""
+    """Choose folder scans; a click on a tick box selects; a language enables Create job, which opens the job's check (Q39)."""
     page = _page(window)
     footer = page.footer
     assert (window.pages.current_page(), footer.save_button.isEnabled()) == (PAGE_NEW_JOB, False)
@@ -176,11 +177,11 @@ def test_choose_tick_and_create(
     wait_for(qtbot, lambda: footer.totals.text().startswith("1 file selected"))
     assert (_check(tree, podcast), _check(tree, audio)) == (Qt.CheckState.Checked, Qt.CheckState.PartiallyChecked)
     footer.languages.boxes[ENGLISH].click()
-    assert footer.save_button.isEnabled()
-    with qtbot.waitSignal(window.context.signals.open_job) as opened:
+    with qtbot.waitSignal(window.context.signals.open_step, timeout=WAIT_MS) as opened:
         footer.save_button.click()
-    assert opened.args == [BATCH_ID]
-    wait_for(qtbot, lambda: window.pages.current_page() == PAGE_JOBS)
+    navigator = jobs_of(window).page_view.navigator
+    wait_for(qtbot, lambda: window.pages.current_page() == PAGE_JOBS and navigator.shown == "check")
+    assert opened.args == [BATCH_ID, "check"]
     wait_for(qtbot, lambda: footer.totals.text() == "Nothing is selected.")
 
 
@@ -197,33 +198,43 @@ def _job_of_movies(ports: Ports, root: Path) -> None:
     assert isinstance(Backend(ports).execute(request), CreateBatchResponse)
 
 
+def _name(ports: Ports) -> str:
+    """Return the job's name as the backend lists it."""
+    response = Backend(ports).execute(GetBatchRequest(action="get_batch", batch_id=BATCH_ID))
+    assert isinstance(response, GetBatchResponse)
+    return response.batch.summary.name
+
+
 def _confirm(qtbot: QtBot, window: MainWindow) -> list[object]:
-    """Confirm the open confirmation dialog; return the arguments of the `open_job` that follows."""
+    """Confirm the open confirmation dialog; return the arguments of the `open_step` that follows (the job's check)."""
     wait_for(qtbot, lambda: isinstance(window.dialog, ConfirmationDialog))
     dialog = window.dialog
     assert isinstance(dialog, ConfirmationDialog)
-    blocker = qtbot.waitSignal(window.context.signals.open_job)
+    blocker = qtbot.waitSignal(window.context.signals.open_step, timeout=WAIT_MS)
     with blocker:
         dialog.confirm_button.click()
     return list(blocker.args or [])
 
 
 def test_edit_selection_reopens_the_job(qtbot: QtBot, window: MainWindow, ports: Ports, tmp_path: Path) -> None:
-    """Edit selection on a job page opens New job on the job's stored selection, saved with Save selection."""
+    """Edit selection on a job page opens New job on the job's stored selection; Save selection goes on to the check."""
     _job_of_movies(ports, tmp_path)
     window.context.signals.edit_selection.emit(BATCH_ID)
     page = _page(window)
     tree = page.tree_area.tree_model
     wait_for(qtbot, lambda: page.footer.totals.text().startswith("4 files selected"))
     shown = (window.pages.current_page(), page.header.title.text(), page.footer.save_button.text())
-    assert shown == (PAGE_NEW_JOB, f"Editing the selection of job {BATCH_ID}", "Save selection")
+    # The job is named by its name (here its default, the date and the folder), not its id.
+    name = _name(ports)
+    assert name != BATCH_ID
+    assert shown == (PAGE_NEW_JOB, f"Editing the selection of job {name}", "Save selection")
     assert page.header.new_button.isVisibleTo(page)
     film = _row(tree, _row(tree, tree.index(0, 0), "Movies"), FILM)
     tree.setData(film, Qt.CheckState.Unchecked.value, Qt.ItemDataRole.CheckStateRole)
     wait_for(qtbot, lambda: page.footer.totals.text().startswith("3 files selected"))
     page.footer.save_button.click()
     # The other films have an English subtitle: the backend asks first.
-    assert _confirm(qtbot, window) == [BATCH_ID]
+    assert _confirm(qtbot, window) == [BATCH_ID, "check"]
     wait_for(qtbot, lambda: page.header.title.text() == "New job")
 
 

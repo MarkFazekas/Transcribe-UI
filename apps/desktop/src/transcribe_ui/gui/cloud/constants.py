@@ -5,8 +5,11 @@ from typing import Final, Literal
 from transcribe_ui.runpod.constants import ERROR_CLOUD_UNREACHABLE
 from transcribe_ui.state.constants import ERROR_RUNS_BUSY, ERROR_STATE_BUSY
 
-# Where a status bar link leads: the Cloud page, its cloud machines list, or a job.
-type StatusTarget = Literal["cloud", "machines", "job"]
+# Where a status bar link leads: the Cloud page's current run or its cloud machines.
+type StatusTarget = Literal["cloud", "machines"]
+# A section of the Cloud page (requirements Q43): the current run (the page's own entry), the
+# earlier runs, other computers' jobs and the cloud machines (each an entry below Cloud).
+type CloudSection = Literal["run", "history", "others", "machines"]
 # Where the start dialog is: closed, planning, showing a plan, starting the machine, or done.
 type StartPhase = Literal["closed", "planning", "ready", "launching", "launched"]
 # A request of the start dialog that can fail: the plan or the launch.
@@ -42,10 +45,16 @@ CREDENTIALS_KEY: Final = "credentials"
 RUNS_CHANGED_SIGNAL: Final = "runs_changed"
 # Bus signal: delete an unknown batch's cloud data (`batch_id`).
 DELETE_UNKNOWN_SIGNAL: Final = "delete_unknown_batch"
-# Bus signal: open the cloud machines list.
-OPEN_MACHINES_SIGNAL: Final = "open_cloud_machines"
-# Separates a status bar link's target from its argument (`job:<batch id>`).
-LINK_SEPARATOR: Final = ":"
+# Bus signal: open a section of the Cloud page (its `CloudSection`).
+OPEN_CLOUD_SIGNAL: Final = "open_cloud"
+# The Cloud page's sections in the order of the navigation; the first is the page's own entry.
+CLOUD_SECTIONS: Final[tuple[CloudSection, ...]] = ("run", "history", "others", "machines")
+# The section of the current run: the Cloud page's own entry.
+RUN_SECTION: Final[CloudSection] = "run"
+# The section of the cloud machines (the attention banner and the status bar link lead to it).
+MACHINES_SECTION: Final[CloudSection] = "machines"
+# The section of other computers' jobs (the download area adds it).
+OTHERS_SECTION: Final[CloudSection] = "others"
 # Separator of the status bar's items.
 STATUS_SEPARATOR: Final = " · "
 # Scale of the progress bar (the fraction times this).

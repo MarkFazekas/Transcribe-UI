@@ -65,10 +65,16 @@ class RecordingOutlet:
     # The re-send each error offers (its `app_busy` fix), in the same order.
     retries: list[Callable[[], object] | None] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    # The jobs' names the window would know, by id (a job not listed is named by its id).
+    names: dict[str, str] = field(default_factory=dict)
 
     def emit(self, signal_name: str, *arguments: object) -> None:
         """Record a signal."""
         self.emitted.append((signal_name, arguments))
+
+    def job_label(self, batch_id: str) -> str:
+        """Name the job by its name in `names`, else by its id."""
+        return self.names.get(batch_id, batch_id)
 
     def ask(self, question: CleanupQuestion, on_confirm: Callable[[], None]) -> None:
         """Record the question; confirm at once when `accept`."""

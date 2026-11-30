@@ -20,7 +20,6 @@ from transcribe_ui.api.backend import Backend
 from transcribe_ui.gui.constants import PAGE_JOBS, PAGE_NEW_JOB
 from transcribe_ui.gui.executor import RequestRunner
 from transcribe_ui.gui.jobs.view import JobsPage
-from transcribe_ui.gui.review.view import ReviewPage
 from transcribe_ui.gui.selection.view import NewJobPage
 from transcribe_ui.gui.shell import MainWindow
 from transcribe_ui.gui.steps.view import StepHeader
@@ -95,23 +94,24 @@ def open_scenario_job(qtbot: QtBot, window: MainWindow, name: str) -> JobsPage:
 
 
 def step_pages(qtbot: QtBot, window: MainWindow) -> list[tuple[QWidget, StepHeader]]:
-    """Return New job, the job page and the check of the `READY` job, each with the step header it shows."""
+    """Return New job, the job page, and the check, the upload and the download of the `READY` job, each with its step header."""
     new_job = window.pages.page(PAGE_NEW_JOB)
     assert isinstance(new_job, NewJobPage)
     jobs = open_scenario_job(qtbot, window, READY)
-    review = jobs.page_view.pages["check"]
-    assert isinstance(review, ReviewPage)
-    return [(new_job, new_job.header.steps), (jobs.page_view, jobs.page_view.steps), (review, jobs.page_view.steps)]
+    header = jobs.page_view.steps
+    added = [jobs.page_view.pages[step] for step in ("check", "upload", "download")]
+    return [(new_job, new_job.header.steps), (jobs.page_view, header), *((page, header) for page in added)]
 
 
 def show_step_page(qtbot: QtBot, window: MainWindow, page: QWidget) -> None:
     """Show one of `step_pages` and wait until it is shown and its loads have answered."""
-    if page is jobs_of(window).page_view:
-        window.context.signals.open_step.emit(scenario_batch_id(READY), "transcription")
-    elif isinstance(page, ReviewPage):
-        window.context.signals.open_step.emit(scenario_batch_id(READY), "check")
-    else:
+    job_page = jobs_of(window).page_view
+    added = {id(shown): step for step, shown in job_page.pages.items()}
+    step = "transcription" if page is job_page else added.get(id(page))
+    if step is None:
         window.pages.show_page(PAGE_NEW_JOB)
+    else:
+        window.context.signals.open_step.emit(scenario_batch_id(READY), step)
     wait_for(qtbot, lambda: page.isVisible() and not window.busy())
 
 

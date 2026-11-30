@@ -71,7 +71,7 @@ class ActivityRow(QWidget):
 
 
 class ActivityPanel(QWidget):
-    """The window-level panel of long calls; hidden while it has none."""
+    """The window-level panel of long calls; hidden while it has none (or only entries a visible page shows itself)."""
 
     def __init__(self, activity: Activity, show_error: ShowError, parent: QWidget | None = None) -> None:
         """Bind to `activity`; Details of a failed entry opens `show_error`."""
@@ -106,8 +106,9 @@ class ActivityPanel(QWidget):
             gone.deleteLater()
         for row in rows:
             row.refresh()
+            row.setVisible(not self._activity.focus.focused(row.entry))
         self.rows = rows
-        self.setVisible(bool(rows))
+        self.setVisible(any(not shown.isHidden() for shown in rows))
 
     def _row(self, entry: ActivityEntry) -> ActivityRow:
         return ActivityRow(self._activity, entry, self._show_error, self)

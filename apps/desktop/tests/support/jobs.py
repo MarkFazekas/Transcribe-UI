@@ -49,6 +49,10 @@ class RecordingOutlet:
         """Record the error."""
         self.errors.append(view)
 
+    def open_download(self, batch_id: str) -> None:
+        """Record the opening of the job's download, its step 5, as the window's outlet emits it."""
+        self.emit("open_step", batch_id, "download")
+
 
 @dataclass
 class RecordingRunner:

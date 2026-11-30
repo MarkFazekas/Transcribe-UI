@@ -5,8 +5,11 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtWidgets import QApplication
 
+from transcribe_ui.gui.cloud.constants import MACHINES_SECTION, RUN_SECTION
 from transcribe_ui.gui.constants import SECTION_ACCOUNTS, SECTION_CLOUD_SETUP
 from transcribe_ui.gui.feedback import ConfirmationView, ErrorView, Fix
+from transcribe_ui.gui.jobs.constants import OPEN_STEP_SIGNAL
+from transcribe_ui.gui.steps.constants import DOWNLOAD_STEP
 
 if TYPE_CHECKING:
     from transcribe_ui.gui.shell import MainWindow
@@ -44,16 +47,18 @@ class CloudWindowOutlet:
         else:
             context.lock.retry()
 
+    def open_download(self, batch_id: str) -> None:
+        """Open the job's download, its step 5 (Download subtitles... after a final run)."""
+        self.emit(OPEN_STEP_SIGNAL, batch_id, DOWNLOAD_STEP)
+
     def alert(self) -> None:
         """Flash the window in the task bar (a run ended), unless it is the active window."""
         QApplication.alert(self._window)
 
-    def follow_link(self, target: str, argument: str) -> None:
-        """Open what a status bar link names: the Cloud page, its machines list, or a job."""
+    def follow_link(self, target: str) -> None:
+        """Open what a status bar link names: the Cloud page's current run or its machines."""
         signals = self._window.context.signals
-        if target == "job":
-            signals.open_job.emit(argument)
-        elif target == "machines":
-            signals.open_cloud_machines.emit()
+        if target == MACHINES_SECTION:
+            signals.open_cloud.emit(MACHINES_SECTION)
         else:
-            signals.open_cloud.emit()
+            signals.open_cloud.emit(RUN_SECTION)

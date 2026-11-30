@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.dialogs import wrapped_label
+from transcribe_ui.gui.job_names import job_label
 from transcribe_ui.gui.jobs.widgets import ErrorBanner
 from transcribe_ui.gui.selection.constants import NAME_COLUMN, NAME_COLUMN_WIDTH
 from transcribe_ui.gui.selection.display import careful_tooltip, save_hint, scan_text, shown_warnings, totals_text
@@ -89,7 +90,8 @@ class JobHeader(QWidget):
         self.steps.show_stage(None if editing is None else editing.stage, "files")
         title = tr("New job")
         if editing is not None:
-            title = tr("Editing the selection of job {batch_id}").format(batch_id=editing.batch_id)
+            job = job_label(editing.name, editing.batch_id)
+            title = tr("Editing the selection of job {job}").format(job=job)
         self.title.setText(title)
         self.new_button.setVisible(editing is not None)
         self.settings_error.show_error(model.settings.error)

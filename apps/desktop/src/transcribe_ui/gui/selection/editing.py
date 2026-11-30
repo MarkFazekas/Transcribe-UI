@@ -39,7 +39,7 @@ class Reopened:
 def reopened(detail: BatchDetail, spec_for: SpecFor) -> Reopened:
     """Return the selection a job reopens: its stored composition, else an empty one on its scan root."""
     summary = detail.summary
-    target = EditTarget(summary.batch_id, summary.stage)
+    target = EditTarget(summary.batch_id, summary.stage, summary.name)
     stored = detail.composition
     if stored is None:
         return Reopened(target, spec_for(detail.scan_root), (), summary.languages, ())

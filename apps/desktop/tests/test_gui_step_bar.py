@@ -1,11 +1,11 @@
-"""The step bar at the window's bottom and the step headers of the dialogs (plan m8 M8.12).
+"""The step bar at the window's bottom (plan m8 M8.12, M8.15).
 
 The window runs offscreen over the seeded scenarios. The step bar spans the window's full width
 at two sizes and sits below everything else; it shows the step header of the page shown and an
 empty space of the same height on the pages without steps, so the pages keep their height. The
 tracks keep their contrast in the light and the dark
-scheme, and a narrow bar cuts its titles instead of widening the window. The start and download
-dialogs put their header last.
+scheme, and a narrow bar cuts its titles instead of widening the window. The download is a step
+page of the job page (requirements Q45); the start dialog has no header (D13).
 """
 
 from collections.abc import Iterator
@@ -22,7 +22,7 @@ from pytestqt.qtbot import QtBot
 from support.actions import scenario_batch_id
 from support.flow_window import navigate
 from support.gated import WAIT_MS, wait_for
-from support.step_window import READY, SMALL_SCREEN_ROOM, open_scenario_job, resize_window, scenario_window
+from support.step_window import READY, SMALL_SCREEN_ROOM, jobs_of, open_scenario_job, resize_window, scenario_window
 from transcribe_ui.api.classes import AppearanceChoice, AppearanceSetting
 from transcribe_ui.gui.application import use_appearance
 from transcribe_ui.gui.cloud.view import CloudPage
@@ -160,7 +160,7 @@ def test_the_step_bar_follows_the_page_at_one_height(qtbot: QtBot, window: MainW
 
 
 def test_every_page_hands_its_steps_to_the_bar(window: MainWindow) -> None:
-    """Every step header of the window's pages is in the bar (the dialogs keep theirs at their own bottom)."""
+    """Every step header of the window's pages is in the bar (no dialog has one)."""
     in_window = [header for header in window.findChildren(StepHeader) if header.window() is window]
     assert len(in_window) == PAGES_WITH_STEPS
     assert all(header.parentWidget() is window.pages.step_bar for header in in_window)
@@ -329,22 +329,16 @@ def test_a_filled_track_reads_on_any_window(window_colour: Rgb, accent: Rgb) -> 
     assert track_colour("upcoming", accent, window_colour, text) != window_colour
 
 
-def _last_widget(dialog: QWidget) -> QWidget | None:
-    layout = dialog.layout()
-    assert layout is not None
-    last = layout.itemAt(layout.count() - 1)
-    assert last is not None
-    return last.widget()
-
-
-def test_the_download_dialog_puts_its_steps_last(qtbot: QtBot, window: MainWindow) -> None:
-    """The download dialog shows its step header at its bottom; the start dialog, for every job, shows none (D13)."""
+def test_the_download_is_a_step_of_the_job_page(qtbot: QtBot, window: MainWindow) -> None:
+    """Step 5 shows inside the job page with the bar's header (no dialog of its own); the start dialog shows none (D13)."""
     cloud = window.pages.page(PAGE_CLOUD)
     assert isinstance(cloud, CloudPage)
     batch_id = scenario_batch_id(DOWNLOADABLE)
-    window.context.signals.open_download.emit(batch_id)
+    window.context.signals.open_step.emit(batch_id, "download")
     area = window.findChild(DownloadArea)
     assert isinstance(area, DownloadArea)
-    wait_for(qtbot, lambda: batch_id in area.dialogs)
-    assert isinstance(_last_widget(area.dialogs[batch_id]), StepHeader)
+    page = area.page
+    assert page is not None
+    wait_for(qtbot, lambda: page.shows(batch_id))
+    assert (page.window(), window.pages.step_bar.shown_header()) == (window, jobs_of(window).page_view.steps)
     assert not cloud.start_dialog.findChildren(StepHeader)

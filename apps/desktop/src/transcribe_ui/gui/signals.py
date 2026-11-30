@@ -25,10 +25,9 @@ class GuiSignals(QObject):
     open_jobs = Signal()
     # Open the New job page with an empty selection.
     open_new_job = Signal()
-    # Open the Cloud page.
-    open_cloud = Signal()
-    # Open the Cloud page's list of cloud machines (stragglers, overdue pods).
-    open_cloud_machines = Signal()
+    # Open a section of the Cloud page (`CloudSection` of `gui/cloud/constants.py`: the current run,
+    # the earlier runs, other computers' jobs, the cloud machines).
+    open_cloud = Signal(str)
     # Open a Settings section (`SECTION_*` of `gui/constants.py`; "" for the first one).
     open_settings = Signal(str)
 
@@ -39,8 +38,6 @@ class GuiSignals(QObject):
     open_review = Signal(str)
     # Start or resume a batch's upload (`batch_id`; `review/`).
     run_upload = Signal(str)
-    # Open a batch's download dialog (`batch_id`; `download/`).
-    open_download = Signal(str)
     # Open the start dialog of the cloud transcription (`cloud/`; the primary of step 4).
     start_transcription = Signal()
     # Retry jobs of a batch (`batch_id`, the ticked jobs as a tuple of `RetryJob`; `cleanup/`).
@@ -68,7 +65,6 @@ ACTION_SIGNALS = (
     "edit_selection",
     "open_review",
     "run_upload",
-    "open_download",
     "start_transcription",
     "retry_jobs",
     "clean_up",
@@ -82,11 +78,9 @@ NAVIGATION_SIGNALS = (
     "open_jobs",
     "open_new_job",
     "open_cloud",
-    "open_cloud_machines",
     "open_settings",
     "edit_selection",
     "open_review",
-    "open_download",
 )
 
 

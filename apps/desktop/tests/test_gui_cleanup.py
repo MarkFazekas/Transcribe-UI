@@ -57,6 +57,9 @@ QT_FREE_MODULES = (
     "transcribe_ui.gui.cleanup.viewmodel",
 )
 
+# The name the window knows the cleaned-up job by.
+JOB_NAME = "Lectures 2026"
+
 
 @pytest.fixture
 def world(tmp_path: Path) -> Iterator[CloudWorld]:
@@ -189,13 +192,14 @@ def test_deleting_an_unknown_job_plans_again(world: CloudWorld, area: CleanupAre
 
 
 def test_the_question_in_hungarian(area: CleanupArea) -> None:
-    """The question, its button and the panel's title follow the language."""
+    """The question, its button and the panel's title follow the language; they name the job (T15)."""
     activate("hu")
+    area.outlet.names[FIRST_BATCH_ID] = JOB_NAME
     area.handlers.cleanup.clean_up(FIRST_BATCH_ID, "audio")
     question = area.outlet.asked[0]
-    expected = (f"Törli a felhőből a {FIRST_BATCH_ID} feladat hangját?", "Hang törlése", "Ez nem vonható vissza.")
+    expected = (f"Törli a felhőből a(z) {JOB_NAME} feladat hangját?", "Hang törlése", "Ez nem vonható vissza.")
     assert (question.heading, question.accept_label, question.lines[-1].text) == expected
-    assert area.activity.entries[0].title == f"A {FIRST_BATCH_ID} feladat hangjának törlése a felhőből"
+    assert area.activity.entries[0].title == f"A(z) {JOB_NAME} feladat hangjának törlése a felhőből"
 
 
 @pytest.mark.parametrize("golden", sorted(GOLDEN_DIR.glob("gui_cleanup_*.json")), ids=lambda path: path.stem)

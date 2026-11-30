@@ -1,4 +1,4 @@
-"""The download dialog's choices and the requests they make (architecture §3.1 "GUI" "Download").
+"""The download page's choices and the requests they make (architecture §3.1 "GUI" "Download").
 
 Qt-free. The form holds the widget state as data; these functions turn it into the backend's
 requests. The placement settings only pre-fill the form (`form_from_settings`); each request is complete
@@ -42,7 +42,7 @@ type DownloadLoad = RunDownloadRequest | ImportCustomPlanRequest
 
 @dataclass(frozen=True)
 class DownloadForm:
-    """The dialog's choices: strategy, output folder, the folders kept in the names, and the outcome options."""
+    """The page's choices: strategy, output folder, the folders kept in the names, and the outcome options."""
 
     strategy: StrategyChoice = NEXT_TO_MEDIA
     # As typed or chosen; "" while none is given.
@@ -55,7 +55,7 @@ class DownloadForm:
 
 
 class FormChanges(TypedDict, total=False):
-    """Choices changed in the dialog (any of the form's fields)."""
+    """Choices changed on the page (any of the form's fields)."""
 
     strategy: StrategyChoice
     output_folder: str
@@ -71,7 +71,7 @@ def form_from_settings(defaults: PlacementDefaults) -> DownloadForm:
     return DownloadForm(
         strategy=defaults.strategy,
         output_folder=defaults.output_folder or "",
-        # The dialog offers at most `MAX_FOLDER_COUNT` (a larger count keeps every folder anyway).
+        # The page offers at most `MAX_FOLDER_COUNT` (a larger count keeps every folder anyway).
         folder_count=min(defaults.folder_count, MAX_FOLDER_COUNT),
         overwrite=defaults.overwrite,
     )

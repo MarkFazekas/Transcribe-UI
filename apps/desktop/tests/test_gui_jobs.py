@@ -273,16 +273,20 @@ def test_signal_buttons_emit_their_signal(area: JobsArea) -> None:
         ("composing", EDIT, "edit_selection"),
         ("reviewing_open", REVIEW, "open_review"),
         ("reviewing_done", UPLOAD, "run_upload"),
-        ("ready", DOWNLOAD, "open_download"),
     )
     for name, key, signal_name in cases:
         _opened(area, name).page.press(key)
         assert area.outlet.emitted[-1] == (signal_name, (scenario_batch_id(name),))
     clean = scenario_batch_id("transcribed_clean")
     _opened(area, "transcribed_clean").page.press(CLEAN_AUDIO)
-    assert area.outlet.emitted[-1] == ("clean_up", (clean, "audio"))
     area.page.press(CLEAN_ALL)
-    assert area.outlet.emitted[-1] == ("clean_up", (clean, "everything"))
+    # Download (plain, on step 4) opens the job's step 5.
+    _opened(area, "ready").page.press(DOWNLOAD)
+    assert area.outlet.emitted[-3:] == [
+        ("clean_up", (clean, "audio")),
+        ("clean_up", (clean, "everything")),
+        ("open_step", (scenario_batch_id("ready"), "download")),
+    ]
     sent = _sent(area)
     area.page.press("delete")
     assert _sent(area) == sent, "a button the job does not show does nothing"

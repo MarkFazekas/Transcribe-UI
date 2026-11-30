@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import Protocol
 
+from transcribe_ui.gui.cloud.constants import RUN_SECTION
 from transcribe_ui.gui.jobs.constants import OPEN_STEP_SIGNAL
 from transcribe_ui.gui.jobs.viewmodel import JobPageModel
 from transcribe_ui.gui.steps.constants import STEPS, UPLOAD_STEP, PrimaryKey, StepKey
@@ -68,11 +69,16 @@ def _not_started(_batch_id: str, _step: StepKey) -> bool:
     return False
 
 
+def _no_download(_batch_id: str) -> bool:
+    return False
+
+
 @dataclass
 class JobWindow:
-    """What the navigator learns from the window: a live run, the uploads, and how an upload starts.
+    """What the navigator learns from the window: a live run, the uploads, and how an upload and a download start.
 
-    The review area sets `upload_running`, `upload_finished` and `start_upload` once it is installed.
+    The review area sets `upload_running`, `upload_finished` and `start_upload` once it is
+    installed, the download area `start_download`.
     """
 
     run_active: Callable[[], bool] = _no_run
@@ -81,6 +87,8 @@ class JobWindow:
     # Starts or resumes a job's upload from a step (the page of the check checks its own
     # preconditions); returns whether it started.
     start_upload: Callable[[str, StepKey], bool] = _not_started
+    # Starts the download of the job its step 5 shows (the plan of its choices); returns whether it started.
+    start_download: Callable[[str], bool] = _no_download
     # The upload answers already acted on, per job (an answer moves the page on once).
     seen: dict[str, RunUploadResponse | None] = field(default_factory=dict)
     # Whether each job's upload ran when last told (only a change shows the step again).
@@ -184,19 +192,16 @@ class JobNavigator:
         batch_id = self.model.batch_id
         if batch_id is None:
             return
-        signals: dict[PrimaryKey, tuple[str, ...]] = {
-            "start_transcription": ("start_transcription",),
-            "open_run": ("open_cloud",),
-            "download": ("open_download", batch_id),
+        actions: dict[PrimaryKey, Callable[[], object]] = {
+            "start_transcription": partial(self._outlet.emit, "start_transcription"),
+            "open_run": partial(self._outlet.emit, "open_cloud", RUN_SECTION),
+            "download": partial(self.window.start_download, batch_id),
+            "continue_review": partial(self.model.press, "continue_review"),
+            "next": lambda: self.go(self.flow().forward(self.shown)),
         }
-        signal = signals.get(key)
-        if signal is not None:
-            name, *arguments = signal
-            self._outlet.emit(name, *arguments)
-        elif key == "continue_review":
-            self.model.press("continue_review")
-        elif key == "next":
-            self.go(self.flow().forward(self.shown))
+        action = actions.get(key)
+        if action is not None:
+            action()
         elif self.window.start_upload(batch_id, self.shown):
             self.go(UPLOAD_STEP)
 

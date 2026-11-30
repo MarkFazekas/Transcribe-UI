@@ -11,7 +11,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from transcribe_ui.gui.cloud.area import build_models
-from transcribe_ui.gui.cloud.constants import DELETE_UNKNOWN_SIGNAL
+from transcribe_ui.gui.cloud.constants import DELETE_UNKNOWN_SIGNAL, MACHINES_SECTION
 from transcribe_ui.gui.cloud.outlet import CloudWindowOutlet
 from transcribe_ui.gui.cloud.ports import Clock, TimerFactory
 from transcribe_ui.gui.cloud.startup import register_startup
@@ -46,17 +46,17 @@ def install_cloud(window: "MainWindow", timers: TimerFactory | None = None, cloc
     models = build_models(context.executor, outlet, make_timer, context.runpod_access)
     callbacks = PageCallbacks(
         open_job=context.signals.open_job.emit,
-        open_download=context.signals.open_download.emit,
+        open_download=outlet.open_download,
         delete_unknown=partial(outlet.emit, DELETE_UNKNOWN_SIGNAL),
         fix=outlet.fix,
         retry_checks=partial(_retry_checks, models),
+        open_machines=partial(context.signals.open_cloud.emit, MACHINES_SECTION),
     )
     page = CloudPage(models, callbacks, clock, window)
     window.pages.add_page(PAGE_CLOUD, page_title(PAGE_CLOUD), page, needs_database=True)
-    line = StatusLine(models, context.activity, clock, outlet.follow_link, window)
+    line = StatusLine(models, clock, outlet.follow_link, window)
     window.statusBar().addPermanentWidget(line, 1)
     signals = context.signals
-    signals.open_cloud_machines.connect(page.show_machines)
     window.connect_handler("start_transcription", page.open_start)
     signals.plan_invalidated.connect(models.start.plan_again)
     signals.runs_changed.connect(models.runs.on_runs_changed)

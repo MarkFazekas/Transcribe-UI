@@ -1,4 +1,4 @@
-"""The file dialogs of the download dialog, behind a port so tests answer them without a window."""
+"""The file dialogs of the download page, behind a port so tests answer them without a window."""
 
 from typing import Protocol
 
@@ -36,7 +36,7 @@ class QtFileChooser:
         return chosen or None
 
     def save_plan(self, parent: QWidget, start: str) -> str | None:
-        """Return the file to export the custom plan to (the dialog asks before replacing one)."""
+        """Return the file to export the custom plan to (the file dialog asks before replacing one)."""
         title = tr("Save the custom plan")
         chosen, _selected_filter = QFileDialog.getSaveFileName(parent, title, start, _json_files())
         return chosen or None

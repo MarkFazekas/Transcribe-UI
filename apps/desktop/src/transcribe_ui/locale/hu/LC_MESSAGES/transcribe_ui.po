@@ -60,11 +60,9 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid ""
-"A cloud step of job {batch_id} is still running in the activity panel "
-"below."
+msgid "A cloud step of job {job} is still running in the activity panel below."
 msgstr ""
-"A {batch_id} feladat egyik felhőbeli lépése még fut; a lenti "
+"A(z) {job} feladat egyik felhőbeli lépése még fut; a lenti "
 "tevékenységpanelen látható."
 
 #: src/transcribe_ui/i18n/error_texts.py
@@ -214,10 +212,6 @@ msgstr "Mind egy kimeneti mappába"
 #: src/transcribe_ui/gui/settings/texts.py
 msgid "All in one output folder, with folder names in the file name"
 msgstr "Mind egy kimeneti mappába, a fájlnévben a mappák nevével"
-
-#: src/transcribe_ui/gui/jobs/job_page.py
-msgid "All jobs"
-msgstr "Összes feladat"
 
 #: src/transcribe_ui/i18n/code_texts.py
 msgid ""
@@ -506,8 +500,8 @@ msgstr "A mentési kötet ellenőrzése..."
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "Checking the cleanup of job {batch_id}"
-msgstr "A {batch_id} feladat takarításának ellenőrzése"
+msgid "Checking the cleanup of job {job}"
+msgstr "A(z) {job} feladat takarításának ellenőrzése"
 
 #: src/transcribe_ui/gui/cloud/sections.py
 msgid "Checking the cloud machines..."
@@ -648,7 +642,7 @@ msgstr "A felhőtakarítás megszakadt; ismételje meg"
 msgid "Cloud machine (Runpod)"
 msgstr "Felhőgép (Runpod)"
 
-#: src/transcribe_ui/gui/cloud/sections.py
+#: src/transcribe_ui/gui/texts.py
 msgid "Cloud machines"
 msgstr "Felhőgépek"
 
@@ -772,8 +766,8 @@ msgstr "Törlés"
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "Delete another computer's job {batch_id} from the cloud?"
-msgstr "Törli a felhőből egy másik számítógép {batch_id} feladatát?"
+msgid "Delete another computer's job {job} from the cloud?"
+msgstr "Törli a felhőből egy másik számítógép {job} feladatát?"
 
 #: src/transcribe_ui/gui/cleanup/display.py
 msgid "Delete audio"
@@ -797,8 +791,8 @@ msgstr "Minden törlése a felhőből"
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "Delete everything of job {batch_id} from the cloud?"
-msgstr "Törli a felhőből a {batch_id} feladat minden adatát?"
+msgid "Delete everything of job {job} from the cloud?"
+msgstr "Törli a felhőből a(z) {job} feladat minden adatát?"
 
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid "Delete from cloud"
@@ -810,8 +804,8 @@ msgstr "Törlés a felhőből"
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "Delete the audio of job {batch_id} from the cloud?"
-msgstr "Törli a felhőből a {batch_id} feladat hangját?"
+msgid "Delete the audio of job {job} from the cloud?"
+msgstr "Törli a felhőből a(z) {job} feladat hangját?"
 
 #: src/transcribe_ui/i18n/code_texts.py
 #, python-brace-format
@@ -832,13 +826,13 @@ msgstr "Törölve a felhőből"
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "Deleting another computer's job {batch_id} from the cloud"
-msgstr "Egy másik számítógép {batch_id} feladatának törlése a felhőből"
+msgid "Deleting another computer's job {job} from the cloud"
+msgstr "Egy másik számítógép {job} feladatának törlése a felhőből"
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "Deleting everything of job {batch_id} from the cloud"
-msgstr "A {batch_id} feladat minden adatának törlése a felhőből"
+msgid "Deleting everything of job {job} from the cloud"
+msgstr "A(z) {job} feladat minden adatának törlése a felhőből"
 
 #: src/transcribe_ui/i18n/code_texts.py
 msgid "Deleting from the cloud"
@@ -846,8 +840,8 @@ msgstr "Törlés a felhőből"
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "Deleting the audio of job {batch_id} from the cloud"
-msgstr "A {batch_id} feladat hangjának törlése a felhőből"
+msgid "Deleting the audio of job {job} from the cloud"
+msgstr "A(z) {job} feladat hangjának törlése a felhőből"
 
 #: src/transcribe_ui/gui/settings/volume_delete.py
 msgid "Deleting the backup volume..."
@@ -890,11 +884,17 @@ msgstr "Kész: a beágyazott feliratok kinyerve, letölthetők."
 msgid "Done; the cloud machine is stopping"
 msgstr "Kész; a felhőgép leáll"
 
-#: src/transcribe_ui/gui/download/view.py src/transcribe_ui/gui/jobs/display.py
+#: src/transcribe_ui/gui/jobs/display.py
 #: src/transcribe_ui/gui/steps/primaries.py
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Download"
 msgstr "Letöltés"
+
+#: src/transcribe_ui/gui/download/job_view.py
+msgid "Download can start once the plan of these choices is shown."
+msgstr ""
+"A letöltés akkor indulhat, ha már látszik ezeknek a beállításoknak a "
+"terve."
 
 #: src/transcribe_ui/gui/settings/form.py
 msgid "Download defaults"
@@ -902,13 +902,12 @@ msgstr "Letöltési alapértékek"
 
 #: src/transcribe_ui/gui/download/running.py
 #, python-brace-format
-msgid "Download of job {batch_id}"
-msgstr "Feladat letöltése: {batch_id}"
+msgid "Download of job {job}"
+msgstr "Feladat letöltése: {job}"
 
-#: src/transcribe_ui/gui/download/view.py
-#, python-brace-format
-msgid "Download subtitles of job {batch_id}"
-msgstr "Feladat feliratainak letöltése: {batch_id}"
+#: src/transcribe_ui/gui/download/job_view.py
+msgid "Download subtitles"
+msgstr "Feliratok letöltése"
 
 #: src/transcribe_ui/gui/cloud/download_step.py
 msgid "Download subtitles..."
@@ -934,14 +933,18 @@ msgstr "Többször szerepel"
 msgid "Dutch"
 msgstr "Holland"
 
+#: src/transcribe_ui/gui/texts.py
+msgid "Earlier runs"
+msgstr "Korábbi futások"
+
 #: src/transcribe_ui/gui/jobs/display.py
 msgid "Edit selection"
 msgstr "Kijelölés szerkesztése"
 
 #: src/transcribe_ui/gui/selection/view.py
 #, python-brace-format
-msgid "Editing the selection of job {batch_id}"
-msgstr "Feladat kijelölésének szerkesztése: {batch_id}"
+msgid "Editing the selection of job {job}"
+msgstr "Feladat kijelölésének szerkesztése: {job}"
 
 #: src/transcribe_ui/gui/cloud/run_panel.py
 #: src/transcribe_ui/gui/cloud/sections.py
@@ -1295,13 +1298,6 @@ msgstr "Jávai"
 msgid "Job"
 msgstr "Feladat"
 
-#: src/transcribe_ui/gui/cloud/download_display.py
-#, python-brace-format
-msgid "Job of {created}: {count} file ({languages})"
-msgid_plural "Job of {created}: {count} files ({languages})"
-msgstr[0] "{created} feladat: {count} fájl ({languages})"
-msgstr[1] "{created} feladat: {count} fájl ({languages})"
-
 #: src/transcribe_ui/gui/jobs/header.py
 #, python-brace-format
 msgid "Job {batch_id}, created {created}"
@@ -1309,15 +1305,10 @@ msgstr "{batch_id} feladat, létrehozva: {created}"
 
 #: src/transcribe_ui/gui/review/uploads.py
 #, python-brace-format
-msgid "Job {batch_id}: {count} file is back in review."
-msgid_plural "Job {batch_id}: {count} files are back in review."
-msgstr[0] "{batch_id} feladat: {count} fájl visszakerült az ellenőrzéshez."
-msgstr[1] "{batch_id} feladat: {count} fájl visszakerült az ellenőrzéshez."
-
-#: src/transcribe_ui/gui/cloud/status.py
-#, python-brace-format
-msgid "Job {batch_id}: {status}"
-msgstr "{batch_id} feladat: {status}"
+msgid "Job {job}: {count} file is back in review."
+msgid_plural "Job {job}: {count} files are back in review."
+msgstr[0] "{job} feladat: {count} fájl visszakerült az ellenőrzéshez."
+msgstr[1] "{job} feladat: {count} fájl visszakerült az ellenőrzéshez."
 
 #: src/transcribe_ui/gui/navigation/job_steps.py
 #, python-brace-format
@@ -1327,10 +1318,6 @@ msgstr "{name} feladat"
 #: src/transcribe_ui/gui/texts.py
 msgid "Jobs"
 msgstr "Feladatok"
-
-#: src/transcribe_ui/gui/download/others_view.py
-msgid "Jobs of other computers"
-msgstr "Más számítógépek feladatai"
 
 #: src/transcribe_ui/gui/download/others_view.py
 msgid ""
@@ -1690,11 +1677,11 @@ msgstr ""
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
 msgid ""
-"Nothing was deleted from job {batch_id}; start the cleanup again when you"
-" need it."
+"Nothing was deleted from job {job}; start the cleanup again when you need"
+" it."
 msgstr ""
-"A {batch_id} feladatból semmi sem törlődött; ha szükséges, indítsa újra a"
-" takarítást."
+"A(z) {job} feladatból semmi sem törlődött; ha szükséges, indítsa újra a "
+"takarítást."
 
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Nynorsk"
@@ -1760,6 +1747,10 @@ msgstr "Futás megnyitása"
 #: src/transcribe_ui/gui/cloud/run_panel.py
 msgid "Open the worker log"
 msgstr "A felhőgép naplójának megnyitása"
+
+#: src/transcribe_ui/gui/texts.py
+msgid "Other computers' jobs"
+msgstr "Más gépek feladatai"
 
 #: src/transcribe_ui/gui/cloud/run_panel.py
 #: src/transcribe_ui/gui/cloud/sections.py
@@ -1916,10 +1907,6 @@ msgstr "Átírásra kész"
 msgid "Reason"
 msgstr "Indok"
 
-#: src/transcribe_ui/gui/cloud/sections.py
-msgid "Recent runs"
-msgstr "Legutóbbi futások"
-
 #: src/transcribe_ui/gui/cloud/run_panel.py
 msgid "Refresh now"
 msgstr "Frissítés most"
@@ -1981,6 +1968,10 @@ msgstr "Újraindítja most az alkalmazást a nyelv módosításához?"
 msgid "Restore defaults"
 msgstr "Alapértékek visszaállítása"
 
+#: src/transcribe_ui/gui/download/job_view.py
+msgid "Results"
+msgstr "Eredmények"
+
 #: src/transcribe_ui/gui/activity_view.py
 #: src/transcribe_ui/gui/download/results.py
 msgid "Resume"
@@ -2001,8 +1992,8 @@ msgstr "Újra"
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "Retry of job {batch_id}: copying the audio"
-msgstr "A {batch_id} feladat újrapróbálása: a hang másolása"
+msgid "Retry of job {job}: copying the audio"
+msgstr "A(z) {job} feladat újrapróbálása: a hang másolása"
 
 #: src/transcribe_ui/gui/jobs/display.py
 msgid "Retry ticked files"
@@ -2318,6 +2309,13 @@ msgid ""
 msgstr ""
 "A feladat néhány fájljának még nincs eredménye, ezért a hangjukra még "
 "szükség van; várja meg az átírást, vagy helyette töröljön mindent."
+
+#: src/transcribe_ui/gui/download/loading.py
+#, python-brace-format
+msgid "Some subtitles of job {job} were not placed; its Download step lists them."
+msgstr ""
+"A(z) {job} feladat néhány felirata nem került a helyére; a Letöltés "
+"lépése felsorolja őket."
 
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Some transcriptions failed or found no speech"
@@ -2921,6 +2919,10 @@ msgstr "Az egyéni terv fájlja nem írható ({reason})."
 msgid "The download dialog starts with these choices."
 msgstr "A letöltési ablak ezekkel a beállításokkal nyílik meg."
 
+#: src/transcribe_ui/gui/download/job_view.py
+msgid "The download is running."
+msgstr "A letöltés folyamatban van."
+
 #: src/transcribe_ui/i18n/credential_texts.py
 msgid ""
 "The endpoint URL must be an https URL with a host name only "
@@ -3205,6 +3207,10 @@ msgstr ""
 "A terv a megerősítése óta megváltozott (a munka, az időkorlát vagy a "
 "tesztüzemmód)."
 
+#: src/transcribe_ui/gui/download/job_view.py
+msgid "The plan has errors; change the choices."
+msgstr "A terv hibás; módosítsa a beállításokat."
+
 #: src/transcribe_ui/i18n/code_texts.py
 #, python-brace-format
 msgid "The plan lists {item_id} ({language}), which is not part of this download."
@@ -3236,8 +3242,8 @@ msgstr "Az átírás eredménye nem olvasható."
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "The retry job {batch_id} was created; it is on the Jobs page."
-msgstr "Létrejött a {batch_id} újrapróbáló feladat; a Feladatok oldalon található."
+msgid "The retry job {job} was created; it is on the Jobs page."
+msgstr "Létrejött a(z) {job} újrapróbáló feladat; a Feladatok oldalon található."
 
 #: src/transcribe_ui/i18n/error_texts.py
 msgid "The review is not complete: resolve or remove every file first."
@@ -3312,8 +3318,8 @@ msgstr ""
 
 #: src/transcribe_ui/gui/review/uploads.py
 #, python-brace-format
-msgid "The upload of job {batch_id} is already running."
-msgstr "{batch_id} feladat feltöltése már fut."
+msgid "The upload of job {job} is already running."
+msgstr "{job} feladat feltöltése már fut."
 
 #: src/transcribe_ui/gui/review/status.py
 msgid "The upload waits until the files are checked."
@@ -3622,8 +3628,8 @@ msgstr "A feltöltés nem fejeződött be"
 
 #: src/transcribe_ui/gui/review/uploads.py
 #, python-brace-format
-msgid "Upload of job {batch_id}"
-msgstr "{batch_id} feladat feltöltése"
+msgid "Upload of job {job}"
+msgstr "{job} feladat feltöltése"
 
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Uploaded"
@@ -4299,6 +4305,13 @@ msgstr[0] ""
 msgstr[1] ""
 "{items} fájl kikerül a feladatból. A felhőbe már feltöltött hangjuk "
 "törlődik."
+
+#: src/transcribe_ui/gui/cloud/download_display.py
+#, python-brace-format
+msgid "{job}: {count} file ({languages})"
+msgid_plural "{job}: {count} files ({languages})"
+msgstr[0] "{job}: {count} fájl ({languages})"
+msgstr[1] "{job}: {count} fájl ({languages})"
 
 #: src/transcribe_ui/gui/jobs/display.py
 #, python-brace-format

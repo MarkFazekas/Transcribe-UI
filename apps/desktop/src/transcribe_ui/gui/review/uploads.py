@@ -19,6 +19,7 @@ from transcribe_ui.api.classes import ProgressEvent, Response
 from transcribe_ui.gui.activity import Activity, ActivityEntry
 from transcribe_ui.gui.constants import BATCHES_CHANGED_SIGNAL
 from transcribe_ui.gui.executor import CallHandle
+from transcribe_ui.gui.job_names import JobLabel, same_id
 from transcribe_ui.gui.review.commands import ReviewOutlet
 from transcribe_ui.gui.review.constants import PHASE_KEY, PHASE_STAGES
 from transcribe_ui.i18n.catalog import ntr, tr
@@ -80,10 +81,11 @@ def _latest(events: KeptEvents, upload: tuple[str, ActivityEntry], stage: str) -
 class UploadTracker:
     """Starts the jobs' uploads in the activity panel and follows their progress."""
 
-    def __init__(self, activity: Activity, outlet: ReviewOutlet) -> None:
-        """Start uploads in `activity`; `batches_changed` and status messages go to `outlet`."""
+    def __init__(self, activity: Activity, outlet: ReviewOutlet, label: JobLabel = same_id) -> None:
+        """Start uploads in `activity`; `batches_changed` and status messages go to `outlet`; jobs are named by `label`."""
         self._activity = activity
         self._outlet = outlet
+        self._label = label
         self._entries: dict[str, ActivityEntry] = {}
         self._seen: dict[str, _Seen] = {}
         self._events: KeptEvents = {}
@@ -98,10 +100,11 @@ class UploadTracker:
     def start(self, batch_id: str) -> bool:
         """Start (or resume) a job's upload; False when it already runs (the status bar says so)."""
         request = RunUploadRequest(action="run_upload", batch_id=batch_id)
-        title = tr("Upload of job {batch_id}").format(batch_id=batch_id)
+        job = self._label(batch_id)
+        title = tr("Upload of job {job}").format(job=job)
         entry = self._activity.start(request, title, partial(self._done, batch_id))
         if entry is None:
-            self._outlet.show_status(tr("The upload of job {batch_id} is already running.").format(batch_id=batch_id))
+            self._outlet.show_status(tr("The upload of job {job} is already running.").format(job=job))
             return False
         self._entries[batch_id] = entry
         self._finished.pop(batch_id, None)
@@ -157,11 +160,12 @@ class UploadTracker:
             count = len(response.items_in_review)
             if count:
                 text = ntr(
-                    "Job {batch_id}: {count} file is back in review.",
-                    "Job {batch_id}: {count} files are back in review.",
+                    "Job {job}: {count} file is back in review.",
+                    "Job {job}: {count} files are back in review.",
                     count,
                 )
-                self._outlet.show_status(text.format(batch_id=batch_id, count=count))
+                job = self._label(batch_id)
+                self._outlet.show_status(text.format(job=job, count=count))
         # Also after a stop or a failure: the steps recorded so far changed the job.
         self._outlet.emit(BATCHES_CHANGED_SIGNAL, (batch_id,))
         self._notify(batch_id)

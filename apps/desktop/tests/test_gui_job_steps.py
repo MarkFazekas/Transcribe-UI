@@ -102,7 +102,8 @@ def _listed(window: MainWindow) -> list[tuple[str, str]]:
     """Return the entries below Jobs: (job id, step) each."""
     navigation = window.pages.navigation
     first = navigation.page_row(PAGE_JOBS) + 1
-    targets = [navigation.target_at(row) for row in range(first, navigation.count())]
+    rows = range(first, navigation.count())
+    targets = [navigation.target_at(row) for row in rows if navigation.key_at(row) == PAGE_JOBS]
     return [target for target in targets if target is not None]
 
 
@@ -330,14 +331,14 @@ def navigation(qtbot: QtBot) -> NavigationList:
 
 def test_a_highlight_on_a_disabled_entry_goes_back(navigation: NavigationList) -> None:
     """The highlight moved to a step that a refresh disables goes back to the selected step; Enter opens that."""
-    chosen: list[object] = []
-    navigation.sub_entry_chosen.connect(chosen.append)
+    chosen: list[tuple[str, object]] = []
+    navigation.sub_entry_chosen.connect(lambda key, target: chosen.append((key, target)))
     QTest.keyClick(navigation, Qt.Key.Key_Down)
     assert navigation.currentRow() == navigation.sub_row(PAGE_JOBS, (JOB_ID, "check"))
     navigation.show_sub_entries(PAGE_JOBS, _job_entries(check_enabled=False), (JOB_ID, FILES))
     assert navigation.currentRow() == navigation.sub_row(PAGE_JOBS, (JOB_ID, FILES))
     QTest.keyClick(navigation, Qt.Key.Key_Return)
-    assert chosen == [(JOB_ID, FILES)]
+    assert chosen == [(PAGE_JOBS, (JOB_ID, FILES))]
 
 
 def _plain(text: str) -> str:

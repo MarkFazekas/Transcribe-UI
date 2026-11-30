@@ -283,7 +283,7 @@ def test_preview_latest_wins_under_fast_clicking(ports: Ports, tmp_path: Path) -
 
 
 def test_create_without_a_confirmation(page: ScannedPage) -> None:
-    """A selection without subtitles in the target language is created at once; the job page opens."""
+    """A selection without subtitles in the target language is created at once; the job goes on to its check (Q39)."""
     model = page.model
     assert save_hint(model) == TICK_FIRST
     page.tick(AUDIO, PODCAST, folder=False)
@@ -292,8 +292,10 @@ def test_create_without_a_confirmation(page: ScannedPage) -> None:
     model.save()
     outlet = page.area.outlet
     created = _creates(page)
-    assert (len(created), outlet.asked) == (1, [])
-    assert outlet.emitted == [("batches_changed", ((BATCH_ID,),)), ("open_job", (BATCH_ID,))]
+    changed = ("batches_changed", ((BATCH_ID,),))
+    reviews = [request.action for request in page.area.sent("start_review")]
+    assert (len(created), outlet.asked, reviews) == (1, [], ["start_review"])
+    assert outlet.emitted == [changed, changed, ("open_step", (BATCH_ID, "check"))]
     assert (model.ticks.operations, model.targets.languages) == ((), ENGLISH_ONLY), "a new job keeps the languages"
     assert_golden("gui_selection_create.json", documents(created, page.root))
 
@@ -312,7 +314,7 @@ def test_create_through_the_existing_languages(page: ScannedPage) -> None:
     model.save()
     first, confirmed = _creates(page)[1:]
     assert (first.confirm_existing_languages, confirmed.confirm_existing_languages) == (False, True)
-    assert outlet.emitted[-1] == ("open_job", (BATCH_ID,))
+    assert outlet.emitted[-1] == ("open_step", (BATCH_ID, "check"))
     assert_golden("gui_selection_create_confirmed.json", documents([first, confirmed], page.root))
 
 
@@ -389,13 +391,14 @@ def test_edit_reopens_the_stored_composition(page: ScannedPage) -> None:
     created = _created_for_edit(page)
     model.edit_batch(BATCH_ID)
     editing = model.saver.editing
-    assert (editing is not None and editing.batch_id, editing is not None and editing.stage) == (BATCH_ID, "files")
+    # Created, the job went on to its check; its selection can be edited until the upload starts (Q38).
+    assert (editing is not None and editing.batch_id, editing is not None and editing.stage) == (BATCH_ID, "check")
     reopened = (model.scan.spec, model.ticks.operations, model.targets.languages)
     assert reopened == (created.scan, created.operations, (HUNGARIAN,))
     assert (model.targets.own(page.path(MOVIES, FILM)), page.mark(MOVIES)) == (ENGLISH_ONLY, CHECKED)
     page.tick(MOVIES, FILM_SEQUEL, folder=False)
     model.save()
-    assert page.area.outlet.emitted[-2:] == [("batches_changed", ((BATCH_ID,),)), ("open_job", (BATCH_ID,))]
+    assert page.area.outlet.emitted[-2:] == [("batches_changed", ((BATCH_ID,),)), ("open_step", (BATCH_ID, "check"))]
     assert model.saver.editing is None
     assert_golden("gui_selection_edit.json", documents([created, *page.area.sent("edit_batch")], page.root))
 

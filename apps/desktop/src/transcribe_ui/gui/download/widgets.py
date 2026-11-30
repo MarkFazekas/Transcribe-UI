@@ -1,4 +1,4 @@
-"""Small layout helpers of the download dialog's panels."""
+"""Small layout helpers of the download page's panels."""
 
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
