@@ -2,9 +2,10 @@
 
 Used in the engine process (its start failure) and by the run (the diagnostic and the failed
 status's error on that path); it lives in `engine` because the engine never imports `pipeline`.
-It replaces the worker's secret values, drops URL query strings, replaces Authorization and
-bearer values and key-like values (`key=`, `"secret": ...`, `X-Api-Key: ...`), and bounds the
-text. Secret values shorter than `REDACT_MIN_CHARS` are left alone.
+It replaces the worker's secret values and URL user information (`user:password@`), drops URL
+query strings, replaces Authorization and bearer values and key-like values (`key=`,
+`"secret": ...`, `X-Api-Key: ...`), and bounds the text. Secret values shorter than
+`REDACT_MIN_CHARS` are left alone.
 """
 
 import re
@@ -20,6 +21,7 @@ from transcribe_worker.engine.constants import (
     KEY_HEADER_PATTERN,
     REDACT_MIN_CHARS,
     REDACTED,
+    URL_CREDENTIALS_PATTERN,
     URL_QUERY_PATTERN,
 )
 
@@ -32,9 +34,10 @@ def hidden_values(candidates: Iterable[str | None]) -> tuple[str, ...]:
 
 
 def sanitized(text: str, secrets: Iterable[str], limit: int = DIAGNOSTIC_TEXT_MAX) -> str:
-    """Return the text without the secret values, URL queries and key-like values, at most `limit` characters."""
+    """Return the text without secrets, URL credentials and queries, key-like values; at most `limit` characters."""
     for secret in hidden_values(secrets):
         text = text.replace(secret, REDACTED)
+    text = re.sub(URL_CREDENTIALS_PATTERN, rf"\1{REDACTED}@", text)
     text = re.sub(URL_QUERY_PATTERN, r"\1", text)
     # Each key-like pattern keeps its group 1 (the name and separator) and replaces the value.
     for key_like in (

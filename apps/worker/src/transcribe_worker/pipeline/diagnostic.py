@@ -19,7 +19,7 @@ from transcribe_contracts.constants import (
 )
 from transcribe_contracts.diagnostic import GpuDiagnostic
 from transcribe_worker.engine.classes import GpuFacts, StartFailure
-from transcribe_worker.engine.failure import exception_types
+from transcribe_worker.engine.failure import Versions, exception_types
 from transcribe_worker.engine.host import EngineStartError
 from transcribe_worker.engine.sanitize import bounded, sanitized
 from transcribe_worker.pipeline.constants import IMAGE_CUDA_VARIABLE
@@ -48,7 +48,7 @@ def gpu_diagnostic(error: EngineStartError, gpu: GpuFacts | None, context: Diagn
         compute_capability=_short(facts.compute_capability),
         driver=_short(facts.driver),
         cuda_driver=_short(facts.cuda_driver),
-        runtime=_bounded_runtime(failure.runtime or facts.runtime),
+        runtime=_sanitized_runtime(failure.runtime or facts.runtime, context.secrets),
         contracts_version=SCHEMA_VERSION,
         image_cuda=_short(context.host.setting(IMAGE_CUDA_VARIABLE)),
         error=failure.error or type(error).__name__,
@@ -71,10 +71,16 @@ def _short(text: str | None) -> str | None:
     return bounded(text, DIAGNOSTIC_NAME_MAX) if text else None
 
 
-def _bounded_runtime(runtime: dict[str, str]) -> dict[str, str]:
-    """Return at most `DIAGNOSTIC_RUNTIME_MAX` versions, each name and value bounded (empty ones dropped)."""
-    kept: dict[str, str] = {}
+def _sanitized_runtime(runtime: Versions, secrets: tuple[str, ...]) -> Versions:
+    """Return at most `DIAGNOSTIC_RUNTIME_MAX` versions, each name and value sanitized and bounded (empty ones dropped).
+
+    The parent's GPU facts carry the versions of the last "ready" report, which the engine
+    process does not sanitize, and a failed reading's text may hold anything: both sources are
+    sanitized here, as the child sanitizes its start failure's.
+    """
+    kept: Versions = {}
     for name, version in runtime.items():
         if name and version and len(kept) < DIAGNOSTIC_RUNTIME_MAX:
-            kept[bounded(name, DIAGNOSTIC_NAME_MAX)] = bounded(version, DIAGNOSTIC_NAME_MAX)
+            shown_name = sanitized(name, secrets, DIAGNOSTIC_NAME_MAX)
+            kept[shown_name] = sanitized(version, secrets, DIAGNOSTIC_NAME_MAX)
     return kept

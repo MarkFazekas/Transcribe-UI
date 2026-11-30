@@ -138,13 +138,18 @@ EXIT_FAILED: Final = 1
 # the entry terminates the pod at once, also in test mode (the entry's `CLAIM_LOST_EXIT_CODE`).
 EXIT_CLAIM_LOST: Final = CLAIM_LOST_EXIT_CODE
 
-# Seconds from the first claim attempt after which a worker that could not reach R2 gives up.
+# Seconds from the first claim attempt after which no new attempt starts (a worker that could not
+# reach R2 then gives up). It is checked between attempts: an attempt's R2 calls are bounded only
+# by the R2 client's retries and timeouts (S3_TOTAL_ATTEMPTS, S3_*_TIMEOUT_S), so giving up can
+# come later than this.
 CLAIM_BUDGET_S: Final = 300.0
 # Wait after the first failed claim attempt; doubled after each further one.
 CLAIM_RETRY_INITIAL_S: Final = 2.0
 # Longest wait between two claim attempts.
 CLAIM_RETRY_MAX_S: Final = 30.0
 # Attempts of the worker's release (each step is idempotent, so an attempt continues the last).
+# A count, not a time budget: each R2 call within an attempt retries on its own
+# (S3_TOTAL_ATTEMPTS, S3_*_TIMEOUT_S), and the pod's runtime deadline bounds the whole release.
 RELEASE_ATTEMPTS: Final = 3
 # Wait between two release attempts.
 RELEASE_RETRY_S: Final = 5.0

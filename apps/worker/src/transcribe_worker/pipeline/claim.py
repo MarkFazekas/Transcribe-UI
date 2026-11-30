@@ -56,8 +56,10 @@ def gpu_text(claim: RunClaim) -> str:
 
 
 def claim_run(config: WorkerConfig, ports: WorkerPorts) -> Claimed:
-    """Claim the run for this pod; retry with backoff while R2 fails, until `CLAIM_BUDGET_S`.
+    """Claim the run for this pod; retry with backoff while R2 fails, no attempt starting after `CLAIM_BUDGET_S`.
 
+    The waits are cut to the budget, so the last attempt starts at its end at the latest; an
+    attempt's R2 calls are bounded by the R2 client's own retries and timeouts, not by the budget.
     Returns this pod's claim, or an exit code: `EXIT_CLAIM_LOST` when the run is over or another
     pod owns it, `EXIT_FAILED` when the pod id cannot claim or R2 stayed unreachable. Only a
     claim lets the run write anything.
@@ -72,16 +74,17 @@ def claim_run(config: WorkerConfig, ports: WorkerPorts) -> Claimed:
     except ValidationError:
         logger.critical("could not claim run %s: the pod id is not letters and digits only", config.run_id)
         return Claimed(None, EXIT_FAILED)
-    started = ports.monotonic()
+    deadline = ports.monotonic() + CLAIM_BUDGET_S
     delay_s = CLAIM_RETRY_INITIAL_S
     while True:
         claimed = _attempt(ports.store, claim)
         if claimed is not None:
             return claimed
-        if ports.monotonic() - started >= CLAIM_BUDGET_S:
+        remaining_s = deadline - ports.monotonic()
+        if remaining_s <= 0:
             logger.critical("could not claim run %s: R2 is unreachable", config.run_id)
             return Claimed(None, EXIT_FAILED)
-        ports.sleep(delay_s)
+        ports.sleep(min(delay_s, remaining_s))
         delay_s = min(delay_s * 2, CLAIM_RETRY_MAX_S)
 
 
@@ -212,7 +215,13 @@ def _release_steps(store: ObjectStore, report: RunRelease, log_file: Path) -> No
 
 
 def _delete_own_claim(store: ObjectStore, claim: RunClaim) -> None:
-    """Delete the claim only while it names this pod (it can only be created, so nobody else wrote it)."""
+    """Delete the claim only while it names this pod (it can only be created, so nobody else wrote it).
+
+    A read, then a delete: R2's `DeleteObject` honours no `If-Match` (its conditional headers
+    cover puts and copies only), so the delete cannot be made conditional. Between the two, only
+    another releaser could delete this pod's claim and let a new pod claim the run; the desktop
+    therefore releases only a claimant verified gone, which can no longer reach this point.
+    """
     key = claim_layout.run_claim_key(claim.run_id)
     body = store.read(key)
     if body is None:

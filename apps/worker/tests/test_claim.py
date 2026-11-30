@@ -37,13 +37,12 @@ from transcribe_contracts.constants import (
 )
 from transcribe_worker.engine import constants as engine_constants
 from transcribe_worker.engine import host as engine_host
+from transcribe_worker.pipeline import constants as pipeline_constants
 from transcribe_worker.pipeline import pod
 from transcribe_worker.pipeline import status as status_module
 from transcribe_worker.pipeline.claim import claim_run, release_run
 from transcribe_worker.pipeline.config import R2Settings, WorkerConfig
 from transcribe_worker.pipeline.constants import (
-    CLAIM_BUDGET_S,
-    CLAIM_RETRY_MAX_S,
     ENGINE_FACTORIES,
     EXIT_CLAIM_LOST,
     EXIT_FAILED,
@@ -111,6 +110,8 @@ class ScriptedStore:
     failed_puts: int = 0
     # Run before the next claim put (e.g. the run ends meanwhile).
     before_put: Callable[[], None] | None = None
+    # Run before the next read (e.g. a slow R2 moves the clock on).
+    before_read: Callable[[], None] | None = None
     # Every read and conditional put fails (R2 unreachable).
     unreachable: bool = False
     # Calls ("op key") that fail once, then work.
@@ -126,6 +127,9 @@ class ScriptedStore:
     def read(self, key: str) -> bytes | None:
         """Read from the wrapped store, unless R2 is down."""
         self._record("read", key)
+        if self.before_read is not None:
+            self.before_read()
+            self.before_read = None
         if self.unreachable:
             raise OutageError
         return self.inner.read(key)
@@ -195,6 +199,10 @@ class FakeClock:
     def sleep(self, seconds: float) -> None:
         """Record the wait and move the time on."""
         self.sleeps.append(seconds)
+        self.advance(seconds)
+
+    def advance(self, seconds: float) -> None:
+        """Move the time on (time a call takes, not a wait)."""
         self.now += seconds
 
 
@@ -550,15 +558,30 @@ def test_a_failed_put_reads_the_lease_again(bucket: S3ObjectStore, config: Worke
 
 
 def test_an_unreachable_r2_gives_up_at_the_budget(bucket: S3ObjectStore, config: WorkerConfig) -> None:
-    """R2 unreachable: the claim retries with a growing, capped backoff until `CLAIM_BUDGET_S`."""
+    """R2 unreachable: the claim retries with a growing, capped backoff; the last attempt starts at `CLAIM_BUDGET_S`."""
     clock = FakeClock()
 
     claimed = claim_run(config, ports_of(ScriptedStore(bucket, unreachable=True), config, clock))
 
     assert (claimed.claim, claimed.exit_code) == (None, EXIT_FAILED)
-    assert clock.sleeps == sorted(clock.sleeps)
-    assert (max(clock.sleeps), sum(clock.sleeps) >= CLAIM_BUDGET_S) == (CLAIM_RETRY_MAX_S, True)
-    assert sum(clock.sleeps[:-1]) < CLAIM_BUDGET_S
+    assert clock.sleeps[:-1] == sorted(clock.sleeps[:-1])
+    assert (max(clock.sleeps), sum(clock.sleeps)) == (
+        pipeline_constants.CLAIM_RETRY_MAX_S,
+        pipeline_constants.CLAIM_BUDGET_S,
+    )
+
+
+def test_the_last_wait_is_cut_to_the_budget(bucket: S3ObjectStore, config: WorkerConfig) -> None:
+    """A slow attempt leaves less than a full wait: the wait ends at the budget, then one last attempt, then the end."""
+    clock = FakeClock()
+    # The first attempt's read takes all of the budget but one second.
+    store = ScriptedStore(
+        bucket, unreachable=True, before_read=lambda: clock.advance(pipeline_constants.CLAIM_BUDGET_S - 1)
+    )
+
+    claimed = claim_run(config, ports_of(store, config, clock))
+
+    assert (claimed.exit_code, clock.sleeps, clock.now) == (EXIT_FAILED, [1.0], pipeline_constants.CLAIM_BUDGET_S)
 
 
 def test_two_claimants_over_s3(bucket: S3ObjectStore, config: WorkerConfig) -> None:
@@ -701,6 +724,57 @@ def test_an_existing_release_is_not_overwritten(bucket: S3ObjectStore, tmp_path:
     assert (after.release, bucket.read(RELEASED_LOG_KEY)) == (failed_report(claim), b"first log")
     assert after.claim is not None
     assert after.claim.pod_id == OTHER_POD
+
+
+def test_a_release_that_keeps_failing_gives_up(bucket: S3ObjectStore, tmp_path: Path) -> None:
+    """Every attempt fails: `release_run` returns False after `RELEASE_ATTEMPTS`, and the claim stays."""
+    claim = put_claim(bucket, POD_ID)
+    store = ScriptedStore(bucket, failing_new={REPORT_KEY})
+    sleeps: list[float] = []
+
+    released = release_run(store, failed_report(claim), tmp_path / LOG_FILE_NAME, sleeps.append)
+
+    attempts = store.calls.count((WRITE_NEW, REPORT_KEY))
+    assert (released, attempts, sleeps) == (
+        False,
+        pipeline_constants.RELEASE_ATTEMPTS,
+        [pipeline_constants.RELEASE_RETRY_S for _ in range(pipeline_constants.RELEASE_ATTEMPTS - 1)],
+    )
+    assert bucket.read(CLAIM_KEY) == claim.model_dump_json().encode()
+
+
+def _raise_in_release(*_arguments: object) -> bool:
+    msg = "release broke"
+    raise RuntimeError(msg)
+
+
+@pytest.mark.parametrize(
+    ("raises", "line"),
+    [
+        (False, f"the release of run {RUN_ID} did not complete; the desktop releases the run"),
+        (True, f"the release of run {RUN_ID} failed; the desktop releases the run"),
+    ],
+    ids=["gives-up", "raises"],
+)
+def test_a_failed_release_is_logged_and_the_run_ends(  # noqa: PLR0913, WPS211 -- the case's parameters
+    bucket: S3ObjectStore,
+    handoff: WorkerConfig,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    raises: bool,
+    line: str,
+) -> None:
+    """A release that gives up or raises is logged; the run still ends (exit 1) and the claim stays for the desktop."""
+    fail_engine(monkeypatch, handoff, SELF_TEST_FLAG)
+    if raises:
+        monkeypatch.setattr("transcribe_worker.pipeline.ending.release_run", _raise_in_release)
+
+    with caplog.at_level(logging.INFO):
+        assert run(ScriptedStore(bucket, failing_new={REPORT_KEY}), handoff) == EXIT_FAILED
+
+    assert line in [record.getMessage() for record in caplog.records]
+    assert (bucket.read(CLAIM_KEY) is not None, bucket.read(REPORT_KEY)) == (True, None)
 
 
 # A case's setup: it prepares the bucket and returns the store and configuration the run uses.
