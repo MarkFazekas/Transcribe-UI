@@ -389,11 +389,9 @@ read-only key (GET only).
   62, A4000 12 / 31. Availability changes by the minute: these are samples, not rates.
 - [I] Both A5000 and A4500 currently show free capacity only on CUDA 13.x hosts, so research
   item 4 (the CUDA 12.8 image on a 13.x driver) matters for either.
-- [I] Relative speed (NVIDIA data sheet figures, from memory, not re-fetched): A4500 7168 CUDA
-  cores, 640 GB/s, ~23.7 FP32 TFLOPS against A5000 8192, 768 GB/s, ~27.8 TFLOPS, so about
-  0.83–0.87 times the A5000 on GPU-bound work; RTX 4000 Ada has 360 GB/s (Whisper's decoder is
-  memory-bound, so likely slower than the A4500); A4000 6144 cores, 448 GB/s (about 0.7x);
-  RTX 3090 936 GB/s (about 1.1–1.2x). Not measured for this worker.
+- Relative speed per GPU type: `docs/gpus.md` (the factors from Runpod's
+  https://www.runpod.io/articles/guides/best-gpu-for-whisper, faster-whisper `large-v3` int8,
+  single stream; derived estimates for the types it does not measure; our measured runs).
 - [V] VRAM: WhisperX's README: the faster-whisper backend "requires <8GB gpu memory for
   large-v2 with beam_size=5" (its default batch); for low memory it advises a smaller batch
   first. [I] The worker runs `large-v3` fp16 at batch 16 plus one wav2vec2-large alignment
@@ -411,8 +409,6 @@ read-only key (GET only).
     `minVcpuCount` 12, `LOW` (EU-RO-1, EUR-IS-1); a separate `NVIDIA RTX PRO 4500 Blackwell
     Server Edition` has the same price and pool;
   - `NVIDIA GeForce RTX 4090`: `ADA_24`, 8, CUDA 12.2 to 13.4 (only 13.2 free), $0.89, `LOW`.
-- The speed per GPU for this worker: `docs/gpus.md` (Runpod's article and the app's own
-  measurements); the data sheet figures above are superseded by it.
 
 ### The worker image and the GPU generations (2026-11-30)
 

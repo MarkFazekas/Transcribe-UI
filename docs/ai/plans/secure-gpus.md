@@ -75,8 +75,9 @@ The list's form:
   over the article's; a derived figure is the least certain). The figures above are its values
   of 2026-11-30; part A3 takes the constants from `docs/gpus.md` as it stands then, and every
   measurement updates both (A5). The constants' comments name `docs/gpus.md` and the date.
-  `speed_measured` is true only for a measured factor; the article's and the derived ones are
-  shown as estimates.
+  `speed_measured` is true only for a factor from the app's own measured runs (today the
+  A5000's); the article's (measured on its own set-up) and the derived ones are shown as
+  estimates.
 - The fallback prices are the catalog's Secure prices of 2026-11-30, dated in their comments.
   The catalog's price wins at runtime (§7 "Prices").
 - The list's order is not the launch order. Each plan orders the candidates by their cost per

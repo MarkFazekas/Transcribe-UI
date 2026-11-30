@@ -667,6 +667,15 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
 - "A37 4GB Vram-ot használt munka közben. Nem figyelted? Mind azonnal választható." = "A37: it
   used 4 GB of VRAM during the work. Didn't you watch it? All are selectable immediately."
 
+*(architect, 2026-11-30)*
+
+- "Legyen egy Runpod cikk alapú becslésünk, hogy mleyik GPU-tól milyen sebességet eredményt
+  várunk. És akkor legyen egy saját mérésünk is. Ahogy próbálgatjuk a GPU-kat, tudjuk frissíteni
+  majd a listát. Valahova kerüljön be a Readme-ről navigálható oldalra." = "Let's have an
+  estimate based on a Runpod article of what speed we expect from which GPU. And then let's
+  have our own measurement too. As we try the GPUs, we can update the list. It should go on a
+  page reachable from the README."
+
 ## Name
 
 - "It comes across a bit silly that Transcribe UI has a CLI :D What would be a good name for
