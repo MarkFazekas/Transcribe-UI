@@ -695,6 +695,28 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
   - (c) *(accepted proposal)*: every queued create uses the launch's one expiry (the user's
     wait), so one name deadline covers all.
 
+*(architect, 2026-11-30, answering A39 (e))*
+
+- "Azon gondolkodtam, hogy mondja le self-test után és akinek nem sikerült a self- test arról
+  tudjunk." = "I was thinking that it should cancel after the self-test, and that we should
+  know about the one whose self-test failed."
+- "Praktikusan soha nem szabadna hibás gpunak lennie mivel runpod saját image-et használjuk és
+  a felület szerint kompatibilis a cuda. De, hogyha mégsem kompatibilis, akkor arról legyen
+  rögzített valami amit utána majd vissza tudunk felületi visszajelzés alapján a fejlesztésbe
+  csatornázni" = "In practice there should never be a faulty GPU, since we use Runpod's own
+  image and according to the interface CUDA is compatible. But if it is not compatible after
+  all, there should be something recorded about it that we can then channel back into
+  development based on feedback from the interface."
+
+*(architect, 2026-11-30, answering Q49)*
+
+- "Q49 jó ott, ha nem tetszik majd módosítunk" = "Q49 is good there; if we don't like it, we'll
+  change it later."
+  - Q49 *(accepted proposal)*: the report of a graphics card that failed its check is opened
+    with a **GPU report** button in the Cloud page's run history row, next to the existing
+    **Worker log** button, shown only when the run has such a report. It opens the report as a
+    text file in the computer's usual viewer, where it can be copied or saved.
+
 ## Name
 
 - "It comes across a bit silly that Transcribe UI has a CLI :D What would be a good name for
