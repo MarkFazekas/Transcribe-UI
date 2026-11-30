@@ -16,6 +16,7 @@ autodetection
 autoescape
 autogenerate
 autoincrement
+autorep
 autouse
 backends
 backoff

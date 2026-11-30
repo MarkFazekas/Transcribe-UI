@@ -11,7 +11,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import override
 
-from PySide6.QtCore import QRect, QRectF, QSize, Qt
+from PySide6.QtCore import QEvent, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QFont, QPainter, QPaintEvent, QPalette, QResizeEvent
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -105,7 +105,12 @@ def _asked_width(button: QWidget, text: str) -> int:
     return 2 * _button_margin(button) + button.fontMetrics().horizontalAdvance(text)
 
 
-class StepTitle(QPushButton):
+def _margin_room(button: QWidget) -> int:
+    """Return the width inside a button's margins on both sides: where a cut title's text goes."""
+    return max(button.width() - 2 * _button_margin(button), 0)
+
+
+class StepTitle(QPushButton):  # noqa: WPS214 -- its title's accessors, its sizes and Qt's event handlers of one button
     """A step's title, a flat button that opens its step; cut at its end with "…" while too narrow.
 
     It never makes the header (and so the window) wider than its share: its least width is
@@ -114,19 +119,25 @@ class StepTitle(QPushButton):
     hover as any flat button); the title paints its text itself, centred in its width less the
     style's frame on each side. Its size hint asks for the style's button margin on each side
     besides the text, at least that frame, so a title as wide as it asks is never cut, whatever
-    margins a style would put around a button's text.
+    margins a style would put around a button's text; a cut title keeps that margin on each side
+    too, clear of the focus frame. The button's own text stays empty: the title is plain text
+    (an `&` shows as typed, no mnemonic or shortcut), its accessible name the full title, and it
+    is cut again when its font or style changes.
     """
 
     def __init__(self, parent: QWidget) -> None:
         """Start empty and flat; Tab and a click reach it while it is enabled."""
+        # Set first: the button's own construction sends events `changeEvent` handles.
+        self._title = ""
+        self._hint = ""
+        # The text shown: the title, or the title cut.
+        self._shown = ""
         super().__init__(parent)
         self.setFlat(True)
         self.setAutoDefault(False)
         # Wants its whole title, takes less down to `TITLE_LEAST_TEXT`.
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._title = ""
-        self._hint = ""
 
     def show_reach(self, *, reachable: bool, navigable: bool) -> None:
         """Open the step while `reachable` on a header that opens steps (`navigable`).
@@ -145,12 +156,18 @@ class StepTitle(QPushButton):
         """Return the full title (the button may show it cut)."""
         return self._title
 
+    def shown_text(self) -> str:
+        """Return the text shown: the full title, or the title cut with "…"."""
+        return self._shown
+
     def show_title(self, text: str, font: QFont, hint: str) -> None:
         """Show `text` in `font`; `hint` (why the step cannot be opened) is the tooltip of a disabled title."""
         self._title = text
         self._hint = hint
         self.setFont(font)
         self.setAccessibleName(text)
+        # Its size hint follows the title.
+        self.updateGeometry()
         self._fit()
 
     def text_room(self) -> int:
@@ -176,6 +193,13 @@ class StepTitle(QPushButton):
         self._fit()
 
     @override
+    def changeEvent(self, event: QEvent) -> None:
+        """Cut the title again for a new font or style (the width may stay, the text's width does not)."""
+        super().changeEvent(event)
+        if event.type() in {QEvent.Type.FontChange, QEvent.Type.StyleChange}:
+            self._fit()
+
+    @override
     def paintEvent(self, event: QPaintEvent) -> None:
         """Paint the flat button without text (the style's hover, press and focus), then the shown text in its room."""
         option = QStyleOptionButton()
@@ -186,19 +210,21 @@ class StepTitle(QPushButton):
         inset = _text_inset(self)
         room = self.rect().adjusted(inset, 0, -inset, 0)
         role = QPalette.ColorRole.ButtonText
-        text = (option.palette, self.isEnabled(), self.text(), role)
+        text = (option.palette, self.isEnabled(), self._shown, role)
         painter.drawItemText(room, Qt.AlignmentFlag.AlignCenter, *text)
         painter.end()
 
     def _fit(self) -> None:
-        # Cut only when the whole title is wider than its room (the measure of `sizeHint`).
-        room = self.text_room()
+        # Cut only when the whole title is wider than its room (the measure of `sizeHint`); a cut
+        # title keeps the button margins, as a whole one at its asked width does.
         metrics = self.fontMetrics()
         title = self._title
-        cut = metrics.horizontalAdvance(title) > room
+        cut = metrics.horizontalAdvance(title) > self.text_room()
         if cut:
-            title = metrics.elidedText(title, Qt.TextElideMode.ElideRight, room)
-        self.setText(title)
+            title = metrics.elidedText(title, Qt.TextElideMode.ElideRight, _margin_room(self))
+        if title != self._shown:
+            self._shown = title
+            self.update()
         tooltip = self._title if cut else ""
         if self._hint:
             tooltip = f"{self._title}: {self._hint}" if cut else self._hint
@@ -246,9 +272,9 @@ class StepsLayout(QHBoxLayout):
 
 
 def _laid_out(layout: QLayout) -> list[QLayoutItem]:
-    """Return the layout's steps in order."""
+    """Return the layout's steps in order: its items that take room (a hidden step takes none, as in `QBoxLayout`)."""
     found = (layout.itemAt(index) for index in range(layout.count()))
-    return [step for step in found if step is not None]
+    return [step for step in found if step is not None and not step.isEmpty()]
 
 
 class StepHeader(QWidget):
@@ -274,16 +300,20 @@ class StepHeader(QWidget):
         self.show_flow(job_flow(None), FIRST_STEP)
 
     def show_flow(self, flow: JobFlow, shown: StepKey) -> None:
-        """Show a job's flow, the page showing the step `shown`."""
+        """Show a job's flow, the page showing the step `shown`.
+
+        On a header whose titles open nothing, no title says why its step cannot be opened.
+        """
         self.steps = flow.steps
         self.shown = shown
+        navigable = self._open_step is not None
         for index, step in enumerate(flow.steps):
             title = self.step_labels[index]
             font = title.font()
             font.setBold(step.state == "current")
             font.setUnderline(step.key == shown)
-            title.show_title(step_text(step), font, step.hint)
-            title.show_reach(reachable=step.reachable, navigable=self._open_step is not None)
+            title.show_title(step_text(step), font, step.hint if navigable else "")
+            title.show_reach(reachable=step.reachable, navigable=navigable)
             self.tracks[index].show_state(step.state)
 
     def show_stage(self, stage: BatchStage | None, shown: StepKey | None = None) -> None:

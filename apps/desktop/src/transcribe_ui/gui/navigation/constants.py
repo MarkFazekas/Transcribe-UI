@@ -14,3 +14,8 @@ TARGET_ROLE: Final = 258
 SUB_LEVEL: Final = 1
 # Level of an entry below such an entry (a step of the open job), drawn indented twice.
 STEP_LEVEL: Final = 2
+# Keys that choose the highlighted entry besides Enter (`Qt.Key.Key_Space`, `Qt.Key.Key_Select`);
+# their values, as this module stays Qt-free like the package's other constants.
+CHOOSING_KEYS: Final = frozenset((0x20, 0x1010000))
+# Milliseconds in a second (Qt's keyboard input interval is in milliseconds).
+MS_PER_S: Final = 1000

@@ -277,6 +277,7 @@ def test_a_deleted_jobs_upload_moves_nothing(qtbot: QtBot, window: MainWindow) -
     batch_id = scenario_batch_id(UPLOADED)
     assert page.model.detail is not None
     summary = page.model.detail.summary
+    # What a confirmed Delete runs (`commands.on_deleted`); Delete shows on steps 1 and 2 only (Q48).
     jobs_of(window).close_job(batch_id)
     _answer(page, batch_id, summary)
     _settled(qtbot, window)

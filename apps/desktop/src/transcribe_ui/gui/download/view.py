@@ -71,11 +71,13 @@ class DownloadStepPage(StepPage):
             self.job_views[batch_id] = view
             unsubscribe = view.model.subscribe(self._schedule)
             view.destroyed.connect(lambda _view: unsubscribe())
-        if batch_id != self._batch_id:
-            # Another job starts on its download, not on the previous job's results.
-            self.tabs.setCurrentWidget(self.views)
+        other_job = batch_id != self._batch_id
+        # The job and its view first: a tab change tells the activity panel which job shows.
         self._batch_id = batch_id
         self.views.setCurrentWidget(view)
+        if other_job:
+            # Another job starts on its download, not on the previous job's results.
+            self.tabs.setCurrentWidget(self.views)
         if entered or created:
             # A view made for a step shown without being entered (a reload) loads too.
             view.model.on_open()

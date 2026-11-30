@@ -11,7 +11,10 @@ A probe whose key is no longer the typed one is cancelled and its answer dropped
 changed, or what was typed was discarded), and a cancelled probe (the window closing) stores
 nothing. A key Runpod rejects is stored as typed, as Save always did, but the message of a store
 that wrote that key says so (every rejected key is remembered as a salted hash too, so the warning
-follows the key stored, whatever happened to other stores or questions meanwhile).
+follows the key stored, whatever happened to other stores or questions meanwhile). A Test that
+Runpod answers for the typed key (writing or read-only) forgets that it was rejected; a key
+rejected once and accepted later without such a Test (it is not probed again) still warns when
+stored again, until the window closes.
 """
 
 from collections.abc import Callable
@@ -38,9 +41,17 @@ if TYPE_CHECKING:
 type Proceed = Callable[[], None]
 
 
+def _runpod_outcomes(response: CheckCredentialsResponse) -> list[str]:
+    return [check.outcome for check in response.checks if check.service == "runpod"]
+
+
 def _found_read_only(response: CheckCredentialsResponse) -> bool:
-    outcomes = [check.outcome for check in response.checks if check.service == "runpod"]
-    return "read_only" in outcomes
+    return "read_only" in _runpod_outcomes(response)
+
+
+def _accepted(response: CheckCredentialsResponse) -> bool:
+    """Return whether Runpod answered the tested key (writing or read-only): it was not rejected."""
+    return any(outcome in {"ok", "read_only"} for outcome in _runpod_outcomes(response))
 
 
 def _code(response: Response) -> str | None:
@@ -73,7 +84,8 @@ class ReadOnlyKeyCheck:
         self._asked: str | None = None
         self._on_keep: Proceed | None = None
         # The keys Runpod rejected at their probe, as hashes (with a salt of their own). Kept while
-        # the window lives: a probed key is cleared and never probed again, so every store of it warns.
+        # the window lives (a probed key is cleared and never probed again, so every store of it
+        # warns), unless a Test that Runpod answers for the key forgets it.
         self._rejected = KeyHashes()
 
     def before_store(self, key: SecretStr | None, save: Proceed) -> bool:
@@ -94,9 +106,14 @@ class ReadOnlyKeyCheck:
         return True
 
     def after_test(self, key: SecretStr | None, response: CheckCredentialsResponse) -> None:
-        """Ask about the typed key when the test found it read-only (and it was not kept already)."""
+        """Ask about the typed key when the test found it read-only (and it was not kept already).
+
+        A key Runpod answered is no longer named as rejected when it is stored.
+        """
         if key is None:
             return
+        if _accepted(response):
+            self._rejected.discard(self._rejected.digest(key))
         digest = self._cleared.digest(key)
         if not self._cleared.holds(digest) and _found_read_only(response):
             self._ask(digest, None)

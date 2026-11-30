@@ -521,12 +521,16 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (`navigation/job_steps.py`, rendered from the job page's flow, `gui/steps/flow.py`): a step
     that cannot be opened is disabled (no Tab or click reaches it), its tooltip the step and why.
     The entries stay while other pages show (D7), so a job's step is one click away from
-    anywhere. A click or Enter on a job opens it at its current step (and so expands it), on a
-    step opens that step (`sub_entry_chosen`, once, emits `open_step`; a double click, or a style
-    that activates on a single click, still chooses once: the click chooses, the activation of
-    the same mouse gesture does not again; `sub_entry_chosen` carries the page's key and the
+    anywhere. A click, Enter or Space on a job opens it at its current step (and so expands it),
+    on a step opens that step (`sub_entry_chosen`, once, emits `open_step`; a double click, or a
+    style that activates on a single click, still chooses once: the click chooses, the
+    activation of the same mouse gesture does not again, and Qt emits no `clicked` for the
+    release that ends a double click; `sub_entry_chosen` carries the page's key and the
     entry's target, so each page reads only its own entries); the arrow keys only move
-    the highlight (and show its page), so a keyboard pass opens no job and starts no check. A
+    the highlight (and show its page), so a keyboard pass opens no job and starts no check (a
+    screen reader's action on an entry, Qt's "Toggle" of a list item, only selects it). A
+    Space typed within the platform's keyboard input interval after a character goes on with
+    the type-ahead search ("New j") instead of choosing; a held Space chooses once. A
     highlight moved and not chosen yet stays where it is when the entries are shown again (a
     run's poll, a job's load), so Enter opens the entry the user sees; it goes back to the
     selected entry once the list loses focus to another widget (not when the window is
@@ -547,19 +551,21 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     longer text is elided in the middle); a job's entry has its name and id as tooltip (plain
     text, so a name with markup shows as typed) and "Job <name>" as its accessible name.
     `PageArea` maps entries to pages by key, not by row.
-- **Step header** (`gui/steps/`; Qt-free `flow.py`, `primaries.py`, `colours.py`): the five steps
-  1 Files, 2 Check, 3 Extract audio and upload, 4 Transcription, 5 Download (T9), rendered from
-  the job flow (steps before the current one done with a check mark, the current one bold, the
-  step the page shows underlined; `done` is past every step; no job yet is step 1). Each title
-  is a flat button (`StepTitle`; the style paints the button without its text, so focus and
-  hover look native, and the title paints its text itself in the room it measures, so a title
-  as wide as its size hint is never cut, whatever margins a style puts around a button's text)
-  that opens its step while the flow says it can be opened, else disabled with the reason as
-  tooltip; it
-  has no Back or Next of its own (Q44: they are the step page's action row). A step that cannot
-  be opened also says why to screen readers (its accessible description). The job page shows
-  it for every step; New job shows step 1 (its titles open nothing and read as text: not
-  greyed, no Tab stop); the start dialog shows none (it covers every uploaded job, D13).
+- **Step header** (`gui/steps/`; Qt-free `flow.py`, `primaries.py`, `colours.py`): the five
+  steps 1 Files, 2 Check, 3 Extract audio and upload, 4 Transcription, 5 Download (T9),
+  rendered from the job flow (steps before the current one done with a check mark, the current
+  one bold, the step the page shows underlined; `done` is past every step; no job yet is step
+  1). Each title is a flat button (`StepTitle`; the style paints the button without its text,
+  so focus and hover look native, and the title paints its text itself in the room it measures,
+  so a title as wide as its size hint is never cut, whatever margins a style puts around a
+  button's text; a cut title keeps the button margins, clear of the focus frame, and is cut
+  again when its font or style changes; the title is plain text, an `&` makes no mnemonic) that
+  opens its step while the flow says it can be opened, else disabled with the reason as tooltip
+  (a header whose titles open nothing gives no reasons); it has no Back or Next of its own
+  (Q44: they are the step page's action row). A step that cannot be opened also says why to
+  screen readers (its accessible description). The job page shows it for every step; New job
+  shows step 1 (its titles open nothing and read as text: not greyed, no Tab stop); the start
+  dialog shows none (it covers every uploaded job, D13).
   - Full width at the bottom (M8.12; the architect: "the stepper state / step should be visible
     at the bottom, filling the full width"): each step is a track (a 4 px bar) above its title.
     The steps share the header's width by need (`steps/widths.py`, placed by `StepsLayout`):
@@ -568,15 +574,17 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     in all, the widest steps give way first (their titles are cut), each down to its least
     width. The five titles ask for about 520 px in all, every one done and bold (English and
     Hungarian, measured with DejaVu Sans 9 pt, which is wider than Segoe UI 9 pt at 96 dpi), so
-    the step bar at the window's least width (800 px) shows them whole. The tracks of the done steps and the
-    current one are the accent colour, mixed towards the window's text only as far as needed to
-    keep 3:1 against the window (WCAG 1.4.11; the window's text colour in high contrast); an
-    upcoming step's track is the window colour with 25 % of its text colour. The titles carry
-    the state too, so colour is never its only sign. A title too long for its share is cut
-    with "…" and has its full text as tooltip, so the header never
-    makes the window wider. Its least width
-    is five times the width of "✓ 1. …" and the buttons' margins plus the gaps, well inside the
-    1280x720 the window must fit.
+    with these fonts the step bar at the window's least width (800 px) shows them whole; a
+    wider default font (CI's Windows runner reports "Sans Serif", whose metrics are wider) may
+    cut the longest titles there first. The tests check whole titles at the opening size on a
+    1280x720 screen and wider, on every platform. Right to left the steps are mirrored. The
+    tracks of the done steps and the current one are the accent colour, mixed towards the
+    window's text only as far as needed to keep 3:1 against the window (WCAG 1.4.11; the
+    window's text colour in high contrast); an upcoming step's track is the window colour with
+    25 % of its text colour. The titles carry the state too, so colour is never its only sign.
+    A title too long for its share is cut with "…" and has its full text as tooltip, so the
+    header never makes the window wider. Its least width is five times the width of "✓ 1. …"
+    and the buttons' margins plus the gaps, well inside the 1280x720 the window must fit.
   - The window's step bar (`steps/dock.py` `StepDock`, `PageArea.step_bar`, which the shell
     places at the window's bottom): the pages keep their own header and set its flow;
     `gui/areas.py` hands the headers of New job and the job page (every step) to the bar, which sits below the page area and the activity panel across the window's full
@@ -772,9 +780,10 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     keeps the choices (a file's own one is kept while it is unticked), and Edit selection
     restores them from the stored composition, which keeps `careful_paths` and `item_languages`
     as the scan spells the files.
-  - Create job sends `create_batch`, then `start_review`, and opens the job's check (Q39; one at a time; enabled once a folder is scanned, a file is
-    selected, the preview has answered without an error and a language is chosen, otherwise a
-    hint says what is missing or "Updating the selection…"); the
+  - Create job sends `create_batch`, then `start_review`, and opens the job's check (Q39; one
+    at a time; enabled once a folder is scanned, a file is selected, the preview has answered
+    without an error and a language is chosen, otherwise a hint says what is missing or
+    "Updating the selection…"); the
     `existing_languages` confirmation goes through the generic dialog; a created job emits
     `batches_changed`, the page starts a new job on the same folder with the same languages,
     and `start_review` follows on the same channel; its answer emits `batches_changed` and
@@ -788,16 +797,20 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     languages and each file's own languages; a job without one starts from an empty selection
     on its scan root with the settings' options and the job's languages. The step header shows
     the job's stage; "Save selection" sends `edit_batch` (also for a job in review, Q38: the
-    backend moves it back to `composing` and keeps the choices of files still selected; a check
-    of the job the user left still holds its lock until it answers, so the save waits for it,
-    `GuiContext.after_release`, the check page's `SerialSender.after_release`), then
-    `start_review` as Create job does, and opens the job's check; "Start a new job instead",
-    `open_new_job` and choosing a folder go back to a new job (on that folder, with an empty
-    selection). Leaving the edit (or a new job's folder) drops a load of the job still on its
-    way, and a create or save sent before (also its retry from the error dialog) and answered
-    later only emits `batches_changed`; choosing the folder already shown keeps the selection
-    and a create in flight for it. Scans run on the scan pool and previews on the short
-    pool, so New job works while uploads fill the long pool.
+    backend moves it back to `composing` and keeps the choices of files still selected), then
+    `start_review` as Create job does, and opens the job's check. A check of the job the user
+    left still holds its lock until it answers, so the save waits for it
+    (`GuiContext.after_release`, the check page's `SerialSender.after_release`, which counts
+    every request of the page that names the job and runs its callbacks even when an answer's
+    handler or another callback fails). "Start a new job instead", `open_new_job` and choosing
+    a folder go back to a new job (on that folder, with an empty selection). Leaving the edit
+    (or a new job's folder) drops a load of the job still on its way, and a create or save sent
+    before (also its retry from the error dialog) and answered later only emits
+    `batches_changed`. A Save still waiting for the check was never sent: when the user drops
+    the selection (Start a new job instead, choosing another folder, Edit selection of a job)
+    it is dropped with it, so the page is free at once. Choosing the folder already shown keeps
+    the selection and a create in flight for it. Scans run on the scan pool and previews on the
+    short pool, so New job works while uploads fill the long pool.
 - **Cloud** (`gui/cloud/`; Qt-free `constants.py`, `ports.py` (the `Timer` and clock ports,
   the outlet, the run panel's links), `display.py`, `clock.py`, `plan_display.py`, `commands.py`, `runs.py`, `poll.py`,
   `run_actions.py`, `machines.py`, `start_form.py`, `start.py`, `status.py`, `area.py`; Qt
@@ -937,8 +950,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     unless it is retrying), as links; run and machine changes repaint it at once. The jobs' long
     steps are not listed there (requirements Q46: they show in the activity panel and on their
     step pages).
-  - Decisions: the GUI's tables share `gui/tables.py` (§3.1 "Tables"); the start dialog is reached from the Cloud page and from step 4 of a
-    job (a launch covers every uploaded job, so it is the same dialog).
+  - Decisions: the GUI's tables share `gui/tables.py` (§3.1 "Tables"); the start dialog is
+    reached from the Cloud page and from step 4 of a job (a launch covers every uploaded job,
+    so it is the same dialog).
 - **Download** (`gui/download/`; Qt-free `constants.py`, `form.py`, `display.py`,
   `loading.py`, `export.py`, `running.py`, `viewmodel.py`, `state.py`; widgets `panels.py`,
   `results.py`, `widgets.py`, `job_view.py`, `view.py`; file dialogs behind the `FileChooser`
@@ -947,15 +961,17 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   versions is gone): `open_step(batch_id, "download")` shows it. Two tabs: Download subtitles
   (one view per job, `job_view.py`, kept with its view-model while the window lives, so a job's
   choices stay when the user comes back; a deleted job's view goes, `StepPage.forget_job`; a
-  view made for the step loads at once, also when the step was not entered) and Results (the job's transcriptions with the Retry
-  tick boxes). The action row has Back, Retry ticked files and Hide or Show, apart the
-  cleanups, and the primary Download, enabled only for a plan of the current choices without
-  errors (its hint line says what it waits for: a choice, the plan, a running download).
+  view made for the step loads at once, also when the step was not entered) and Results (the
+  job's transcriptions with the Retry tick boxes). The action row has Back, Retry ticked files
+  and Hide or Show, apart the cleanups, and the primary Download, enabled only for a plan of
+  the current choices without errors (its hint line says what it waits for: a choice, the plan,
+  a running download).
   - Jobs of other computers (`others.py`, `others_display.py`, `others_table.py`,
     `others_view.py`; §3.9 "Adoption"): the Cloud page's section Other computers' jobs (an
     entry below Cloud), added by the download area through `CloudPage.add_section` (Tab reaches
-    it after the banners). "Look in the cloud" sends `list_cloud_batches` (latest wins; only when asked) and
-    lists the jobs with `known` false (files, audio length, state) in a table view over a Qt
+    it after the banners). "Look in the cloud" sends `list_cloud_batches` (latest wins; only
+    when asked) and lists the jobs with `known` false (files, audio length, state) in a table
+    view over a Qt
     model (`others_table.py`; nothing is built per row, and a new list keeps the selected job
     selected). One Download (or a double-click on a row) acts on the selected job; it is
     disabled with a hint while no job is selected or the selected one is being adopted. It sends
@@ -1007,9 +1023,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     reloads the job's view once (it ignores its own signal), which then shows the last download's
     counts and its `failures`, each with the catalog text of its code; a download with
     failures also says so in the status bar, and its activity row says "Finished, N not
-    placed" (naming the step that lists them) until dismissed, so a user who was elsewhere still
-    learns it; the page's own status stays "Finished" above its list of failures. No button is a default button, so Enter in the
-    output folder only ends the typing.
+    placed" (naming the step that lists them) until dismissed, so a user who was elsewhere
+    still learns it; the page's own status stays "Finished" above its list of failures. No
+    button is a default button, so Enter in the output folder only ends the typing.
   - Custom: Export plan (save-file dialog → `export_custom_plan` with `path`), Import plan
     (open-file dialog → the `check_only` import; its problems listed per plan error), Check
     again after more edits, then Download. A load error shows above the plan with a Retry
@@ -1271,8 +1287,10 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     cancels it and drops its answer, a cancelled probe (the window closing) stores nothing, and
     Test waits for it. A key Runpod rejects (401) is stored as typed, and the message of a store
     that wrote that key says so (every rejected key is remembered as a salted hash too, so the
-    warning follows the key stored). A question that arrives while the section is hidden is asked
-    once it is shown; the dialogs are deleted when closed. After a Runpod key is stored, the shared
+    warning follows the key stored), until a Test that Runpod answers for that key forgets it (a
+    rejected key is not probed again, so only a Test notices that it was let in later). A
+    question that arrives while the section is hidden is asked once it is shown; the dialogs are
+    deleted when closed. After a Runpod key is stored, the shared
     `RunpodAccess` forgets the access (unknown: nothing disabled) and probes the new key
     (`recheck`), so a failed probe never keeps an earlier key's lock-out.
   - Cloud setup: Check (`cloud_setup_status`: a row per object with its state, outdated

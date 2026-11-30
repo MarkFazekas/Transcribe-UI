@@ -2,13 +2,14 @@
 
 A deferred executor answers the calls when the test says so: Create waits for the preview in
 flight, a preview of the previous folder never lands on the next one, a job loaded or saved
-after the user started a new job no longer changes the page, a partly ticked folder can be
+after the user started a new job no longer changes the page (a save still waiting for the job's
+check is dropped), a partly ticked folder can be
 unticked under a filter, and each warning is listed once.
 """
 
 import os
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
 
@@ -170,6 +171,24 @@ def test_a_save_after_leaving_the_edit_only_reloads(
     assert "edit_batch" in [call.request.action for call in executor.calls]
     assert area.outlet.emitted == [("batches_changed", ((BATCH_ID,),))]
     assert (model.saver.editing, model.ticks.operations) == (None, ())
+
+
+def test_a_new_job_drops_a_held_save(ports: Ports, area: SelectionArea, tmp_path: Path) -> None:
+    """A save waiting for the job's check, then "Start a new job instead": the page is free, the edit is never sent."""
+    executor = DeferredExecutor(Backend(ports))
+    held: list[Callable[[], None]] = []
+    model = NewJobModel(executor, area.outlet, lambda _batch_id, then: held.append(then))
+    _create_audio_job(area, tmp_path)
+    model.edit_batch(BATCH_ID)
+    executor.answer_all()
+    model.targets.use_languages((ENGLISH, "hu"))
+    model.save()
+    waiting = model.saver.busy()
+    model.start_new()
+    free = not model.saver.busy()
+    for then in held:
+        then()
+    assert (waiting, free, executor.pending("edit_batch")) == (True, True, [])
 
 
 def test_choose_folder_leaves_the_edit(area: SelectionArea, tmp_path: Path) -> None:

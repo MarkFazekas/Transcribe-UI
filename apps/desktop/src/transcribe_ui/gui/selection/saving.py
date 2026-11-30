@@ -10,7 +10,8 @@ opens the job at step 1 and shows its error (Retry sends it again). An answer ab
 page no longer shows (the user started a new job, or edits another one) only emits
 `batches_changed`; a save answered after that does not start the check, so that job stays at
 step 1. An edited job's save waits for the job's check the user left (`AfterRelease`), which
-still holds the job's lock until it answers.
+still holds the job's lock until it answers; leaving the selection meanwhile (a new job, another
+folder or job) drops that save, which was never sent, so the page is free at once.
 """
 
 import logging
@@ -157,6 +158,8 @@ class SaveCommands:
         self.editing = None
         if selection_dropped:
             self._generation += 1
+            # A save still waiting for the job's check was never sent: it goes with the selection.
+            self._held_back = False
         self._hooks.on_leave()
 
     def busy(self) -> bool:
@@ -176,11 +179,17 @@ class SaveCommands:
             self._send(request, generation)
         else:
             self._held_back = True
-            self._after_release(request.batch_id, partial(self._send, request, generation))
+            send = partial(self._send, request, generation, held=True)
+            self._after_release(request.batch_id, send)
         self._hooks.changed()
 
-    def _send(self, request: SentRequest, generation: int) -> None:
-        """Send the save for the page as it was at `generation` (a retry keeps the first send's)."""
+    def _send(self, request: SentRequest, generation: int, *, held: bool = False) -> None:
+        """Send the save for the page as it was at `generation` (a retry keeps the first send's).
+
+        `held`: the save waited for the job's check; dropped if the page dropped its selection meanwhile.
+        """
+        if held and generation != self._generation:
+            return
         self._held_back = False
         answered = partial(self._answered, request, generation)
         self._channel.send(SAVE_KEY, request, answered)

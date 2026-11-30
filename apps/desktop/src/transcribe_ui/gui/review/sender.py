@@ -11,11 +11,11 @@ lock until it answers, so it counts until then).
 """
 
 from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from functools import partial
 
 from transcribe_ui.api.classes import ProgressEvent, Request, Response
-from transcribe_ui.batches.classes import ExcludeItemsRequest, ResolveReviewRequest, ReviewBatchRequest
 from transcribe_ui.gui.constants import CALL_QUEUED
 from transcribe_ui.gui.executor import CallHandle, DoneCallback, Executor, ProgressCallback, StartedCallback
 
@@ -46,10 +46,15 @@ def _started(running: _Queued | None, call: CallHandle | None) -> bool:
 
 
 def _batch_of(request: Request) -> str | None:
-    """Return the job whose lock a request of this page holds while it runs."""
-    if isinstance(request, ReviewBatchRequest | ResolveReviewRequest | ExcludeItemsRequest):
-        return request.batch_id
-    return None
+    """Return the job whose lock a request of this page holds while it runs.
+
+    The page sends only its job's batch requests here (`review_batch`, `resolve_review`,
+    `exclude_items`), each holding the job's lock, so any request naming a job counts: a new kind
+    sent here never runs past `after_release` (one that holds no lock at worst delays it until
+    it answers).
+    """
+    batch_id = getattr(request, "batch_id", None)
+    return batch_id if isinstance(batch_id, str) else None
 
 
 class SerialSender:
@@ -134,20 +139,27 @@ class SerialSender:
             call.cancel()
 
     def _next(self) -> None:
-        if self._running is not None or not self._waiting:
-            return
-        queued = self._waiting.pop(0)
-        self._running = queued
-        self._dropped = False
-        progress = None if queued.on_progress is None else partial(self._follow, queued)
-        started = None
-        if queued.on_started is not None:
-            started = partial(self._follow, queued, None)
-        done = partial(self._done, queued)
-        call = self._executor.submit(queued.request, done, progress, started)
-        if self._running is queued:
-            # Not answered yet (`SyncExecutor` answers inside `submit`).
-            self._call = call
+        """Send the next call waiting; once nothing of the page runs or waits, run what waited for it to let go of a job."""
+        if self._running is None and self._waiting:
+            queued = self._waiting.pop(0)
+            self._running = queued
+            self._dropped = False
+            progress = None if queued.on_progress is None else partial(self._follow, queued)
+            started = None
+            if queued.on_started is not None:
+                started = partial(self._follow, queued, None)
+            done = partial(self._done, queued)
+            call = self._executor.submit(queued.request, done, progress, started)
+            if self._running is queued:
+                # Not answered yet (`SyncExecutor` answers inside `submit`).
+                self._call = call
+        if self._running is None:
+            released = self._released
+            self._released = []
+            # Each runs, in order, also when one before it raises (the exit stack runs the rest).
+            with ExitStack() as running:
+                for then in reversed(released):
+                    running.callback(then)
 
     def _follow(self, queued: _Queued, event: ProgressEvent | None) -> None:
         """Pass a progress event of the running review on (None: its call left the queue)."""
@@ -168,12 +180,8 @@ class SerialSender:
         self._running = None
         self._call = None
         self._dropped = False
-        if not dropped:
-            queued.on_done(response)
-        self._next()
-        if self._running is None:
-            # Nothing of the page runs or waits: what waited for it to let go of a job runs now.
-            released = self._released
-            self._released = []
-            for then in released:
-                then()
+        with ExitStack() as moving_on:
+            # Also when the answer's handler fails: the queue moves on, and nothing stays held.
+            moving_on.callback(self._next)
+            if not dropped:
+                queued.on_done(response)

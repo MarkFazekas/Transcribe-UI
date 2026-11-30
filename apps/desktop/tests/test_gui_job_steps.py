@@ -4,22 +4,25 @@ The window runs offscreen over the seeded scenarios. Every unfinished job that i
 an entry below Jobs, by its name; the open job has its five steps below it, painted further in
 again, a step that cannot be opened disabled with the reason as tooltip. Real clicks on the
 entries open a job (at its current step) or a step; the entries stay while other pages show, and
-a click on Jobs shows the list without closing the open job. A deleted job loses its entries.
+a click on Jobs shows the list without closing the open job; Enter or Space chooses the
+highlighted entry, but a Space within a type-ahead search goes on with the search. A deleted job
+loses its entries.
 Names are plain text in the tooltips and elided in the middle in a narrow list.
 """
 
 from collections.abc import Iterator
 from contextlib import ExitStack
+from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import override
 
 import pytest
-from PySide6.QtCore import QRect, Qt
-from PySide6.QtGui import QColor, QImage
+from PySide6.QtCore import QEvent, QRect, Qt
+from PySide6.QtGui import QColor, QImage, QKeyEvent
 from PySide6.QtGui import Qt as GuiQt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QListWidget, QProxyStyle, QStyle, QStyleHintReturn, QStyleOption, QWidget
+from PySide6.QtWidgets import QApplication, QListWidget, QProxyStyle, QStyle, QStyleHintReturn, QStyleOption, QWidget
 from pytestqt.qtbot import QtBot
 
 from support.actions import SCENARIOS, scenario_batch_id
@@ -52,10 +55,17 @@ LONG_NAME = "Lectures of the autumn term, recorded in the big hall"
 MARKUP_NAME = "<b>Bold</b> lectures"
 # The pages' entries in the navigation.
 PAGE_TITLES = ("New job", "Jobs", "Cloud", "Settings")
-# The first step.
+# The first step, and the second.
 FILES = "files"
+CHECK = "check"
 # A job's id in a navigation list of its own.
 JOB_ID = "batch_20261130_120000"
+# Two jobs whose names start alike (a type-ahead search tells them apart after a space).
+LECTURES = ("Lect a", "Lect b")
+# A keyboard input interval no test run outlasts, in milliseconds.
+LONG_INPUT_INTERVAL_MS = 60_000
+# Milliseconds in a second.
+MS_PER_S = 1000
 # The titles of a job's step entries.
 STEP_TITLES = ("1. Files", "2. Check", "3. Extract audio and upload", "4. Transcription", "5. Download")
 
@@ -139,10 +149,10 @@ def test_a_step_that_cannot_be_opened_is_disabled(qtbot: QtBot, window: MainWind
     """A composing job: steps 2 to 5 are disabled, each tooltip says why; a click on one changes nothing."""
     jobs = _open_by_click(qtbot, window, COMPOSING)
     navigation = window.pages.navigation
-    check = navigation.item(_row(window, COMPOSING, "check"))
+    check = navigation.item(_row(window, COMPOSING, CHECK))
     assert not check.flags() & Qt.ItemFlag.ItemIsEnabled
     assert check.toolTip() == _plain("2. Check: Available after Continue to review.")
-    _click(qtbot, window, _row(window, COMPOSING, "check"))
+    _click(qtbot, window, _row(window, COMPOSING, CHECK))
     assert (jobs.page_view.navigator.shown, jobs.page_view.stack.currentWidget()) == (FILES, jobs.page_view.details)
 
 
@@ -154,7 +164,7 @@ def test_a_click_on_a_step_opens_it(qtbot: QtBot, window: MainWindow) -> None:
     _click(qtbot, window, _row(window, REVIEWING, FILES))
     wait_for(qtbot, lambda: page.stack.currentWidget() is page.details)
     assert window.pages.navigation.currentRow() == _row(window, REVIEWING, FILES)
-    _click(qtbot, window, _row(window, REVIEWING, "check"))
+    _click(qtbot, window, _row(window, REVIEWING, CHECK))
     wait_for(qtbot, lambda: isinstance(page.stack.currentWidget(), ReviewPage))
 
 
@@ -296,6 +306,8 @@ def test_a_click_activating_style_opens_once(qtbot: QtBot, window: MainWindow) -
     _open_by_click(qtbot, window, REVIEWING)
     navigation = window.pages.navigation
     style = _ActivatesOnSingleClick(navigation.style().name())
+    # The list owns it (`setStyle` does not), so it lives as long as the list.
+    style.setParent(navigation)
     navigation.setStyle(style)
     opened = _opened(window)
     _click(qtbot, window, _row(window, REVIEWING))
@@ -309,7 +321,7 @@ def _job_entries(*, check_enabled: bool) -> tuple[SubEntry, ...]:
     """Return a job's entry and two of its steps below Jobs; the check enabled or not."""
     job = SubEntry((JOB_ID, ""), "Job", "Job Job", "Job")
     files = SubEntry((JOB_ID, FILES), "1. Files", "1. Files", "1. Files", level=STEP_LEVEL)
-    check = SubEntry((JOB_ID, "check"), "2. Check", "2. Check", "2. Check", level=STEP_LEVEL, enabled=check_enabled)
+    check = SubEntry((JOB_ID, CHECK), "2. Check", "2. Check", "2. Check", level=STEP_LEVEL, enabled=check_enabled)
     return (job, files, check)
 
 
@@ -334,11 +346,69 @@ def test_a_highlight_on_a_disabled_entry_goes_back(navigation: NavigationList) -
     chosen: list[tuple[str, object]] = []
     navigation.sub_entry_chosen.connect(lambda key, target: chosen.append((key, target)))
     QTest.keyClick(navigation, Qt.Key.Key_Down)
-    assert navigation.currentRow() == navigation.sub_row(PAGE_JOBS, (JOB_ID, "check"))
+    assert navigation.currentRow() == navigation.sub_row(PAGE_JOBS, (JOB_ID, CHECK))
     navigation.show_sub_entries(PAGE_JOBS, _job_entries(check_enabled=False), (JOB_ID, FILES))
     assert navigation.currentRow() == navigation.sub_row(PAGE_JOBS, (JOB_ID, FILES))
     QTest.keyClick(navigation, Qt.Key.Key_Return)
     assert chosen == [(PAGE_JOBS, (JOB_ID, FILES))]
+
+
+def test_space_chooses_the_highlighted_entry(navigation: NavigationList) -> None:
+    """Space chooses the highlighted entry as Enter does; with Ctrl it does not."""
+    chosen: list[tuple[str, object]] = []
+    navigation.sub_entry_chosen.connect(lambda key, target: chosen.append((key, target)))
+    QTest.keyClick(navigation, Qt.Key.Key_Down)
+    QTest.keyClick(navigation, Qt.Key.Key_Space, Qt.KeyboardModifier.ControlModifier)
+    assert not chosen
+    QTest.keyClick(navigation, Qt.Key.Key_Space)
+    assert chosen == [(PAGE_JOBS, (JOB_ID, CHECK))]
+
+
+@dataclass
+class ManualClock:
+    """A clock the test moves on by hand (seconds)."""
+
+    now: float = 0
+
+    def __call__(self) -> float:
+        """Return the time."""
+        return self.now
+
+
+@pytest.fixture
+def typed_navigation(qtbot: QtBot) -> Iterator[tuple[NavigationList, ManualClock]]:
+    """Return a shown, focused navigation list on a manual clock, with two lectures below Jobs.
+
+    The platform's keyboard input interval is long meanwhile, so Qt's own search goes on whatever the machine's speed.
+    """
+    clock = ManualClock()
+    shown = NavigationList(clock=clock)
+    qtbot.addWidget(shown)
+    shown.add_page(PAGE_JOBS, "Jobs")
+    shown.show_sub_entries(PAGE_JOBS, tuple(SubEntry((title, ""), title, title, title) for title in LECTURES), None)
+    shown.show()
+    qtbot.waitExposed(shown)
+    interval = QApplication.keyboardInputInterval()
+    QApplication.setKeyboardInputInterval(LONG_INPUT_INTERVAL_MS)
+    yield shown, clock
+    QApplication.setKeyboardInputInterval(interval)
+
+
+def test_space_in_a_type_ahead_search_goes_on_with_it(typed_navigation: tuple[NavigationList, ManualClock]) -> None:
+    """Typing "Lect", Space, "b" finds "Lect b" without choosing; after the input interval Space chooses; held, once."""
+    navigation, clock = typed_navigation
+    chosen: list[tuple[str, object]] = []
+    navigation.sub_entry_chosen.connect(lambda key, target: chosen.append((key, target)))
+    QTest.keyClicks(navigation, "Lect")
+    QTest.keyClick(navigation, Qt.Key.Key_Space)
+    QTest.keyClick(navigation, Qt.Key.Key_B)
+    searched = (navigation.item(navigation.currentRow()).text(), list(chosen))
+    clock.now += LONG_INPUT_INTERVAL_MS / MS_PER_S
+    held = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Space, Qt.KeyboardModifier.NoModifier, " ", autorep=True)
+    QApplication.sendEvent(navigation, held)
+    repeated = list(chosen)
+    QTest.keyClick(navigation, Qt.Key.Key_Space)
+    assert (searched, repeated, chosen) == ((LECTURES[1], []), [], [(PAGE_JOBS, (LECTURES[1], ""))])
 
 
 def _plain(text: str) -> str:

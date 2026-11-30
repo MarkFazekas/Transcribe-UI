@@ -342,13 +342,22 @@ def test_results_tab_leaves_the_row_in_the_panel(
 
 
 def test_a_deleted_job_loses_its_download_view(qtbot: QtBot, window: MainWindow, step: StepFive) -> None:
-    """A deleted job's view goes (its choices with it); the job's step 5 opened again starts a new view that loads."""
+    """A deleted job's view goes (its choices with it); the job's step 5 opened again starts a new view that loads.
+
+    Left on Results, the step opens again on Download subtitles, its job already set when the tab changes (the
+    activity panel repaints then).
+    """
     jobs = window.pages.page(PAGE_JOBS)
     assert isinstance(jobs, JobsPage)
+    _click_tab(qtbot, step, 1)
+    viewed: list[bool] = []
+    step.page.tabs.currentChanged.connect(lambda _index: viewed.append(step.page.view is not None))
     destroyed: list[bool] = []
     step.view.destroyed.connect(lambda: destroyed.append(True))
+    # What a confirmed Delete runs (`commands.on_deleted`): Delete shows on steps 1 and 2 only
+    # (Q48), so no click of this window reaches it for a job whose step 5 opened.
     jobs.close_job(FIRST_BATCH_ID)
     wait_for(qtbot, lambda: destroyed == [True])
     assert (step.page.job_views, step.page.view) == ({}, None)
     again = _open(qtbot, window)
-    assert again.view is not step.view
+    assert (again.view is not step.view, viewed) == (True, [True])
