@@ -12,6 +12,8 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from pytestqt.qtbot import QtBot
 
 from support.batch_backend import run_ok
@@ -37,7 +39,7 @@ from support.upload import (
     upload_world,
 )
 from transcribe_ui.api.classes import ProgressEvent
-from transcribe_ui.gui.constants import PAGE_JOBS
+from transcribe_ui.gui.constants import PAGE_CLOUD, PAGE_JOBS
 from transcribe_ui.gui.jobs.job_page import JobPageView
 from transcribe_ui.gui.jobs.view import JobsPage
 from transcribe_ui.gui.review.view import ReviewPage
@@ -175,8 +177,8 @@ def test_a_changed_file_goes_back_to_review(qtbot: QtBot, world: RunsWorld, tmp_
     _sent_back(qtbot, window, page)
     assert window.statusBar().currentMessage() == f"Job {FIRST_BATCH_ID}: 1 file is back in review."
     upload = page.action_row.primary_button
-    wait_for(qtbot, upload.isEnabled)
-    assert upload.text() == "Resume upload"
+    # Once the job's summary after the upload loaded: the upload resumes.
+    wait_for(qtbot, lambda: upload.isEnabled() and upload.text() == "Resume upload")
     upload.click()
     wait_for(qtbot, lambda: phase_of(world) == "ready")
     wait_for(qtbot, lambda: _shown_step(window) == "transcription")
@@ -215,3 +217,26 @@ def test_close_during_the_upload_resumes(qtbot: QtBot, world: RunsWorld, tmp_pat
     wait_for(qtbot, lambda: phase_of(world) == "ready")
     settled(qtbot, again)
     assert (set(kept) <= set(recorded_keys(world)), _bucket(world)[1:]) == (True, (0, "ready", True))
+
+
+def _click_cloud_while_paused(qtbot: QtBot, window: MainWindow, runner: PausingRunner) -> None:
+    """Once the upload paused, click the Cloud entry of the navigation as the user does; then let it go on."""
+    wait_for(qtbot, runner.paused.is_set)
+    navigation = window.pages.navigation
+    box = navigation.visualRect(navigation.model().index(navigation.page_row(PAGE_CLOUD), 0))
+    QTest.mouseClick(navigation.viewport(), Qt.MouseButton.LeftButton, pos=box.center())
+    runner.resume()
+
+
+def test_no_jump_after_leaving_the_upload(qtbot: QtBot, world: RunsWorld, tmp_path: Path) -> None:
+    """Gone to Cloud during the upload: its end moves nothing (Q41); the job then opens at step 4."""
+    runner = _runner(world, _first_part)
+    window = settled_window(qtbot, runner, tmp_path)
+    _review_page(qtbot, window).action_row.primary_button.click()
+    _upload_page(qtbot, window)
+    _click_cloud_while_paused(qtbot, window, runner)
+    wait_for(qtbot, lambda: phase_of(world) == "ready")
+    settled(qtbot, window)
+    assert (window.pages.current_page(), _shown_step(window)) == (PAGE_CLOUD, "upload")
+    window.context.signals.open_job.emit(FIRST_BATCH_ID)
+    wait_for(qtbot, lambda: _shown_step(window) == "transcription")

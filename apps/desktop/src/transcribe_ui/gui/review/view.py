@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QHBoxLayout, QTabWidget, QVBoxLayout, QWidget
 from transcribe_ui.gui.action_bar import ActionBar
 from transcribe_ui.gui.jobs.job_page import StepPage
 from transcribe_ui.gui.repaint import repaint_timer
-from transcribe_ui.gui.review.constants import APPLY_KEY, DISCARD_KEY, REMOVE_KEY, TABS, ReviewTab
+from transcribe_ui.gui.review.constants import APPLY_KEY, DISCARD_KEY, REMOVE_KEY, TABS, UPLOAD_PRIMARIES, ReviewTab
 from transcribe_ui.gui.review.display import tab_title
 from transcribe_ui.gui.review.header import ReviewControls, ReviewHeader
 from transcribe_ui.gui.review.status import buttons
@@ -106,7 +106,12 @@ class ReviewActions(ActionBar):
         self.discard_button.setVisible(state.apply_shown)
         self.remove_button.setVisible(state.remove_shown)
         self.remove_button.setEnabled(state.remove_enabled)
-        self.show_flow(self.step_actions, ready=state.upload_ready, waits_for=state.hint)
+        primary = self.step_actions.primary
+        # Only the upload waits for the check; Next (a read-only check) never does.
+        uploads = primary is not None and primary.key in UPLOAD_PRIMARIES
+        ready = state.upload_ready or not uploads
+        waits_for = state.hint if uploads else ""
+        self.show_flow(self.step_actions, ready=ready, waits_for=waits_for)
 
 
 class ReviewPage(StepPage):
