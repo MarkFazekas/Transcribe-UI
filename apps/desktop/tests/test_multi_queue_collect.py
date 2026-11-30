@@ -27,16 +27,16 @@ from support.multi_queue import (
     write_failed,
 )
 from support.runs import JSON_TYPE, RunsWorld, seed_ready
+from transcribe_contracts.claim_layout import failed_pods_prefix, pod_failure_log_key
 from transcribe_contracts.layout import run_status_key
 from transcribe_ui.runpod.wire import QueuedPod
 from transcribe_ui.runs import gpu_reports as reports_module
 from transcribe_ui.runs.constants import GPU_REPORT_POINTER, PRICING_PREFIX
-from transcribe_ui.runs.failed_reports import failed_prefix
 from transcribe_ui.runs.gpu_reports import GpuReport, render
 from transcribe_ui.runs.lingering import straggler_listed
 from transcribe_ui.runs.responses import ListRunsResponse
 from transcribe_ui.runs.settling import Listed
-from transcribe_ui.runs.worker_logs import failed_log_key, worker_log_path
+from transcribe_ui.runs.worker_logs import worker_log_path
 
 # The claimant's own log.
 CLAIMANT_LOG = "claimant started\nclaimant finished\n"
@@ -148,7 +148,7 @@ def test_last_failed_log_takes_the_plain_name(run: MultiQueueRun) -> None:
         FAILED_LOG,
         "worker_failed",
     )
-    run.world.store.write(failed_log_key(run.run_id, first), FAILED_LOG, "text/plain")
+    run.world.store.write(pod_failure_log_key(run.run_id, first), FAILED_LOG, "text/plain")
     run.later()
     assert _log_names(log_dir, run.run_id) == [f"worker-{run.run_id}.log"]
 
@@ -166,7 +166,7 @@ def test_summary_names_the_failed_gpus(run: MultiQueueRun, caplog: pytest.LogCap
 
 def test_unmatched_failed_reports_are_skipped(run: MultiQueueRun) -> None:
     """A failed report under another pod's key, and a key whose pod id is malformed, are not recorded."""
-    prefix = failed_prefix(run.run_id)
+    prefix = failed_pods_prefix(run.run_id)
     stranger = failed_report(run.run_id, OTHER_POD, run.world.now())
     run.world.store.write(f"{prefix}pod2.json", stranger.model_dump_json().encode(), JSON_TYPE)
     run.world.store.write(f"{prefix}bad_id.json", b"{}", JSON_TYPE)

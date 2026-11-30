@@ -2933,11 +2933,11 @@ database):
        nothing after that; another actor, the claimant's own cancel say, may have removed it),
        kept on the entry and cleared by a read that shows it again; every queued pod listed
        under the run's name is adopted into `queued_pods`. The failed reports are listed (one
-       `LIST` of `failed-`, `runs/failed_reports.py`; the worker's contract model is read in
-       `parse_failed_report`, the one place to switch) and each is recorded once in
-       `failed_pods` (merged by pod id, never replaced; its run, its key's pod and its
-       diagnostic's pod must agree, else it is skipped and logged by type only; a GPU type id
-       learnt since fills an earlier entry).
+       `LIST` of `failed_pods_prefix`, `runs/failed_reports.py`; each `PodFailure` read with
+       `reading.read_pod_failure`, a key that `parse_failed_pod_key` refuses skipped) and each
+       is recorded once in `failed_pods` (merged by pod id, never replaced; a report that does
+       not match its key is skipped and logged by error type only; a GPU type id learnt since
+       fills an earlier entry).
      - The claim (`runs/claims.py`, one `GET` of `runs/<run_id>/claim.json`), read after the pod
        reads. A claim that cannot be read (R2, or an invalid object) decides nothing for the run
        in this refresh (logged; only the deadline applies). A claim naming a pod that is not one

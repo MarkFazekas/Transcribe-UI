@@ -14,10 +14,11 @@ from support.launch import A4000, A4500, ok_as, send, set_up_cloud
 from support.multi_queue import MultiQueueRun, failed_report
 from support.runpod_api import FAKE_GPU_PRICE
 from support.runs import JSON_TYPE, RunsWorld, seed_ready
+from transcribe_contracts.claim_layout import failed_pods_prefix
 from transcribe_ui.i18n.queued_texts import failed_gpu_text, queued_text
 from transcribe_ui.runpod.constants import HTTP_TOO_MANY_REQUESTS
 from transcribe_ui.runs.constants import GPU_CANDIDATES
-from transcribe_ui.runs.failed_reports import failed_prefix, read_failed_reports, record_failed
+from transcribe_ui.runs.failed_reports import read_failed_reports, record_failed
 from transcribe_ui.runs.payloads import LaunchAttempt
 from transcribe_ui.runs.pricing import LaunchStep
 from transcribe_ui.runs.responses import FailedGpu, ListRunsResponse
@@ -53,7 +54,7 @@ def test_a_report_of_another_key_is_skipped(run: MultiQueueRun) -> None:
     """A failed report stored under another pod's key, or of another run, is not read."""
     first = run.deploy(0)
     report = failed_report(run.run_id, first, run.world.now())
-    prefix = failed_prefix(run.run_id)
+    prefix = failed_pods_prefix(run.run_id)
     run.world.store.write(f"{prefix}{OTHER_POD}.json", report.model_dump_json().encode(), JSON_TYPE)
     assert read_failed_reports(run.world.store, run.run_id, None) == ()
 

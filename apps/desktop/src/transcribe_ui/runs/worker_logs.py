@@ -28,10 +28,9 @@ import tempfile
 from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
-from transcribe_contracts.constants import LOG_SUFFIX, RUNS_PREFIX
+from transcribe_contracts.claim_layout import pod_failure_log_key
 from transcribe_contracts.layout import run_log_key
 from transcribe_ui.runs.constants import (
-    FAILED_OBJECT_PREFIX,
     FIRST_EXTRA_LOG_NUMBER,
     WORKER_LOG_CREATE_FLAGS,
     WORKER_LOG_EXTRA_NAME,
@@ -63,7 +62,7 @@ def keep_run_logs(log_dir: Path, store: ObjectStore, run_id: str, failed: Sequen
         OSError: A log could not be written.
     """
     log = store.read(run_log_key(run_id))
-    keys = [failed_log_key(run_id, entry.pod_id) for entry in failed]
+    keys = [pod_failure_log_key(run_id, entry.pod_id) for entry in failed]
     found = [store.read(key) for key in keys]
     bodies = [body for body in found if body is not None]
     rotated = bodies[-1:] + bodies[:-1]
@@ -71,11 +70,6 @@ def keep_run_logs(log_dir: Path, store: ObjectStore, run_id: str, failed: Sequen
     ordered = [*run_log, *bodies] if run_log else rotated
     for body in ordered:
         keep_log(log_dir, run_id, body)
-
-
-def failed_log_key(run_id: str, pod_id: str) -> str:
-    """Return the key of a failed pod's log (`runs/<run_id>/failed-<pod_id>.log`)."""
-    return f"{RUNS_PREFIX}{run_id}/{FAILED_OBJECT_PREFIX}{pod_id}{LOG_SUFFIX}"
 
 
 def keep_log(log_dir: Path, run_id: str, body: bytes) -> None:

@@ -25,14 +25,13 @@ from datetime import datetime
 from pathlib import Path
 
 from transcribe_contracts.classes import RunStatus as WorkerStatus
+from transcribe_contracts.constants import POD_FAILURE_ENGINE_START, POD_FAILURE_SELF_TEST
 from transcribe_contracts.diagnostic import DiagnosticFrame, GpuDiagnostic
 from transcribe_ui.runs.constants import (
-    ENGINE_START_REASON,
     GPU_REPORT_NAME,
     GPU_REPORT_POINTER,
     GPU_REPORT_TEMP_PREFIX,
     REPORT_POD_ID_PATTERN,
-    SELF_TEST_REASON,
     SELF_TEST_STAGE_PREFIX,
     STRIPPED_CATEGORIES,
     UNKNOWN_GPU_TEXT,
@@ -94,7 +93,8 @@ def _report(status: WorkerStatus, gpu: str | None, reason: str) -> GpuReport | N
 
 
 def _reason_of(diagnostic: GpuDiagnostic) -> str:
-    return SELF_TEST_REASON if diagnostic.stage.startswith(SELF_TEST_STAGE_PREFIX) else ENGINE_START_REASON
+    self_test = diagnostic.stage.startswith(SELF_TEST_STAGE_PREFIX)
+    return POD_FAILURE_SELF_TEST if self_test else POD_FAILURE_ENGINE_START
 
 
 def report_path(log_dir: Path, run_id: str, pod_id: str) -> Path | None:

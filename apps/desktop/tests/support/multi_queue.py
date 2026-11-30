@@ -14,17 +14,15 @@ from support.launch import ORDERED, launch_on, ok_as, pods_of, run_row
 from support.monitor import end_pod, refresh, refreshed_run, run_objects
 from support.runpod_api import Failure, FakeSettings, Json
 from support.runs import JSON_TYPE, RunsWorld
-from transcribe_contracts.claim_layout import run_claim_key
-from transcribe_contracts.claims import RunClaim
+from transcribe_contracts.claim_layout import failed_pods_prefix, pod_failure_log_key, run_claim_key
+from transcribe_contracts.claims import PodFailure, RunClaim
 from transcribe_contracts.classes import RunState, RunStatus
 from transcribe_contracts.constants import SCHEMA_VERSION
 from transcribe_contracts.diagnostic import DiagnosticFrame, GpuDiagnostic
 from transcribe_contracts.layout import run_status_key
 from transcribe_ui.runpod.constants import QUEUED_POD_EXPIRED
-from transcribe_ui.runs.failed_reports import FailedReport, failed_prefix
 from transcribe_ui.runs.payloads import RunPayload
 from transcribe_ui.runs.responses import LaunchWorkerResponse, RunProgress
-from transcribe_ui.runs.worker_logs import failed_log_key
 
 # The GPU the claimant's worker reads (NVML).
 CLAIM_GPU = "NVIDIA RTX A5000"
@@ -130,9 +128,9 @@ def diagnostic(pod_id: str, now: datetime, error: str = SELF_TEST_ERROR) -> GpuD
     )
 
 
-def failed_report(run_id: str, pod_id: str, now: datetime, reason: str = SELF_TEST) -> FailedReport:
+def failed_report(run_id: str, pod_id: str, now: datetime, reason: str = SELF_TEST) -> PodFailure:
     """Return the report a pod whose GPU failed writes (its reason and diagnostic)."""
-    return FailedReport(
+    return PodFailure(
         schema_version=SCHEMA_VERSION,
         run_id=run_id,
         pod_id=pod_id,
@@ -141,12 +139,12 @@ def failed_report(run_id: str, pod_id: str, now: datetime, reason: str = SELF_TE
     )
 
 
-def write_failed(world: RunsWorld, report: FailedReport, *, log: bytes | None = FAILED_LOG) -> None:
+def write_failed(world: RunsWorld, report: PodFailure, *, log: bytes | None = FAILED_LOG) -> None:
     """Write a failed pod's report (and log) as its worker does: nothing of the run's shared objects."""
-    prefix = failed_prefix(report.run_id)
+    prefix = failed_pods_prefix(report.run_id)
     world.store.write(f"{prefix}{report.pod_id}.json", report.model_dump_json().encode(), JSON_TYPE)
     if log is not None:
-        world.store.write(failed_log_key(report.run_id, report.pod_id), log, "text/plain")
+        world.store.write(pod_failure_log_key(report.run_id, report.pod_id), log, "text/plain")
 
 
 def pod_status(run: tuple[str, str], now: datetime, heartbeat: Heartbeat) -> RunStatus:
@@ -250,7 +248,7 @@ class MultiQueueRun:  # noqa: WPS214 -- one method per step the tests take on a 
         status = pod_status((self.run_id, pod_id or self.first), self.world.now(), heartbeat)
         write_pod_status(self.world, status)
 
-    def fail(self, pod_id: str, reason: str = SELF_TEST, *, log: bytes | None = FAILED_LOG) -> FailedReport:
+    def fail(self, pod_id: str, reason: str = SELF_TEST, *, log: bytes | None = FAILED_LOG) -> PodFailure:
         """Let the pod's GPU fail: it writes its own failed report (and log) as its worker does; return the report."""
         report = failed_report(self.run_id, pod_id, self.world.now(), reason)
         write_failed(self.world, report, log=log)

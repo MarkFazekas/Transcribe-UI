@@ -331,8 +331,6 @@ SUMMARY_COST_DECIMALS: Final = 4
 
 # A multi-queue run's claim and its failed GPUs (plans/secure-gpus.md §5a).
 
-# Object name prefix of a failed pod's report and log, below `runs/<run_id>/` (`failed-<pod_id>.json`, `.log`).
-FAILED_OBJECT_PREFIX: Final = "failed-"
 # The run payload's fields of the pod it follows, with their reset values: reset when the run
 # follows another pod (its claimant, or another pod of it); the caller sets the pod id.
 PER_POD_RESET: Final = MappingProxyType(
@@ -372,7 +370,3 @@ UNKNOWN_GPU_TEXT: Final = "an unknown GPU"
 STRIPPED_CATEGORIES: Final = frozenset(("Cc", "Cf", "Zl", "Zp"))
 # Stage prefix of a diagnostic from a GPU self-test step (its reason is then `self_test`).
 SELF_TEST_STAGE_PREFIX: Final = "self_test"
-# Reason of a single pod's GPU report whose self-test failed.
-SELF_TEST_REASON: Final = "self_test"
-# Reason of a single pod's GPU report whose engine could not start (a model load, or an unknown stage).
-ENGINE_START_REASON: Final = "engine_start"

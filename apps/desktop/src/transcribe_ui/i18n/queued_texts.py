@@ -7,6 +7,7 @@ several GPUs (`RunProgress.queued_gpu_names`).
 
 from collections.abc import Sequence
 
+from transcribe_contracts.constants import POD_FAILURE_ENGINE_START, POD_FAILURE_SELF_TEST
 from transcribe_ui.i18n.catalog import tr
 from transcribe_ui.i18n.constants import SEVERAL_GPU_TYPES
 from transcribe_ui.runs.responses import FailedGpu
@@ -15,9 +16,9 @@ from transcribe_ui.runs.responses import FailedGpu
 def failed_gpu_text(failed: FailedGpu) -> str:
     """Return the line of one failed GPU, by why it failed (an unknown reason generically)."""
     fields = {"gpu": failed.gpu_name or tr("an unknown GPU")}
-    if failed.reason == "self_test":
+    if failed.reason == POD_FAILURE_SELF_TEST:
         line = tr("{gpu} failed its GPU self-test.").format_map(fields)
-    elif failed.reason == "engine_start":
+    elif failed.reason == POD_FAILURE_ENGINE_START:
         line = tr("{gpu} could not start the transcription engine.").format_map(fields)
     else:
         line = tr("{gpu} could not work on the run.").format_map(fields)
