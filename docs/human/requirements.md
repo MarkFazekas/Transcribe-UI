@@ -355,6 +355,10 @@ After the first long run (run `01M8JAJHZPJ0EQJKZT9C1CCH30`, 2026-11-29) *(archit
   only if I explicitly say so."
 - S3 compatibility *(architect, 2026-11-29)*: "By the way, the thing is compatible with S3 too,
   right?" Then: "Let's write S3 compatibility down before the MCP server."
+- S3 compatibility design *(architect, 2026-11-30)*. Original: "Oké, akkor BackBlaze B2
+  kompatibilitás S3 általános kompatibilitás?" Translation: "OK, then Backblaze B2
+  compatibility, general S3 compatibility?" Then, original: "S3 általános kompatibilitás legyen
+  letervezve." Translation: "General S3 compatibility should be designed."
 - Tests for both the backend and the deployed app: few unit tests, mostly regression and flow
   tests.
 - Managed with uv, as one workspace (`packages/contracts`, `apps/desktop`, `apps/worker`);
