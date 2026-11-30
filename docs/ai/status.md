@@ -23,9 +23,8 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 
 ## In progress
 
-- Branch `fix/followup-lows-3` (not merged): the high review findings of #84 (a missing view
-  test for the download dialog's `activated` wiring) plus lows; then its review, merge and a
-  check of `main`'s runs.
+- Branch `fix/followup-lows-3` (not merged): the review findings of #84; then its review,
+  merge and a check of `main`'s runs.
 
 ## Waiting on the architect
 
@@ -36,7 +35,8 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
   "Revert path"), the disk-use log lines (whether the image counts toward the container disk,
   `research/runpod.md` §11) and Hungarian transcription with alignment. M4's worker-only
   checks (architecture §10) stay deferred until everything else works (architect) and are not
-  part of it.
+  part of it. This approved run is also M7's end-to-end run (architecture §10), which
+  completes M7.
 - The batch-size measurement: listed among the first app-flow test's findings (`plans/m8.md`
   M8.8); raised in chat; details with the architect.
 - The Windows acceptance (A24, `plans/m8.md` §1 "Manual acceptance") of the latest
