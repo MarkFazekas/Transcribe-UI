@@ -2939,8 +2939,9 @@ database):
     `wall_pace` (that audio over first running → end, so start-up and gaps included; `unknown`
     with `unknown_batches`), `speed_factor` (the plan's) and `worker_log` (the kept file;
     `unknown` when the worker wrote none). A run that switched to another pod (rare; see the
-    facts above) has the last pod's facts but the first pod's times and price (the run's whole
-    span, as the cloud page's cost counts it), so its line mixes the pods; accepted for a log
+    facts above) has the last pod's facts (`pod_price` among them) but the first pod's times
+    and the cost's price (`price_per_hour_usd`; the run's whole span, as the cloud page's cost
+    counts it), so its line mixes the pods; accepted for a log
     line. A run without a pod logs none. Building it is best
     effort: a failure is logged as a warning and never fails the collection. The worker logs its
     own `pricing summary:` line with the same `run_id` (§5.3), so a grep over the log folder
@@ -3721,9 +3722,10 @@ pods-only key is passed as a Runpod secret.
     the summary's `self_test_s` is therefore that of the last successful start. A start message
     the parent cannot read (validated as `GpuFacts` or `ReadyReport` before anything of it is
     kept) fails the start and kills the engine ("engine sent an unreadable start message: ...").
-    A message that cannot even be unpickled kills the engine too and fails the start or the job
-    ("engine sent an unreadable message during the {start|job} ({error type})"; the error is
-    logged).
+    A message that cannot even be unpickled (the error is logged) or is not a (kind, payload)
+    pair kills the engine too and fails the start or the job ("engine sent an unreadable message
+    during the {start|job} ({error type, or what it is})"). Any other failure that ends a start
+    early (also Ctrl+C) kills the engine before it is raised.
   - GPU self-test: right after the models load, the engine process runs CTranslate2's Whisper
     encoder and decoder on a second of silence (`Transcriber.self_test`; without the VAD, which
     would drop silence before the GPU) and one torch convolution. If it fails (e.g. a GPU

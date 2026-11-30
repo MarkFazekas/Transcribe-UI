@@ -27,6 +27,7 @@ from transcribe_ui.batches.run_scope import run_scope
 from transcribe_ui.runpod.constants import MAX_ATTEMPTS, QUEUED_POD_DEPLOYED
 from transcribe_ui.runs.constants import HEARTBEAT_MARGIN_S, LAUNCH_SETTLE_S
 from transcribe_ui.runs.leases import write_lease
+from transcribe_ui.runs.records import has_uncollected, open_runs
 from transcribe_ui.runs.responses import RefreshStatusResponse
 from transcribe_ui.state.leases import known_leases
 from transcribe_ui.state.store import LocalState
@@ -265,16 +266,34 @@ def test_no_list_read_without_leases(seeded: RunsWorld) -> None:
     assert _list_reads(seeded) == 0
 
 
-def test_failed_list_read_not_repeated_for_leases(seeded: RunsWorld) -> None:
-    """Lists that failed for the collection (a final run's objects wait) are not read again for the leases."""
-    set_up_cloud(seeded)
-    set_run_status(seeded, "cancelled", launch_run(seeded).run_id)
-    _other_lease(seeded)
-    seeded.cloud.clock.advance(SETTLED)
-    seeded.cloud.api.fail("GET", PODS_LIST, *OUTAGE)
-    before = _list_reads(seeded)
+def _uncollected_beside_a_lease(world: RunsWorld) -> int:
+    """Leave a final run's objects waiting for collection (no run open) beside another computer's orphan lease.
+
+    Returns:
+        The list reads so far.
+    """
+    set_up_cloud(world)
+    set_run_status(world, "cancelled", launch_run(world).run_id)
+    _other_lease(world)
+    world.cloud.clock.advance(SETTLED)
+    # The refresh reads the lists for the collection, not for the leases.
+    assert (has_uncollected(world.ports.state), open_runs(world.ports.state)) == (True, [])
+    return _list_reads(world)
+
+
+def test_one_list_read_for_collection_and_leases(seeded: RunsWorld) -> None:
+    """The lists read for the collection judge the leases too: one read, and the orphan lease is not stored."""
+    before = _uncollected_beside_a_lease(seeded)
     refreshed = _refreshed_ok(seeded)
-    # One failed read (every attempt of it); every lease is stored as read.
+    assert (refreshed, _list_reads(seeded) - before, OTHER_RUN_ID in _known_run_ids(seeded)) == (True, 1, False)
+
+
+def test_failed_list_read_not_repeated_for_leases(seeded: RunsWorld) -> None:
+    """Lists that failed for the collection are not read again for the leases: every lease is stored as read."""
+    before = _uncollected_beside_a_lease(seeded)
+    seeded.cloud.api.fail("GET", PODS_LIST, *OUTAGE)
+    refreshed = _refreshed_ok(seeded)
+    # One failed read (every attempt of it).
     assert (refreshed, _list_reads(seeded) - before) == (True, MAX_ATTEMPTS)
     assert OTHER_RUN_ID in _known_run_ids(seeded)
 

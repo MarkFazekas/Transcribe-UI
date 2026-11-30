@@ -11,7 +11,7 @@ import logging
 import pickle
 from collections.abc import Iterable, Iterator
 from pathlib import Path
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -44,6 +44,17 @@ CLOCK_STEP_S = 7.0
 SELF_TEST_S = 0.5
 # A job's timeout in the scripted runs (never waited for: the scripted pipe answers at once).
 JOB_TIMEOUT_S = 60.0
+# What the pipe gives that is no readable message, and the problem the error names: a message
+# that cannot be unpickled (its read raises), and ones that are not (kind, payload) pairs.
+UNREADABLE = MappingProxyType(
+    {
+        "unpickling": (pickle.UnpicklingError("bad data"), "UnpicklingError"),
+        "missing-class": (AttributeError("no such class"), "AttributeError"),
+        "not-a-pair": ("ready", "not a (kind, payload) pair: str"),
+        "three-parts": (("ready", {}, None), "not a (kind, payload) pair: tuple"),
+        "kind-not-text": ((1, {}), "not a (kind, payload) pair: tuple"),
+    },
+)
 
 
 class RecordingConnection:
@@ -144,8 +155,8 @@ def test_a_failing_self_test_fails_the_start(monkeypatch: pytest.MonkeyPatch, tm
     )
 
 
-# A scripted message, or the error its read raises (one that cannot be unpickled).
-type Scripted = tuple[str, Any] | Exception
+# A scripted message (a malformed one too), or the error its read raises (one that cannot be unpickled).
+type Scripted = object
 
 
 class ScriptedChild:
@@ -184,7 +195,7 @@ class ScriptedChild:
         self.waits.append(timeout)
         return bool(self.messages) or self.exit_code is not None
 
-    def recv(self) -> tuple[str, Any]:
+    def recv(self) -> object:
         """Return the next message (or raise its scripted error); after the last one, exit and raise as a closed pipe does.
 
         Raises:
@@ -342,16 +353,40 @@ def test_unreadable_start_message_fails_the_start(monkeypatch: pytest.MonkeyPatc
     assert (gpu.name, gpu.self_test_s) == ("Later GPU", SELF_TEST_S * 2)
 
 
-@pytest.mark.parametrize("error", [pickle.UnpicklingError("bad data"), AttributeError("no such class")])
-def test_unpicklable_message_kills_the_engine(monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
-    """A message whose read raises fails the start (or the job) and kills the engine instead of leaving it running."""
-    child = ScriptedChild([gpu_message(), error], exit_code=None)
+@pytest.mark.parametrize(("bad", "problem"), list(UNREADABLE.values()), ids=list(UNREADABLE))
+def test_unreadable_message_fails_the_start(monkeypatch: pytest.MonkeyPatch, bad: object, problem: str) -> None:
+    """A message that cannot be unpickled or is not a (kind, payload) pair fails the start and kills the engine."""
+    child = ScriptedChild([gpu_message(), bad], exit_code=None)
     engine = scripted_engine(monkeypatch, [child])
 
-    with pytest.raises(
-        EngineStartError,
-        match=r"^engine did not start: engine sent an unreadable message during the start \((UnpicklingError|AttributeError)\)$",
-    ):
+    with pytest.raises(EngineStartError) as failure:
+        engine.start()
+
+    expected = f"engine did not start: engine sent an unreadable message during the start ({problem})"
+    assert (str(failure.value), child.killed) == (expected, True)
+
+
+@pytest.mark.parametrize(("bad", "problem"), list(UNREADABLE.values()), ids=list(UNREADABLE))
+def test_unreadable_message_fails_the_job(monkeypatch: pytest.MonkeyPatch, bad: object, problem: str) -> None:
+    """The same during a job fails the job and kills the engine (the next job starts a fresh one)."""
+    child = ScriptedChild([gpu_message(), ready_message(), bad], exit_code=None)
+    engine = scripted_engine(monkeypatch, [child])
+    engine.start()
+
+    with pytest.raises(EngineError) as failure:
+        engine.transcribe(Path("job.wav"), "en", careful=False, timeout_s=JOB_TIMEOUT_S)
+
+    expected = f"engine sent an unreadable message during the job ({problem})"
+    assert (str(failure.value), child.killed) == (expected, True)
+
+
+def test_any_start_failure_kills_the_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A start ended by something other than an engine error (here the GPU line's formatting) still kills the engine."""
+    child = ScriptedChild([gpu_message(), ready_message()], exit_code=None)
+    engine = scripted_engine(monkeypatch, [child])
+    monkeypatch.setattr(f"{HOST_MODULE}.describe_gpu", failing)
+
+    with pytest.raises(RuntimeError, match="broken call"):
         engine.start()
 
     assert child.killed

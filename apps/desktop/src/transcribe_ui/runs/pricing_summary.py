@@ -64,9 +64,10 @@ def pricing_line(run_id: str, payload: RunPayload, jobs: FollowedJobs, worker_lo
     included. `worker_log`: the kept log (None: the run wrote none).
 
     A run that switched to another pod under its name (a straggler, a queued pod's later pod;
-    rare) has the last pod's facts (`gpu`, `dc`, `cuda`, `pod_price`), but its times and price
-    stay the first pod's (the run's whole span, as its cost on the cloud page counts it), so its
-    line mixes the pods.
+    rare) has the last pod's facts (`gpu`, `dc`, `cuda`, `pod_price`), but its times
+    (`pod_created_at`, `first_running_at`, `refreshed_before_running_at`) and the cost's price
+    (`price_per_hour_usd`) stay the first pod's (the run's whole span, as its cost on the cloud
+    page counts it), so its line mixes the pods.
     """
     pod_s = elapsed_s(payload.pod_created_at, payload.ended_at)
     pairs: Pairs = [

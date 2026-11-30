@@ -135,7 +135,8 @@ def _follow_other_pod(state: LocalState, followed: Followed, listed: Listed, now
     bill (one the pod list does not show yet: followed as not seen, so `KnownPod` settles it), or
     still waits (`QUEUED`, it may still deploy): the run then stays as it is, and a pod it
     deploys is adopted by its name. Following another pod drops the machine's facts recorded
-    for the old one (`settling.other_pod_changes`); the times and price stay the first pod's
+    for the old one (`settling.other_pod_changes`, `pod_price_per_hour_usd` among them); the
+    times and the cost's price (`price_per_hour_usd`) stay the first pod's
     (`runs/pricing_summary.py`).
     """
     run = followed.run

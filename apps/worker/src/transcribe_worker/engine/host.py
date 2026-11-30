@@ -13,7 +13,7 @@ import multiprocessing
 import time
 from multiprocessing.connection import Connection
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeGuard
 
 from pydantic import BaseModel, ValidationError
 
@@ -26,6 +26,7 @@ from transcribe_worker.engine.constants import (
     MESSAGE_ERROR,
     MESSAGE_GPU,
     MESSAGE_OK,
+    MESSAGE_PARTS,
     MESSAGE_READY,
     MESSAGE_START_FAILED,
     NO_LANGUAGE_NOTICE,
@@ -93,8 +94,10 @@ class EngineProcess:
         self._conn = parent_conn
         try:
             self._await_ready()
-        except EngineStartError:
-            self._kill()  # a no-op when it is gone already
+        except BaseException:
+            # Whatever ends the start early (also a log failure or Ctrl+C) leaves no engine running;
+            # a no-op when it is gone already.
+            self._kill()
             raise
 
     @property
@@ -180,8 +183,8 @@ class EngineProcess:
     def _receive(self, timeout_s: float, limit_s: float, what: str) -> tuple[str, Any]:
         """Wait up to `timeout_s` for a message; a timeout names `limit_s` (the whole limit `timeout_s` is left of).
 
-        A timeout, a dead engine or a message that cannot be unpickled gives an error message
-        instead, and the engine is killed (restarted by the next start).
+        A timeout, a dead engine, or a message that cannot be unpickled or is not a (kind, payload)
+        pair gives an error message instead, and the engine is killed (restarted by the next start).
         """
         assert self._conn is not None  # only called while a process runs
         try:
@@ -192,17 +195,21 @@ class EngineProcess:
             self._kill()
             return MESSAGE_ERROR, f"engine {what} timed out after {limit_s:.0f} s; engine restarted"
         try:
-            message: tuple[str, Any] = self._conn.recv()
+            message = self._conn.recv()
         except (EOFError, OSError):
             exit_code = _exit_code(self._process)
             self._kill()
             return MESSAGE_ERROR, f"engine process died during the {what} (exit code {exit_code})"
         except Exception as error:  # UnpicklingError, AttributeError, ImportError, ...: never leave it running
             logger.warning("engine message could not be read", exc_info=True)
-            self._kill()
             # The full error is in the log; the message names its type.
-            return MESSAGE_ERROR, f"engine sent an unreadable message during the {what} ({type(error).__name__})"
-        return message
+            problem = type(error).__name__
+        else:
+            if is_message(message):
+                return message
+            problem = f"not a (kind, payload) pair: {type(message).__name__}"
+        self._kill()
+        return MESSAGE_ERROR, f"engine sent an unreadable message during the {what} ({problem})"
 
     def _kill(self) -> None:
         if self._process is not None and self._process.is_alive():
@@ -251,6 +258,14 @@ def drop_language_notice(record: logging.LogRecord) -> bool:
     its own language, and no detection runs. The engine logs that itself instead.
     """
     return not record.getMessage().startswith(NO_LANGUAGE_NOTICE)
+
+
+def is_message(received: object) -> TypeGuard[tuple[str, Any]]:
+    """Return whether what the pipe gave is a message: a (kind, payload) pair with a text kind."""
+    if not isinstance(received, tuple) or len(received) != MESSAGE_PARTS:
+        return False
+    kind = received[0]
+    return isinstance(kind, str)
 
 
 def start_message[ModelT: BaseModel](model: type[ModelT], payload: object) -> ModelT:
