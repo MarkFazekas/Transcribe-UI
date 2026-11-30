@@ -7,7 +7,6 @@ file dialogs (answered by a fake).
 """
 
 from collections.abc import Iterator
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
@@ -18,7 +17,7 @@ from pytestqt.qtbot import QtBot
 
 from support.batches import FIRST_BATCH_ID, media_dir
 from support.download import FILM_ID, seed_download_batch, write_subtitles
-from support.download_gui import Recording
+from support.download_gui import FakeChooser, Recording
 from support.gated import wait_for
 from support.gui import window_over
 from support.monitor import SUBTITLE
@@ -35,31 +34,6 @@ from transcribe_ui.placement.classes import PlanDownloadRequest
 JOBS = 4
 # Column of the plan table that says what happens.
 OUTCOME_COLUMN = 4
-
-
-@dataclass
-class FakeChooser:
-    """Answers the file dialogs with fixed paths and records what was asked."""
-
-    folder_answer: str | None = None
-    save_answer: str | None = None
-    open_answer: str | None = None
-    asked: list[str] = field(default_factory=list)
-
-    def folder(self, _parent: object, start: str) -> str | None:
-        """Return the chosen output folder."""
-        self.asked.append(start)
-        return self.folder_answer
-
-    def save_plan(self, _parent: object, start: str) -> str | None:
-        """Return the file to export to."""
-        self.asked.append(start)
-        return self.save_answer
-
-    def open_plan(self, _parent: object, start: str) -> str | None:
-        """Return the file to import."""
-        self.asked.append(start)
-        return self.open_answer
 
 
 @pytest.fixture

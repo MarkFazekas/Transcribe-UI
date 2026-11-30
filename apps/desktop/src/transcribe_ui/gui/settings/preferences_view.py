@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from typing import Any
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from transcribe_ui.gui.accent import PrimaryButton
@@ -59,6 +60,8 @@ def _controls(view: QWidget) -> FormControls:
 def _scroll_area(fields: PreferenceFields, errors: ErrorLines, parent: QWidget) -> QScrollArea:
     area = QScrollArea(parent)
     area.setWidgetResizable(True)
+    # Like the pages' scroll areas, no Tab stop itself: Tab goes through the fields it shows.
+    area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     inner = QWidget(area)
     groups = QVBoxLayout(inner)
     groups.addWidget(files_group(fields, errors, inner))

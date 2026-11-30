@@ -6,7 +6,8 @@ its frame and the taskbar, also with every page used and with controls padded as
 them, since every page scrolls in a scroll area of its own. The measured sizes are written to the
 output (`pytest -rA` shows them). On New job, the job page and the review page, Tab stops at
 every control of the page in the page's order and nowhere else, then at Back and Next of the
-step bar; on the Cloud page (a scroll area itself), Tab reaches every control.
+step bar; on the jobs list, Cloud (a scroll area itself) and Settings, Tab reaches every control,
+in reading order.
 """
 
 import sys
@@ -31,9 +32,10 @@ from PySide6.QtWidgets import (
 )
 from pytestqt.qtbot import QtBot
 
-from support.flow_window import navigate
+from support.flow_window import navigate, settle
 from support.step_window import (
     SMALL_SCREEN_ROOM,
+    jobs_of,
     least_size,
     scenario_window,
     screen_room,
@@ -44,12 +46,13 @@ from transcribe_ui.gui.constants import (
     DEFAULT_WINDOW_SIZE,
     MINIMUM_WINDOW_SIZE,
     PAGE_CLOUD,
+    PAGE_JOBS,
     PAGE_SETTINGS,
     PAGES,
     WINDOW_FRAME_ROOM,
 )
+from transcribe_ui.gui.focus import tab_stops
 from transcribe_ui.gui.shell import MainWindow, opening_size, show_on_screen
-from transcribe_ui.gui.steps.dock import tab_stops
 from transcribe_ui.gui.steps.view import StepHeader
 
 # A large screen's available area, in pixels.
@@ -239,11 +242,15 @@ def _ahead(earlier: QRect, later: QRect) -> bool:
     return later.bottom() < earlier.top() or (beside and later.left() < earlier.left())
 
 
-def _out_of_reading_order(page: QWidget, stops: list[QWidget]) -> list[list[str]]:
-    """Return each pair of stops Tab visits in turn whose second one is laid out before the first."""
-    boxes = [QRect(stop.mapTo(page, QPoint(0, 0)), stop.size()) for stop in stops]
-    turns = pairwise(zip(stops, boxes, strict=True))
-    return [_named([earlier, later]) for (earlier, before), (later, after) in turns if _ahead(before, after)]
+def _boxes(page: QWidget, stops: list[QWidget]) -> dict[QWidget, QRect]:
+    """Return where each stop lies in the page, read before Tab scrolls a scroll area of the page."""
+    return {stop: QRect(stop.mapTo(page, QPoint(0, 0)), stop.size()) for stop in stops}
+
+
+def _out_of_reading_order(boxes: dict[QWidget, QRect], stops: list[QWidget]) -> list[list[str]]:
+    """Return each pair of stops Tab visits in turn whose second one is laid out (`boxes`) before the first."""
+    turns = pairwise(stops)
+    return [_named([earlier, later]) for earlier, later in turns if _ahead(boxes[earlier], boxes[later])]
 
 
 def _outside(page: QWidget, widgets: list[QWidget]) -> list[str]:
@@ -261,10 +268,11 @@ def test_tab_goes_through_the_page_to_back_and_next(qtbot: QtBot, window: MainWi
         show_step_page(qtbot, window, page)
         header.set_navigation(lambda: None, lambda: None)
         stops = _tab_stops(page)
+        boxes = _boxes(page, stops)
         focused = _tabbed(window, page, header)
         found[type(page).__name__] = (
             [widget for widget in focused if widget in stops] == stops,
-            _out_of_reading_order(page, stops),
+            _out_of_reading_order(boxes, stops),
             _outside(page, focused[:-2]),
             focused[-2:] == [header.back_button, header.next_button],
         )
@@ -273,12 +281,24 @@ def test_tab_goes_through_the_page_to_back_and_next(qtbot: QtBot, window: MainWi
     assert found == dict.fromkeys(STEP_PAGES, (True, [], [], True)), f"Visited: {visited}; active window: {active}"
 
 
-def test_tab_reaches_the_cloud_pages_controls(qtbot: QtBot, window: MainWindow) -> None:
-    """From the navigation, Tab reaches every control of the Cloud page, a scroll area that is no Tab stop itself."""
+def _shown_page(window: MainWindow, key: str) -> QWidget:
+    """Return what the window shows of the page of `key` (on Jobs: the list; the job page is a step page)."""
+    return jobs_of(window).list_view if key == PAGE_JOBS else window.pages.page(key)
+
+
+@pytest.mark.parametrize("key", [PAGE_JOBS, PAGE_CLOUD, PAGE_SETTINGS])
+def test_tab_reaches_the_other_pages_controls_in_order(qtbot: QtBot, window: MainWindow, key: str) -> None:
+    """From the navigation, Tab reaches every control of the jobs list, Cloud and Settings, in reading order.
+
+    The Cloud page is a scroll area that is no Tab stop itself.
+    """
     _only_the_window(window)
-    navigate(qtbot, window, PAGE_CLOUD)
-    page = window.pages.page(PAGE_CLOUD)
+    navigate(qtbot, window, key)
+    # The page's loads answered: the controls they show are laid out.
+    settle(qtbot, window)
+    page = _shown_page(window, key)
     stops = _tab_stops(page)
+    boxes = _boxes(page, stops)
     navigation = window.pages.navigation
     navigation.setFocus()
     focused: list[QWidget] = [navigation]
@@ -290,6 +310,7 @@ def test_tab_reaches_the_cloud_pages_controls(qtbot: QtBot, window: MainWindow) 
         if now is navigation:
             break
         focused.append(now)
+    visited = [widget for widget in focused if widget in stops]
     missed = [stop for stop in stops if stop not in focused]
     assert stops
-    assert not missed, _named(focused)
+    assert (missed, _out_of_reading_order(boxes, visited)) == ([], []), _named(focused)

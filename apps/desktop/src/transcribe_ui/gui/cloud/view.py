@@ -4,7 +4,8 @@ Binds the sections to the view-models and decides nothing. A failed check of the
 banner with its fix and Retry; machines that need attention show a banner that leads to the
 cloud machines list; without a Runpod key, or with a read-only one, a banner says what this
 computer can and cannot do, with a button to the accounts. Each showing of the page asks again whether the key is set.
-Other areas may add a section below the current run (`add_section`).
+Other areas may add a section below the current run (`add_section`), which Tab reaches after the
+run's controls.
 """
 
 from collections.abc import Callable
@@ -22,6 +23,7 @@ from transcribe_ui.gui.cloud.run_panel import OpenJob, RunPanel
 from transcribe_ui.gui.cloud.sections import CheckBanner, HistorySection, KeyBanner, MachinesSection, OnFix
 from transcribe_ui.gui.cloud.start_view import StartDialog
 from transcribe_ui.gui.dialogs import wrapped_label
+from transcribe_ui.gui.focus import chain_after, tab_stops
 from transcribe_ui.i18n.catalog import tr
 
 
@@ -103,6 +105,10 @@ class CloudPage(QScrollArea):
         section.setParent(self.widget())
         below_run = self._layout.indexOf(self.run_panel) + 1
         self._layout.insertWidget(below_run, section)
+        # Given its parent last, its controls would come last on Tab: they follow the run's.
+        run_stops = tab_stops(self.run_panel)
+        if run_stops:
+            chain_after(run_stops[-1], tab_stops(section))
 
     def check_now(self) -> None:
         """Check the runs and the results now (another area added a job that may have results)."""

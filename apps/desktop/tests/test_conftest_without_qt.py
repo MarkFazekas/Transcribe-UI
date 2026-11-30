@@ -4,9 +4,11 @@ The release workflow runs the media tests on the built ffmpeg with `-p no:pytest
 without Qt's system libraries (`release-desktop.yml`, "Desktop media tests on the built ffmpeg"),
 so `conftest.py`, those test modules and the support modules they import must not import
 PySide6, shiboken6 or pytest-qt: a GUI fixture belongs in a GUI test module
-(`support/step_window.py`).
+(`support/step_window.py`). The test modules are read from the workflow's `-p no:pytest-qt`
+command lines, so a module added there is checked too.
 """
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -17,8 +19,21 @@ TESTS_DIR = Path(__file__).resolve().parent
 SUBPROCESS_TIMEOUT_S = 120
 # The modules a Qt-free import must not reach: blocked, so reaching one fails the import.
 BLOCKED = ("PySide6", "shiboken6", "pytestqt")
-# What the release workflow's media test step imports: `conftest.py` and the test modules it runs.
-RELEASE_MODULES = ("conftest", "test_media_ffmpeg", "test_batches_ffprobe")
+# The release workflow, whose media test step runs desktop test modules without Qt.
+RELEASE_WORKFLOW = TESTS_DIR.parents[2] / ".github" / "workflows" / "release-desktop.yml"
+# What marks a pytest command line of the workflow that runs without Qt.
+WITHOUT_QT = "pytest -p no:pytest-qt"
+# A desktop test module such a command line names.
+DESKTOP_TEST_MODULE = re.compile(r"apps/desktop/tests/(test_\w+)\.py")
+
+
+def release_modules() -> list[str]:
+    """Return what the workflow's Qt-free pytest runs import: `conftest` and the test modules they name."""
+    lines = RELEASE_WORKFLOW.read_text(encoding="utf-8").splitlines()
+    commands = [line for line in lines if WITHOUT_QT in line]
+    named = [module for command in commands for module in DESKTOP_TEST_MODULE.findall(command)]
+    assert named, "the release workflow runs no desktop test module without Qt"
+    return ["conftest", *named]
 
 
 def test_the_release_tests_import_no_qt() -> None:
@@ -27,7 +42,7 @@ def test_the_release_tests_import_no_qt() -> None:
         "import sys",
         f"sys.path.insert(0, {str(TESTS_DIR)!r})",
         *(f"sys.modules[{name!r}] = None" for name in BLOCKED),
-        *(f"import {module}" for module in RELEASE_MODULES),
+        *(f"import {module}" for module in release_modules()),
     ]
     completed = subprocess.run(  # noqa: S603 -- the test interpreter on a fixed script
         [sys.executable, "-c", "\n".join(lines)],

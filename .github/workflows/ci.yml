@@ -87,6 +87,9 @@ jobs:
               - docs/cli.md
               # The screenshot tour on the Linux leg checks the README's captions (QUOTED).
               - README.md
+              # The Qt-free import test reads the release's media test step
+              # (apps/desktop/tests/test_conftest_without_qt.py).
+              - .github/workflows/release-desktop.yml
       # `targets`: one lint job per changed target, on Ubuntu only (mypy checks the Windows and
       # macOS branches there with `--platform`). `legs`: one test leg per changed target on
       # Ubuntu; the desktop target also on Windows (the app ships there; paths, line ends and

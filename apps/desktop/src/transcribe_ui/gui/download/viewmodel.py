@@ -1,20 +1,21 @@
 """The download dialog's view-model (architecture §3.1 "GUI" "Download").
 
-Qt-free. One per batch, kept while the window lives, so the dialog reopens with the user's
-choices. The first opening loads the settings (`get_settings`) and the batch (`get_batch`) side
-by side and, once both answered, pre-fills the choices from the settings' placement defaults
-(`mirror` for a job uploaded from another computer: the summary's `adopted`); only then does it plan,
-so no plan of choices about to change is sent. Choices the user made before the answers stay (the
-settings then pre-fill nothing), but the job's `mirror` still applies. If that first batch load
-failed, the first batch summary that loads later (a plan's, or Retry's batch) still sets `mirror`;
-either way not once the user chose a strategy, also the one already shown. Every later opening loads the batch (for the step header) and the plan.
-A reload stays consistent when an executor answers at once (a batch or plan answer that changes
-the choices reloads them, and the outer reload sends no second plan).
-Each change of a choice asks for the plan again (`plan_download`, or for a custom plan the
-`check_only` import of its file), latest wins, so the table always shows what the download would
-do with the current choices; the folder count and level ticks wait `PLAN_DELAY_MS` for the next
-step or tick first (`Deferral`), and a plan of choices changed since is cancelled and ignored. Download runs in the activity panel (`running.py`); the custom
-plan is exported to a file the user picks (`PlanExport`).
+Qt-free. One per batch, kept while the window lives, so the dialog reopens with the user's choices.
+The first opening loads the settings (`get_settings`) and the batch (`get_batch`) side by side and,
+once both answered, pre-fills the choices from the settings' placement defaults (`mirror` for a job
+uploaded from another computer: the summary's `adopted`); only then does it plan, so no plan of
+choices about to change is sent. Choices the user made before the answers stay (the settings then
+pre-fill nothing), but the job's `mirror` still applies. If that first batch load failed, the first
+batch summary that loads later (a plan's, or Retry's batch) still sets `mirror`; either way not
+once the user chose a strategy, also the one already shown. Every later opening loads the batch
+(for the step header) and the plan. A reload stays consistent when an executor answers at once (a
+batch or plan answer that changes the choices reloads them, and the outer reload sends no second
+plan). Each change of a choice asks for the plan again (`plan_download`, or for a custom plan the
+`check_only` import of its file), latest wins, so the table always shows what the download would do
+with the current choices; the folder count and level ticks wait `PLAN_DELAY_MS` for the next step
+or tick first (`Deferral`), and a plan of choices changed since is cancelled and ignored. Download
+runs in the activity panel (`running.py`); the custom plan is exported to a file the user picks
+(`PlanExport`).
 """
 
 from dataclasses import dataclass, replace

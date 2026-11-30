@@ -548,15 +548,20 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     keep their height when the user switches pages. Back and Next follow the page's own controls
     in the Tab order: Qt leaves a moved widget at its old place in the window's focus chain and
     appends the controls a page builds later (a job's buttons, the languages offered) at the
-    chain's end, so `StepDock.order_tabs` chains the shown page's Tab stops (`steps/dock.py`
-    `tab_stops`: Tab focus, no focus proxy, not in a popup; the Tab order test uses the same
+    chain's end, so `StepDock.order_tabs` chains the shown page's Tab stops (`gui/focus.py`
+    `tab_stops`: Tab focus, no focus proxy, popups not entered; the Tab order test uses the same
     function) one after the other in the order of the page's widget tree (each widget before its
-    children, children in the order they were added, a tab widget's tab bar before its pages),
-    which is the order the pages lay them out in, then Back and Next, whenever the bar changes
-    page and before every Tab (`MainWindow.focusNextPrevChild`); a chain with no other Tab stop
-    between its widgets is left as it is. The test checks that Tab visits the stops in reading
-    order (top to bottom, left to right within a line). The start and download dialogs put their
-    header at their own bottom, below the buttons, across the dialog's width.
+    children, children in `children()` order, which is the order they were created in, a tab
+    widget's tab bar before its pages), which is the order the pages lay them out in, then Back
+    and Next, whenever the bar changes page and before every Tab
+    (`MainWindow.focusNextPrevChild`); a chain with no other Tab stop between its widgets is left
+    as it is. This chain overrides a page's own `setTabOrder` calls (no page has any). The test
+    checks that Tab visits the stops in reading order (top to bottom, left to right within a
+    line), on these pages and on the jobs list, Cloud and Settings' shown tab, which keep Qt's
+    chain: their controls are made in the order they are laid out (`settings/form.py`
+    `make_fields`), their scroll areas are no Tab stops, and Cloud chains the section another
+    area adds after the run's controls (`CloudPage.add_section`). The start and download dialogs
+    put their header at their own bottom, below the buttons, across the dialog's width.
 - **Jobs** (`gui/jobs/`; Qt-free `constants.py`, `display.py`, `commands.py`, `viewmodel.py`;
   widgets `widgets.py`, `view.py`; `install.py`). The Jobs page is a list and a job page.
   - The list sends `list_batches` (backend order, newest first; "Show hidden jobs" sets
@@ -819,12 +824,12 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   usable while it is open.
   - Jobs of other computers (`others.py`, `others_display.py`, `others_table.py`,
     `others_view.py`; §3.9 "Adoption"): a section of the Cloud page, below the current run,
-    added by the download area through `CloudPage.add_section`. "Look in the cloud" sends `list_cloud_batches`
-    (latest wins; only when asked) and lists the jobs with `known` false (files, audio length,
-    state) in a table view over a Qt model (`others_table.py`; nothing is built per row, and a
-    new list keeps the selected job selected). One Download (or a double-click on a row) acts
-    on the selected job; it is disabled with a hint while no job is selected or the selected
-    one is being adopted. It sends `adopt_cloud_batch` (exclusive per job), whose confirmation
+    added by the download area through `CloudPage.add_section` (Tab reaches it after the run's
+    controls). "Look in the cloud" sends `list_cloud_batches` (latest wins; only when asked) and
+    lists the jobs with `known` false (files, audio length, state) in a table view over a Qt
+    model (`others_table.py`; nothing is built per row, and a new list keeps the selected job
+    selected). One Download (or a double-click on a row) acts on the selected job; it is
+    disabled with a hint while no job is selected or the selected one is being adopted. It sends `adopt_cloud_batch` (exclusive per job), whose confirmation
     the generic dialog shows without its details table. Once adopted, the jobs reload
     (`batches_changed`), its download dialog opens (`open_download`), the Cloud page checks
     the cloud (`check_now`) and the list loads again; until a list succeeds, the adopted job's
@@ -837,22 +842,23 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     originals are on another computer, so `next_to_media` is refused); only then does it plan.
     If that `get_batch` failed, the first batch summary that loads later (a plan's, or Retry's
     `get_batch`) still sets `mirror` for an adopted job; a strategy the user chose meanwhile
-    stays, also the one already shown (the box's `activated`). A batch that loads clears the error of a failed batch load; a plan's error stays
-    until a plan loads or the choices make none (a hint instead). A reload stays consistent with
-    an executor that answers at once (a batch or plan answer that changes the choices reloads
-    them; no second plan is sent). Every later opening loads `get_batch` (the stage) and the
-    plan. A settings answer that arrives after the user changed a choice pre-fills nothing (the
-    job's `mirror` still applies unless the user chose a strategy); a `batches_changed` for the job
-    before the pre-fill is remembered (so is a reopening then, since a hidden dialog hears no
-    change), and the pre-fill then loads `get_batch` again with its plan. Each change of a choice sends the plan again on a `latest` channel:
-    `plan_download` for a strategy, the `check_only` import for a custom plan (on the `short`
-    pool: the bridge picks a pool by request, `pool_for`); folder count steps and level ticks
-    wait `PLAN_DELAY_MS` (250 ms) for the next one. A plan of choices changed since is
-    cancelled (`plan_download` and a checked import stop at their next file system question)
-    and its answer ignored. A choice the request needs but lacks (an output folder, an
-    imported plan, a folder level) shows a hint instead of the table and sends nothing;
-    `next_to_media` sends no output folder. A plan's rows, errors and summary are built once,
-    when it arrives; a closed dialog does not repaint and refreshes when shown.
+    stays, also the one already shown (the box's `activated`). A batch that loads clears the
+    error of a failed batch load; a plan's error stays until a plan loads or the choices make
+    none (a hint instead). A reload stays consistent with an executor that answers at once (a
+    batch or plan answer that changes the choices reloads them; no second plan is sent). Every
+    later opening loads `get_batch` (the stage) and the plan. A settings answer that arrives
+    after the user changed a choice pre-fills nothing (the job's `mirror` still applies unless
+    the user chose a strategy); a `batches_changed` for the job before the pre-fill is
+    remembered (so is a reopening then, since a hidden dialog hears no change), and the pre-fill
+    then loads `get_batch` again with its plan. Each change of a choice sends the plan again on
+    a `latest` channel: `plan_download` for a strategy, the `check_only` import for a custom
+    plan (on the `short` pool: the bridge picks a pool by request, `pool_for`); folder count
+    steps and level ticks wait `PLAN_DELAY_MS` (250 ms) for the next one. A plan of choices
+    changed since is cancelled (`plan_download` and a checked import stop at their next file
+    system question) and its answer ignored. A choice the request needs but lacks (an output
+    folder, an imported plan, a folder level) shows a hint instead of the table and sends
+    nothing; `next_to_media` sends no output folder. A plan's rows, errors and summary are built
+    once, when it arrives; a closed dialog does not repaint and refreshes when shown.
   - The folders kept in the name: the closest ones (`folder_count`) or chosen levels
     (`folder_levels`), offered from `PlanDownloadResponse.folder_levels` (§3.5), each with
     some of its folder names. With levels chosen but none ticked the plan is still asked
@@ -1116,11 +1122,11 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     a latest channel (the long pool): a key changed or discarded ("Set up later") while it runs
     cancels it and drops its answer, a cancelled probe (the window closing) stores nothing, and
     Test waits for it. A key Runpod rejects (401) is stored as typed, and the message of a store
-    that wrote that key says so (the rejected key is remembered by its hash, so the warning
-    follows the key stored). A question that arrives while the section is hidden is asked once it
-    is shown; the dialogs are deleted when closed. After a Runpod key is stored, the shared `RunpodAccess` forgets the
-    access (unknown: nothing disabled) and probes the new key (`recheck`), so a failed probe
-    never keeps an earlier key's lock-out.
+    that wrote that key says so (every rejected key is remembered as a salted hash too, so the
+    warning follows the key stored). A question that arrives while the section is hidden is asked
+    once it is shown; the dialogs are deleted when closed. After a Runpod key is stored, the shared
+    `RunpodAccess` forgets the access (unknown: nothing disabled) and probes the new key
+    (`recheck`), so a failed probe never keeps an earlier key's lock-out.
   - Cloud setup: Check (`cloud_setup_status`: a row per object with its state, outdated
     fields named), Set up / Update (`setup_cloud` in the activity panel under the key
     `setup_cloud`, then a new check; the summary of what was created, updated or left, until
@@ -1287,18 +1293,19 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   with the date alone. The name the user gave is the column `batches.name` (null: the default),
   set by `create_batch` (`name`, default empty) and `rename_batch` (`batches/naming.py`), a
   request allowed in every phase; a retry batch (`create_retry_batch`) copies its source's as it
-  is when the retry batch is created (null stays null). A name is one line without control characters or line and paragraph separators
-  (`BATCH_NAME_REFUSED_CATEGORIES`) and without bidirectional controls (directional marks,
-  embedding, override and isolate controls: `BATCH_NAME_REFUSED_CHARACTERS`); other format
-  characters stay allowed (the zero-width joiners of Persian, Indic scripts and emoji sequences,
-  the soft hyphen, variation selectors). It has at most 80 characters (`BATCH_NAME_LENGTH`, in
-  code points; the GUI's field sets no length of its own, since Qt counts UTF-16 units), the
-  spaces around it dropped (`BatchName`, `invalid_request` otherwise); an empty name stores null,
-  so the default follows the batch again (also after `edit_batch` changes its scan folder).
-  Names need not be unique: the id stays the key, also in R2, and only this computer knows the
-  name (a batch adopted from another computer shows its default name). A rename is one
-  conditional `UPDATE` of its own column and takes no batch lock, so a batch is renamed while
-  its upload runs; no other request writes the column.
+  is when the retry batch is created (null stays null). A name is one line without control
+  characters or line and paragraph separators (`BATCH_NAME_REFUSED_CATEGORIES`) and without
+  bidirectional controls (directional marks, embedding, override and isolate controls:
+  `BATCH_NAME_REFUSED_CHARACTERS`); other format characters stay allowed (the zero-width joiners
+  of Persian, Indic scripts and emoji sequences, the soft hyphen, variation selectors). It has
+  at most 80 characters (`BATCH_NAME_LENGTH`, in code points; the GUI's field sets no length of
+  its own, since Qt counts UTF-16 units), the spaces around it dropped (`BatchName`,
+  `invalid_request` otherwise); an empty name stores null, so the default follows the batch
+  again (also after `edit_batch` changes its scan folder). Names need not be unique: the id
+  stays the key, also in R2, and only this computer knows the name (a batch adopted from another
+  computer shows its default name). A rename is one conditional `UPDATE` of its own column and
+  takes no batch lock, so a batch is renamed while its upload runs; no other request writes the
+  column.
 - **One batch per selection**: each item carries its target languages; its audio is
   converted and uploaded once and transcribed once per language. The worker orders the work by
   language so each per-language alignment model is loaded once (§5.3).
