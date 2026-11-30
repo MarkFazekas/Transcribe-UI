@@ -1,4 +1,4 @@
-"""Widgets the jobs list and the job page share: a row of buttons, an error banner."""
+"""Widgets of the jobs pages: the list's row of buttons, an error banner."""
 
 from collections.abc import Callable
 from functools import partial
@@ -6,10 +6,8 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget
 
-from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.feedback import ErrorView
-from transcribe_ui.gui.jobs.constants import NEXT_STEP_BUTTONS
 from transcribe_ui.gui.jobs.display import JobButton
 from transcribe_ui.i18n.catalog import tr
 
@@ -52,8 +50,7 @@ class ButtonRow(QWidget):
             old.deleteLater()
         self.buttons = {}
         for button in buttons:
-            kind = PrimaryButton if button.key in NEXT_STEP_BUTTONS else QPushButton
-            widget = kind(button.label, self)
+            widget = QPushButton(button.label, self)
             widget.setEnabled(button.enabled)
             widget.clicked.connect(partial(on_press, button))
             self._layout.addWidget(widget)

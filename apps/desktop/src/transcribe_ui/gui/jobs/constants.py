@@ -4,6 +4,8 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Final, Literal
 
+from transcribe_ui.gui.steps.constants import StepKey
+
 # A button of the job page; the allowed actions (`BatchSummary.actions`) decide which ones show.
 type JobButtonKey = Literal[
     "edit_selection",
@@ -18,6 +20,11 @@ type JobButtonKey = Literal[
     "hide",
     "show",
 ]
+
+# A set of the job page's buttons.
+type ButtonSet = frozenset[JobButtonKey]
+# A set of columns of a table, by index.
+type ColumnSet = frozenset[int]
 
 # The button of the review step, which serves `review_batch` and `resolve_review`.
 REVIEW_BUTTON: Final[JobButtonKey] = "review"
@@ -44,10 +51,6 @@ ACTION_BUTTONS: Final[Mapping[str, JobButtonKey]] = MappingProxyType(
         "show_batch": "show",
     },
 )
-# Buttons that move a job to its next step: drawn as the page's next-step button (`PrimaryButton`).
-NEXT_STEP_BUTTONS: Final[frozenset[JobButtonKey]] = frozenset(
-    ("continue_review", REVIEW_BUTTON, "upload", DOWNLOAD_BUTTON)
-)
 # Buttons that only emit their bus signal (`gui/signals.py`) with the batch id, and that signal's name.
 SIGNAL_BUTTONS: Final[Mapping[JobButtonKey, str]] = MappingProxyType(
     {
@@ -61,6 +64,20 @@ SIGNAL_BUTTONS: Final[Mapping[JobButtonKey, str]] = MappingProxyType(
 CLEANUP_BUTTONS: Final[Mapping[JobButtonKey, str]] = MappingProxyType(
     {"cleanup_audio": "audio", "cleanup_everything": "everything"},
 )
+# The job's maintenance buttons, which follow the results: on the transcription (a job whose results
+# are not all in, or whose step 5 cannot open yet) and on the download.
+RESULT_BUTTONS: Final[ButtonSet] = frozenset((DOWNLOAD_BUTTON, "retry", *CLEANUP_BUTTONS, "hide", "show"))
+# The job's buttons each step of the job page shows besides the flow's Back and primary (plan m8
+# §M8.14): the files Edit selection and Delete; the transcription and the download the results'.
+STEP_BUTTONS: Final[Mapping[str, ButtonSet]] = MappingProxyType(
+    {
+        "files": frozenset(("edit_selection", "delete", "show")),
+        "transcription": RESULT_BUTTONS,
+        "download": RESULT_BUTTONS,
+    },
+)
+# Buttons kept apart from the others on the action row (they delete something).
+DESTRUCTIVE_BUTTONS: Final[frozenset[str]] = frozenset(("delete", *CLEANUP_BUTTONS))
 # Buttons the jobs list offers for the selected job.
 LIST_BUTTONS: Final[frozenset[JobButtonKey]] = frozenset(("hide", "show"))
 # Signal that retries jobs (`batch_id`, the ticked jobs as a tuple of `RetryJob`).
@@ -71,6 +88,12 @@ CLEAN_UP_SIGNAL: Final = "clean_up"
 OPEN_REVIEW_SIGNAL: Final = "open_review"
 # Signal that opens a job page (`batch_id`).
 OPEN_JOB_SIGNAL: Final = "open_job"
+# Signal that opens a step of a job (`batch_id`, the step; "" for its current step).
+OPEN_STEP_SIGNAL: Final = "open_step"
+# The step the job page moves on to after an upload, by the outcome of the upload (requirements Q41).
+ADVANCE_AFTER_UPLOAD: Final[Mapping[str, StepKey]] = MappingProxyType(
+    {"ready": "transcription", "transcribed": "download", "items_in_review": "check"},
+)
 # Signal that opens the jobs list.
 OPEN_JOBS_SIGNAL: Final = "open_jobs"
 # Channel key of the jobs list's loads (a new load replaces the previous one).
@@ -85,6 +108,21 @@ RETRY_COLUMN: Final = 0
 FILE_COLUMN: Final = 1
 # Column of the job page's table with the file's path: elided in the middle, it takes the width the others leave.
 PATH_COLUMN: Final = 8
+# Column of the job page's table with the transcription's status.
+STATUS_COLUMN: Final = 4
+# Column of the job page's table with the reason of a failure.
+REASON_COLUMN: Final = 5
+# Column of the job page's table with the file's status.
+FILE_STATUS_COLUMN: Final = 6
+# Column of the job page's table with the file's problem.
+PROBLEM_COLUMN: Final = 7
+# The job page's columns each step hides: the files show no results, the transcription no Retry.
+HIDDEN_COLUMNS: Final[Mapping[str, ColumnSet]] = MappingProxyType(
+    {
+        "files": frozenset((RETRY_COLUMN, STATUS_COLUMN, REASON_COLUMN)),
+        "transcription": frozenset((RETRY_COLUMN, FILE_STATUS_COLUMN, PROBLEM_COLUMN)),
+    },
+)
 # Column of the jobs list with the job's notes: it takes the width the others leave.
 NOTES_COLUMN: Final = 8
 # Seconds in a minute (a media moment as `m:ss`).

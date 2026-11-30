@@ -34,11 +34,17 @@ NEUTRAL_TEMP = Path("/tmp")  # noqa: S108 -- the fixed, user-neutral base the pi
 # The pictures the tour writes, by file name.
 PICTURES = (
     "setup-wizard.png",
+    "navigation.png",
     "new-job.png",
+    "step-1-files.png",
     "review.png",
+    "step-4-transcription.png",
+    "step-3-upload.png",
     "start.png",
     "cloud.png",
+    "step-4-running.png",
     "job.png",
+    "step-2-check-done.png",
     "download.png",
 )
 

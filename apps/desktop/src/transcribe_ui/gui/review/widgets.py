@@ -1,4 +1,4 @@
-"""Widgets of the review page: the review tables and the upload box (architecture §3.1 "GUI" "Review and upload").
+"""Widgets of the check's page: the review tables (architecture §3.1 "GUI" "Check").
 
 They hold no rule: each shows display data and passes the user's input to its view-model. A
 table is a view over `models.ReviewTableModel` (reset only by a new review, repainted per changed
@@ -14,24 +14,17 @@ from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import (
     QAbstractItemDelegate,
     QComboBox,
-    QHBoxLayout,
     QHeaderView,
-    QLabel,
-    QProgressBar,
     QPushButton,
     QTableView,
-    QVBoxLayout,
     QWidget,
 )
 
 from transcribe_ui.gui.accent import PrimaryButton
-from transcribe_ui.gui.dialogs import keep_space, wrapped_label
-from transcribe_ui.gui.review.constants import CHOICE_COLUMN, FOLDER_COLUMN, MIDDLE_COLUMNS, PERCENT
+from transcribe_ui.gui.review.constants import CHOICE_COLUMN, FOLDER_COLUMN, MIDDLE_COLUMNS
 from transcribe_ui.gui.review.index import TableRows
-from transcribe_ui.gui.review.status import UploadView
 from transcribe_ui.gui.review.table import ChoiceDelegate, ReviewTableModel
 from transcribe_ui.gui.tables import set_up_columns, size_columns
-from transcribe_ui.i18n.catalog import tr
 
 # What the upload box's Cancel, Resume and Details do.
 type UploadActions = tuple[Callable[[], object], Callable[[], object], Callable[[], object]]
@@ -160,75 +153,3 @@ class ReviewTable(QTableView):
         editable = bool(index.flags() & Qt.ItemFlag.ItemIsEditable)
         if index.column() == CHOICE_COLUMN and editable:
             self.edit(index)
-
-
-class CurrentFile(QWidget):
-    """The file being sent: its bytes sent and its progress bar; it keeps its space between two files while the upload runs."""
-
-    def __init__(self, parent: QWidget) -> None:
-        """Start empty."""
-        super().__init__(parent)
-        self.line = QLabel(self)
-        self.progress_bar = QProgressBar(self)
-        self.progress_bar.setRange(0, PERCENT)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.line)
-        layout.addWidget(self.progress_bar)
-
-    def show_file(self, view: UploadView) -> None:
-        """Show the file being sent; between two files, hidden but keeping its space while the upload runs."""
-        keep_space(self, kept=view.running)
-        self.line.setText(view.part)
-        self.progress_bar.setValue(view.percent or 0)
-        self.setVisible(view.percent is not None)
-
-
-class UploadBox(QWidget):
-    """The job's upload: its state, files done and the current object's bytes, Cancel, Resume and Details.
-
-    While the upload runs, the current object's line and bar keep their space between two objects,
-    so the texts do not move as each file starts and ends.
-    """
-
-    def __init__(self, actions: UploadActions, parent: QWidget) -> None:
-        """Start hidden; `actions` are Cancel, Resume and Details."""
-        super().__init__(parent)
-        cancel, resume, details = actions
-        self.state = wrapped_label("", self)
-        self.progress = QLabel(self)
-        self.current = CurrentFile(self)
-        self.cancel_button = action_button(tr("Cancel upload"), cancel, self)
-        self.resume_button = action_button(tr("Resume upload"), resume, self)
-        self.details_button = action_button(tr("Details"), details, self)
-        self._lay_out()
-        self.setVisible(False)
-
-    def show_upload(self, view: UploadView | None) -> None:
-        """Show the upload (None: hide the box)."""
-        self.setVisible(view is not None)
-        if view is None:
-            return
-        self.state.setText(tr("Upload: {state}").format(state=view.state))
-        blocked = view.blocked if view.can_resume else ""
-        lines = [line for line in (view.files, blocked) if line]
-        self.progress.setText("\n".join(lines))
-        self.progress.setVisible(bool(lines))
-        self.current.show_file(view)
-        self._show_buttons(view)
-
-    def _show_buttons(self, view: UploadView) -> None:
-        self.cancel_button.setVisible(view.can_cancel)
-        self.resume_button.setVisible(view.can_resume)
-        self.resume_button.setEnabled(view.resume_enabled)
-        self.details_button.setVisible(view.error is not None)
-
-    def _lay_out(self) -> None:
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        texts = QVBoxLayout()
-        for text in (self.state, self.progress, self.current):
-            texts.addWidget(text)
-        layout.addLayout(texts, 1)
-        for button in (self.cancel_button, self.resume_button, self.details_button):
-            layout.addWidget(button)

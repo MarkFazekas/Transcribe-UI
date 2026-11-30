@@ -68,7 +68,7 @@ def install_cleanup(window: "MainWindow") -> CleanupHandlers:
     for signal_name in NAVIGATION_SIGNALS:
         getattr(signals, signal_name).connect(hub.navigated)
     pages = window.pages
-    pages.navigation.currentRowChanged.connect(hub.navigated)
+    pages.navigation.moved_by_user.connect(hub.navigated)
     jobs = pages.page(PAGE_JOBS)
     if isinstance(jobs, QStackedWidget):
         jobs.currentChanged.connect(hub.navigated)

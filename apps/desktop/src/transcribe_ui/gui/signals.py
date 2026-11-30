@@ -17,8 +17,10 @@ class GuiSignals(QObject):
     """The bus every area emits on and connects to; lives on the GUI thread."""
 
     # Navigation.
-    # Open the job page of a batch (`batch_id`).
+    # Open a batch at its current step (`batch_id`).
     open_job = Signal(str)
+    # Open a step of a batch (`batch_id`, the step's `StepKey`; "" for its current step).
+    open_step = Signal(str, str)
     # Open the jobs list.
     open_jobs = Signal()
     # Open the New job page with an empty selection.
@@ -39,6 +41,8 @@ class GuiSignals(QObject):
     run_upload = Signal(str)
     # Open a batch's download dialog (`batch_id`; `download/`).
     open_download = Signal(str)
+    # Open the start dialog of the cloud transcription (`cloud/`; the primary of step 4).
+    start_transcription = Signal()
     # Retry jobs of a batch (`batch_id`, the ticked jobs as a tuple of `RetryJob`; `cleanup/`).
     retry_jobs = Signal(str, object)
     # Clean up a batch's cloud data (`batch_id`, the cleanup scope; `cleanup/`).
@@ -65,6 +69,7 @@ ACTION_SIGNALS = (
     "open_review",
     "run_upload",
     "open_download",
+    "start_transcription",
     "retry_jobs",
     "clean_up",
     "delete_unknown_batch",
@@ -73,6 +78,7 @@ ACTION_SIGNALS = (
 # after one must not pull the user back (the cleanup handlers count them). A new navigation signal goes here.
 NAVIGATION_SIGNALS = (
     "open_job",
+    "open_step",
     "open_jobs",
     "open_new_job",
     "open_cloud",

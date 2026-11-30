@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QStacke
 
 from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.dialogs import keep_wrapped_lines
+from transcribe_ui.gui.fitting import fitted_size
 from transcribe_ui.gui.settings.accounts import AccountsViewModel
 from transcribe_ui.gui.settings.accounts_view import AccountsView
 from transcribe_ui.gui.settings.cloud_setup import CloudSetupViewModel
@@ -62,7 +63,7 @@ class SetupWizard(QDialog):
         self._accounts.discard_typed()
         self.show_step(step)
         # Opens at its size hint (at least), never at a minimum that squeezes its lines.
-        self.resize(self.size().expandedTo(self.sizeHint()))
+        self.resize(fitted_size(self))
         self.open()
 
     def show_step(self, step: WizardStep) -> None:

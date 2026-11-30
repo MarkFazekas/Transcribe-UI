@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWi
 
 from transcribe_ui.gui.activity import Activity, ActivityEntry
 from transcribe_ui.gui.constants import PROGRESS_REPAINT_MS
+from transcribe_ui.gui.eliding import ElidingLabel
 from transcribe_ui.gui.feedback import ErrorView
 from transcribe_ui.i18n.catalog import tr
 
@@ -39,9 +40,9 @@ class ActivityRow(QWidget):
         self._layout.addWidget(QLabel(entry.title, self))
         self.status = QLabel(self)
         self._layout.addWidget(self.status)
-        self._path = QLabel(self)
-        self._layout.addWidget(self._path)
-        self._layout.addStretch()
+        # A long path is cut in the middle (its file name stays), never at its end.
+        self._path = ElidingLabel(self)
+        self._layout.addWidget(self._path, 1)
         cancel = partial(activity.cancel, entry)
         self.cancel_button = self._button(tr("Cancel"), cancel)
         resume = partial(activity.resume, entry)

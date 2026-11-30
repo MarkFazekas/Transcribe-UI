@@ -1,10 +1,10 @@
 """The window's step bar: the step header of the page shown, at the window's bottom across its full width.
 
-Each page of a step (New job, the job page, review and upload) keeps its own `StepHeader` and
-gives it the job's stage as before; `adopt` moves the header here, below the navigation, the
+Each page of a step (New job, the job page) keeps its own `StepHeader` and gives it the job's
+flow; `adopt` moves the header here, below the navigation, the
 pages and the activity panel.
 
-Back and Next come right after the page's own controls in the Tab order (`order_tabs`). Qt
+The step titles come right after the page's own controls in the Tab order (`order_tabs`). Qt
 leaves a moved widget at its old place in the window's focus chain and appends the controls a
 page builds later (a job's buttons, the languages offered) at the chain's end, so the shown
 page's Tab stops (`gui/focus.py` `tab_stops`) are chained again, in the order of the page's
@@ -26,8 +26,8 @@ from transcribe_ui.gui.steps.view import StepHeader
 
 
 def _chain(page: QWidget, header: StepHeader) -> None:
-    """Chain the page's Tab stops one after the other, then the header's Back and Next (unless already so)."""
-    chain = [*tab_stops(page), header.back_button, header.next_button]
+    """Chain the page's Tab stops one after the other, then the header's step titles (unless already so)."""
+    chain = [*tab_stops(page), *header.step_labels]
     # Already chained: no other Tab stop lies between two of them.
     if stops_from(chain[0], len(chain)) == chain:
         return
@@ -54,7 +54,7 @@ class StepDock(QStackedWidget):
         self._update()
 
     def order_tabs(self) -> None:
-        """Chain the shown page's Tab stops one after the other, then its Back and Next (unless already so)."""
+        """Chain the shown page's Tab stops one after the other, then its step titles (unless already so)."""
         for page, header in self._headers:
             if header is self.currentWidget():
                 _chain(page, header)

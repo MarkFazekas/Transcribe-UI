@@ -105,6 +105,12 @@ DEFAULT_POOL: Final[PoolName] = SHORT_POOL
 
 # Least time between two repaints of a view that shows progress events, in milliseconds.
 PROGRESS_REPAINT_MS: Final = 100
+# Share of the screen's available width and height a dialog grows to at most (`gui/fitting.py`).
+SCREEN_SHARE: Final = 0.9
+# The least a label cut in the middle shows (`gui/eliding.py`).
+ELIDED_LEAST_TEXT: Final = "……"
+# Space between a step page's buttons and its destructive ones (Delete, the cleanups), in pixels.
+ACTION_GAP: Final = 24
 # How long the app waits for running requests after the event loop ended before ending the process, in milliseconds.
 SHUTDOWN_WAIT_MS: Final = 15_000
 

@@ -49,7 +49,8 @@ def upload_items(run: UploadRun, batch_id: str) -> ItemTally:
         context.check_cancelled()
         path = member.payload.path
         # The files done before this one, as `upload_item` counts them.
-        context.progress.emit(_file_event(run.action, (done - 1, total), path))
+        before = done - 1
+        context.progress.emit(_file_event(run.action, (before, total), path))
         tally = upload_item(run, member)
         uploaded += tally.uploaded
         extracted += tally.extracted

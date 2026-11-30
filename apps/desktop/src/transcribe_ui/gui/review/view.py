@@ -1,37 +1,40 @@
-"""The review page: step 2 of a job, review and upload (architecture §3.1 "GUI" "Review and upload").
+"""The review page: step 2 of a job, the check (architecture §3.1 "GUI" "Check").
 
 Binds the widgets to `ReviewModel` and decides nothing: rows, texts and button states are display
-data, and a click calls the view-model. The page repaints at most every `PROGRESS_REPAINT_MS`,
+data, and a click calls the view-model. Each entry into the step checks the files again (the job
+page's navigator says when); the tables show only while they have rows, and the status line above
+them sums the check up. The action row has the flow's Back and its primary, Start upload (or
+Resume upload), enabled once the check finished with nothing left to choose or to apply. The page repaints at most every `PROGRESS_REPAINT_MS`,
 and only while it is visible (a hidden page repaints once when it is shown again); it tells the
 view-model when it is shown or hidden, so a hidden page sends nothing.
 """
 
-from functools import partial
 from typing import override
 
-from PySide6.QtCore import QTimer
 from PySide6.QtGui import QHideEvent, QShowEvent
 from PySide6.QtWidgets import QHBoxLayout, QTabWidget, QVBoxLayout, QWidget
 
-from transcribe_ui.gui.constants import PROGRESS_REPAINT_MS
-from transcribe_ui.gui.dialogs import wrapped_label
-from transcribe_ui.gui.review.constants import TABS, ReviewTab
+from transcribe_ui.gui.action_bar import ActionBar
+from transcribe_ui.gui.jobs.job_page import StepPage
+from transcribe_ui.gui.repaint import repaint_timer
+from transcribe_ui.gui.review.constants import APPLY_KEY, DISCARD_KEY, REMOVE_KEY, TABS, ReviewTab
 from transcribe_ui.gui.review.display import tab_title
 from transcribe_ui.gui.review.header import ReviewControls, ReviewHeader
-from transcribe_ui.gui.review.status import Buttons, buttons, upload_view
+from transcribe_ui.gui.review.status import buttons
 from transcribe_ui.gui.review.table import ReviewTableModel
 from transcribe_ui.gui.review.viewmodel import ReviewModel
-from transcribe_ui.gui.review.widgets import ReviewTable, UploadBox, action_button
+from transcribe_ui.gui.review.widgets import ReviewTable, action_button
+from transcribe_ui.gui.steps.flow import StepActions
 from transcribe_ui.i18n.catalog import tr
 
 
-def start_upload(model: ReviewModel) -> None:
+def start_upload(model: ReviewModel) -> bool:
     """Start or resume the job's upload; when the job does not allow it now, say why in the status bar."""
     state = buttons(model)
-    if not state.upload_enabled:
+    if not state.upload_ready:
         model.outlet.show_status(state.hint or tr("The upload cannot start now."))
-        return
-    model.upload()
+        return False
+    return model.upload()
 
 
 class ReviewTabs(QTabWidget):
@@ -55,9 +58,14 @@ class ReviewTabs(QTabWidget):
         """Show each table's rows and count."""
         state = buttons(self._model)
         batch_id = self._model.loader.batch_id
+        counts = []
         for index, tab in enumerate(TABS):
             count = self.tables[tab].show_rows(batch_id, editable=state.choose_enabled)
             self.setTabText(index, tab_title(tab, count))
+            # Only a view with rows shows; the status line above sums up the rest.
+            self.setTabVisible(index, count > 0)
+            counts.append(count)
+        self.setVisible(any(counts))
         self.transcribe_button.setEnabled(state.bulk_enabled)
         self.extract_button.setEnabled(state.bulk_enabled)
 
@@ -74,48 +82,35 @@ class ReviewTabs(QTabWidget):
         return page
 
 
-class ActionRow(QWidget):
-    """Apply, Discard, Remove from job and Upload, with the hint of what blocks them."""
+class ReviewActions(ActionBar):
+    """The check's row: Back; Apply, Discard and Remove ticked files; Start upload on the right, with the hint."""
 
     def __init__(self, model: ReviewModel, parent: QWidget) -> None:
         """Bind to `model`."""
         super().__init__(parent)
         self._model = model
-        self.apply_button = action_button(tr("Apply choices"), model.commands.apply, self)
-        self.discard_button = action_button(tr("Discard changes"), model.editor.discard, self)
-        self.remove_button = action_button(tr("Remove ticked files from the job"), model.commands.remove_ticked, self)
+        self.step_actions = StepActions()
+        group = self.secondary
+        self.apply_button = group.add_fixed(APPLY_KEY, tr("Apply choices"), model.commands.apply)
+        self.discard_button = group.add_fixed(DISCARD_KEY, tr("Discard changes"), model.editor.discard)
+        self.remove_button = group.add_fixed(
+            REMOVE_KEY, tr("Remove ticked files from the job"), model.commands.remove_ticked
+        )
         self.remove_button.setToolTip(tr("Tick the files to remove in the tables above."))
-        upload = partial(start_upload, model)
-        self.upload_button = action_button(tr("Upload"), upload, self, primary=True)
-        self.hint = wrapped_label("", self)
-        self._lay_out()
 
     def refresh(self) -> None:
-        """Show the buttons that apply now, enabled while their precondition holds, and the hint."""
+        """Show the buttons that apply now, enabled while their precondition holds, the flow's primary and the hint."""
         state = buttons(self._model)
         self.apply_button.setVisible(state.apply_shown)
         self.apply_button.setEnabled(state.apply_enabled)
         self.discard_button.setVisible(state.apply_shown)
         self.remove_button.setVisible(state.remove_shown)
         self.remove_button.setEnabled(state.remove_enabled)
-        self._show_upload(state)
-        self.hint.setText(state.hint)
-
-    def _show_upload(self, state: Buttons) -> None:
-        self.upload_button.setVisible(state.upload_shown)
-        self.upload_button.setEnabled(state.upload_enabled)
-        self.upload_button.setText(state.upload_label or tr("Upload"))
-
-    def _lay_out(self) -> None:
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        for button in (self.apply_button, self.discard_button, self.remove_button, self.upload_button):
-            layout.addWidget(button)
-        layout.addWidget(self.hint, 1)
+        self.show_flow(self.step_actions, ready=state.upload_ready, waits_for=state.hint)
 
 
-class ReviewPage(QWidget):
-    """The review and upload step of a job: header, check and filters, the views, the actions, the upload."""
+class ReviewPage(StepPage):
+    """The check of a job: its status and filters, the views that have rows, the action row."""
 
     def __init__(self, model: ReviewModel, parent: QWidget | None = None) -> None:
         """Bind to `model`."""
@@ -124,16 +119,10 @@ class ReviewPage(QWidget):
         self.header = ReviewHeader(model, self)
         self.controls = ReviewControls(model, self)
         self.tabs = ReviewTabs(model, self)
-        self.action_row = ActionRow(model, self)
-        upload_actions = (self._cancel_upload, partial(start_upload, model), self._upload_details)
-        self.upload_box = UploadBox(upload_actions, self)
-        layout = QVBoxLayout(self)
-        for widget in (self.header, self.controls, self.tabs, self.action_row, self.upload_box):
-            layout.addWidget(widget, 1 if widget is self.tabs else 0)
-        self._timer = QTimer(self)
-        self._timer.setSingleShot(True)
-        self._timer.setInterval(PROGRESS_REPAINT_MS)
-        self._timer.timeout.connect(self.refresh)
+        self.action_row = ReviewActions(model, self)
+        self.action_bar = self.action_row
+        self._lay_out()
+        self._timer = repaint_timer(self, self.refresh)
         model.subscribe(self._schedule)
         self.refresh()
 
@@ -145,7 +134,14 @@ class ReviewPage(QWidget):
         self.controls.refresh()
         self.tabs.refresh()
         self.action_row.refresh()
-        self.upload_box.show_upload(upload_view(self.model))
+
+    @override
+    def show_step(self, batch_id: str, actions: StepActions, *, entered: bool) -> None:
+        """Show the job's check with the flow's Back and primary; an entry checks the files again."""
+        self.action_row.step_actions = actions
+        if entered or batch_id != self.model.loader.batch_id:
+            self.model.open_batch(batch_id)
+        self.refresh()
 
     @override
     def showEvent(self, event: QShowEvent) -> None:
@@ -162,16 +158,14 @@ class ReviewPage(QWidget):
         if not event.spontaneous():
             self.model.visibility_changed(shown=False)
 
+    def _lay_out(self) -> None:
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        for widget in (self.header, self.controls, self.tabs):
+            layout.addWidget(widget, 1 if widget is self.tabs else 0)
+        layout.addStretch()
+        layout.addWidget(self.action_row)
+
     def _schedule(self) -> None:
         if self.isVisible() and not self._timer.isActive():
             self._timer.start()
-
-    def _cancel_upload(self) -> None:
-        batch_id = self.model.loader.batch_id
-        if batch_id is not None:
-            self.model.uploads.cancel(batch_id)
-
-    def _upload_details(self) -> None:
-        view = upload_view(self.model)
-        if view is not None and view.error is not None:
-            self.model.outlet.show_error(view.error, partial(start_upload, self.model))

@@ -22,6 +22,7 @@ base32
 bom
 boms
 buildconf
+buttonmargin
 byref
 bytecode
 caplog
@@ -305,6 +306,18 @@ q29
 q30
 q32
 q33
+q37
+q38
+q39
+q40
+q41
+q42
+q43
+q44
+q45
+q46
+q47
+q48
 qapp
 qpa
 qs
@@ -330,6 +343,7 @@ retryable
 rfile
 rgb
 rglob
+rmdir
 rowcount
 rrggbb
 runnable
@@ -375,6 +389,9 @@ subparsers
 symlinks
 symtype
 sysconfig
+t1
+t12
+t13
 tabbartab
 tablename
 taskkill
