@@ -12,7 +12,7 @@ from collections.abc import Callable
 from typing import override
 
 from PySide6.QtGui import QHideEvent, QShowEvent
-from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from transcribe_ui.gui.action_bar import ActionBar, OnPress
 from transcribe_ui.gui.activity import ActivityEntry
@@ -21,6 +21,7 @@ from transcribe_ui.gui.jobs.header import JobHeaderView, OnRename
 from transcribe_ui.gui.jobs.navigator import JobNavigator, flow_actions
 from transcribe_ui.gui.jobs.viewmodel import JobPageModel
 from transcribe_ui.gui.jobs.widgets import ErrorBanner
+from transcribe_ui.gui.stacks import PageStack, hidden_height_for_width
 from transcribe_ui.gui.steps.constants import StepKey
 from transcribe_ui.gui.steps.flow import JobFlow, StepActions
 from transcribe_ui.gui.steps.view import StepHeader
@@ -50,16 +51,21 @@ class StepPage(QWidget):
         _others, destructive = split_buttons(buttons)
         self.action_bar.destructive.show_buttons(destructive, on_press)
 
+    @override
+    def heightForWidth(self, width: int) -> int:
+        """Return the page's height for `width`; none while another step shows (`gui/stacks.py`)."""
+        return hidden_height_for_width(self, super().heightForWidth(width))
 
-class StepStack(QStackedWidget):
-    """The page of the step shown: the job's table (steps 1, 4) or a page another area adds."""
+
+class StepStack(PageStack):
+    """The page of the step shown: the job's table (steps 1, 4) or a page another area adds (sized by it alone)."""
 
     def __init__(self, model: JobPageModel, parent: QWidget) -> None:
         """Start with the job's table."""
         super().__init__(parent)
         self._model = model
         self.details = JobDetailsView(model, self)
-        self.addWidget(self.details)
+        self.add_page(self.details)
         self.pages: dict[StepKey, StepPage] = {}
         # Told each time the activity entries the shown page shows itself may have changed (`shows_entry`).
         self.focus_listeners: list[Callable[[], object]] = []
@@ -69,7 +75,7 @@ class StepStack(QStackedWidget):
     def add_step_page(self, step: StepKey, page: StepPage) -> None:
         """Show `page` for `step` instead of the job's table."""
         self.pages[step] = page
-        self.addWidget(page)
+        self.add_page(page)
 
     def show_page(self, page: QWidget) -> None:
         """Show `page` (the job's table or a step page)."""

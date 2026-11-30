@@ -1,15 +1,16 @@
 """The Jobs page: the jobs list (`list_view.py`) or the job page (`job_page.py`) (architecture §3.1 "GUI")."""
 
-from PySide6.QtWidgets import QStackedWidget, QWidget
+from PySide6.QtWidgets import QWidget
 
 from transcribe_ui.gui.jobs.header import OnRename
 from transcribe_ui.gui.jobs.job_page import JobPageView
 from transcribe_ui.gui.jobs.list_view import JobsListView
 from transcribe_ui.gui.jobs.navigator import JobNavigator
 from transcribe_ui.gui.jobs.viewmodel import JobPageModel, JobsListModel
+from transcribe_ui.gui.stacks import PageStack
 
 
-class JobsPage(QStackedWidget):
+class JobsPage(PageStack):
     """The Jobs page: the list, or one job's page (the job stays open while the list shows)."""
 
     def __init__(
@@ -24,8 +25,8 @@ class JobsPage(QStackedWidget):
         super().__init__(parent)
         self.list_view = JobsListView(list_model, self)
         self.page_view = JobPageView(page_model, navigator, on_rename, self)
-        self.addWidget(self.list_view)
-        self.addWidget(self.page_view)
+        self.add_page(self.list_view)
+        self.add_page(self.page_view)
 
     def open_step(self, batch_id: str, step: str) -> None:
         """Show a step of a job ("": its current step), loading the job.
