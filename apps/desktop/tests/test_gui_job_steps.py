@@ -4,7 +4,8 @@ The window runs offscreen over the seeded scenarios. Every unfinished job that i
 an entry below Jobs, by its name; the open job has its five steps below it, painted further in
 again, a step that cannot be opened disabled with the reason as tooltip. Real clicks on the
 entries open a job (at its current step) or a step; the entries stay while other pages show, and
-a click on Jobs shows the list without closing the open job. A deleted job loses its entries.
+a click on Jobs shows the list without closing the open job; Enter or Space chooses the
+highlighted entry. A deleted job loses its entries.
 Names are plain text in the tooltips and elided in the middle in a narrow list.
 """
 
@@ -52,8 +53,9 @@ LONG_NAME = "Lectures of the autumn term, recorded in the big hall"
 MARKUP_NAME = "<b>Bold</b> lectures"
 # The pages' entries in the navigation.
 PAGE_TITLES = ("New job", "Jobs", "Cloud", "Settings")
-# The first step.
+# The first step, and the second.
 FILES = "files"
+CHECK = "check"
 # A job's id in a navigation list of its own.
 JOB_ID = "batch_20261130_120000"
 # The titles of a job's step entries.
@@ -139,10 +141,10 @@ def test_a_step_that_cannot_be_opened_is_disabled(qtbot: QtBot, window: MainWind
     """A composing job: steps 2 to 5 are disabled, each tooltip says why; a click on one changes nothing."""
     jobs = _open_by_click(qtbot, window, COMPOSING)
     navigation = window.pages.navigation
-    check = navigation.item(_row(window, COMPOSING, "check"))
+    check = navigation.item(_row(window, COMPOSING, CHECK))
     assert not check.flags() & Qt.ItemFlag.ItemIsEnabled
     assert check.toolTip() == _plain("2. Check: Available after Continue to review.")
-    _click(qtbot, window, _row(window, COMPOSING, "check"))
+    _click(qtbot, window, _row(window, COMPOSING, CHECK))
     assert (jobs.page_view.navigator.shown, jobs.page_view.stack.currentWidget()) == (FILES, jobs.page_view.details)
 
 
@@ -154,7 +156,7 @@ def test_a_click_on_a_step_opens_it(qtbot: QtBot, window: MainWindow) -> None:
     _click(qtbot, window, _row(window, REVIEWING, FILES))
     wait_for(qtbot, lambda: page.stack.currentWidget() is page.details)
     assert window.pages.navigation.currentRow() == _row(window, REVIEWING, FILES)
-    _click(qtbot, window, _row(window, REVIEWING, "check"))
+    _click(qtbot, window, _row(window, REVIEWING, CHECK))
     wait_for(qtbot, lambda: isinstance(page.stack.currentWidget(), ReviewPage))
 
 
@@ -296,6 +298,8 @@ def test_a_click_activating_style_opens_once(qtbot: QtBot, window: MainWindow) -
     _open_by_click(qtbot, window, REVIEWING)
     navigation = window.pages.navigation
     style = _ActivatesOnSingleClick(navigation.style().name())
+    # The list owns it (`setStyle` does not), so it lives as long as the list.
+    style.setParent(navigation)
     navigation.setStyle(style)
     opened = _opened(window)
     _click(qtbot, window, _row(window, REVIEWING))
@@ -309,7 +313,7 @@ def _job_entries(*, check_enabled: bool) -> tuple[SubEntry, ...]:
     """Return a job's entry and two of its steps below Jobs; the check enabled or not."""
     job = SubEntry((JOB_ID, ""), "Job", "Job Job", "Job")
     files = SubEntry((JOB_ID, FILES), "1. Files", "1. Files", "1. Files", level=STEP_LEVEL)
-    check = SubEntry((JOB_ID, "check"), "2. Check", "2. Check", "2. Check", level=STEP_LEVEL, enabled=check_enabled)
+    check = SubEntry((JOB_ID, CHECK), "2. Check", "2. Check", "2. Check", level=STEP_LEVEL, enabled=check_enabled)
     return (job, files, check)
 
 
@@ -334,11 +338,22 @@ def test_a_highlight_on_a_disabled_entry_goes_back(navigation: NavigationList) -
     chosen: list[tuple[str, object]] = []
     navigation.sub_entry_chosen.connect(lambda key, target: chosen.append((key, target)))
     QTest.keyClick(navigation, Qt.Key.Key_Down)
-    assert navigation.currentRow() == navigation.sub_row(PAGE_JOBS, (JOB_ID, "check"))
+    assert navigation.currentRow() == navigation.sub_row(PAGE_JOBS, (JOB_ID, CHECK))
     navigation.show_sub_entries(PAGE_JOBS, _job_entries(check_enabled=False), (JOB_ID, FILES))
     assert navigation.currentRow() == navigation.sub_row(PAGE_JOBS, (JOB_ID, FILES))
     QTest.keyClick(navigation, Qt.Key.Key_Return)
     assert chosen == [(PAGE_JOBS, (JOB_ID, FILES))]
+
+
+def test_space_chooses_the_highlighted_entry(navigation: NavigationList) -> None:
+    """Space chooses the highlighted entry as Enter does; with Ctrl it does not choose."""
+    chosen: list[tuple[str, object]] = []
+    navigation.sub_entry_chosen.connect(lambda key, target: chosen.append((key, target)))
+    QTest.keyClick(navigation, Qt.Key.Key_Down)
+    QTest.keyClick(navigation, Qt.Key.Key_Space, Qt.KeyboardModifier.ControlModifier)
+    assert not chosen
+    QTest.keyClick(navigation, Qt.Key.Key_Space)
+    assert chosen == [(PAGE_JOBS, (JOB_ID, CHECK))]
 
 
 def _plain(text: str) -> str:

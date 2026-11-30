@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import override
 
 from PySide6.QtCore import QEvent, QModelIndex, QPersistentModelIndex, QSize, Qt, Signal
-from PySide6.QtGui import QFocusEvent, QPainter
+from PySide6.QtGui import QFocusEvent, QKeyEvent, QPainter
 from PySide6.QtGui import Qt as GuiQt
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -26,7 +26,14 @@ from PySide6.QtWidgets import (
 )
 
 from transcribe_ui.gui.accent import ItemIndex, NavigationDelegate
-from transcribe_ui.gui.navigation.constants import KEY_ROLE, LEVEL_ROLE, PAGE_LEVEL, SUB_LEVEL, TARGET_ROLE
+from transcribe_ui.gui.navigation.constants import (
+    CHOOSING_KEYS,
+    KEY_ROLE,
+    LEVEL_ROLE,
+    PAGE_LEVEL,
+    SUB_LEVEL,
+    TARGET_ROLE,
+)
 
 
 def _level(index: ItemIndex) -> int:
@@ -99,11 +106,13 @@ type SubEntries = tuple[SubEntry, ...]
 class NavigationList(QListWidget):  # noqa: WPS214 -- the entries' lookups, the choices and Qt's event handlers of one list
     """The pages' entries in order; below a page's entry, indented entries of what it shows (`show_sub_entries`).
 
-    Choosing a page's own entry (a click, or Enter, the platform's activation) while entries
-    below it are shown emits `page_entry_chosen`. Choosing an entry below a page (a click, or Enter)
-    emits `sub_entry_chosen` with its page's key and its target, once per click (also where the style activates on a
-    single click, and on a double click); the arrow keys only move the highlight (and show the
-    page it belongs to). A highlight the user moved and did not choose stays while the entries
+    Choosing a page's own entry (a click, or Enter, the platform's activation, or Space) while
+    entries below it are shown emits `page_entry_chosen`. Choosing an entry below a page (a click,
+    Enter or Space) emits `sub_entry_chosen` with its page's key and its target, once per click
+    (also where the style activates on a single click, and on a double click); the arrow keys only
+    move the highlight (and show the page it belongs to). A screen reader's action on an entry
+    (Qt's "Toggle" of a list item) only selects it, as in any Qt list: screen readers follow the
+    focus, and Enter or Space chooses. A highlight the user moved and did not choose stays while the entries
     are shown again (a refresh), until the user chooses or the list loses focus to another
     widget; then it goes back to the selected entry. The list's own changes (`select_page`,
     `show_sub_entries`) emit nothing.
@@ -218,7 +227,9 @@ class NavigationList(QListWidget):  # noqa: WPS214 -- the entries' lookups, the 
         """Handle the viewport's event; a click's `clicked` chooses, its `activated` does not choose again.
 
         A release emits `clicked` (and `activated` too where the style activates on a single click);
-        a double click emits `activated` after its first click chose already.
+        a double click emits `activated` after its first click chose already. The release that ends
+        a double click emits no `clicked` on any platform (Qt's item view marks it as the double
+        click's release), so a double click chooses once.
         """
         mouse = event.type() in {QEvent.Type.MouseButtonRelease, QEvent.Type.MouseButtonDblClick}
         # An event sent while the click is handled (the viewport resized as entries are rebuilt) keeps it.
@@ -228,6 +239,17 @@ class NavigationList(QListWidget):  # noqa: WPS214 -- the entries' lookups, the 
             return super().viewportEvent(event)
         finally:
             self._in_mouse = outer
+
+    @override
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        """Choose the current entry on Space (or Select), as Enter does; Qt's list would only select it."""
+        current = self.currentIndex()
+        plain = event.modifiers() == Qt.KeyboardModifier.NoModifier
+        if event.key() in CHOOSING_KEYS and plain and current.isValid():
+            event.accept()
+            self._chosen(current)
+            return
+        super().keyPressEvent(event)
 
     @override
     def focusOutEvent(self, event: QFocusEvent) -> None:

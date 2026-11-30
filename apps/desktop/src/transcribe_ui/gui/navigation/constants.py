@@ -14,3 +14,5 @@ TARGET_ROLE: Final = 258
 SUB_LEVEL: Final = 1
 # Level of an entry below such an entry (a step of the open job), drawn indented twice.
 STEP_LEVEL: Final = 2
+# Keys that choose the highlighted entry besides Enter (`Qt.Key.Key_Space`, `Qt.Key.Key_Select`).
+CHOOSING_KEYS: Final = frozenset((0x20, 0x1010000))
