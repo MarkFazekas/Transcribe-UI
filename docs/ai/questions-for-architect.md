@@ -35,8 +35,8 @@ Background for most items: `docs/ai/architecture.md` and `docs/ai/research/`.
   - Background: `plans/secure-gpus.md` §3 (the memory gate), §9 A4.
   - Proposed default: part A2 ships with the A4500 entry disabled (one constant). Part A4
     enables it, with an estimated speed of 0.85 times the A5000, once an approved run has
-    logged the peak GPU memory (part A1) at or below 16 GB. The first run that lands on an
-    A4500 replaces the speed estimate (A5).
+    logged the peak GPU memory (part A1; with at least one careful job) at or below 16 GB. The
+    first run that lands on an A4500 replaces the speed estimate (A5).
   - Alternatives:
     - enable it with A2 without the memory figure (a run out of GPU memory would fail its jobs
       and cost its start-up);

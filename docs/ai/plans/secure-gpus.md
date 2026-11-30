@@ -36,9 +36,12 @@ Runpod; the measurements below come from the architect's approved runs.
 
 ## 2. The candidate list
 
-- An ordered list of candidates in `runs/constants.py`. Each entry has the GPU type id, a
-  display name, a speed factor (relative to the A5000), a fallback price, and an `enabled`
-  flag. All candidates are Secure Cloud.
+- An ordered list of candidates. Each entry has the GPU type id, a display name, a speed factor
+  (relative to the A5000), a fallback price, and an `enabled` flag. All candidates are Secure
+  Cloud.
+- The default list lives in `runs/constants.py`. The launch, the plan and the remaining time get
+  it injected through the backend's Runpod port (`api/ports.py`), so tests pass a list with the
+  A4500 enabled instead of patching a module constant.
 - The first list (A35): RTX A5000, then RTX A4500.
   - The order is by expected cost per audio hour: A5000 $0.27 / 1.0 = $0.27; A4500 $0.25 /
     0.85 ≈ $0.29, about 9% dearer per audio hour [I]. So the A5000 stays first.
@@ -62,6 +65,10 @@ Runpod; the measurements below come from the architect's approved runs.
   only after an approved run has logged the peak device memory and it stays at or below 16 GB
   (80% of the A4500's 20 GB). A higher peak means a per-GPU batch size before the A4500 is
   enabled.
+- Careful mode (batch 1, beam 5, sequential; architecture §5.3) has its own peak. [I] It is
+  probably below batched normal mode's, but that is not measured. So the gate run includes at
+  least one careful job, and the gate is the higher of the two peaks. Without a careful job in
+  that run, the gate is not passed.
 - Batch size: 16 on every enabled candidate; no per-GPU setting unless the gate asks for one.
 - If a run still runs out of GPU memory on a candidate: each job's engine error fails only that
   job (architecture §5.3), so every job of the run may fail one by one. The pod then ends as
@@ -95,10 +102,28 @@ The queue's `expiresAt`:
 
 - It is the launch's, computed once at the start as today. The pod name's deadline rests on it,
   so it is never moved later.
-- 429 waits in the earlier steps can shorten the wait the user chose (normally by seconds, at
-  most by a few minutes).
+- The earlier steps shorten the wait the user chose: normally by seconds, but 429 waits can
+  take it up to the sequence budget below (4 min). With the shortest wait (5 min, `WAIT_MIN_S`)
+  that can leave little or nothing.
 - If less than 60 s of it is left when the last step is sent, the last step goes without
   `queue` (an immediate try only). So it is never sent in the past.
+
+The sequence budget:
+
+- The invariant: the sequence ends while the run's lease still counts on every computer.
+- The lease is written once, before the sequence. Another computer drops a lease older than
+  `LAUNCH_SETTLE_S` + `HEARTBEAT_MARGIN_S` (600 + 300 s, `runs/leases.py`, measured from R2's
+  write time) when no live Runpod entry names the run. Until a create succeeds, no entry does.
+  - `runs/activity.py`'s docstring says `LAUNCH_SETTLE_S` alone; A2 corrects it.
+- So no step starts more than 4 min (`LAUNCH_SEQUENCE_BUDGET_S`, 240 s) after the lease write.
+- One create takes at most about 5 min: 5 attempts, a 10 s connect timeout each, and
+  `Retry-After` waits of at most 60 s. A request that was sent and timed out is ambiguous and
+  ends the sequence.
+- So the sequence ends within about 9 min of the lease write. That is inside the 10 min of
+  `LAUNCH_SETTLE_S`, while `HEARTBEAT_MARGIN_S` stays for the clock difference to R2.
+- A step that the budget no longer allows is not sent. The last answer received is then mapped
+  as the last step's: a `400` gives `launch_refused`. In normal operation the whole sequence
+  takes seconds.
 
 Outcomes per step:
 
@@ -111,9 +136,9 @@ Outcomes per step:
   - any other `4xx` gives `launch_refused` with the HTTP status.
   So a key without pod write access, which gets `403` on every step, still ends with the key
   code. So does a plan without deploy-when-available, which gets `403` on the queued step.
-- On a step before the last, these stop the sequence and are mapped as today: `401`, a failed
-  connection, `402` (no balance), `409` (account limits or a full queue), `413`, `422`, and a
-  `429` that is still there after the retries.
+- On a step before the last, any other answer stops the sequence and is mapped as today. That
+  includes `401`, a failed connection, `402` (no balance), `409` (account limits or a full
+  queue), `413`, `422`, a `429` that is still there after the retries, and every other `4xx`.
 - An ambiguous create (`AmbiguousCreateError`) on any step stops the sequence. That covers a
   timeout, a dropped connection and a `5xx`. Runpod's sample retries a `5xx` on the same
   candidate, but a create `5xx` stays ambiguous here as today (architecture §3.7, plans/m5.md
@@ -124,15 +149,14 @@ Outcomes per step:
   The client checks the request's cancel token before every attempt (`runpod/session.py`,
   `timing.stopped()`).
 - `sending_at` is written before every attempt and `posted_at` after it. A crash between steps
-  leaves the run `launching`, and `resolve_launching` settles it from the latest `sending_at`
-  (adopting a pod the last step made, else `launch_failed` after the settle time and two empty
-  lookups).
+  leaves the run `launching`. A crash right after a `201` does too. `resolve_launching` settles
+  it from the latest `sending_at`: it adopts a pod or queued pod that any step made (all carry
+  the run's name), else the run is `launch_failed` after the settle time and two empty
+  lookups.
 - The payload keeps the candidates and each step's GPU and HTTP status (`launch_attempts`), for
   the log and support.
-- The runs lock is held for the whole sequence, as today. Each create retries only a `429`
-  (`Retry-After` capped at 60 s) or a failed connection, for up to 5 attempts. So three creates
-  can hold the lock for about 12 min in the worst case, and requests that need the lock wait
-  meanwhile; normally it is seconds.
+- The runs lock is held for the whole sequence, as today: at most about 9 min by the budget,
+  normally seconds. Requests that need the lock wait meanwhile.
 - The pod name's deadline does not change: every step uses the launch's `expiresAt`, so a pod
   that starts at an immediate step gets the same, later-than-needed deadline as today's
   immediate deploy.
@@ -144,7 +168,7 @@ Rejected alternatives:
   single-worker rule and the plan's queue limit.
 - Retrying the A4500 from the desktop while the A5000 waits in the queue: a queued pod that
   deploys during that create gives two pods. It needs a "stop the other" path and works only
-  while the app is open. It could come later if waits stay long (§9).
+  while the app is open. It could come later if waits stay long (§10).
 - Queuing the A4500 instead, or whichever type the catalog shows more of: the catalog is a
   sample and reserves nothing. A35 offers it as an alternative.
 - Ordering by a catalog read: the order is fixed; the plan still reads the catalog for the
@@ -206,10 +230,12 @@ the 0.85 estimate.
 ## 9. Parts
 
 - **A1 Worker GPU log** (worker only; best before the next approved run)
-  - At start, the log gets:
-    - the GPU name and total memory (`torch.cuda.get_device_name`,
-      `torch.cuda.mem_get_info`);
-    - the CUDA version torch was built for (`torch.version.cuda`);
+  - Everything GPU-related is read in the engine process (`engine/host.py`, the spawned
+    child, which already holds the only CUDA context) or through NVML. The parent never calls
+    `torch.cuda`: a second CUDA context would add its own memory to the device-wide figure.
+  - At the engine's start, the log gets:
+    - the GPU name and total memory;
+    - the CUDA version torch was built for (`torch.version.cuda`, in the child);
     - the driver's version and the CUDA version it supports, from NVML (`libnvidia-ml.so.1`,
       which the NVIDIA container runtime mounts [I, the first run shows it], read through
       `ctypes`, so no new dependency; torch has no driver version).
@@ -217,8 +243,9 @@ the 0.85 estimate.
     while a job's engine step runs. Device-wide means it includes CTranslate2's allocations,
     which torch's counters do not see. A sample taken only after the step would miss the
     in-batch peak.
-  - Each job's `engine phases:` line gets the step's peak, and the run's summary gets the
-    highest.
+  - The step's peak travels back to the parent with the engine's phase times. Each job's
+    `engine phases:` line shows it, and the run's summary shows the highest (log only, never
+    in a result, as the phase times; architecture §5.3).
   - If NVML is missing, the lines say so, and nothing fails.
   - Docs: architecture §5.3 "Phase times".
   - Tests: the fake engine and a fake sampler report fixed figures, and a flow test checks the
@@ -227,9 +254,12 @@ the 0.85 estimate.
 - **A2 Ordered GPU candidates in the launch** (desktop backend and CLI; the A4500 entry
   disabled)
   - Code changes:
-    - `runs/constants.py`: the candidates replace `GPU_TYPE_ID` and `FALLBACK_PRICE_PER_HOUR`.
+    - `runs/constants.py`: the default candidates replace `GPU_TYPE_ID` and
+      `FALLBACK_PRICE_PER_HOUR`, and the new `LAUNCH_SEQUENCE_BUDGET_S` is added; the list is
+      injected through the Runpod port (§2).
     - `pod_body.py`: a body per step.
-    - `creating.py`, `starting.py`: the sequence and the outcome rules of §5.
+    - `creating.py`, `starting.py`: the sequence, its budget and the outcome rules of §5.
+    - `activity.py`: its docstring's lease window is corrected (§5).
     - `estimate.py`: the candidates; the fingerprint.
     - The payload: `launch_attempts`, `gpu_type_id`, `cuda_version`, `data_center_id`, all
       optional.
@@ -240,7 +270,9 @@ the 0.85 estimate.
     - architecture §3.7: the "Pod name" bullet ("Every launch sends `queue`"), the
       `POST /v2/pods` bullet, "Plan and estimate", "Launch" step 5 (one POST becomes the
       sequence) and its key-code sentence (only the last step's `401`/`403` gives the key
-      code), and the progress fields;
+      code), the client's create-retry sentence ("A create retries only a 429 ..."; per create,
+      unchanged, plus the sequence budget), and the progress fields;
+    - architecture §3.9 "Run scope" ("single `POST /v2/pods`" after the lease write);
     - `plans/m5.md` §1 "Create calls are never re-sent" (still true per create; the sequence
       stops at an ambiguous one);
     - `docs/cli.md` (`gpu_options`, `gpu_name`);
@@ -259,6 +291,11 @@ the 0.85 estimate.
       `sending_at`);
     - `400` on every step gives `launch_refused`;
     - the last step goes without `queue` when less than 60 s of the wait is left;
+    - once the sequence budget is spent after step 1 (injected clock), no further step is sent
+      and the last answer gives `launch_refused`;
+    - a crash right after a `201` on step 2: the run is resolved by name and adopts that pod;
+    - with the A4500 disabled (the default list), the launch sends a single queued body
+      identical to today's;
     - the bodies differ only in `gpu.id` and the last step's `queue`;
     - the cost range covers both GPUs;
     - a changed candidate list changes the fingerprint;
@@ -303,4 +340,6 @@ A5000") is human input: it changes only by the architect's answer to A35, record
 - **An ambiguous create stops the sequence**: a run may end `launch_failed` (after the settle
   rule) although a later step might have placed a pod. This is rare, and the user starts again.
 - **More creates per launch, longer lock**: up to three POSTs. The client's 429 handling covers
-  rate limits; the runs lock is held longer (§5).
+  rate limits. The runs lock is held longer, and the sequence budget (§5) bounds it within the
+  lease window, so another computer cannot drop the lease and start a second worker meanwhile.
+  A sequence cut short by the budget ends `launch_failed`, and the user starts again.

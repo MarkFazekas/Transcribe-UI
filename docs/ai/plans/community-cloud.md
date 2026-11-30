@@ -23,7 +23,8 @@ Runpod.
   - So the plan assumes the backup volume cannot be mounted there. This is an unconfirmed
     assumption: it matches the architect's recollection (requirements "Cloud GPU types and
     Community Cloud"), but nothing verifies it yet. A Community create with `mounts.global`
-    (a write, the architect's go needed) or Runpod support would settle it (`research/runpod.md` §12, item 10).
+    (a write, the architect's go needed) or Runpod support would settle it
+    (`research/runpod.md` §12, item 10).
   - Until then, a Community create sends no `mounts.global`.
 - **Deploy when available.** `queue` is Secure only, so a Community machine is an immediate
   create or nothing. Waiting for one means the desktop retries, which works only while the app
@@ -57,7 +58,8 @@ Runpod.
     manifests, audio, results, `_done.json`, `status.json` and the log;
   - [I, not researched] Cloudflare R2's temporary credentials scoped to a prefix and a time;
     these would need a Cloudflare API token on the desktop.
-  That change is planned on its own and helps Secure Cloud as well.
+  That change is not planned yet: it is an idea in architecture §9 ("Presigned R2 URLs"). It
+  would help Secure Cloud as well.
 - Even then, the audio itself still sits on a third-party machine. That is the user's choice,
   so Community Cloud is opt-in.
 
@@ -83,6 +85,10 @@ Runpod.
   A4500 Secure → A5000 Community → A4500 Community → queued A5000 Secure.
 - A Community step sends `cloud: COMMUNITY`, no `mounts.global` and no `queue`, and the env
   turns the backup off. The outcome rules are the Secure sequence's.
+- The sequence budget (`plans/secure-gpus.md` §5) stays as it is. With up to five creates, it
+  matters more: a step that would start more than 4 min after the lease write is not sent, so
+  the lease never lapses on another computer while no pod exists yet. Normally all steps take
+  seconds.
 - The candidate entries gain a cloud field, and the estimate uses each entry's own price
   (Community prices from the catalog's `price.community`).
 - Reaper, activity check, pod names, deadlines and the cancel paths are unchanged: they work on
@@ -104,7 +110,8 @@ Runpod.
 
 ## 6. Parts
 
-- **C0 Prerequisite: no bucket-wide key in the pod** (its own plan; §2).
+- **C0 Prerequisite: no bucket-wide key in the pod** (§2; not planned yet, an idea in
+  architecture §9 "Presigned R2 URLs"; it needs its own plan first).
 - **C1 Worker: backup off**
   - Scope: an explicit value turns the backup off (no writes, no restore), and the log says so.
   - Docs: architecture §5.3.
