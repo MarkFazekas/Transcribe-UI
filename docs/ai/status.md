@@ -29,16 +29,11 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
   `0.1.0+YYYYMMDD.HHMMSS.<sha>`, tag `desktop-YYYYMMDD-HHMMSS-<sha>`. A release is published
   without unfinished macOS legs (Windows and Linux required; re-running the failed jobs adds
   the missing macOS files; #127).
-- Secure GPUs (`plans/secure-gpus.md`): A1, A2, A3 and A3b are built. A worker claims the run
-  only after its engine start and GPU self-test pass; a pod that fails them writes only its
-  own `failed-<pod_id>.json` and `.log` and exits; the claimant cancels the run's other queued
-  pods (#121, #123, #125, #128). The desktop queues on every checked GPU in round 2, follows
-  the claimant, writes a GPU report per failed pod and stops leftovers (#124).
-- Open PRs:
-  - #132 A4 GUI: GPU checkboxes, the cost question, the run panel's GPU rows, the GPU report
-    button, the wait spinbox in whole hours 1-24 (default 1 h), and pages sized by the page
-    shown so the job steps no longer scroll at 800x560; review fixes in progress.
-  - #133 lows from the #124, #125 and #128 reviews: in review.
+- Secure GPUs (`plans/secure-gpus.md`): A1, A2, A3, A3b and A4 are built. A worker claims
+  the run only after its engine start and GPU self-test pass; a pod that fails them writes
+  only its own `failed-<pod_id>.json` and `.log` and exits; the claimant cancels the run's
+  other queued pods. The desktop queues on every checked GPU in round 2, follows the claimant,
+  writes a GPU report per failed pod and stops leftovers. A4 (GUI) is built.
 - Windows paths: a short temp name so MAX_PATH targets fit (#129); placement uses long paths
   when Windows has them on, and while they are off the download page offers a button that
   enables them (#131; not yet tried on Windows).
@@ -63,15 +58,15 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
   multi-queue flow and `research/runpod.md` "Items to test" 11 and 12 (one Global Volume
   mounted by several pods, the account's queue limit, and whether the pod-scoped key may read
   its own pod and list and cancel queued pods).
-- T16 W2 and the batch size: W1's phase times are in (the last run above). Alignment is
-  about 31% of GPU busy time, so W2 (batched alignment / prefetch) is the architect's call;
-  the GPU memory headroom (13.1 of 24.5 GB at batch_size 16) suggests a larger batch size, to
-  be measured only in an approved run (the batch size is among the first app-flow test's
-  findings, `plans/m8.md` M8.8).
-- The Windows acceptance (A24, `plans/m8.md` §1 "Manual acceptance") of the latest
-  release's files. M8.1-M8.13 are built; M8 itself is marked **(built)** in architecture §10
-  only after this acceptance and the navigation confirmation, by the status PR that records
-  them.
+- T16 W2 and the batch size: W1's phase times are in `research/runpod-run-2026-11-30b.md`.
+  Alignment is about 31% of GPU busy time, so W2 (batched alignment / prefetch) is the
+  architect's call; the GPU memory headroom (13.1 of 24.5 GB at batch_size 16) suggests a
+  larger batch size, to be measured only in an approved run (the batch size is among the
+  first app-flow test's findings, `plans/m8.md` M8.8).
+- The Windows acceptance (A24, `plans/m8.md` §1 "Manual acceptance") of the files of the
+  latest release in `gh release list`. M8.1-M8.13 are built; M8 itself is marked **(built)**
+  in architecture §10 only after this acceptance and the navigation confirmation, by the
+  status PR that records them.
 - On the architect's machine: compacting the WSL vhdx and pruning the uv cache (the local disk
   is nearly full).
 - Open questions: only the deferred A29 (parallel machines; after the GPU chooser) and A30-A34
@@ -80,9 +75,9 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 
 ## Next
 
-0. Secure GPUs (`plans/secure-gpus.md` §10): A4 (the GUI) is in #132; then A5 (measured pace
-   per GPU), which needs approved runs on each GPU (the architect present, one at a time);
-   later the dynamic GPU catalog (§11), then A29.
+0. Secure GPUs (`plans/secure-gpus.md` §10): A5 (measured pace per GPU), which needs approved
+   runs on each GPU (the architect present, one at a time); then the dynamic GPU catalog
+   (§11); A29 later (deferred by the architect).
    Optimisation idea, not planned: the GPU idles during each job's CPU decode and VAD;
    overlapping the next job's decode and VAD with the current GPU work could save time.
 1. After the navigation confirmation: a status PR marks M8.14 and M8.15 **(built)**; after
