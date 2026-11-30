@@ -440,10 +440,10 @@ and two actors.
      source (no log yet) is skipped. The next claimant writes `status.json` and `worker.log`
      anew;
   2. `status.json` is deleted (already missing: nothing to do). Without it the run looks like a
-     queued run that has not started: the lease keeps counting (`runs/leases.py` `_ended` sees no final or stale
-     status) and no stale `failed` heartbeat counts (`runs/heartbeats.py`), so cleanup and the
-     withdrawal keep protecting the batches, and no frontend shows the released pod's
-     `failed`;
+     queued run that has not started: the lease keeps counting (`runs/leases.py` `_ended`
+     sees no final or stale status) and no stale `failed` heartbeat counts
+     (`runs/heartbeats.py`), so cleanup and the withdrawal keep protecting the batches, and no
+     frontend shows the released pod's `failed`;
   3. last, `claim.json` is deleted, only when a read shows that it still names this claimant.
      The claim can only be created, never replaced, so no other pod can have written it while
      it exists, and nobody can claim before this delete. A conditional delete would add
@@ -460,9 +460,9 @@ and two actors.
   `runner._finish`): its final report is the released one, and a skipped or failed release
   leaves a non-final `status.json`, which the desktop reads as a dead claimant, never as a
   deliberate run-wide failure. It then exits `EXIT_FAILED` (the entry ends the pod; test mode
-  keeps it, as today). Run-wide failures (an unreadable lease, a failed backup restore, R2 failing) keep the claim: the run
-  fails as today, since every other pod would fail the same way. The worker's `ObjectStore`
-  (`pipeline/storage.py`) and its fake gain `delete`.
+  keeps it, as today). Run-wide failures (an unreadable lease, a failed backup restore, R2
+  failing) keep the claim: the run fails as today, since every other pod would fail the same
+  way. The worker's `ObjectStore` (`pipeline/storage.py`) and its fake gain `delete`.
 - **By the desktop**, when the claimant died before it was settled and could not release
   itself (the child killed by its timeout or a signal, out of memory, a lost host, or the
   skipped release above): the claimant is verified gone (the `KnownPod` rules), its
