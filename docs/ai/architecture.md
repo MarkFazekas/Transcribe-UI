@@ -2944,12 +2944,13 @@ database):
        of the run's (`queue_records.is_run_pod`: followed as its claimant before, a recorded
        queued pod's, or listed under the run's exact name) is logged and ignored the same way.
      - A claim naming one of the run's pods: the run follows it as a single pod is followed
-       above. When it switches to the claimant, every per-pod field is reset (`PER_POD_RESET`:
-       the facts, `pod_fact_reads`, `first_running_at`, `refreshed_before_running_at`,
-       `pod_created_at`, `pod_deployed_at`, `pod_status`, the price, `pod_seen`) and refilled from
-       the claimant's read (if listed), so its deadline and the pricing summary's `pod_s` and
-       `cost_usd` are the claimant's; `claimed_pod_id`, `claimed_gpu` (NVML; None for `unknown`)
-       and `claimed_at` are recorded. Its `status.json` is the run's report. Once it is gone
+       above, and records it (`claimed_pod_id`). When it switches to the claimant from another
+       pod, every per-pod field is reset (`PER_POD_RESET`: the facts, `pod_fact_reads`,
+       `first_running_at`, `refreshed_before_running_at`, `pod_created_at`, `pod_deployed_at`,
+       `pod_status`, the price, `pod_seen`) and refilled from the claimant's read (if listed), so
+       its deadline and the pricing summary's `pod_s` and `cost_usd` are the claimant's; a pod
+       it followed before the claim keeps its fields. A failed listing of the failed reports
+       only puts their recording off. Its `status.json` is the run's report. Once it is gone
        (`KnownPod` rules) the run ends as above (`end_run`), and what is left of it (queued pods
        its own cancel missed, a pod under its name) is stopped first, best effort
        (`losing.stop_leftovers`, logged): what this misses is a straggler of the ended run
@@ -3046,8 +3047,10 @@ database):
      An R2 or file error is logged and retried at the next refresh, without failing the
      request. A straggler pod or queued pod carrying the run's name may still write these
      objects, so collection waits while one is live in the lists read in step 1
-     (`runs/lingering.py`: another id than the run's own pod and every recorded queued pod
-     (their end was verified by the run's end), live by the activity check's rules:
+     (`runs/lingering.py`: another id than the run's own pod and its queued pod, whose end
+     was verified by the run's end; of a multi-queue run's queued pods only those read ended or
+     that deployed their pod are left out: its end stops the rest best effort, so one still
+     waiting is a straggler until it ends; live by the activity check's rules:
      a pod not `TERMINATED`, a queued pod `queued_pod_active` keeps; a failed lookup counts as
      a straggler for that run, logged, and the request goes on). `reconcile_cloud` (for every straggler it lists), `terminate_pod` and
      `cancel_queued_pod` mark a final, collected run uncollected (`records.reopen_collection`),
@@ -3257,13 +3260,14 @@ directories, the settings store, the locks and the lazily opened database.
   `careful_by_choice` (M8.9: adds `result_checks` to job payloads as null, and `careful` (false)
   and `careful_paths` (empty) to stored selections, §3.3 "Careful advice", "Composition") and
   `batch_name` (M8.13: adds the nullable column `batches.name`, null for every stored batch: its
-  default name, §3.3 "Names") and `secure_gpus_payload` (plans/secure-gpus.md: adds to run
-  payloads the machine facts and pricing log keys, the checked GPUs and a multi-queue run's
-  records: `gpu_type_id`, `cuda_version`, `data_center_id`, `pod_price_per_hour_usd` and
-  `refreshed_before_running_at` as null, `pod_fact_reads` 0, `pricing_logged` and
-  `multi_queue` false, `launch_attempts`, `gpu_candidates`, `queued_pods`, `failed_pods` and
-  `gpu_reports` empty, `claimed_pod_id`, `claimed_gpu` and `claimed_at` null; stored launch steps
-  keep their shape, read tolerantly). The data dir also holds
+  default name, §3.3 "Names") and `secure_gpus_payload` (plans/secure-gpus.md A2, A3: adds to
+  run payloads the machine facts, the pricing log's keys and the checked GPUs:
+  `gpu_type_id`, `cuda_version`, `data_center_id`, `pod_price_per_hour_usd` and
+  `refreshed_before_running_at` as null, `pod_fact_reads` 0, `pricing_logged` false,
+  `launch_attempts` and `gpu_candidates` empty) and `multi_queue_payload` (A3b: adds
+  `multi_queue` false, `queued_pods`, `failed_pods` and `gpu_reports` empty and
+  `claimed_pod_id` null; stored launch steps keep their shape, read tolerantly). The data dir
+  also holds
   the file `installation_id` (§3.9 "Downloading twice"). Every change
   is a new revision, including any change of a stored payload's shape (a field added, removed,
   renamed or retyped, a literal value dropped; the payload models forbid unknown fields, so an

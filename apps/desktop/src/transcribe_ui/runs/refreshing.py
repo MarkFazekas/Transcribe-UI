@@ -18,7 +18,7 @@ from transcribe_ui.runpod.pods import PodsApi
 from transcribe_ui.runs.cloud import LazyStore
 from transcribe_ui.runs.constants import FINAL_RUN_STATUSES
 from transcribe_ui.runs.deadline_stop import stop_past_deadline
-from transcribe_ui.runs.ending import desktop_deadline, end_run
+from transcribe_ui.runs.ending import desktop_deadline, end_gone_pod_run
 from transcribe_ui.runs.errors import runpod_call
 from transcribe_ui.runs.following import Followed, follow_run
 from transcribe_ui.runs.multi_queue import refresh_multi_queue
@@ -105,7 +105,7 @@ def _refresh_run(context: RequestContext, pods: PodsApi, store: LazyStore, run_i
     read = failure is None
     if followed.gone and not _follow_other_pod(state, followed, listed, clock.now()):
         if read:
-            end_run(state, run_id, worker, clock.now())
+            failure = end_gone_pod_run(store, state, (run_id, worker), clock.now())
         return Refreshed(run_id, worker, failure=failure, read=read)
     # Kept open (another pod under its name, or its queued pod) or still running: stopped at the
     # deadline all the same, which also cancels its queued pod again.

@@ -223,11 +223,9 @@ class RunPayload(FrozenModel):
     multi_queue: bool = False
     # The run's queued pods in the plan's order (`queued_pod_id` is the first one's).
     queued_pods: tuple[QueuedPodRecord, ...] = ()
-    # The claimant (`runs/<run_id>/claim.json`) the run follows: its pod, its GPU name (NVML; None when
-    # unknown) and when it claimed. Only for a multi-queue run.
+    # The pod the run's claim (`runs/<run_id>/claim.json`) names, once the run follows it. Only for a
+    # multi-queue run.
     claimed_pod_id: str | None = None
-    claimed_gpu: str | None = None
-    claimed_at: AwareDatetime | None = None
     # Every pod whose GPU failed before it claimed (merged by pod id, never replaced), by the time of its diagnostic.
     failed_pods: tuple[FailedPodRecord, ...] = ()
     # The GPU reports kept in the log dir (`gpu-report-<run_id>-<pod_id>.txt`), once per pod.

@@ -95,7 +95,8 @@ def _collect(state: LocalState, store: ObjectStore, run_id: str, now: datetime) 
             update_run(state, run_id, now, changes=changes)
     listed = store.list_objects(f"{RUNS_PREFIX}{run_id}/")
     keys = [found.key for found in listed]
-    payload = record_failed(state, run_id, read_failed_reports(store, run_id, keys), now)
+    known = [entry.pod_id for entry in read_payload(state, run_id).failed_pods]
+    payload = record_failed(state, run_id, read_failed_reports(store, run_id, keys, known), now)
     keep_run_logs(state.paths.log_dir, store, run_id, payload.failed_pods)
     keep_gpu_reports(state, run_id, now)
     log_pricing_summary(state, run_id, now)

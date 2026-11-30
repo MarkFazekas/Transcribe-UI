@@ -534,8 +534,9 @@ a claimant's failed `RunStatus.diagnostic` (an engine that cannot start again; a
   reaper, `reconcile_cloud` (losers of an open run are its `current` entries), resolving a
   `launching` run (every queued pod under the name is adopted).
 - **Collection** deletes the run's objects, `failed-*` included, and `claim.json` last, so a
-  pod that starts meanwhile finds no lease and writes nothing; `straggler_listed` also
-  excludes every recorded queued pod.
+  pod that starts meanwhile finds no lease and writes nothing; `straggler_listed` leaves out the
+  recorded queued pods that can no longer deploy (read ended, or deployed), so a queued pod the
+  end's best-effort stop missed holds the collection back until it ends.
 - **The Cloud page and the CLI**: `RunProgress.queued_gpu_names` ("Waiting for a machine:
   queued on 3 GPU types (RTX A4500, RTX A5000, RTX A4000)"; with one, today's text) and the
   GPU reports (`gpu_reports`).
@@ -1183,7 +1184,7 @@ its estimate (A5).
       `cancel_worker` and the deadline stop the whole run (the queued pods listed under its
       name recorded first), a best-effort stop of what is left when the run ends after its
       claimant, the user's stops of one entry never re-point it; `lingering.py`:
-      `straggler_listed` also excludes every recorded queued pod; `collect.py`: `claim.json`
+      `straggler_listed` leaves out the recorded queued pods that can no longer deploy; `collect.py`: `claim.json`
       and the failed pods' objects deleted with the rest;
     - `progress.py`, `queued_progress.py`: `RunProgress.queued_gpu_names`, `failed_gpus` and
       `gpu_reports`, with their English and Hungarian texts (`i18n/queued_texts.py`);
@@ -1191,7 +1192,8 @@ its estimate (A5).
     - `pricing.py`, `pricing_summary.py`: the round-2 `launch step:` lines (with
       `queued_pod_id`) and the summary's `queued_gpus` and `failed_gpus`;
     - the confirmation `launch_gpu_cost`'s changed sentence and the CLI catalog text;
-    - the Alembic revision `secure_gpus_payload` (the run payload keys of A2, A3 and A3b).
+    - the Alembic revisions `secure_gpus_payload` (the run payload keys of A2 and A3) and
+      `multi_queue_payload` (those of A3b).
   - Deviations in the build (desktop):
     - the GUI (the GPU report button, the run panel's lines) stays in A4; its texts are ready
       in `i18n/queued_texts.py`;
@@ -1206,8 +1208,8 @@ its estimate (A5).
     - a cancel of the launch after a `202` answers `queued` (the cancelled request can send
       nothing more, so it cannot cancel the queued pods made); before any it ends
       `launch_failed`;
-    - the Alembic revision also adds the A2 and A3 payload keys, which shipped without one
-      (architecture §3.8).
+    - the A2 and A3 payload keys, which shipped without a revision, get `secure_gpus_payload`
+      (architecture §3.8); A3b's get their own, `multi_queue_payload`.
   - Docs: architecture §3.7 (pod name, single worker, the cloud setup, launch, resolving,
     cancel, reconcile, monitoring, pricing log), §4 (`claim.json`, `failed-<pod_id>.json` and
     `.log`), §5.1 (the `-claim` tag), §5.2 (`EXIT_CLAIM_LOST`, the pod key's new use), §5.3

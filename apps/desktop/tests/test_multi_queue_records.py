@@ -36,7 +36,7 @@ STEP = LaunchAttempt(
 )
 # The payload fields the desktop added for multi-queue runs.
 MULTI_QUEUE_FIELDS = frozenset(
-    ("multi_queue", "queued_pods", "claimed_pod_id", "claimed_gpu", "claimed_at", "failed_pods", "gpu_reports"),
+    ("multi_queue", "queued_pods", "claimed_pod_id", "failed_pods", "gpu_reports"),
 )
 # The launch steps' fields it added (what each answer created).
 CREATED_FIELDS = frozenset(("pod_id", "queued_pod_id"))
@@ -56,7 +56,7 @@ def test_a_report_of_another_key_is_skipped(run: MultiQueueRun) -> None:
     report = failed_report(run.run_id, first, run.world.now())
     prefix = failed_pods_prefix(run.run_id)
     run.world.store.write(f"{prefix}{OTHER_POD}.json", report.model_dump_json().encode(), JSON_TYPE)
-    assert read_failed_reports(run.world.store, run.run_id, None) == ()
+    assert read_failed_reports(run.world.store, run.run_id, None, ()) == ()
 
 
 def test_failed_pods_merged_never_replaced(run: MultiQueueRun) -> None:

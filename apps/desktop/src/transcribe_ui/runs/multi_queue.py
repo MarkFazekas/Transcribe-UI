@@ -25,7 +25,7 @@ import logging
 
 from transcribe_contracts.claims import RunClaim
 from transcribe_ui.api.ports import RequestContext
-from transcribe_ui.runs.claims import ClaimRead, read_claim_once
+from transcribe_ui.runs.claims import read_claim_once
 from transcribe_ui.runs.constants import FINAL_RUN_STATUSES, PER_POD_RESET
 from transcribe_ui.runs.ending import end_run
 from transcribe_ui.runs.following import sighting
@@ -57,10 +57,9 @@ def refresh_multi_queue(context: RequestContext, cloud: Cloud, run_id: str) -> R
     if run.status in FINAL_RUN_STATUSES or run.status == "launching":
         return Refreshed(run_id, None)
     _record_reads(refresh, run_id)
-    failure = refresh.record_failed(run_id)
-    found = ClaimRead(None, readable=False)
-    if failure is None:
-        found, failure = read_claim_once(refresh.store, run_id)
+    # A failed listing (logged) only puts the recording of failed pods off to the next refresh.
+    refresh.record_failed(run_id)
+    found, failure = read_claim_once(refresh.store, run_id)
     if failure is not None or not found.readable:
         return undecided(refresh, run_id, failure)
     claim = found.claim
@@ -114,13 +113,22 @@ def _follow_claimant(refresh: MultiQueueRefresh, run_id: str, claim: RunClaim) -
 
 
 def _switch(refresh: MultiQueueRefresh, run_id: str, claim: RunClaim) -> None:
-    """Make the run follow its claimant: every per-pod field reset, then the claimant's read (if listed) recorded."""
+    """Make the run follow its claimant and record it as such.
+
+    When the run followed another pod, every per-pod field is reset first, then the claimant's
+    read (if listed) recorded; when it followed the claimant already (before its claim), its
+    fields are kept.
+    """
     now = refresh.now()
     payload = refresh.payload(run_id)
     pod_id = claim.pod_id
+    changes: dict[str, object] = {"claimed_pod_id": pod_id}
+    if payload.pod_id == pod_id:
+        update_run(refresh.state, run_id, now, "running", changes)
+        logger.info("Run %s: follows its claimant, pod %s", run_id, pod_id)
+        return
     deployed = [entry.deployed_at for entry in payload.queued_pods if entry.pod_id == pod_id]
-    claimed = {"claimed_pod_id": pod_id, "claimed_gpu": claim.gpu_name, "claimed_at": claim.claimed_at}
-    changes: dict[str, object] = {**PER_POD_RESET, **claimed, "pod_id": pod_id}
+    changes.update({**PER_POD_RESET, "pod_id": pod_id})
     changes["pod_deployed_at"] = deployed[0] if deployed else None
     listed = [pod for pod in refresh.listed.pods if pod.pod_id == pod_id]
     if listed:

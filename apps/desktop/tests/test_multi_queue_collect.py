@@ -26,6 +26,7 @@ from support.multi_queue import (
     pod_status,
     write_failed,
 )
+from support.runpod_api import Failure
 from support.runs import JSON_TYPE, RunsWorld, seed_ready
 from transcribe_contracts.claim_layout import failed_pods_prefix, pod_failure_log_key
 from transcribe_contracts.layout import run_status_key
@@ -50,6 +51,9 @@ OTHER_POD = "pod1"
 RENDERED_RUN = "01M8EE0VG08BW9FC8PBW4Q3DY4"
 # A worker-supplied error with a bidi override, a line break, a terminal escape and a line separator.
 TRICKY_ERROR = "evil\u202etxt.exe\nnext line\x1b[31m\u2028end"
+
+# A refusal of a stop that is no rule the client retries (it stays not done).
+STOP_REFUSED = 409
 
 
 @pytest.fixture
@@ -237,14 +241,28 @@ def test_render_strips_control_and_bidi_characters() -> None:
     assert render(RENDERED_RUN, report) == text
 
 
-def test_recorded_queued_pods_are_no_stragglers(run: MultiQueueRun) -> None:
-    """`straggler_listed` leaves out every recorded queued pod, and still counts another one under the name."""
+def test_only_ended_queued_pods_are_no_stragglers(run: MultiQueueRun) -> None:
+    """`straggler_listed` leaves out the recorded queued pods read ended; one still waiting is a straggler."""
     fake = run.world.cloud.api
     entries = [QueuedPod.model_validate(entry) for entry in fake.queued_pods.listed()]
     pod_name = entries[0].name
     listed = Listed((), tuple(entries))
     pods_api = None
-    assert not straggler_listed(pod_name, run.payload(), listed, pods_api, run.world.now())  # type: ignore[arg-type]
-    other = QueuedPod.model_validate(fake.queued_pods.add(pod_name))
-    with_other = Listed((), (*listed.queued, other))
-    assert straggler_listed(pod_name, run.payload(), with_other, pods_api, run.world.now())  # type: ignore[arg-type]
+    assert straggler_listed(pod_name, run.payload(), listed, pods_api, run.world.now())  # type: ignore[arg-type]
+    records = tuple(entry.model_copy(update={"ended": True}) for entry in run.payload().queued_pods)
+    ended = run.payload().model_copy(update={"queued_pods": records})
+    assert not straggler_listed(pod_name, ended, listed, pods_api, run.world.now())  # type: ignore[arg-type]
+
+
+def test_collection_waits_for_a_queued_pod_left(run: MultiQueueRun) -> None:
+    """The end's stop of a queued pod that does not show: the run ends, its objects wait while that pod waits."""
+    claimed = run.with_claim()
+    left = claimed.queued[2]
+    claimed.world.cloud.api.fail("DELETE", f"/v2/queued-pods/{left}", Failure(status=STOP_REFUSED))
+    claimed.report(FINISHED)
+    claimed.end()
+    claimed.later()
+    assert (claimed.status(), claimed.payload().objects_collected) == ("finished", False)
+    claimed.expire(2)
+    claimed.later()
+    assert claimed.payload().objects_collected

@@ -15,13 +15,18 @@ from typing import TYPE_CHECKING
 from transcribe_ui.api.ports import Clock
 from transcribe_ui.runpod.pods import PodsApi
 from transcribe_ui.runs.classes import EndReason
+from transcribe_ui.runs.cloud import LazyStore
 from transcribe_ui.runs.constants import DESKTOP_DEADLINE_MARGIN_S, WORKER_FAILED, WORKER_FINISHED
 from transcribe_ui.runs.errors import LaunchUnresolvedError, StopUnverifiedError
+from transcribe_ui.runs.failed_reports import ListFailure, record_listed_failed
 from transcribe_ui.runs.halting import stop_run
 from transcribe_ui.runs.payloads import RunPayload
-from transcribe_ui.runs.records import update_run
+from transcribe_ui.runs.records import read_payload, update_run
 from transcribe_ui.runs.worker import WorkerReport
 from transcribe_ui.state.store import LocalState
+
+# A run that ended: its id and its worker report (None: none).
+type Ended = tuple[str, WorkerReport | None]
 
 if TYPE_CHECKING:
     from transcribe_ui.state.models import RunStatus
@@ -81,3 +86,24 @@ def end_changes(reason: EndReason, worker: WorkerReport | None, now: datetime) -
     if worker is not None and worker.status is not None:
         changes["final_status"] = worker.status
     return changes
+
+
+def end_gone_pod_run(store: LazyStore, state: LocalState, ended: Ended, now: datetime) -> ListFailure:
+    """End a single-pod run whose pod is gone; return the R2 error that kept it from ending (fail closed).
+
+    As `end_run`; but a pod whose engine could not start on its GPU writes only its own failed
+    report, no status (it never claimed): without a worker report the run's failed reports are
+    listed once and, with one, it ends `failed` (`worker_failed`) and records it.
+    """
+    run_id, worker = ended
+    if worker is not None:
+        end_run(state, run_id, worker, now)
+        return None
+    failure = record_listed_failed(store, state, run_id, now)
+    if failure is not None:
+        return failure
+    if read_payload(state, run_id).failed_pods:
+        update_run(state, run_id, now, "failed", end_changes("worker_failed", None, now))
+    else:
+        end_run(state, run_id, None, now)
+    return None
