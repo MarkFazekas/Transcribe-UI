@@ -161,7 +161,7 @@ The app is free; you pay Cloudflare and Runpod directly, at their prices.
   allow dearer types, tried first when the cheapest is not free; it asks first when one costs
   more than 30% above the cheapest. Before every start the app shows the total audio length, an estimated cost
   range and the time limit, and asks you to confirm; for example, 15 h 50 min of audio was
-  estimated at 0.15 to 0.52 USD. The estimate is not a promise: the real time depends on the
+  estimated at 0.15 to 0.51 USD. The estimate is not a promise: the real time depends on the
   audio. The small Global Volume and the machine's disk are billed by Runpod too. How fast each
   GPU type is, and what 100 hours of audio costs on it:
   [GPU speeds and costs](docs/gpus.md).
@@ -258,7 +258,7 @@ starts.
 
 ![The start dialog: 18 transcriptions, 15 h 50 min of audio, the estimated cost](docs/images/start.png)
 
-![The Cloud page during a run: 6 of 18 transcriptions done, 1 h 3 min left, 0.18 USD so far](docs/images/cloud.png)
+![The Cloud page during a run: 6 of 18 transcriptions done, 1 h 3 min left, 0.17 USD so far](docs/images/cloud.png)
 
 While a run is open or results are awaited, the app checks the cloud every 5 minutes, and when
 you press **Refresh now**.
