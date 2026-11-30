@@ -347,6 +347,8 @@ def test_a_deleted_job_loses_its_download_view(qtbot: QtBot, window: MainWindow,
     assert isinstance(jobs, JobsPage)
     destroyed: list[bool] = []
     step.view.destroyed.connect(lambda: destroyed.append(True))
+    # What a confirmed Delete runs (`commands.on_deleted`): Delete shows on steps 1 and 2 only
+    # (Q48), so no click of this window reaches it for a job whose step 5 opened.
     jobs.close_job(FIRST_BATCH_ID)
     wait_for(qtbot, lambda: destroyed == [True])
     assert (step.page.job_views, step.page.view) == ({}, None)

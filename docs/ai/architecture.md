@@ -778,9 +778,10 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     keeps the choices (a file's own one is kept while it is unticked), and Edit selection
     restores them from the stored composition, which keeps `careful_paths` and `item_languages`
     as the scan spells the files.
-  - Create job sends `create_batch`, then `start_review`, and opens the job's check (Q39; one at a time; enabled once a folder is scanned, a file is
-    selected, the preview has answered without an error and a language is chosen, otherwise a
-    hint says what is missing or "Updating the selection…"); the
+  - Create job sends `create_batch`, then `start_review`, and opens the job's check (Q39; one
+    at a time; enabled once a folder is scanned, a file is selected, the preview has answered
+    without an error and a language is chosen, otherwise a hint says what is missing or
+    "Updating the selection…"); the
     `existing_languages` confirmation goes through the generic dialog; a created job emits
     `batches_changed`, the page starts a new job on the same folder with the same languages,
     and `start_review` follows on the same channel; its answer emits `batches_changed` and
@@ -794,14 +795,16 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     languages and each file's own languages; a job without one starts from an empty selection
     on its scan root with the settings' options and the job's languages. The step header shows
     the job's stage; "Save selection" sends `edit_batch` (also for a job in review, Q38: the
-    backend moves it back to `composing` and keeps the choices of files still selected; a check
-    of the job the user left still holds its lock until it answers, so the save waits for it,
-    `GuiContext.after_release`, the check page's `SerialSender.after_release`), then
-    `start_review` as Create job does, and opens the job's check; "Start a new job instead",
-    `open_new_job` and choosing a folder go back to a new job (on that folder, with an empty
-    selection). Leaving the edit (or a new job's folder) drops a load of the job still on its
-    way, and a create or save sent before (also its retry from the error dialog) and answered
-    later only emits `batches_changed`; choosing the folder already shown keeps the selection
+    backend moves it back to `composing` and keeps the choices of files still selected), then
+    `start_review` as Create job does, and opens the job's check. A check of the job the user
+    left still holds its lock until it answers, so the save waits for it
+    (`GuiContext.after_release`, the check page's `SerialSender.after_release`, which counts
+    every request of the page that names the job and runs even when an answer's handler
+    fails). "Start a new job instead", `open_new_job` and choosing a folder go back to a new
+    job (on that folder, with an empty selection). Leaving the edit (or a new job's folder)
+    drops a load of the job still on its way and a save still waiting for the check (never
+    sent, so the page is free at once), and a create or save sent before (also its retry from
+    the error dialog) and answered later only emits `batches_changed`; choosing the folder already shown keeps the selection
     and a create in flight for it. Scans run on the scan pool and previews on the short
     pool, so New job works while uploads fill the long pool.
 - **Cloud** (`gui/cloud/`; Qt-free `constants.py`, `ports.py` (the `Timer` and clock ports,
@@ -943,8 +946,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     unless it is retrying), as links; run and machine changes repaint it at once. The jobs' long
     steps are not listed there (requirements Q46: they show in the activity panel and on their
     step pages).
-  - Decisions: the GUI's tables share `gui/tables.py` (§3.1 "Tables"); the start dialog is reached from the Cloud page and from step 4 of a
-    job (a launch covers every uploaded job, so it is the same dialog).
+  - Decisions: the GUI's tables share `gui/tables.py` (§3.1 "Tables"); the start dialog is
+    reached from the Cloud page and from step 4 of a job (a launch covers every uploaded job,
+    so it is the same dialog).
 - **Download** (`gui/download/`; Qt-free `constants.py`, `form.py`, `display.py`,
   `loading.py`, `export.py`, `running.py`, `viewmodel.py`, `state.py`; widgets `panels.py`,
   `results.py`, `widgets.py`, `job_view.py`, `view.py`; file dialogs behind the `FileChooser`
@@ -953,15 +957,17 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   versions is gone): `open_step(batch_id, "download")` shows it. Two tabs: Download subtitles
   (one view per job, `job_view.py`, kept with its view-model while the window lives, so a job's
   choices stay when the user comes back; a deleted job's view goes, `StepPage.forget_job`; a
-  view made for the step loads at once, also when the step was not entered) and Results (the job's transcriptions with the Retry
-  tick boxes). The action row has Back, Retry ticked files and Hide or Show, apart the
-  cleanups, and the primary Download, enabled only for a plan of the current choices without
-  errors (its hint line says what it waits for: a choice, the plan, a running download).
+  view made for the step loads at once, also when the step was not entered) and Results (the
+  job's transcriptions with the Retry tick boxes). The action row has Back, Retry ticked files
+  and Hide or Show, apart the cleanups, and the primary Download, enabled only for a plan of
+  the current choices without errors (its hint line says what it waits for: a choice, the plan,
+  a running download).
   - Jobs of other computers (`others.py`, `others_display.py`, `others_table.py`,
     `others_view.py`; §3.9 "Adoption"): the Cloud page's section Other computers' jobs (an
     entry below Cloud), added by the download area through `CloudPage.add_section` (Tab reaches
-    it after the banners). "Look in the cloud" sends `list_cloud_batches` (latest wins; only when asked) and
-    lists the jobs with `known` false (files, audio length, state) in a table view over a Qt
+    it after the banners). "Look in the cloud" sends `list_cloud_batches` (latest wins; only
+    when asked) and lists the jobs with `known` false (files, audio length, state) in a table
+    view over a Qt
     model (`others_table.py`; nothing is built per row, and a new list keeps the selected job
     selected). One Download (or a double-click on a row) acts on the selected job; it is
     disabled with a hint while no job is selected or the selected one is being adopted. It sends
@@ -1013,9 +1019,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     reloads the job's view once (it ignores its own signal), which then shows the last download's
     counts and its `failures`, each with the catalog text of its code; a download with
     failures also says so in the status bar, and its activity row says "Finished, N not
-    placed" (naming the step that lists them) until dismissed, so a user who was elsewhere still
-    learns it; the page's own status stays "Finished" above its list of failures. No button is a default button, so Enter in the
-    output folder only ends the typing.
+    placed" (naming the step that lists them) until dismissed, so a user who was elsewhere
+    still learns it; the page's own status stays "Finished" above its list of failures. No
+    button is a default button, so Enter in the output folder only ends the typing.
   - Custom: Export plan (save-file dialog → `export_custom_plan` with `path`), Import plan
     (open-file dialog → the `check_only` import; its problems listed per plan error), Check
     again after more edits, then Download. A load error shows above the plan with a Retry

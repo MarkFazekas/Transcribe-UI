@@ -139,7 +139,6 @@ class Activity(ViewModel):
             return False
         entry.state = "queued"
         entry.error = None
-        entry.note = ""
         entry.last_event = None
         self._send(entry)
         return True
