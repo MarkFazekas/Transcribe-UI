@@ -1427,7 +1427,7 @@ changes nothing. Needs the database, R2 and the Runpod key.
     "test_mode": false,
     "weighted_duration_s": 11040.0,
     "max_runtime_s": 5976,
-    "cost": {"low_usd": 0.06, "high_usd": 0.26, "price_per_hour_usd": 0.27, "price_source": "catalog", "note": null},
+    "cost": {"low_usd": 0.05, "high_usd": 0.17, "price_per_hour_usd": 0.27, "price_source": "catalog", "note": null},
     "fingerprint": "55b28396774f17ecc66c6967828be39f5a70590a6d506fe821c70a549d7d7916",
     "wait": {"default_s": 3600, "min_s": 300, "max_s": 86400}
   }

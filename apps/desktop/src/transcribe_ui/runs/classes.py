@@ -117,7 +117,7 @@ class LaunchScope(FrozenModel):
 
 
 class CostEstimate(FrozenModel):
-    """Estimated cost range of a run (plan m5 §1 "Cost estimate"; factors recalibrated at M7)."""
+    """Estimated cost range of a run (plan m5 §1 "Cost estimate"; factors from the measured pace, Q47)."""
 
     low_usd: NonNegativeFloat
     high_usd: NonNegativeFloat

@@ -112,10 +112,10 @@ NAME_DEADLINE_MARGIN_S: Final = 600
 COST_STARTUP_LOW_S: Final = 300
 # Start-up time of the high cost estimate.
 COST_STARTUP_HIGH_S: Final = 1200
-# Real-time factor of the low cost estimate.
-COST_FACTOR_LOW: Final = 0.05
-# Real-time factor of the high cost estimate.
-COST_FACTOR_HIGH: Final = 0.2
+# Real-time factor of the low cost estimate (Q47: normal mode ran 30-34 times real time, research/runpod-run-2026-11-30.md).
+COST_FACTOR_LOW: Final = 0.03
+# Real-time factor of the high cost estimate (Q47: about three times the pace in research/runpod-run-2026-11-30.md).
+COST_FACTOR_HIGH: Final = 0.1
 # Price per GPU hour used when the catalog cannot be read (USD, secure cloud, 2026-11-26).
 FALLBACK_PRICE_PER_HOUR: Final = 0.27
 # Decimals of the dollar amounts of the estimate.

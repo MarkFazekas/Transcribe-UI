@@ -2497,11 +2497,12 @@ database):
   (`CAREFUL_WEIGHT`: careful decoding takes about three times the GPU time of normal mode,
   about 12 against 34 times real time on the A5000), capped at
   24 h; test mode a fixed 2 h. Cost = price per hour × (5 to 20 min start-up + weighted audio ×
-  0.05 to 0.2), rounded to cents; in test mode the pod stays up for its whole 2 h, so that
-  replaces the audio term. The price is the secure price of `NVIDIA RTX A5000` from
+  0.03 to 0.1, Q47: normal mode ran about 30–34 times real time in the architect's long run,
+  `research/runpod-run-2026-11-30.md`), rounded to cents; in test mode the pod stays up for its
+  whole 2 h, so that replaces the audio term. The price is the secure price of `NVIDIA RTX A5000` from
   `GET /v2/catalog/gpus`; any failure of that call (a key error included) or a missing entry
   gives the fallback 0.27 USD/h with a `note` (the plan is informational; the launch reports key
-  errors itself). The factors are placeholders recalibrated at M7.
+  errors itself).
 - **Launch** (`runs/launch.py`, `starting.py`, `creating.py`, `pod_body.py`, `records.py`,
   `payloads.py`;
   request `launch_worker`: `wait_s`, `test_mode`, `confirm_fingerprint`). Under the runs lock

@@ -1111,7 +1111,7 @@
     },
     "CostEstimate": {
       "additionalProperties": false,
-      "description": "Estimated cost range of a run (plan m5 §1 \"Cost estimate\"; factors recalibrated at M7).",
+      "description": "Estimated cost range of a run (plan m5 §1 \"Cost estimate\"; factors from the measured pace, Q47).",
       "properties": {
         "high_usd": {
           "minimum": 0,

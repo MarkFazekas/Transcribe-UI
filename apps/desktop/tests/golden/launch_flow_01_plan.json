@@ -52,8 +52,8 @@
       "weighted_duration_s": 7260.0,
       "max_runtime_s": 4284,
       "cost": {
-        "low_usd": 0.05,
-        "high_usd": 0.2,
+        "low_usd": 0.04,
+        "high_usd": 0.14,
         "price_per_hour_usd": 0.27,
         "price_source": "catalog",
         "note": null
