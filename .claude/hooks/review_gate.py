@@ -7,11 +7,12 @@ Modes:
              reviewed yet, ask Claude to run the `code-reviewer` sub-agent before finishing.
 
 The fingerprint covers HEAD (so commits made during the turn count as changes), the status
-and the contents of every changed file. A HEAD already reachable from a remote-tracking ref
-(e.g. after `git pull --ff-only` of reviewed, merged work) is not this turn's change: the
-fingerprint then uses a fixed placeholder instead of HEAD and the committed diff since the
-turn start is not listed, so only uncommitted and untracked files count. State lives in a private directory under the OS temp
-dir keyed by session id, so the repo is never dirtied. Stdlib only, so it runs without the
+and the contents of every changed file. A HEAD that moved during the turn and is already an
+ancestor of `origin/main` (e.g. after `git pull --ff-only`) is not this turn's work: it is
+replaced by a fixed placeholder in the fingerprint and the committed diff since the turn start
+is not listed, so only uncommitted and untracked files count. No request is made for an empty
+file list. State lives in a private directory under the OS temp dir keyed by session id, so
+the repo is never dirtied. Stdlib only, so it runs without the
 project environment. Any unexpected failure lets Claude stop normally instead of erroring.
 """
 
@@ -32,8 +33,10 @@ MAX_LISTED_PATHS = 50
 MAX_HASHED_FILE_BYTES = 5 * 1024 * 1024
 UNSAFE_ID_CHARS = re.compile(r"[^A-Za-z0-9_-]")
 STATE_DIR_MODE = 0o700
-# Stands in for HEAD in the fingerprint while HEAD is on a remote-tracking branch.
-PUSHED_HEAD = "<pushed>"
+# Stands in for HEAD in the fingerprint while HEAD is already merged into origin/main.
+PUSHED_HEAD = "<merged>"
+# Remote default branch whose history counts as already merged and reviewed.
+MAIN_REF = "origin/main"
 
 
 class _Repo:
@@ -46,19 +49,20 @@ class _Repo:
     def head(self) -> str:
         return self._git("rev-parse", "--verify", "--quiet", "HEAD").strip()
 
-    def is_pushed(self, head: str) -> bool:
-        """Tell whether `head` is reachable from any remote-tracking ref."""
-        if not head:
-            return False
-        return bool(self._git("for-each-ref", "--contains", head, "--count=1", "refs/remotes").strip())
+    def is_merged(self, head: str) -> bool:
+        """Tell whether `head` is already an ancestor of `origin/main`."""
+        completed = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", head, MAIN_REF],
+            cwd=self._cwd,
+            capture_output=True,
+            check=False,
+        )
+        return completed.returncode == 0
 
     def changed_paths(self, base_head: str | None) -> list[str]:
         """List paths changed since `base_head` (or HEAD) plus uncommitted and untracked ones."""
-        diff_args = ["diff", "--name-only", "-z"]
-        if base_head:
-            diff_args.append(base_head)
-        tracked = self._git(*diff_args, "HEAD") if base_head else ""
-        working = self._git(*diff_args)
+        tracked = self._git("diff", "--name-only", "-z", base_head, "HEAD") if base_head else ""
+        working = self._git("diff", "--name-only", "-z", "HEAD")
         untracked = self._git("ls-files", "--others", "--exclude-standard", "-z")
         names = f"{tracked}\0{working}\0{untracked}".split("\0")
         return sorted({name for name in names if name})
@@ -136,27 +140,39 @@ def _review_instruction(paths: list[str]) -> str:
     )
 
 
+def _fingerprint_head(repo: _Repo, head: str, previous: str | None) -> str:
+    """Return HEAD, or a placeholder when it moved since `previous` onto merged history."""
+    if head != previous and repo.is_merged(head):
+        return PUSHED_HEAD
+    return head
+
+
+def _cwd(hook_input: dict[str, Any]) -> str:
+    default = os.environ.get("CLAUDE_PROJECT_DIR", ".")
+    return str(hook_input.get("cwd") or default)
+
+
 def _run(mode: str, hook_input: dict[str, Any]) -> str | None:
     """Update the session state and return the review instruction when one is due."""
-    cwd = hook_input.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR", ".")
-    repo = _Repo(str(cwd))
+    repo = _Repo(_cwd(hook_input))
     state_file = _state_file(str(hook_input.get("session_id", "")))
     state = _load_state(state_file)
     head = repo.head()
-    pushed = repo.is_pushed(head)
-    fingerprint_head = PUSHED_HEAD if pushed else head
+    base_head = state.get("base_head")
+    fingerprint_head = _fingerprint_head(repo, head, None if mode == "start" else base_head)
+    dirty = repo.changed_paths(None)
     if mode == "start":
         state["base_head"] = head
-        state["baseline"] = _fingerprint(repo, fingerprint_head, repo.changed_paths(None))
+        state["baseline"] = _fingerprint(repo, fingerprint_head, dirty)
         _save_state(state_file, state)
         return None
 
-    base_head = None if pushed else state.get("base_head")
-    paths = repo.changed_paths(base_head)
-    fingerprint = _fingerprint(repo, fingerprint_head, repo.changed_paths(None))
+    paths = repo.changed_paths(base_head) if fingerprint_head == head else dirty
+    fingerprint = _fingerprint(repo, fingerprint_head, dirty)
     if hook_input.get("stop_hook_active"):
         return None
-    if fingerprint in {state.get("baseline"), state.get("reviewed")}:
+    seen = {state.get("baseline"), state.get("reviewed")}
+    if not paths or fingerprint in seen:
         return None
     state["reviewed"] = fingerprint
     _save_state(state_file, state)
