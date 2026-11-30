@@ -23,8 +23,8 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 
 ## In progress
 
-- Branch `fix/followup-lows-3` (not merged): the review findings of #84; then its review,
-  merge and a check of `main`'s runs.
+- Branch `fix/followup-lows-4` (not merged): the deferred review lows of #82, #83 and #86;
+  then its review, merge and a check of `main`'s runs.
 
 ## Waiting on the architect
 
