@@ -2937,7 +2937,10 @@ database):
     `unknown_batches` (covered batches of another computer, whose results are not known here),
     `wall_pace` (that audio over first running → end, so start-up and gaps included; `unknown`
     with `unknown_batches`), `speed_factor` (the plan's) and `worker_log` (the kept file;
-    `unknown` when the worker wrote none). A run without a pod logs none. Building it is best
+    `unknown` when the worker wrote none). A run that switched to another pod (rare; see the
+    facts above) has the last pod's facts but the first pod's times and price (the run's whole
+    span, as the cloud page's cost counts it), so its line mixes the pods; accepted for a log
+    line. A run without a pod logs none. Building it is best
     effort: a failure is logged as a warning and never fails the collection. The worker logs its
     own `pricing summary:` line with the same `run_id` (§5.3), so a grep over the log folder
     joins a run's two sides.

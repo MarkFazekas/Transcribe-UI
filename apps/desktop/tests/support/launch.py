@@ -5,6 +5,7 @@ in the bucket, a ready one also its manifest. Parity legs each get their own buc
 """
 
 import json
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -111,6 +112,28 @@ def launch_confirmed(world: RunsWorld, **fields: object) -> Response:
     test_mode = fields.get("test_mode", False)
     fingerprint = plan_fingerprint(world, test_mode=test_mode)
     return send(world, LAUNCH, confirm_fingerprint=fingerprint, **fields)
+
+
+class CancelWhen:
+    """A cancel token that reads cancelled once its condition holds."""
+
+    def __init__(self, condition: Callable[[], bool]) -> None:
+        """Cancel once `condition` returns True."""
+        self._condition = condition
+
+    def is_cancelled(self) -> bool:
+        """Return whether the condition holds."""
+        return self._condition()
+
+
+def launch_with(world: RunsWorld, cancel: CancelWhen) -> str:
+    """Plan, then launch with this cancel token; return the error code, or the status when none."""
+    fingerprint = plan_fingerprint(world)
+    request = document(LAUNCH, confirm_fingerprint=fingerprint)
+    response = world.leg.backend.execute_json(request, cancel=cancel)
+    if response.status == "error":
+        return response.error.code
+    return response.status
 
 
 def launched_run(response: Response) -> Document:
