@@ -704,6 +704,22 @@
       "title": "GetRecentFolderRequest",
       "type": "object"
     },
+    "GetRecentGpusRequest": {
+      "additionalProperties": false,
+      "description": "Ask for the GPUs checked at the last start (`launch_worker` with `remember`); needs no database.",
+      "properties": {
+        "action": {
+          "const": "get_recent_gpus",
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "GetRecentGpusRequest",
+      "type": "object"
+    },
     "GetSettingsRequest": {
       "additionalProperties": false,
       "description": "Ask for the stored settings and every Whisper language (needs no database).",
@@ -735,6 +751,18 @@
       ],
       "title": "GetThirdPartyNoticesRequest",
       "type": "object"
+    },
+    "GpuTypeId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+    },
+    "GpuTypes": {
+      "items": {
+        "$ref": "#/$defs/GpuTypeId"
+      },
+      "maxItems": 64,
+      "type": "array"
     },
     "ImportCustomPlanRequest": {
       "additionalProperties": false,
@@ -807,7 +835,7 @@
     },
     "LaunchWorkerRequest": {
       "additionalProperties": false,
-      "description": "Start one worker for every pending manifest; needs the fingerprint of the confirmed plan.\n\nWithout `confirm_fingerprint`, or when the scope changed since the plan it names, the\nanswer is `needs_confirmation` with the current plan, and nothing is changed.",
+      "description": "Start one worker for every pending manifest; needs the fingerprint of the confirmed plan.\n\nWithout `confirm_fingerprint`, or when the scope changed since the plan it names, the\nanswer is `needs_confirmation` with the current plan, and nothing is changed. A checked GPU\nmore than 30% above the cheapest per 100 h of audio also needs `confirm_gpu_cost`.",
       "properties": {
         "action": {
           "const": "launch_worker",
@@ -825,6 +853,27 @@
           ],
           "default": null,
           "title": "Confirm Fingerprint"
+        },
+        "confirm_gpu_cost": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confirm Gpu Cost"
+        },
+        "gpu_types": {
+          "$ref": "#/$defs/GpuTypes",
+          "default": []
+        },
+        "remember": {
+          "default": false,
+          "title": "Remember",
+          "type": "boolean"
         },
         "test_mode": {
           "default": false,
@@ -1073,6 +1122,10 @@
           "const": "plan_launch",
           "title": "Action",
           "type": "string"
+        },
+        "gpu_types": {
+          "$ref": "#/$defs/GpuTypes",
+          "default": []
         },
         "test_mode": {
           "default": false,
@@ -1986,6 +2039,7 @@
       "get_app_info": "#/$defs/GetAppInfoRequest",
       "get_batch": "#/$defs/GetBatchRequest",
       "get_recent_folder": "#/$defs/GetRecentFolderRequest",
+      "get_recent_gpus": "#/$defs/GetRecentGpusRequest",
       "get_settings": "#/$defs/GetSettingsRequest",
       "get_third_party_notices": "#/$defs/GetThirdPartyNoticesRequest",
       "import_custom_plan": "#/$defs/ImportCustomPlanRequest",
@@ -2101,6 +2155,9 @@
     },
     {
       "$ref": "#/$defs/RunUploadRequest"
+    },
+    {
+      "$ref": "#/$defs/GetRecentGpusRequest"
     },
     {
       "$ref": "#/$defs/PlanLaunchRequest"

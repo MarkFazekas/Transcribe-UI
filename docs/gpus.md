@@ -4,16 +4,32 @@ The app transcribes on a GPU machine it rents on Runpod's Secure Cloud. This pag
 each GPU type is expected to be, what our own runs measured, and what 100 hours of audio costs on
 each. It is updated as runs on more GPU types are measured.
 
-Today the app uses the RTX A5000; a choice of GPUs is not available yet.
-
 The GPUs: RTX A5000, RTX A4500, RTX 4000 Ada, RTX A4000, RTX 3090, RTX PRO 4500 (Blackwell) and
 RTX 4090.
 
 ## Contents
 
+- [Which GPU a start uses](#which-gpu-a-start-uses)
 - [Expected speed (Runpod's article)](#expected-speed-runpods-article)
 - [Our measurements](#our-measurements)
 - [Cost per 100 h of audio](#cost-per-100-h-of-audio)
+
+## Which GPU a start uses
+
+- The app orders the seven GPUs by what 100 hours of audio cost on each ([below](#cost-per-100-h-of-audio)),
+  with the current Runpod prices it reads before every start. The cheapest is always used.
+- You can allow others too: on the command line with `gpu_types` in
+  [`plan_launch`](cli.md#plan_launch) and [`launch_worker`](cli.md#launch_worker); the start
+  window's GPU choice comes in a later version (until then the window uses the cheapest).
+- A start tries each allowed GPU from the top of the list and takes the first one that is free.
+  If none is, Runpod waits for the cheapest, for as long as the wait you chose. A dearer GPU is
+  only used when the ones above it are not free.
+- If an allowed GPU costs more than 30% above the cheapest per 100 hours of audio, the start
+  asks first, every time (`launch_gpu_cost`). With today's prices that is the RTX 3090, the RTX
+  PRO 4500 and the RTX 4090; the RTX 4000 Ada is just below the line.
+- The plan shows for every GPU its price, the speed factor and where it comes from (this app's
+  measurement, Runpod's article, or a rough estimate), the cost of 100 hours of audio, and the
+  estimated cost of the jobs being started.
 
 ## Expected speed (Runpod's article)
 

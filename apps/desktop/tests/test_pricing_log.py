@@ -69,6 +69,8 @@ STEP_FIELDS = MappingProxyType(
 )
 # A refused request.
 REFUSED = 400
+# The speed factor of the fake's GPU, the RTX A4500 (`docs/gpus.md`, derived).
+FAKE_GPU_SPEED = 0.93
 # Between the refresh that read the pod starting and the one that read it running.
 GAP = timedelta(minutes=0.5)
 # Values that need quoting in a line, and how they are written.
@@ -114,7 +116,7 @@ def _attempt(status: int | None) -> LaunchAttempt:
         gpu_type_id=FAKE_GPU_ID,
         price_per_hour_usd=FAKE_GPU_PRICE,
         price_source="catalog",
-        speed_factor=0.93,
+        speed_factor=FAKE_GPU_SPEED,
         speed_source="derived",
         http_status=status,
         queued=True,

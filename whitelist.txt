@@ -4,6 +4,8 @@ a19
 a35
 a37
 a38
+a4000
+a4500
 a5000
 a6
 actionlint
@@ -296,6 +298,7 @@ prefetcher
 preprocess
 preselected
 pretrained
+pro4500
 prog
 pthreads
 pushbutton
@@ -354,6 +357,8 @@ rmdir
 rowcount
 rrggbb
 rtx
+rtx3090
+rtx4090
 runnable
 runnables
 runpod

@@ -44,7 +44,7 @@ FAKE_API_KEY = TEST_RUNPOD_KEY
 FAKE_GPU_ID = "NVIDIA RTX A4500"
 # Its Secure price (dollars per hour).
 FAKE_GPU_PRICE = 0.25
-# The Secure prices the fake catalog lists, by GPU type id: Runpod's list of 2026-11-30 for the seven
+# The Secure prices the fake catalog lists, by GPU type id: the Runpod list of 2026-11-30 for the seven
 # candidates (`runs/constants.py`), and one type that is not a candidate.
 FAKE_GPU_PRICES: Mapping[str, float] = MappingProxyType(
     {
@@ -52,7 +52,7 @@ FAKE_GPU_PRICES: Mapping[str, float] = MappingProxyType(
         "NVIDIA RTX A5000": 0.27,
         "NVIDIA RTX A4000": 0.25,
         "NVIDIA RTX 4000 Ada Generation": 0.28,
-        "NVIDIA GeForce RTX 3090": 0.50,
+        "NVIDIA GeForce RTX 3090": 0.5,
         "NVIDIA RTX PRO 4500 Blackwell": 0.72,
         "NVIDIA GeForce RTX 4090": 0.89,
         "NVIDIA H100 80GB HBM3": 2.69,
@@ -189,6 +189,10 @@ class SeenRequest:
     timeouts: tuple[float | None, float | None] = (None, None)
     # The path as sent on the wire (percent-encoded, without the query).
     raw_path: str = ""
+    # The request's body as sent (also of a request an injected failure answers).
+    sent_body: bytes = b""
+    # The fake's time when the request arrived.
+    received_at: datetime | None = None
 
 
 @dataclass
@@ -523,7 +527,7 @@ class FakeRunpodApi:
         """Answer one request (raising the transport errors a failure asks for)."""
         authorised = request.headers.get("Authorization") == f"Bearer {self._api_key}"
         path = request.url.path
-        self._seen.append(_seen_request(request, authorised=authorised))
+        self._seen.append(_seen_request(request, self.now(), authorised=authorised))
         hook = self.settings.on_request
         if hook is not None:
             hook(request)
@@ -586,11 +590,12 @@ class FakeRunpodApi:
         return httpx.Response(httpx.codes.OK, json=found)
 
 
-def _seen_request(request: httpx.Request, *, authorised: bool) -> SeenRequest:
+def _seen_request(request: httpx.Request, now: datetime, *, authorised: bool) -> SeenRequest:
     timeout = request.extensions.get("timeout", {})
     timeouts = (timeout.get("connect"), timeout.get("read"))
     raw_path = request.url.raw_path.decode().split("?", 1)[0]
-    return SeenRequest(request.method, request.url.path, request.url.query.decode(), authorised, timeouts, raw_path)
+    query = request.url.query.decode()
+    return SeenRequest(request.method, request.url.path, query, authorised, timeouts, raw_path, request.content, now)
 
 
 # The resource of a scope, by the first part of an API path (below `/v2/`).

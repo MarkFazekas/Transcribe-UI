@@ -668,6 +668,13 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
   have our own measurement too. As we try the GPUs, we can update the list. It should go on a
   page reachable from the README."
 
+*(architect, 2026-11-30, on the launch sequence: a pod create, and so "deploy when available",
+takes one GPU type)*
+
+- "Bakker igazad van, Azt hittem, hogy ki lehet jelölni, hogy több GPU közül deploy when
+  available" = "Damn, you're right. I thought you could mark deploy-when-available over several
+  GPUs."
+
 ## Name
 
 - "It comes across a bit silly that Transcribe UI has a CLI :D What would be a good name for

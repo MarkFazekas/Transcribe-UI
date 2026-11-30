@@ -63,11 +63,160 @@
       "cost": {
         "low_usd": 0.05,
         "high_usd": 0.17,
-        "price_per_hour_usd": 0.27,
+        "price_per_hour_usd": 0.25,
         "price_source": "catalog",
         "note": null
       },
-      "fingerprint": "55b28396774f17ecc66c6967828be39f5a70590a6d506fe821c70a549d7d7916",
+      "gpu_options": [
+        {
+          "gpu_type_id": "NVIDIA RTX A4500",
+          "name": "RTX A4500",
+          "vram_gb": 20,
+          "price_per_hour_usd": 0.25,
+          "price_source": "catalog",
+          "speed_factor": 0.93,
+          "speed_source": "derived",
+          "per_hundred_hours_usd": 0.836,
+          "cost_ratio": 1.0,
+          "above_cost_ratio": false,
+          "cost": {
+            "low_usd": 0.05,
+            "high_usd": 0.17,
+            "price_per_hour_usd": 0.25,
+            "price_source": "catalog",
+            "note": null
+          },
+          "checked": true,
+          "required": true
+        },
+        {
+          "gpu_type_id": "NVIDIA RTX A5000",
+          "name": "RTX A5000",
+          "vram_gb": 24,
+          "price_per_hour_usd": 0.27,
+          "price_source": "catalog",
+          "speed_factor": 1.0,
+          "speed_source": "measured",
+          "per_hundred_hours_usd": 0.842,
+          "cost_ratio": 1.007,
+          "above_cost_ratio": false,
+          "cost": {
+            "low_usd": 0.05,
+            "high_usd": 0.17,
+            "price_per_hour_usd": 0.27,
+            "price_source": "catalog",
+            "note": null
+          },
+          "checked": false,
+          "required": false
+        },
+        {
+          "gpu_type_id": "NVIDIA RTX A4000",
+          "name": "RTX A4000",
+          "vram_gb": 16,
+          "price_per_hour_usd": 0.25,
+          "price_source": "catalog",
+          "speed_factor": 0.86,
+          "speed_source": "article",
+          "per_hundred_hours_usd": 0.901,
+          "cost_ratio": 1.0786,
+          "above_cost_ratio": false,
+          "cost": {
+            "low_usd": 0.05,
+            "high_usd": 0.17,
+            "price_per_hour_usd": 0.25,
+            "price_source": "catalog",
+            "note": null
+          },
+          "checked": false,
+          "required": false
+        },
+        {
+          "gpu_type_id": "NVIDIA RTX 4000 Ada Generation",
+          "name": "RTX 4000 Ada",
+          "vram_gb": 20,
+          "price_per_hour_usd": 0.28,
+          "price_source": "catalog",
+          "speed_factor": 0.8,
+          "speed_source": "derived",
+          "per_hundred_hours_usd": 1.083,
+          "cost_ratio": 1.2956,
+          "above_cost_ratio": false,
+          "cost": {
+            "low_usd": 0.06,
+            "high_usd": 0.2,
+            "price_per_hour_usd": 0.28,
+            "price_source": "catalog",
+            "note": null
+          },
+          "checked": false,
+          "required": false
+        },
+        {
+          "gpu_type_id": "NVIDIA GeForce RTX 3090",
+          "name": "RTX 3090",
+          "vram_gb": 24,
+          "price_per_hour_usd": 0.5,
+          "price_source": "catalog",
+          "speed_factor": 0.97,
+          "speed_source": "article",
+          "per_hundred_hours_usd": 1.605,
+          "cost_ratio": 1.9204,
+          "above_cost_ratio": true,
+          "cost": {
+            "low_usd": 0.09,
+            "high_usd": 0.32,
+            "price_per_hour_usd": 0.5,
+            "price_source": "catalog",
+            "note": null
+          },
+          "checked": false,
+          "required": false
+        },
+        {
+          "gpu_type_id": "NVIDIA RTX PRO 4500 Blackwell",
+          "name": "RTX PRO 4500",
+          "vram_gb": 32,
+          "price_per_hour_usd": 0.72,
+          "price_source": "catalog",
+          "speed_factor": 1.0,
+          "speed_source": "derived",
+          "per_hundred_hours_usd": 2.244,
+          "cost_ratio": 2.6854,
+          "above_cost_ratio": true,
+          "cost": {
+            "low_usd": 0.13,
+            "high_usd": 0.46,
+            "price_per_hour_usd": 0.72,
+            "price_source": "catalog",
+            "note": null
+          },
+          "checked": false,
+          "required": false
+        },
+        {
+          "gpu_type_id": "NVIDIA GeForce RTX 4090",
+          "name": "RTX 4090",
+          "vram_gb": 24,
+          "price_per_hour_usd": 0.89,
+          "price_source": "catalog",
+          "speed_factor": 1.02,
+          "speed_source": "article",
+          "per_hundred_hours_usd": 2.721,
+          "cost_ratio": 3.2568,
+          "above_cost_ratio": true,
+          "cost": {
+            "low_usd": 0.15,
+            "high_usd": 0.56,
+            "price_per_hour_usd": 0.89,
+            "price_source": "catalog",
+            "note": null
+          },
+          "checked": false,
+          "required": false
+        }
+      ],
+      "fingerprint": "7adf9ffe776a7d3a03765c0f27d6f6ee1cf9682be99ef1947d635f0e693f02c3",
       "wait": {
         "default_s": 3600,
         "min_s": 300,

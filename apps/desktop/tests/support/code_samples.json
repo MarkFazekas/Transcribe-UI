@@ -157,6 +157,18 @@
         "p1"
       ],
       "queued_pod_ids": []
+    },
+    "gpu_type_unknown": {
+      "unknown": [
+        "NVIDIA H100"
+      ],
+      "candidates": [
+        "NVIDIA RTX A4500",
+        "NVIDIA RTX A5000"
+      ]
+    },
+    "launch_too_slow": {
+      "run_id": "01JDQ0000000000000000000R1"
     }
   },
   "confirmation": {
@@ -190,7 +202,32 @@
       "audio_s": 7260.0,
       "cost_low_usd": 0.12,
       "cost_high_usd": 0.4,
+      "gpu_types": [
+        "NVIDIA RTX A4500",
+        "NVIDIA RTX A5000"
+      ],
+      "gpu_names": [
+        "RTX A4500",
+        "RTX A5000"
+      ],
       "plan": {}
+    },
+    "launch_gpu_cost": {
+      "gpu_names": [
+        "RTX 3090",
+        "RTX 4090"
+      ],
+      "per_hundred_hours_usd": [
+        1.604,
+        2.721
+      ],
+      "extra_percent": [
+        92,
+        226
+      ],
+      "cheapest_name": "RTX A4500",
+      "cheapest_per_hundred_hours_usd": 0.836,
+      "ratio_percent": 30
     },
     "cleanup_audio": {
       "batch_id": "batch_20261127_120000",

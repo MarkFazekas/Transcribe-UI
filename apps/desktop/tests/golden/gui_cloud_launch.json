@@ -1,16 +1,21 @@
 [
   {
     "action": "plan_launch",
-    "test_mode": false
+    "test_mode": false,
+    "gpu_types": []
   },
   {
     "action": "plan_launch",
-    "test_mode": true
+    "test_mode": true,
+    "gpu_types": []
   },
   {
     "action": "launch_worker",
     "wait_s": 7200,
     "test_mode": true,
-    "confirm_fingerprint": "437849ac97a8f5cb548197cf9086e5dcd6041426bc36553e5dd24dbe31c683e6"
+    "gpu_types": [],
+    "remember": false,
+    "confirm_fingerprint": "4e573035b29088a85cce662254a3767feaf496c0e14a4ea959400fcee9203953",
+    "confirm_gpu_cost": null
   }
 ]

@@ -381,11 +381,13 @@ returns `needs_confirmation` is sent again with the confirmations set.
 6. **Upload**: [`run_upload`](#run_upload) converts the audio of the files and uploads it to R2.
    It can take a long time; send the same request again after a stop and it continues. The batch
    is `ready` when the response says `"outcome": "ready"`.
-7. **Plan and start the worker**: [`plan_launch`](#plan_launch) shows the audio, the runtime limit
-   and the estimated cost, with a `fingerprint`. Then [`launch_worker`](#launch_worker) with
+7. **Plan and start the worker**: [`plan_launch`](#plan_launch) shows the audio, the runtime limit,
+   the GPUs (the cheapest is always used; add others with `gpu_types`) and the estimated cost,
+   with a `fingerprint`. Then [`launch_worker`](#launch_worker) with the same `gpu_types` and
    `confirm_fingerprint` set to that fingerprint starts one worker for every waiting batch.
    (Without the fingerprint it answers `needs_confirmation` with the plan; confirming is the
-   same request again.)
+   same request again. A GPU more than 30% dearer than the cheapest also asks for
+   `confirm_gpu_cost`.)
 8. **Wait for the results**: send [`refresh_status`](#refresh_status) from time to time (every
    few minutes). It follows the run, and reads the results from R2 as they appear. The batch is
    `transcribed` once `batches[].phase` says so. `awaiting_results` is `true` while some batch
@@ -1389,24 +1391,61 @@ subtitles do not apply to it. Needs the database and R2.
 {"action": "adopt_cloud_batch", "batch_id": "batch_20261101_090000", "confirm": true}
 ```
 
+### `get_recent_gpus`
+
+Returns the GPUs checked at the last start on this computer (no database): the `gpu_types` of the
+last [`launch_worker`](#launch_worker) sent with `remember` that answered with a run (whatever its
+`outcome`), the cheapest included, in that plan's order. Ids that are no longer candidates are
+left out. A frontend opens its start with them checked; a script that wants the same GPUs as last
+time passes them as `gpu_types` (a request without `gpu_types` always means the cheapest only).
+The ids are kept in the data folder (`recent_gpus.json`), apart from the settings.
+
+- Request fields: none besides `action`.
+- Response: `gpu_types`, the GPU type ids (an empty list when none were kept or the file cannot be
+  read).
+
+```json
+{"action": "get_recent_gpus"}
+```
+
 ### `plan_launch`
 
-Shows what a worker started now would process, its runtime limit and its estimated cost. It
-changes nothing. Needs the database, R2 and the Runpod key.
+Shows what a worker started now would process, its runtime limit, the GPUs it may start on and
+its estimated cost. It changes nothing. Needs the database, R2 and the Runpod key (it reads the
+Runpod price list).
+
+The worker runs on one of seven GPU types on Runpod's Secure Cloud ([GPU speeds and
+costs](gpus.md)). The plan lists all seven, ordered by what 100 hours of audio costs on each, the
+cheapest first. The cheapest is always used; you choose the others with `gpu_types`. The machine
+starts on the first checked GPU, from the top, that is free; if none is, Runpod waits for the
+cheapest (the wait you give [`launch_worker`](#launch_worker)).
 
 - Request fields: `test_mode`: a test run with a runtime limit of 2 hours and the machine kept
-  until then (default `false`).
+  until then (default `false`); `gpu_types`: the GPU type ids to use besides the cheapest (it may
+  be named too; the order and repeats do not matter; default: none, so the cheapest only). An id
+  that is not one of the seven is refused with `gpu_type_unknown`.
 - Response: `plan`: `scope`, every batch the next run would process (`batches`, each with
   `batch_id`, whether this computer knows it as `known`, its `name` as the batch list shows it
   (`null` for a batch of another computer, whose name is not known here), its `files`, its `pending_jobs` and
   `pending_duration_s`), the manifests the worker cannot read (`unreadable`), the totals
   `pending_jobs` and `pending_duration_s`, and the scope's `fingerprint`; `test_mode`;
-  `weighted_duration_s`; `max_runtime_s`; `cost` (`low_usd`, `high_usd`, `price_per_hour_usd`,
-  `price_source` `catalog` or `fallback`, `note`); `wait`, the bounds of the wait for a machine
-  in seconds (`default_s`, `min_s`, `max_s`); and `fingerprint`, the value to give as
-  `confirm_fingerprint` to [`launch_worker`](#launch_worker).
-- Notable errors: `credentials_missing`, `cleanup_pending` (an interrupted cleanup must be
-  repeated first; `details.batches` lists them, each `{batch_id, name}`), `cloud_unreachable`.
+  `weighted_duration_s`; `max_runtime_s`; `cost`, the estimated cost range across the checked GPUs
+  (`low_usd`, the least of their lows, and `high_usd`, the largest of their highs;
+  `price_per_hour_usd`, the cheapest's; `price_source` `catalog`, or `fallback` when any checked
+  GPU's price is not from the Runpod price list, with the `note` naming them); `gpu_options`,
+  every GPU in the order above, each with `gpu_type_id`, `name`, `vram_gb`,
+  `price_per_hour_usd`, `price_source`, `speed_factor` (relative to the RTX A5000) and
+  `speed_source` (`measured`: this app's runs; `article`: Runpod's measurements; `derived`: a
+  rough estimate from similar GPUs), `per_hundred_hours_usd` (what 100 h of audio costs on it on
+  average: one typical start-up and 100 h at the typical pace), `cost_ratio` (that figure over the
+  cheapest's, rounded), `above_cost_ratio` (more than 30% above the cheapest: a launch with it
+  checked asks first), `cost` (the estimated cost range of these jobs on that GPU), `checked` and
+  `required` (true for the cheapest only); `wait`, the bounds of the wait for a machine in seconds
+  (`default_s`, `min_s`, `max_s`); and `fingerprint`, the value to give as `confirm_fingerprint`
+  to [`launch_worker`](#launch_worker) (it covers the checked GPUs and their order too).
+- Notable errors: `gpu_type_unknown` (`details.unknown`, `details.candidates`),
+  `credentials_missing`, `cleanup_pending` (an interrupted cleanup must be repeated first;
+  `details.batches` lists them, each `{batch_id, name}`), `cloud_unreachable`.
 
 ```json
 {"action": "plan_launch", "test_mode": false}
@@ -1439,7 +1478,25 @@ changes nothing. Needs the database, R2 and the Runpod key.
     "test_mode": false,
     "weighted_duration_s": 11040.0,
     "max_runtime_s": 5976,
-    "cost": {"low_usd": 0.05, "high_usd": 0.17, "price_per_hour_usd": 0.27, "price_source": "catalog", "note": null},
+    "cost": {"low_usd": 0.05, "high_usd": 0.17, "price_per_hour_usd": 0.25, "price_source": "catalog", "note": null},
+    "gpu_options": [
+      {
+        "gpu_type_id": "NVIDIA RTX A4500",
+        "name": "RTX A4500",
+        "vram_gb": 20,
+        "price_per_hour_usd": 0.25,
+        "price_source": "catalog",
+        "speed_factor": 0.93,
+        "speed_source": "derived",
+        "per_hundred_hours_usd": 0.836,
+        "cost_ratio": 1.0,
+        "above_cost_ratio": false,
+        "cost": {"low_usd": 0.05, "high_usd": 0.17, "price_per_hour_usd": 0.25, "price_source": "catalog", "note": null},
+        "checked": true,
+        "required": true
+      },
+      "… 6 more"
+    ],
     "fingerprint": "55b28396774f17ecc66c6967828be39f5a70590a6d506fe821c70a549d7d7916",
     "wait": {"default_s": 3600, "min_s": 300, "max_s": 86400}
   }
@@ -1453,21 +1510,44 @@ so it needs the fingerprint of the plan you confirmed. One worker runs at a time
 is active the request is refused with `run_active`. Needs the database, R2, the Runpod key and
 the cloud setup ([`setup_cloud`](#setup_cloud)).
 
+A Runpod pod request takes one GPU type, so the start sends one request per checked GPU, in the
+plan's order: each checked GPU at once (only when more than one is checked), then the cheapest
+again, waiting for a machine (`wait_s`). The first that gets a machine ends the sequence. A GPU
+with no free machine (or one the account may not use) goes on to the next; a rate limit that
+does not pass skips to the waiting request for the cheapest; any other refusal ends the start.
+The whole sequence normally takes seconds; it starts no request later than 4 minutes after it
+began (2 minutes for the immediate ones), and when that time ran out before any request,
+`launch_too_slow` says nothing was created.
+
 - Request fields: `wait_s`: how long Runpod may wait for a free machine, in seconds, 300 to
   86400 (default 3600); `test_mode`, as in [`plan_launch`](#plan_launch) (default `false`);
+  `gpu_types`, as in [`plan_launch`](#plan_launch) (default: the cheapest only, never the GPUs of
+  the last start); `remember`: keep the checked GPUs for [`get_recent_gpus`](#get_recent_gpus)
+  once the start answers with a run (default `false`; a failed write is only logged);
   `confirm_fingerprint`: the `plan.fingerprint` of the plan you confirmed, made with the same
-  `test_mode` (default: none).
+  `test_mode` and `gpu_types` (default: none); `confirm_gpu_cost`: the same fingerprint again,
+  needed only when a checked GPU costs more than 30% above the cheapest (default: none).
 - Response: `outcome`: `pod` (the machine started at once), `queued` (waiting for a machine),
   `unconfirmed` (Runpod's answer was lost; [`refresh_status`](#refresh_status) or
   [`reconcile_cloud`](#reconcile_cloud) settles it) or `ended`; `adopted`; `run`: `run_id`,
   `status`, `pod_name`, `pod_id`, `queued_pod_id`, `test_mode`, `max_runtime_s`,
   `queue_expires_at`, `name_deadline`, `covered_batch_ids`, `created_at`.
-- Confirmations: `launch_plan` (field `confirm_fingerprint`, `set_to` the plan's fingerprint):
-  `details.plan` is the current plan, and `details.changed` says whether it differs from the
-  plan you confirmed.
-- Notable errors: `run_active`, `nothing_to_launch`, `cloud_not_set_up`, `cloud_setup_outdated`,
-  `cloud_volume_duplicated`, `launch_refused`, `cleanup_pending`, `credentials_missing`,
-  `runpod_key_rejected`, `runpod_key_read_only` (a "Read Only" key: refused before it is asked to
+- Confirmations:
+  - `launch_plan` (field `confirm_fingerprint`, `set_to` the plan's fingerprint):
+    `details.plan` is the current plan, `details.changed` says whether it differs from the plan
+    you confirmed (the work, the runtime limit, the test mode, or the GPUs and their order, as
+    after a price change), and `details.gpu_types` and `details.gpu_names` list the checked GPUs
+    in order;
+  - `launch_gpu_cost` (field `confirm_gpu_cost`, `set_to` the plan's fingerprint), asked at every
+    start whose checked GPUs include one more than 30% above the cheapest per 100 h of audio:
+    `details.gpu_names`, `details.per_hundred_hours_usd` and `details.extra_percent` (rounded
+    up) for each such GPU, `details.cheapest_name`, `details.cheapest_per_hundred_hours_usd` and
+    `details.ratio_percent` (30). With neither field set, both are listed, `launch_plan` first.
+- Notable errors: `run_active`, `nothing_to_launch`, `gpu_type_unknown`, `cloud_not_set_up`,
+  `cloud_setup_outdated`, `cloud_volume_duplicated`, `launch_refused` (the last answer's
+  `http_status`), `launch_too_slow`, `cleanup_pending`, `credentials_missing`,
+  `runpod_key_rejected`, `runpod_key_missing_scope` (also when every pod request was refused for
+  lack of access), `runpod_key_read_only` (a "Read Only" key: refused before it is asked to
   confirm or anything is recorded, or, when the key's probes could not be made, by the pod
   request, which then ends the run `launch_failed`), `cloud_unreachable`.
 
@@ -1476,6 +1556,8 @@ the cloud setup ([`setup_cloud`](#setup_cloud)).
   "action": "launch_worker",
   "wait_s": 3600,
   "test_mode": false,
+  "gpu_types": ["NVIDIA RTX A5000"],
+  "remember": true,
   "confirm_fingerprint": "55b28396774f17ecc66c6967828be39f5a70590a6d506fe821c70a549d7d7916"
 }
 ```
@@ -1525,7 +1607,8 @@ read).
   follows the worker's measured pace). The elapsed time (`elapsed_s`) and the cost so far (`cost_so_far_usd`)
   count from the machine's creation (`pod_created_at`) at its `price_per_hour_usd` up to
   `elapsed_until`: the run's end, else this refresh. `gpu_name` is the GPU the machine got (its
-  display name, such as `RTX A5000`; `null` until Runpod reported it). The response is a
+  display name, such as `RTX A4500`, or its Runpod id when it is not one of the seven; `null`
+  until Runpod reported it). The response is a
   snapshot: it does not count on afterwards (the window counts a run that is not final on each second from `pod_created_at`
   by the same rule; a script can do the same). A final run shows nothing live: `pod_status` is
   `null`, the worker has no `current` job, and a worker that had not reported its end shows the
@@ -1557,7 +1640,7 @@ read).
       "elapsed_s": 1260.0,
       "price_per_hour_usd": 0.27,
       "cost_so_far_usd": 0.09,
-      "gpu_name": "RTX A5000",
+      "gpu_name": "RTX A4500",
       "elapsed_until": "2026-11-28T12:21:00Z",
       "ended_at": "2026-11-28T12:21:00Z",
       "end_reason": "worker_finished",
@@ -2031,9 +2114,11 @@ Credentials, R2 and Runpod:
   [`delete_backup_volume`](#delete_backup_volume) did not delete it.
 - `cloud_not_set_up`, `cloud_setup_outdated`, `cloud_volume_duplicated`, `cloud_object_in_use`,
   `cloud_setup_interrupted`: run [`setup_cloud`](#setup_cloud), or follow the message.
-- `run_active`, `nothing_to_launch`, `launch_refused`, `run_not_found`, `run_not_active`,
-  `launch_unresolved`, `stop_unverified`, `pod_not_found`, `not_an_app_pod`, `cleanup_pending`:
-  starting, stopping and cleaning up runs.
+- `run_active`, `nothing_to_launch`, `launch_refused`, `launch_too_slow`, `run_not_found`,
+  `run_not_active`, `launch_unresolved`, `stop_unverified`, `pod_not_found`, `not_an_app_pod`,
+  `cleanup_pending`: starting, stopping and cleaning up runs.
+- `gpu_type_unknown`: `gpu_types` names a GPU type that is not one of the seven
+  (`details.unknown`; `details.candidates` lists the seven ids).
 
 Download and cleanup:
 

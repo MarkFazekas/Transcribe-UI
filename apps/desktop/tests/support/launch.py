@@ -48,6 +48,16 @@ CANCEL = "cancel_worker"
 RECONCILE = "reconcile_cloud"
 TERMINATE = "terminate_pod"
 CANCEL_QUEUED = "cancel_queued_pod"
+# The candidates' GPU type ids, in the plan's order at the fake catalog's prices (cheapest per 100 h of audio first).
+A4500 = "NVIDIA RTX A4500"
+A5000 = "NVIDIA RTX A5000"
+A4000 = "NVIDIA RTX A4000"
+ADA = "NVIDIA RTX 4000 Ada Generation"
+RTX3090 = "NVIDIA GeForce RTX 3090"
+PRO4500 = "NVIDIA RTX PRO 4500 Blackwell"
+RTX4090 = "NVIDIA GeForce RTX 4090"
+# Every candidate in that order.
+ORDERED = (A4500, A5000, A4000, ADA, RTX3090, PRO4500, RTX4090)
 
 
 def document(action: str, **fields: object) -> str:
@@ -198,3 +208,22 @@ def pod_env(world: RunsWorld) -> dict[str, str]:
     bodies = world.cloud.api.pods.create_bodies
     env: dict[str, str] = bodies[0]["env"]
     return env
+
+
+def launch_on(world: RunsWorld, gpu_types: tuple[str, ...], **fields: object) -> Response:
+    """Plan on these GPUs, then launch confirming that plan and its cost question."""
+    test_mode = fields.get("test_mode", False)
+    fingerprint = plan_fingerprint(world, test_mode=test_mode, gpu_types=list(gpu_types))
+    confirmed = {"confirm_fingerprint": fingerprint, "confirm_gpu_cost": fingerprint}
+    return send(world, LAUNCH, gpu_types=list(gpu_types), **confirmed, **fields)
+
+
+def posted_bodies(world: RunsWorld) -> list[Document]:
+    """Return the bodies of every pod request that reached the fake, refused ones too, in order."""
+    seen = [request for request in world.cloud.api.seen() if (request.method, request.path) == (POST, PODS)]
+    return [json.loads(request.sent_body) for request in seen]
+
+
+def posted_steps(world: RunsWorld) -> list[tuple[str, bool]]:
+    """Return every pod request that reached the fake as (GPU type id, whether it carried `queue`)."""
+    return [(str(body["gpu"]["id"]), "queue" in body) for body in posted_bodies(world)]

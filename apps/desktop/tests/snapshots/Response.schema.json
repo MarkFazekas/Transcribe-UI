@@ -1972,6 +1972,38 @@
       "title": "GetRecentFolderResponse",
       "type": "object"
     },
+    "GetRecentGpusResponse": {
+      "additionalProperties": false,
+      "description": "The GPU type ids checked at the last start that are still candidates (empty: none kept).",
+      "properties": {
+        "action": {
+          "const": "get_recent_gpus",
+          "default": "get_recent_gpus",
+          "title": "Action",
+          "type": "string"
+        },
+        "gpu_types": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Gpu Types",
+          "type": "array"
+        },
+        "status": {
+          "const": "ok",
+          "default": "ok",
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "action",
+        "gpu_types"
+      ],
+      "title": "GetRecentGpusResponse",
+      "type": "object"
+    },
     "GetSettingsResponse": {
       "additionalProperties": false,
       "description": "The stored settings and every Whisper language, sorted by code.",
@@ -2042,6 +2074,83 @@
         "notices"
       ],
       "title": "GetThirdPartyNoticesResponse",
+      "type": "object"
+    },
+    "GpuOption": {
+      "additionalProperties": false,
+      "description": "One GPU type a launch may request, with its figures for the jobs being started (plans/secure-gpus.md §7).",
+      "properties": {
+        "above_cost_ratio": {
+          "title": "Above Cost Ratio",
+          "type": "boolean"
+        },
+        "checked": {
+          "title": "Checked",
+          "type": "boolean"
+        },
+        "cost": {
+          "$ref": "#/$defs/CostEstimate"
+        },
+        "cost_ratio": {
+          "exclusiveMinimum": 0,
+          "title": "Cost Ratio",
+          "type": "number"
+        },
+        "gpu_type_id": {
+          "title": "Gpu Type Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "per_hundred_hours_usd": {
+          "minimum": 0,
+          "title": "Per Hundred Hours Usd",
+          "type": "number"
+        },
+        "price_per_hour_usd": {
+          "minimum": 0,
+          "title": "Price Per Hour Usd",
+          "type": "number"
+        },
+        "price_source": {
+          "$ref": "#/$defs/PriceSource"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "speed_factor": {
+          "exclusiveMinimum": 0,
+          "title": "Speed Factor",
+          "type": "number"
+        },
+        "speed_source": {
+          "$ref": "#/$defs/SpeedSource"
+        },
+        "vram_gb": {
+          "exclusiveMinimum": 0,
+          "title": "Vram Gb",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "gpu_type_id",
+        "name",
+        "vram_gb",
+        "price_per_hour_usd",
+        "price_source",
+        "speed_factor",
+        "speed_source",
+        "per_hundred_hours_usd",
+        "cost_ratio",
+        "above_cost_ratio",
+        "cost",
+        "checked",
+        "required"
+      ],
+      "title": "GpuOption",
       "type": "object"
     },
     "ImportCustomPlanResponse": {
@@ -2375,6 +2484,13 @@
           "title": "Fingerprint",
           "type": "string"
         },
+        "gpu_options": {
+          "items": {
+            "$ref": "#/$defs/GpuOption"
+          },
+          "title": "Gpu Options",
+          "type": "array"
+        },
         "max_runtime_s": {
           "exclusiveMinimum": 0,
           "title": "Max Runtime S",
@@ -2402,6 +2518,7 @@
         "weighted_duration_s",
         "max_runtime_s",
         "cost",
+        "gpu_options",
         "fingerprint",
         "wait"
       ],
@@ -4659,6 +4776,14 @@
       "title": "Sidecar",
       "type": "object"
     },
+    "SpeedSource": {
+      "enum": [
+        "measured",
+        "article",
+        "derived"
+      ],
+      "type": "string"
+    },
     "StartReviewResponse": {
       "additionalProperties": false,
       "description": "The batch, now in `reviewing`.",
@@ -4856,6 +4981,7 @@
           "get_app_info": "#/$defs/GetAppInfoResponse",
           "get_batch": "#/$defs/GetBatchResponse",
           "get_recent_folder": "#/$defs/GetRecentFolderResponse",
+          "get_recent_gpus": "#/$defs/GetRecentGpusResponse",
           "get_settings": "#/$defs/GetSettingsResponse",
           "get_third_party_notices": "#/$defs/GetThirdPartyNoticesResponse",
           "import_custom_plan": "#/$defs/ImportCustomPlanResponse",
@@ -4971,6 +5097,9 @@
         },
         {
           "$ref": "#/$defs/RunUploadResponse"
+        },
+        {
+          "$ref": "#/$defs/GetRecentGpusResponse"
         },
         {
           "$ref": "#/$defs/PlanLaunchResponse"
