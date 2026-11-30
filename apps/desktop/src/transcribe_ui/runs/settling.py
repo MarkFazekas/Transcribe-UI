@@ -49,6 +49,16 @@ class Listed:
         return cls(pods.list_pods(), pods.list_queued_pods())
 
 
+@dataclass(frozen=True)
+class RefreshLists:
+    """The Runpod lists of one `refresh_status`, read at most once (`runs/lingering.py` `read_lists`)."""
+
+    # The lists as read; None when they were not read, or the read failed.
+    listed: Listed | None = None
+    # The read was tried and failed (logged): nothing reads them again in this refresh.
+    failed: bool = False
+
+
 def live_pod_named(listed: Listed, name: str, excluding: frozenset[str]) -> Pod | None:
     """Return a live pod (not `TERMINATED`) listed under the name, other than those `excluding`; None if none."""
     named = [pod for pod in listed.pods if pod.name == name]

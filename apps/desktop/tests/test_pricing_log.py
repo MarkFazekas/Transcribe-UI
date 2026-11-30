@@ -17,10 +17,13 @@ from support.launch import (
     PODS,
     POST,
     TERMINATE,
+    CancelWhen,
     error_code,
     launch_confirmed,
     launch_run,
+    launch_with,
     pods_of,
+    posts,
     run_ids,
     run_row,
     send,
@@ -39,6 +42,7 @@ from support.monitor import (
 from support.pricing import STEP_LOGGER, STEP_PREFIX, SUMMARY_LOGGER, SUMMARY_PREFIX, logged_lines, pod_body
 from support.runpod_api import FAKE_CUDA_VERSION, FAKE_DATA_CENTER, FAKE_GPU_ID, FAKE_GPU_PRICE, Failure
 from support.runs import RunsWorld, seed_ready, set_run_status
+from transcribe_ui.api.constants import ERROR_CANCELLED
 from transcribe_ui.media.constants import FAKE_DEFAULT_DURATION_S
 from transcribe_ui.runs import pricing_summary
 from transcribe_ui.runs.collect import collect_run_objects
@@ -149,6 +153,14 @@ def test_launch_step_kept_and_logged(
     assert run_row(world, run_id)[1].launch_attempts == (_attempt(status),)
     expected = {"run_id": run_id, **STEP_FIELDS, "http_status": "unknown" if status is None else str(status)}
     assert logged_lines(caplog, STEP_LOGGER, STEP_PREFIX) == [expected]
+
+
+def test_nothing_sent_keeps_and_logs_no_step(world: RunsWorld, caplog: pytest.LogCaptureFixture) -> None:
+    """A launch cancelled before its pod request was sent keeps no `launch_attempts` and logs no `launch step:` line."""
+    code = launch_with(world, CancelWhen(lambda: bool(run_ids(world))))
+    payload = run_row(world, run_ids(world)[0])[1]
+    assert (code, posts(world), payload.launch_attempts) == (ERROR_CANCELLED, 0, ())
+    assert not logged_lines(caplog, STEP_LOGGER, STEP_PREFIX)
 
 
 def test_line_quoting() -> None:

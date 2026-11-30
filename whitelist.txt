@@ -546,3 +546,6 @@ numpy
 nn
 conv1d
 unbuildable
+unpicklable
+unpickled
+unpickling

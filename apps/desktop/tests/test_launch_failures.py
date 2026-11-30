@@ -1,7 +1,6 @@
 """`launch_worker` interrupted around its pod request, and launches that must not start (plan m5 M5.11)."""
 
 import hashlib
-from collections.abc import Callable
 from datetime import timedelta
 from functools import partial
 
@@ -13,10 +12,11 @@ from support.launch import (
     LAUNCH,
     PODS,
     POST,
-    document,
+    CancelWhen,
     error_code,
     launch,
     launch_confirmed,
+    launch_with,
     plan_fingerprint,
     pods_of,
     posts,
@@ -41,33 +41,12 @@ GAP = timedelta(seconds=LAUNCH_LOOKUP_GAP_S)
 NO_DIGEST = hashlib.sha256(b"no manifest").hexdigest()
 
 
-class CancelWhen:
-    """A cancel token that reads cancelled once its condition holds."""
-
-    def __init__(self, condition: Callable[[], bool]) -> None:
-        """Cancel once `condition` returns True."""
-        self._condition = condition
-
-    def is_cancelled(self) -> bool:
-        """Return whether the condition holds."""
-        return self._condition()
-
-
 @pytest.fixture
 def ready(runs_world: RunsWorld) -> RunsWorld:
     """The cloud set up and the seeded batch uploaded, its manifest published."""
     set_up_cloud(runs_world)
     seed_ready(runs_world)
     return runs_world
-
-
-def _launch_with(world: RunsWorld, cancel: CancelWhen) -> str:
-    fingerprint = plan_fingerprint(world)
-    request = document(LAUNCH, confirm_fingerprint=fingerprint)
-    response = world.leg.backend.execute_json(request, cancel=cancel)
-    if response.status == "error":
-        return response.error.code
-    return response.status
 
 
 def _crash_at_post(request: httpx.Request) -> None:
@@ -105,7 +84,7 @@ def test_crash_between_the_run_row_and_the_pod_request(ready: RunsWorld) -> None
 
 def test_cancel_before_pod_request_is_launch_failed(ready: RunsWorld) -> None:
     """Cancelled once the run is recorded: no POST is sent and the run is `launch_failed`."""
-    code = _launch_with(ready, CancelWhen(lambda: bool(run_ids(ready))))
+    code = launch_with(ready, CancelWhen(lambda: bool(run_ids(ready))))
     assert (code, posts(ready), run_status(ready, run_ids(ready)[0])) == (ERROR_CANCELLED, 0, "launch_failed")
     payload = run_row(ready, run_ids(ready)[0])[1]
     # Nothing was sent: no launch step is kept (nor logged).
@@ -115,7 +94,7 @@ def test_cancel_before_pod_request_is_launch_failed(ready: RunsWorld) -> None:
 def test_cancel_during_the_lookup_stays_unconfirmed(ready: RunsWorld) -> None:
     """A cancel after a lost answer does not hide it: the run stays `launching`, answered as unconfirmed."""
     ready.cloud.api.fail(POST, PODS, Failure(lost_response=True))
-    outcome = _launch_with(ready, CancelWhen(lambda: posts(ready) > 0))
+    outcome = launch_with(ready, CancelWhen(lambda: posts(ready) > 0))
     assert (outcome, run_status(ready, run_ids(ready)[0]), posts(ready)) == ("ok", "launching", 1)
 
 

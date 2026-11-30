@@ -8,9 +8,10 @@ that dies or hangs after the GPU facts is seen without waiting for a real timeou
 """
 
 import logging
-from collections.abc import Iterator
+import pickle
+from collections.abc import Iterable, Iterator
 from pathlib import Path
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -43,6 +44,17 @@ CLOCK_STEP_S = 7.0
 SELF_TEST_S = 0.5
 # A job's timeout in the scripted runs (never waited for: the scripted pipe answers at once).
 JOB_TIMEOUT_S = 60.0
+# What the pipe gives that is no readable message, and the problem the error names: a message
+# that cannot be unpickled (its read raises), and ones that are not (kind, payload) pairs.
+UNREADABLE = MappingProxyType(
+    {
+        "unpickling": (pickle.UnpicklingError("bad data"), "UnpicklingError"),
+        "missing-class": (AttributeError("no such class"), "AttributeError"),
+        "not-a-pair": ("ready", "not a (kind, payload) pair: str"),
+        "three-parts": (("ready", {}, None), "not a (kind, payload) pair: tuple"),
+        "kind-not-text": ((1, {}), "not a (kind, payload) pair: tuple"),
+    },
+)
 
 
 class RecordingConnection:
@@ -86,8 +98,8 @@ def test_start_sends_the_gpu_first_then_ready() -> None:
 
     assert [kind for kind, _ in messages] == [MESSAGE_GPU, MESSAGE_READY]
     assert messages[0][1]["name"] == "Fake GPU"
-    _, runtime, self_test_s = messages[1][1]
-    assert (runtime, self_test_s >= 0) == ({"fake": "1"}, True)
+    ready = messages[1][1]
+    assert (ready["runtime"], ready["self_test_s"] >= 0) == ({"fake": "1"}, True)
 
 
 def test_failing_runtime_is_reported_in_its_place(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -97,7 +109,7 @@ def test_failing_runtime_is_reported_in_its_place(monkeypatch: pytest.MonkeyPatc
     messages = start_messages()
 
     assert messages[-1][0] == MESSAGE_READY
-    assert messages[-1][1][1] == {"error": "RuntimeError: broken call"}
+    assert messages[-1][1]["runtime"] == {"error": "RuntimeError: broken call"}
 
 
 def test_one_failing_version_keeps_the_others() -> None:
@@ -143,6 +155,10 @@ def test_a_failing_self_test_fails_the_start(monkeypatch: pytest.MonkeyPatch, tm
     )
 
 
+# A scripted message (a malformed one too), or the error its read raises (one that cannot be unpickled).
+type Scripted = object
+
+
 class ScriptedChild:
     """A scripted engine process and the parent's end of its pipe: it sends its messages, then dies or hangs.
 
@@ -150,9 +166,9 @@ class ScriptedChild:
     otherwise it dies with that exit code (the parent reads the end of the pipe).
     """
 
-    def __init__(self, messages: list[tuple[str, Any]], exit_code: int | None) -> None:
+    def __init__(self, messages: Iterable[Scripted], exit_code: int | None) -> None:
         """Remember the script; nothing is sent or waited for yet."""
-        self.messages = messages
+        self.messages = list(messages)
         self.exit_code = exit_code
         self.exitcode: int | None = None
         self.daemon = False
@@ -179,14 +195,17 @@ class ScriptedChild:
         self.waits.append(timeout)
         return bool(self.messages) or self.exit_code is not None
 
-    def recv(self) -> tuple[str, Any]:
-        """Return the next message; after the last one, exit and raise as a closed pipe does.
+    def recv(self) -> object:
+        """Return the next message (or raise its scripted error); after the last one, exit and raise as a closed pipe does.
 
         Raises:
             EOFError: No message is left, so the process died.
         """
         if self.messages:
-            return self.messages.pop(0)
+            message = self.messages.pop(0)
+            if isinstance(message, Exception):
+                raise message
+            return message
         self.exitcode = self.exit_code
         raise EOFError
 
@@ -246,7 +265,7 @@ def gpu_message(name: str = "Fake GPU") -> tuple[str, Any]:
 def ready_message(runtime_version: str = "1", self_test_s: float = SELF_TEST_S) -> tuple[str, Any]:
     """Return the "ready" message of a started fake engine."""
     modes = [FakeTranscriber().settings(careful=careful).model_dump() for careful in (False, True)]
-    return MESSAGE_READY, (modes, {"fake": runtime_version}, self_test_s)
+    return MESSAGE_READY, {"modes": modes, "runtime": {"fake": runtime_version}, "self_test_s": self_test_s}
 
 
 def logged(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -289,24 +308,85 @@ def test_start_failing_after_the_gpu_facts(
     assert child.killed == (exit_code is None)
 
 
+def _ready_with(**fields: object) -> tuple[str, Any]:
+    """Return the "ready" message of a started fake engine with these fields replaced."""
+    kind, report = ready_message()
+    return kind, {**report, **fields}
+
+
 @pytest.mark.parametrize(
-    "messages",
+    "bad",
     [
-        [(MESSAGE_GPU, {"memory_total_mib": -1})],
-        [gpu_message(), (MESSAGE_READY, ([], {}, SELF_TEST_S))],
-        [gpu_message(), (MESSAGE_READY, "not a tuple")],
+        (MESSAGE_GPU, {"memory_total_mib": -1}),
+        (MESSAGE_GPU, None),
+        _ready_with(modes=[]),
+        _ready_with(runtime="not a dict"),
+        (MESSAGE_READY, None),
+        (MESSAGE_READY, "not a dict"),
     ],
-    ids=["bad-gpu", "missing-modes", "bad-ready"],
+    ids=["bad-gpu", "no-gpu", "missing-modes", "bad-runtime", "no-ready", "bad-ready"],
 )
-def test_unreadable_start_message_fails_the_start(
-    monkeypatch: pytest.MonkeyPatch,
-    messages: list[tuple[str, Any]],
-) -> None:
-    """A start message the parent cannot read fails the start as an EngineStartError and kills the engine."""
-    child = ScriptedChild(messages, exit_code=None)
-    engine = scripted_engine(monkeypatch, [child])
+def test_unreadable_start_message_fails_the_start(monkeypatch: pytest.MonkeyPatch, bad: tuple[str, Any]) -> None:
+    """A start message the parent cannot read fails the start and kills the engine; a later start works.
+
+    Nothing of an unreadable message is kept: after a bad GPU message the facts stay those of the
+    start before it; after a bad "ready" the restart's GPU facts keep the last runtime.
+    """
+    first = ScriptedChild([gpu_message(), ready_message()], FAKE_CRASH_EXIT_CODE)
+    script = [bad] if bad[0] == MESSAGE_GPU else [gpu_message("Restarted GPU"), bad]
+    unreadable = ScriptedChild(script, exit_code=None)
+    later = ScriptedChild([gpu_message("Later GPU"), ready_message("2", SELF_TEST_S * 2)], exit_code=None)
+    engine = scripted_engine(monkeypatch, [first, unreadable, later])
+    engine.start()
+    with pytest.raises(EngineError, match="died during the job"):
+        engine.transcribe(Path("job.wav"), "en", careful=False, timeout_s=JOB_TIMEOUT_S)
 
     with pytest.raises(EngineStartError, match=r"^engine sent an unreadable start message: "):
+        engine.start()
+
+    gpu = engine.gpu or GpuFacts()
+    name = "Fake GPU" if bad[0] == MESSAGE_GPU else "Restarted GPU"
+    first_runtime = ready_message()[1]["runtime"]
+    assert (unreadable.killed, gpu.name, gpu.runtime, gpu.self_test_s) == (True, name, first_runtime, SELF_TEST_S)
+    engine.start()
+    gpu = engine.gpu or GpuFacts()
+    assert (gpu.name, gpu.self_test_s) == ("Later GPU", SELF_TEST_S * 2)
+
+
+@pytest.mark.parametrize(("bad", "problem"), list(UNREADABLE.values()), ids=list(UNREADABLE))
+def test_unreadable_message_fails_the_start(monkeypatch: pytest.MonkeyPatch, bad: object, problem: str) -> None:
+    """A message that cannot be unpickled or is not a (kind, payload) pair fails the start and kills the engine."""
+    child = ScriptedChild([gpu_message(), bad], exit_code=None)
+    engine = scripted_engine(monkeypatch, [child])
+
+    with pytest.raises(EngineStartError) as failure:
+        engine.start()
+
+    expected = f"engine did not start: engine sent an unreadable message during the start ({problem})"
+    assert (str(failure.value), child.killed) == (expected, True)
+
+
+@pytest.mark.parametrize(("bad", "problem"), list(UNREADABLE.values()), ids=list(UNREADABLE))
+def test_unreadable_message_fails_the_job(monkeypatch: pytest.MonkeyPatch, bad: object, problem: str) -> None:
+    """The same during a job fails the job and kills the engine (the next job starts a fresh one)."""
+    child = ScriptedChild([gpu_message(), ready_message(), bad], exit_code=None)
+    engine = scripted_engine(monkeypatch, [child])
+    engine.start()
+
+    with pytest.raises(EngineError) as failure:
+        engine.transcribe(Path("job.wav"), "en", careful=False, timeout_s=JOB_TIMEOUT_S)
+
+    expected = f"engine sent an unreadable message during the job ({problem})"
+    assert (str(failure.value), child.killed) == (expected, True)
+
+
+def test_any_start_failure_kills_the_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A start ended by something other than an engine error (here the GPU line's formatting) still kills the engine."""
+    child = ScriptedChild([gpu_message(), ready_message()], exit_code=None)
+    engine = scripted_engine(monkeypatch, [child])
+    monkeypatch.setattr(f"{HOST_MODULE}.describe_gpu", failing)
+
+    with pytest.raises(RuntimeError, match="broken call"):
         engine.start()
 
     assert child.killed

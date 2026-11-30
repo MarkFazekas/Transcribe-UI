@@ -2904,7 +2904,8 @@ database):
      download killed after its last outcome). This step also reads the live leases
      (`runs/*/launch.json`, with the bound and finality of §3.9 "Run scope"), judges them by the
      Runpod lists as the launch's activity check does (`may_still_run`; the lists step 1 read,
-     or, when it read none, read here once while a live lease is in R2) and stores those whose
+     or, when it read none, read here once while a live lease is in R2, but not again after
+     step 1's own read failed: `RefreshLists.failed`) and stores those whose
      run may still be live in `known_leases`, for `waits_for_current_run` (§3.9 "Run scope"), and
      the response says whether results are still awaited (`awaiting_results`).
   4. Every final run not yet collected (`objects_collected`; `cancelled` and `launch_failed`
@@ -3007,7 +3008,11 @@ database):
     `unknown_batches` (covered batches of another computer, whose results are not known here),
     `wall_pace` (that audio over first running → end, so start-up and gaps included; `unknown`
     with `unknown_batches`), `speed_factor` (the plan's) and `worker_log` (the kept file;
-    `unknown` when the worker wrote none). A run without a pod logs none. Building it is best
+    `unknown` when the worker wrote none). A run that switched to another pod (rare; see the
+    facts above) has the last pod's facts (`pod_price` among them) but the first pod's times
+    and the cost's price (`price_per_hour_usd`; the run's whole span, as the cloud page's cost
+    counts it), so its line mixes the pods; accepted for a log
+    line. A run without a pod logs none. Building it is best
     effort: a failure is logged as a warning and never fails the collection. The worker logs its
     own `pricing summary:` line with the same `run_id` (§5.3), so a grep over the log folder
     joins a run's two sides.
@@ -3299,7 +3304,12 @@ Q28, Q35, A21 and A22.
     pod request never created a pod, or the pod is gone), so it neither makes a `ready` batch
     wait nor blocks Start for hours. A more recent lease whose run is not listed yet is stored
     with its `until` cut to the end of that settle time; the next refresh judges it again (a
-    listed pod restores its full `until`). Fail closed: without a Runpod key, or when the lists
+    listed pod restores its full `until`). Accepted: the cut `until` stays until that next
+    refresh, so a computer that does not refresh (CLI only) may drop the label while the other
+    computer's pod is not listed yet; the launch still refuses then (it judges the lease anew,
+    and a recent one counts). While no run is open and nothing waits for collection, any live lease makes each
+    refresh read the lists, an orphan one too until its deadline (two GETs; such a lease is
+    rare). Fail closed: without a Runpod key, or when the lists
     or a deployed queued pod's lookup fail (logged; the refresh goes on), every live lease is
     stored as read; an R2 failure fails the refresh and leaves the stored leases as they were.
     The R2 lease objects are not changed. The per-batch lease check (cleanup, withdrawals)
@@ -3785,7 +3795,12 @@ pods-only key is passed as a Runpod secret.
     runtime versions and self-test time until its own "ready" replaces them, so a restart that
     fails before "ready" (also by a failed self-test) still leaves them in the pricing summary;
     the summary's `self_test_s` is therefore that of the last successful start. A start message
-    the parent cannot read fails the start ("engine sent an unreadable start message: ...").
+    the parent cannot read (validated as `GpuFacts` or `ReadyReport` before anything of it is
+    kept) fails the start and kills the engine ("engine sent an unreadable start message: ...").
+    A message that cannot even be unpickled (the error is logged) or is not a (kind, payload)
+    pair kills the engine too and fails the start or the job ("engine sent an unreadable message
+    during the {start|job} ({error type, or what it is})"). Any other failure that ends a start
+    early (also Ctrl+C) kills the engine before it is raised.
   - GPU self-test: right after the models load, the engine process runs CTranslate2's Whisper
     encoder and decoder on a second of silence (`Transcriber.self_test`; without the VAD, which
     would drop silence before the GPU) and one torch convolution. If it fails (e.g. a GPU
