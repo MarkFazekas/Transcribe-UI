@@ -198,6 +198,12 @@ def make_clock() -> Callable[[], datetime]:
     return lambda: START + timedelta(seconds=next(ticks))
 
 
+def make_monotonic() -> Callable[[], float]:
+    """Return a monotonic clock that advances one second per call."""
+    ticks = itertools.count()
+    return lambda: float(next(ticks))
+
+
 def copy_decode(source: Path, target: Path) -> None:
     """Decoder that keeps the fake-engine script."""
     shutil.copyfile(source, target)
@@ -271,7 +277,7 @@ def job_result(batch_id: str, item_id: str, run_id: str) -> JobResult:
 def run(store: ObjectStore, config: WorkerConfig, decode: Callable[[Path, Path], None] = copy_decode) -> int:
     """Run the worker once with a fresh fake engine process."""
     engine = EngineProcess(config.engine_factory, ENGINE_START_TIMEOUT_S)
-    ports = WorkerPorts(store=store, engine=engine, decode=decode, now=make_clock())
+    ports = WorkerPorts(store=store, engine=engine, decode=decode, now=make_clock(), monotonic=make_monotonic())
     return run_worker(config, ports)
 
 
@@ -411,8 +417,8 @@ def phase_lines(messages: list[str], kind: str) -> dict[str, str]:
 def test_phase_times_are_logged(store: S3ObjectStore, config: WorkerConfig, caplog: pytest.LogCaptureFixture) -> None:
     """Jobs log engine phases and wait/build/upload, and the run logs the sums.
 
-    The fake engine reports fixed times; wait, build and upload come from `make_clock`, which
-    advances 1 s per `now()` call, so each is exactly 1.0 s (a failed job builds nothing: 0.0 s).
+    The fake engine reports fixed times; wait, build and upload come from `make_monotonic`, which
+    advances 1 s per call, so each is exactly 1.0 s (a failed job builds nothing: 0.0 s).
     The unaligned job (no alignment model for its language) reports no aligner, no align time and
     0 segments; the failed job never reaches the end of the engine step, so it has no engine line.
     """

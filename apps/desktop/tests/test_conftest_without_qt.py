@@ -29,18 +29,33 @@ CONTINUATION = re.compile(r"\\\n\s*")
 DESKTOP_TEST_MODULE = re.compile(r"apps/desktop/tests/(test_\w+)\.py")
 
 
-def release_modules() -> list[str]:
+def release_modules(workflow: str | None = None) -> list[str]:
     """Return what the workflow's Qt-free pytest runs import: `conftest` and the test modules they name.
+
+    `workflow` is the workflow's text (the release workflow when None).
 
     A command continued over several lines (a backslash at a line's end) is read as one line; each
     command that runs without Qt must name a desktop test module.
     """
-    joined = CONTINUATION.sub(" ", RELEASE_WORKFLOW.read_text(encoding="utf-8"))
+    joined = CONTINUATION.sub(" ", RELEASE_WORKFLOW.read_text(encoding="utf-8") if workflow is None else workflow)
     commands = [line for line in joined.splitlines() if WITHOUT_QT in line]
     named = {command: DESKTOP_TEST_MODULE.findall(command) for command in commands}
     assert named, "the release workflow runs no pytest without Qt"
     assert [command for command, modules in named.items() if not modules] == []
     return ["conftest", *(module for modules in named.values() for module in modules)]
+
+
+def test_a_continued_command_names_its_modules() -> None:
+    """A command continued over lines is read as one; a line without `no:pytest-qt` names nothing."""
+    backslash = "\\"
+    lines = [
+        f"run: uv run pytest -p no:pytest-qt {backslash}",
+        f"  apps/desktop/tests/test_media.py {backslash}",
+        "  apps/desktop/tests/test_probe.py",
+        "run: uv run pytest apps/desktop/tests/test_gui_other.py",
+    ]
+    workflow = "\n".join(lines)
+    assert release_modules(workflow) == ["conftest", "test_media", "test_probe"]
 
 
 def test_the_release_tests_import_no_qt() -> None:

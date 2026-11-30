@@ -7,6 +7,7 @@ Exit code 0 means the run ended normally, failed jobs included; 1 means it could
 import logging
 import os
 import sys
+import time
 from datetime import UTC, datetime
 
 from pydantic import ValidationError
@@ -45,6 +46,7 @@ def main() -> int:
         engine=EngineProcess(config.engine_factory, ENGINE_START_TIMEOUT_S),
         decode=decode_to_wav,
         now=utc_now,
+        monotonic=time.monotonic,
     )
     return run_worker(config, ports)
 

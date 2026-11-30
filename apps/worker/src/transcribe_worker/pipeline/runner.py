@@ -11,8 +11,8 @@ from transcribe_worker.pipeline.backup import Backup
 from transcribe_worker.pipeline.config import WorkerConfig
 from transcribe_worker.pipeline.constants import EXIT_FAILED, EXIT_OK, PREFETCH_DEPTH
 from transcribe_worker.pipeline.plan import PlannedJob, RunPlan, plan_run
-from transcribe_worker.pipeline.prefetch import Decoder, Prefetcher
-from transcribe_worker.pipeline.process import JobContext, PhaseTotals, transcribe_job
+from transcribe_worker.pipeline.prefetch import Decoder, Prefetcher, PreparedAudio
+from transcribe_worker.pipeline.process import JobContext, OutsidePhases, PhaseTotals, transcribe_job
 from transcribe_worker.pipeline.results import finish_batch, restore_from_backup, store_output
 from transcribe_worker.pipeline.status import StatusReporter, start_status
 from transcribe_worker.pipeline.storage import ObjectStore
@@ -28,6 +28,8 @@ class WorkerPorts:
     engine: EngineProcess
     decode: Decoder
     now: Callable[[], datetime]
+    # Monotonic seconds, for phase times.
+    monotonic: Callable[[], float]
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,7 @@ class _Run:
             run_id=self.config.run_id,
             engine=ports.engine,
             now=ports.now,
+            monotonic=ports.monotonic,
             min_timeout_s=self.config.job_timeout_min_s,
             totals=self.totals,
         )
@@ -148,10 +151,16 @@ def _record(run: _Run, remaining: dict[str, int], planned: PlannedJob, *, stored
 
 def _transcribe(run: _Run, planned: PlannedJob, prefetcher: Prefetcher) -> bool:
     """Transcribe and store one job; False when its result is not in R2 (retried next run)."""
-    now = run.ports.now
-    asked_at = now()
+    monotonic = run.ports.monotonic
+    asked_at = monotonic()
     taken = prefetcher.take()
-    wait_s = (now() - asked_at).total_seconds()
+    # The phases are recorded however the job ends, also when the upload raises.
+    with run.totals.around(planned.json_key, monotonic() - asked_at) as phases:
+        return _take_and_store(run, planned, taken, phases)
+
+
+def _take_and_store(run: _Run, planned: PlannedJob, taken: PreparedAudio, phases: OutsidePhases) -> bool:
+    """Transcribe the taken job and store its output, noting the build and upload times in `phases`."""
     with taken as prepared:
         if prepared.planned != planned:
             msg = f"prefetch order broken: got {prepared.planned.json_key}, expected {planned.json_key}"
@@ -160,8 +169,8 @@ def _transcribe(run: _Run, planned: PlannedJob, prefetcher: Prefetcher) -> bool:
             logger.warning("%s left for the next run: %s", planned.json_key, prepared.problem)
             return False
         output = transcribe_job(run.job_context(), planned, prepared.wav, prepared.problem)
-    stored_from = now()
+    phases.build_s = output.build_s
+    stored_from = run.ports.monotonic()
     stored = store_output(run.ports.store, run.backup, planned, output)
-    upload_s = (now() - stored_from).total_seconds()
-    run.totals.add_around(planned.json_key, (wait_s, output.build_s, upload_s))
+    phases.upload_s = run.ports.monotonic() - stored_from
     return stored
