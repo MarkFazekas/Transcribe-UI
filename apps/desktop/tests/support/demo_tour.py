@@ -49,6 +49,7 @@ from transcribe_ui.gui.download.view import DownloadStepPage
 from transcribe_ui.gui.review.view import ReviewPage
 from transcribe_ui.gui.selection.view import NewJobPage
 from transcribe_ui.gui.shell import MainWindow
+from transcribe_ui.gui.steps.view import StepTitle
 from transcribe_ui.runs.classes import ListRunsRequest
 from transcribe_ui.runs.responses import ListRunsResponse
 
@@ -86,7 +87,9 @@ def shown_texts(widget: QWidget) -> str:
     A child hidden from the widget (on another page of a stack, say) is left out.
     """
     texts = [label.text() for label in _visible(widget, QLabel)]
-    texts.extend(button.text() for button in _visible(widget, QAbstractButton))
+    buttons = _visible(widget, QAbstractButton)
+    # A step title paints its own text; the button's text stays empty.
+    texts.extend(button.shown_text() if isinstance(button, StepTitle) else button.text() for button in buttons)
     for tabs in _visible(widget, QTabBar):
         texts.extend(tabs.tabText(index) for index in range(tabs.count()))
     for view in _visible(widget, QAbstractItemView):

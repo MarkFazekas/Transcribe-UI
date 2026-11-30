@@ -144,8 +144,8 @@ Schema snapshots of the contract (`packages/contracts/tests/snapshots/`) are reg
 (`apps/desktop/tests/golden/`) are regenerated the same way with
 `UPDATE_SNAPSHOTS=1 uv run pytest apps/desktop/tests` (serially, as plain pytest runs; an update
 rewrites only the files that differ, each atomically, so a test on another xdist worker never
-reads one half written). On a rebase conflict in a snapshot or
-golden file, regenerate it; never merge it by hand.
+reads one half written, but on Windows the rename fails while another worker has the file open).
+On a rebase conflict in a snapshot or golden file, regenerate it; never merge it by hand.
 
 The desktop's R2 tests use moto behind the app's own client settings: `conftest.py` sets
 `MOTO_S3_CUSTOM_ENDPOINTS` to the test endpoint `https://r2.example.invalid` before moto loads
