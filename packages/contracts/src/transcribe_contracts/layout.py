@@ -1,6 +1,6 @@
 """Object keys of the R2 layout (architecture §4).
 
-Every key is built and parsed here (a run's claim and release keys in `claim_layout`), so the
+Every key is built and parsed here (a run's claim and failed pod keys in `claim_layout`), so the
 desktop app and the worker can never disagree on a path. Builders refuse key segments that could
 escape their folder (path separators, a leading dot).
 """

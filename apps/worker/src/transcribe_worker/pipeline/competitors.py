@@ -1,8 +1,8 @@
-"""The owner's cancel of the run's other queued pods (plans/secure-gpus.md §5a "The owner cancels the rest").
+"""The owner's cancel of the run's other queued pods (plans/secure-gpus.md §5a "The worker").
 
-In a multi-queue run (`TRANSCRIBE_HANDOFF=true`) the claimant tries once, in a background thread,
-to cancel the queued pods still waiting for the run, after the status that carries
-`engine_ready` is in R2 (so the desktop sees the claimant settled too). Strictly this run: it
+The claimant (which claimed only after its GPU self-test) tries once, in a background thread, to
+cancel the queued pods still waiting for the run, after its first status (which carries
+`engine_ready`) is in R2, so the desktop sees the claimant's status too. Strictly this run: it
 reads its own pod for the run's pod name and goes on only when the name parses to this run's
 id; then it cancels only the `QUEUED` queued pods named exactly so, never the one that deployed
 as this pod. Pods and queued pods of other runs carry other names and are never touched;

@@ -45,11 +45,11 @@ def _check_schema_version(version: str) -> str:
 
 
 type SchemaVersion = Annotated[str, AfterValidator(_check_schema_version)]
-# A Runpod pod id in a claim or a release (1.3): letters and digits only.
+# A Runpod pod id in a claim or a failed pod's report: letters and digits only.
 type PodId = Annotated[str, StringConstraints(pattern=POD_ID_PATTERN)]
 # A short bounded text of a claim or a diagnostic (a GPU name, a version, a function name).
 type ShortText = Annotated[str, StringConstraints(min_length=1, max_length=DIAGNOSTIC_NAME_MAX)]
-# An open set of lower-case names (`OPEN_NAME_PATTERN`): release reasons and diagnostic stages.
+# An open set of lower-case names (`OPEN_NAME_PATTERN`): failure reasons and diagnostic stages.
 type OpenName = Annotated[str, StringConstraints(pattern=OPEN_NAME_PATTERN)]
 
 

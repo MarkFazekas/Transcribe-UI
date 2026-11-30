@@ -3,8 +3,10 @@
 The run processes only the batches its lease (`runs/<run_id>/launch.json`, written by the
 launching desktop) lists (A21, architecture §3.9 "Run scope"): whatever another computer
 publishes later is never processed by it, nor its `_done.json` written or its backups restored.
-Without a readable lease the run processes nothing and fails. A listed batch whose manifest is
-gone (cleaned up between the launch and the start) is skipped.
+Without a lease the run is over (the pod ends itself); with an unreadable one the run processes
+nothing and fails. A listed batch whose manifest is gone (cleaned up between the launch and the
+start) is skipped. The plan is made before the claim, so it only reads: an invalid backup is
+removed only once this pod owns the run (`RunPlan.invalid_backups`).
 """
 
 import logging
@@ -21,10 +23,17 @@ from transcribe_worker.pipeline.storage import ObjectStore
 logger = logging.getLogger(__name__)
 
 type JobSource = Literal["transcribe", "backup"]
+# A job's backup: complete (its subtitle and a valid result JSON), invalid (a result JSON that is
+# not valid), or missing.
+type BackupState = Literal["complete", "invalid", "missing"]
 
 
 class RunLeaseError(Exception):
     """The run's lease is missing or unreadable: the run processes nothing."""
+
+
+class RunOverError(RunLeaseError):
+    """The run's lease is gone: the run is over, so this pod ends itself without writing anything."""
 
 
 @dataclass(frozen=True)
@@ -64,10 +73,18 @@ class PlannedJob:
 
 @dataclass(frozen=True)
 class RunPlan:
-    """Pending jobs in processing order, and the batches this run must finish."""
+    """Pending jobs in processing order, the batches this run must finish, and the backups to remove."""
 
     jobs: tuple[PlannedJob, ...]
     batches: tuple[str, ...]
+    # Result keys whose backed-up result JSON is invalid; removed once the run is claimed, so a
+    # new backup can be written.
+    invalid_backups: tuple[str, ...] = ()
+
+    @property
+    def to_transcribe(self) -> list[PlannedJob]:
+        """Return the jobs the engine transcribes, in order (the others are restored from backups)."""
+        return [planned for planned in self.jobs if planned.source == "transcribe"]
 
     def pending_per_batch(self) -> dict[str, int]:
         """Return the number of pending jobs of every batch (0 for one only missing `_done`)."""
@@ -84,20 +101,23 @@ def plan_run(store: ObjectStore, backup: Backup, run_id: str) -> RunPlan:
     so are listed batches without a manifest.
 
     Raises:
-        RunLeaseError: The run's lease is missing or unreadable.
+        RunOverError: The run's lease is missing.
+        RunLeaseError: The run's lease is unreadable.
     """
     jobs: list[PlannedJob] = []
     batches: list[str] = []
+    invalid: list[str] = []
     for batch_id in sorted(_leased_batches(store, run_id)):
         manifest = _load_pending_manifest(store, batch_id)
         if manifest is None:
             continue
         batches.append(manifest.batch_id)
         done = set(store.list_keys(layout.results_prefix(manifest.batch_id)))
-        jobs.extend(_pending_jobs(manifest, done, backup))
+        jobs.extend(_pending_jobs(manifest, done, backup, invalid))
     jobs.sort(key=lambda planned: planned.sort_key)
     logger.info("plan: %d pending jobs in %d batches", len(jobs), len(batches))
-    return RunPlan(jobs=tuple(jobs), batches=tuple(batches))
+    invalid_backups = tuple(invalid)
+    return RunPlan(jobs=tuple(jobs), batches=tuple(batches), invalid_backups=invalid_backups)
 
 
 def _leased_batches(store: ObjectStore, run_id: str) -> tuple[str, ...]:
@@ -105,8 +125,8 @@ def _leased_batches(store: ObjectStore, run_id: str) -> tuple[str, ...]:
     key = layout.run_lease_key(run_id)
     body = store.read(key)
     if body is None:
-        msg = f"the run has no lease ({key}): nothing to process"
-        raise RunLeaseError(msg)
+        msg = f"the run has no lease ({key}): it is over"
+        raise RunOverError(msg)
     try:
         lease = read_run_lease(key, body)
     except ContractError as error:
@@ -131,7 +151,13 @@ def _load_pending_manifest(store: ObjectStore, batch_id: str) -> Manifest | None
         return None
 
 
-def _pending_jobs(manifest: Manifest, done: set[str], backup: Backup) -> list[PlannedJob]:
+def _pending_jobs(
+    manifest: Manifest,
+    done: set[str],
+    backup: Backup,
+    invalid: list[str],
+) -> list[PlannedJob]:
+    """Return the manifest's jobs without a result in R2; note the keys of invalid backups in `invalid`."""
     pending: list[PlannedJob] = []
     for manifest_item in manifest.items:
         audio_by_key = {audio.object_key: audio for audio in manifest_item.audio}
@@ -143,23 +169,27 @@ def _pending_jobs(manifest: Manifest, done: set[str], backup: Backup) -> list[Pl
                 audio=audio_by_key[job.audio_object_key],
                 source="transcribe",
             )
-            if planned.json_key in done:
-                continue
-            if _backed_up(planned, backup):
-                planned = replace(planned, source="backup")
-            pending.append(planned)
+            if planned.json_key not in done:
+                pending.append(_with_backup(planned, backup, invalid))
     return pending
 
 
-def _backed_up(planned: PlannedJob, backup: Backup) -> bool:
-    """Return True if the backup holds the job's subtitle and a valid result JSON."""
+def _with_backup(planned: PlannedJob, backup: Backup, invalid: list[str]) -> PlannedJob:
+    """Return the job restored from its backup when that is complete; note an invalid backup in `invalid`."""
+    state = _backup_state(planned, backup)
+    if state == "invalid":
+        invalid.append(planned.json_key)
+    return replace(planned, source="backup") if state == "complete" else planned
+
+
+def _backup_state(planned: PlannedJob, backup: Backup) -> BackupState:
+    """Return whether the backup holds the job's subtitle and a valid result JSON (only reads)."""
     body = backup.load(planned.json_key)
     if body is None or backup.load(planned.srt_key) is None:
-        return False
+        return "missing"
     try:
         read_job_result(planned.json_key, body)
     except ContractError:
-        logger.warning("removing the invalid backup of %s", planned.json_key)
-        backup.remove(planned.json_key)
-        return False
-    return True
+        logger.warning("the backup of %s is invalid; it is removed once this pod owns the run", planned.json_key)
+        return "invalid"
+    return "complete"

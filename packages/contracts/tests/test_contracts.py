@@ -17,7 +17,7 @@ import pytest
 from pydantic import BaseModel
 
 from transcribe_contracts import claim_layout, layout
-from transcribe_contracts.claims import RunClaim, RunRelease
+from transcribe_contracts.claims import PodFailure, RunClaim
 from transcribe_contracts.classes import BatchSummary, JobResult, Manifest, RunLease, RunStatus
 from transcribe_contracts.constants import ULID_PATTERN, ULID_RANDOM_BITS
 from transcribe_contracts.errors import ContractError, UnsupportedSchemaError
@@ -26,9 +26,9 @@ from transcribe_contracts.reading import (
     read_batch_summary,
     read_job_result,
     read_manifest,
+    read_pod_failure,
     read_run_claim,
     read_run_lease,
-    read_run_release,
     read_run_status,
 )
 
@@ -46,11 +46,11 @@ SUMMARY_KEY = layout.done_key(BATCH_ID)
 STATUS_KEY = layout.run_status_key(RUN_ID)
 LEASE_KEY = layout.run_lease_key(RUN_ID)
 CLAIM_KEY = claim_layout.run_claim_key(RUN_ID)
-# The pod id of the claim and release fixtures.
+# The pod id of the claim and failed pod fixtures.
 POD_ID = "abc123xyz"
-RELEASE_KEY = claim_layout.released_report_key(RUN_ID, POD_ID)
+FAILURE_KEY = claim_layout.pod_failure_key(RUN_ID, POD_ID)
 CLAIM_FIXTURE = "run_claim.json"
-RELEASE_FIXTURE = "run_release.json"
+FAILURE_FIXTURE = "pod_failure.json"
 STATUS_FIXTURE = "run_status.json"
 MANIFEST_FIXTURE = "manifest.json"
 RESULT_FIXTURE = "job_result.json"
@@ -69,7 +69,7 @@ READERS: tuple[tuple[Reader, str, str], ...] = (
     (read_run_status, STATUS_FIXTURE, STATUS_KEY),
     (read_run_lease, "run_lease.json", LEASE_KEY),
     (read_run_claim, CLAIM_FIXTURE, CLAIM_KEY),
-    (read_run_release, RELEASE_FIXTURE, RELEASE_KEY),
+    (read_pod_failure, FAILURE_FIXTURE, FAILURE_KEY),
 )
 READER_PARAMETERS = ("reader", "fixture", "key")
 CHANGES_AND_MESSAGE = ("changes", "message")
@@ -99,7 +99,7 @@ def _changed(name: str, changes: dict[str, object]) -> str:
     return json.dumps(document)
 
 
-@pytest.mark.parametrize("model", [Manifest, JobResult, BatchSummary, RunStatus, RunLease, RunClaim, RunRelease])
+@pytest.mark.parametrize("model", [Manifest, JobResult, BatchSummary, RunStatus, RunLease, RunClaim, PodFailure])
 def test_json_schema_matches_snapshot(model: type[BaseModel]) -> None:
     """The JSON Schema of each stored object equals the committed snapshot."""
     snapshot = SNAPSHOTS_DIR / f"{model.__name__}.schema.json"
@@ -159,8 +159,8 @@ def test_malformed_object_is_refused(body: str, message: str) -> None:
         (read_run_status, STATUS_FIXTURE, layout.run_status_key(ITEM_ID)),
         (read_run_lease, "run_lease.json", layout.run_lease_key(ITEM_ID)),
         (read_run_claim, CLAIM_FIXTURE, claim_layout.run_claim_key(ITEM_ID)),
-        (read_run_release, RELEASE_FIXTURE, claim_layout.released_report_key(RUN_ID, "other1")),
-        (read_run_release, RELEASE_FIXTURE, claim_layout.released_report_key(ITEM_ID, POD_ID)),
+        (read_pod_failure, FAILURE_FIXTURE, claim_layout.pod_failure_key(RUN_ID, "other1")),
+        (read_pod_failure, FAILURE_FIXTURE, claim_layout.pod_failure_key(ITEM_ID, POD_ID)),
     ],
 )
 def test_object_under_a_foreign_key_is_refused(reader: Reader, fixture: str, key: str) -> None:

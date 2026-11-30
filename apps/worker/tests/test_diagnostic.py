@@ -1,4 +1,4 @@
-"""The GPU diagnostic the run builds from a failed engine start (plans/secure-gpus.md §5a "The diagnostic")."""
+"""The GPU diagnostic the run builds from a failed engine start (plans/secure-gpus.md §5a "The GPU report")."""
 
 from datetime import datetime
 

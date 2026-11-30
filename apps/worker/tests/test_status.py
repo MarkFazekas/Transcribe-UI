@@ -64,10 +64,6 @@ class HeldStatusStore:
         self.write(key, body, content_type)
         return True
 
-    def delete(self, key: str) -> None:
-        """Remove the object."""
-        self.stored.pop(key, None)
-
 
 def wait_for(condition: Callable[[], bool]) -> bool:
     """Wait until the condition holds or `WAIT_S` passes; return whether it holds."""
@@ -80,9 +76,9 @@ def wait_for(condition: Callable[[], bool]) -> bool:
 def test_a_heartbeat_never_publishes_an_older_status(monkeypatch: pytest.MonkeyPatch) -> None:
     """A heartbeat waiting behind an upload publishes the status current when its turn comes, never an older one.
 
-    The job's upload is held; meanwhile the heartbeat queues up behind it and the engine becomes
-    ready. Every upload after the held one says `engine_ready`, so no older state is published
-    again with a fresher `updated_at`.
+    The job's upload is held; meanwhile the heartbeat queues up behind it and the job finishes.
+    Every upload after the held one counts the finished job, so no older state is published again
+    with a fresher `updated_at`.
     """
     monkeypatch.setattr(status_module, "HEARTBEAT_INTERVAL_S", FAST_HEARTBEAT_S)
     store = HeldStatusStore()
@@ -102,16 +98,16 @@ def test_a_heartbeat_never_publishes_an_older_status(monkeypatch: pytest.MonkeyP
     holder.start()
     assert store.held.wait(WAIT_S), "the job's status was not uploaded"
     time.sleep(QUEUE_UP_S)
-    ready = threading.Thread(target=reporter.mark_engine_ready)
-    ready.start()
-    assert wait_for(lambda: reporter.snapshot().engine_ready), "the engine did not become ready"
+    finished = threading.Thread(target=reporter.job_finished)
+    finished.start()
+    assert wait_for(lambda: reporter.snapshot().done_jobs == 1), "the job did not finish"
 
     store.gate.set()
-    for thread in (holder, ready):
+    for thread in (holder, finished):
         thread.join(WAIT_S)
-    assert reporter.stop_for_release()
+    reporter.finish(None)
 
     after_held = 1 + next(index for index, status in enumerate(store.written) if status.current is not None)
     later = store.written[after_held:]
     assert later
-    assert [status.engine_ready for status in later] == [True for _ in later]
+    assert [status.done_jobs for status in later] == [1 for _ in later]

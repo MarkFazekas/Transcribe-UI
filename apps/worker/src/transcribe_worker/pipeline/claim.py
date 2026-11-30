@@ -1,25 +1,24 @@
-"""The run's claim and its release (plans/secure-gpus.md §5a "The worker", "The release").
+"""The run's claim (plans/secure-gpus.md §5a "The worker").
 
-Every pod of a run claims it before it writes anything: first the lease (a missing one means
-the run is over, so the pod writes nothing), then a conditional put of `claim.json`. Only the
-pod the claim names works; the others end themselves (`EXIT_CLAIM_LOST`) without writing to
-R2 or the backup folder. A claimant of a multi-queue run that fails on its GPU before it is
-ready gives the run back (the release), so another queued pod can claim it.
+A pod claims its run only once its engine started and passed its GPU self-test: first the lease
+(a missing one means the run is over, so the pod writes nothing), then a conditional put of
+`claim.json`. Only the pod the claim names works; the others end themselves
+(`EXIT_CLAIM_LOST`) without writing to R2 or the backup folder. Before its claim a pod writes
+nothing to the run's shared objects; a pod whose engine fails writes only its own
+`failed-<pod_id>` report (`pipeline/pod_failure.py`).
 """
 
 import logging
-from collections.abc import Callable
+import re
 from dataclasses import dataclass
-from datetime import datetime
-from pathlib import Path
 
 from pydantic import ValidationError
 
 from transcribe_contracts import claim_layout, layout
-from transcribe_contracts.claims import RunClaim, RunRelease
-from transcribe_contracts.constants import JSON_SUFFIX, UNKNOWN_GPU_NAME
+from transcribe_contracts.claims import RunClaim
+from transcribe_contracts.constants import POD_ID_PATTERN, UNKNOWN_GPU_NAME
 from transcribe_contracts.errors import ContractError
-from transcribe_contracts.reading import read_run_claim, read_run_release
+from transcribe_contracts.reading import read_run_claim
 from transcribe_worker.pipeline.config import WorkerConfig
 from transcribe_worker.pipeline.constants import (
     CLAIM_BUDGET_S,
@@ -28,18 +27,12 @@ from transcribe_worker.pipeline.constants import (
     EXIT_CLAIM_LOST,
     EXIT_FAILED,
     JSON_CONTENT_TYPE,
-    LOG_CONTENT_TYPE,
-    RELEASE_ATTEMPTS,
-    RELEASE_RETRY_S,
     UNKNOWN_GPU_TEXT,
 )
 from transcribe_worker.pipeline.ports import WorkerPorts
 from transcribe_worker.pipeline.storage import ObjectStore
 
 logger = logging.getLogger(__name__)
-
-# Waits the given number of seconds.
-type Sleep = Callable[[float], None]
 
 
 @dataclass(frozen=True)
@@ -55,14 +48,22 @@ def gpu_text(claim: RunClaim) -> str:
     return claim.gpu_name or UNKNOWN_GPU_TEXT
 
 
+def has_usable_pod_id(config: WorkerConfig) -> bool:
+    """Return whether the pod id can claim the run and name its keys (letters and digits only); logged when not."""
+    if re.fullmatch(POD_ID_PATTERN, config.pod_id) is not None:
+        return True
+    logger.critical("run %s cannot be worked on: the pod id is not letters and digits only", config.run_id)
+    return False
+
+
 def claim_run(config: WorkerConfig, ports: WorkerPorts) -> Claimed:
     """Claim the run for this pod; retry with backoff while R2 fails, no attempt starting after `CLAIM_BUDGET_S`.
 
     The waits are cut to the budget, so the last attempt starts at its end at the latest; an
     attempt's R2 calls are bounded by the R2 client's own retries and timeouts, not by the budget.
     Returns this pod's claim, or an exit code: `EXIT_CLAIM_LOST` when the run is over or another
-    pod owns it, `EXIT_FAILED` when the pod id cannot claim or R2 stayed unreachable. Only a
-    claim lets the run write anything.
+    pod owns it, `EXIT_FAILED` when no valid claim can be built or R2 stayed unreachable. Only a
+    claim lets the run write to its shared objects.
     """
     try:
         claim = RunClaim(
@@ -72,7 +73,7 @@ def claim_run(config: WorkerConfig, ports: WorkerPorts) -> Claimed:
             claimed_at=ports.now(),
         )
     except ValidationError:
-        logger.critical("could not claim run %s: the pod id is not letters and digits only", config.run_id)
+        logger.critical("could not claim run %s: the pod id or the GPU name does not fit a claim", config.run_id)
         return Claimed(None, EXIT_FAILED)
     deadline = ports.monotonic() + CLAIM_BUDGET_S
     delay_s = CLAIM_RETRY_INITIAL_S
@@ -91,7 +92,7 @@ def claim_run(config: WorkerConfig, ports: WorkerPorts) -> Claimed:
 def _attempt(store: ObjectStore, claim: RunClaim) -> Claimed | None:
     """Read the lease, then put the claim; on 412 or an ambiguous answer read the claim back.
 
-    Returns None to try again (R2 failed, or the claim was just deleted).
+    Returns None to try again (R2 failed, or no claim was found after an ambiguous put).
     """
     run_id = claim.run_id
     try:
@@ -125,7 +126,7 @@ def _read_back(store: ObjectStore, claim: RunClaim) -> Claimed | None:
         logger.warning("could not read the claim of run %s; retrying", run_id, exc_info=True)
         return None
     if body is None:
-        # Just released, or the run collected: back to the lease.
+        # An ambiguous put that did not land, or the run collected meanwhile: back to the lease.
         return None
     try:
         stored = read_run_claim(key, body)
@@ -145,93 +146,3 @@ def _read_back(store: ObjectStore, claim: RunClaim) -> Claimed | None:
         gpu_text(claim),
     )
     return Claimed(None, EXIT_CLAIM_LOST)
-
-
-def log_releases(store: ObjectStore, run_id: str) -> None:
-    """Log one line per earlier release of the run, in claim order, so this pod's log tells the whole story."""
-    try:
-        keys = store.list_keys(claim_layout.released_prefix(run_id))
-        releases = [_release(store, key) for key in keys if _is_report(key)]
-    except Exception:
-        logger.warning("could not list the earlier releases of run %s", run_id, exc_info=True)
-        return
-    readable = [release for release in releases if release is not None]
-    for release in sorted(readable, key=_claim_order):
-        claim = release.claim
-        logger.info("run %s was released by pod %s on %s: %s", run_id, claim.pod_id, gpu_text(claim), release.reason)
-
-
-def _claim_order(release: RunRelease) -> tuple[datetime, str]:
-    """Claims follow one another (each exists only after the last was deleted); equal times fall back to the pod id."""
-    return release.claim.claimed_at, release.claim.pod_id
-
-
-def _is_report(key: str) -> bool:
-    parts = claim_layout.parse_released_key(key)
-    return parts is not None and parts.suffix == JSON_SUFFIX
-
-
-def _release(store: ObjectStore, key: str) -> RunRelease | None:
-    body = store.read(key)
-    if body is None:
-        return None
-    try:
-        return read_run_release(key, body)
-    except ContractError:
-        logger.warning("skipping the unreadable release report %s", key)
-        return None
-
-
-def release_run(store: ObjectStore, report: RunRelease, log_file: Path, sleep: Sleep) -> bool:
-    """Give the run back: the report and log, `status.json` and `worker.log` deleted, this pod's claim deleted last.
-
-    Every step is idempotent (the copies are conditional puts; deleting a missing object does
-    nothing), so an attempt cut short is continued by the next one. Returns whether it completed.
-    """
-    for attempt in range(1, RELEASE_ATTEMPTS + 1):
-        try:
-            _release_steps(store, report, log_file)
-        except Exception:
-            logger.warning("release attempt %d of %d failed", attempt, RELEASE_ATTEMPTS, exc_info=True)
-        else:
-            return True
-        if attempt < RELEASE_ATTEMPTS:
-            sleep(RELEASE_RETRY_S)
-    return False
-
-
-def _release_steps(store: ObjectStore, report: RunRelease, log_file: Path) -> None:
-    claim = report.claim
-    run_id = claim.run_id
-    report_key = claim_layout.released_report_key(run_id, claim.pod_id)
-    store.write_new(report_key, report.model_dump_json().encode(), JSON_CONTENT_TYPE)
-    if log_file.exists():
-        log_key = claim_layout.released_log_key(run_id, claim.pod_id)
-        store.write_new(log_key, log_file.read_bytes(), LOG_CONTENT_TYPE)
-    # Without them the run looks queued and not started; the next claimant writes both anew.
-    store.delete(layout.run_status_key(run_id))
-    store.delete(layout.run_log_key(run_id))
-    _delete_own_claim(store, claim)
-
-
-def _delete_own_claim(store: ObjectStore, claim: RunClaim) -> None:
-    """Delete the claim only while it names this pod (it can only be created, so nobody else wrote it).
-
-    A read, then a delete: R2's `DeleteObject` honours no `If-Match` (its conditional headers
-    cover puts and copies only), so the delete cannot be made conditional. Between the two, only
-    another releaser could delete this pod's claim and let a new pod claim the run; the desktop
-    therefore releases only a claimant verified gone, which can no longer reach this point.
-    """
-    key = claim_layout.run_claim_key(claim.run_id)
-    body = store.read(key)
-    if body is None:
-        return
-    try:
-        stored = read_run_claim(key, body)
-    except ContractError:
-        logger.warning("the claim of run %s is unreadable; left in place", claim.run_id)
-        return
-    if stored.pod_id == claim.pod_id:
-        store.delete(key)
-    else:
-        logger.warning("the claim of run %s names pod %s, not this pod; left in place", claim.run_id, stored.pod_id)

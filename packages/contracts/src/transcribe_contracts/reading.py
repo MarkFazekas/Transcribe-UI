@@ -6,8 +6,8 @@ from typing import Any, NoReturn
 from pydantic import BaseModel, ValidationError
 
 from transcribe_contracts.base import schema_major
-from transcribe_contracts.claim_layout import released_report_key, run_claim_key
-from transcribe_contracts.claims import RunClaim, RunRelease
+from transcribe_contracts.claim_layout import pod_failure_key, run_claim_key
+from transcribe_contracts.claims import PodFailure, RunClaim
 from transcribe_contracts.classes import BatchSummary, JobResult, Manifest, RunLease, RunStatus
 from transcribe_contracts.constants import JSON_SUFFIX, SCHEMA_MAJOR
 from transcribe_contracts.errors import ContractError, UnsupportedSchemaError
@@ -101,19 +101,17 @@ def read_run_claim(key: str, body: bytes | str) -> RunClaim:
     return claim
 
 
-def read_run_release(key: str, body: bytes | str) -> RunRelease:
-    """Read `runs/<run_id>/released-<pod_id>.json`; its run id and pod id (claim and status alike) must match the key.
+def read_pod_failure(key: str, body: bytes | str) -> PodFailure:
+    """Read `runs/<run_id>/failed-<pod_id>.json`; its run id and pod id must match the key.
 
     Raises:
         UnsupportedSchemaError: The object has another schema major version.
-        ContractError: The object is invalid (a claim or status of another major included) or does not
-            match its key.
+        ContractError: The object is invalid or does not match its key.
     """
-    release = _validate(RunRelease, body)
-    claim = release.claim
-    if key != released_report_key(claim.run_id, claim.pod_id):
-        _mismatch(key, f"{claim.run_id}/{claim.pod_id}")
-    return release
+    failure = _validate(PodFailure, body)
+    if key != pod_failure_key(failure.run_id, failure.pod_id):
+        _mismatch(key, f"{failure.run_id}/{failure.pod_id}")
+    return failure
 
 
 def _validate[ModelT: BaseModel](model: type[ModelT], body: bytes | str) -> ModelT:
