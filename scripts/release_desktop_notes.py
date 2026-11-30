@@ -32,11 +32,6 @@ PLATFORM_LABELS: Mapping[Platform, str] = MappingProxyType(
 SYSTEM_LABELS: Mapping[str, str] = MappingProxyType({"windows": "Windows", "macos": "macOS", "linux": "Linux"})
 # How the notes name each variant.
 VARIANT_LABELS: Mapping[Variant, str] = MappingProxyType({"gui": "app", "cli": "command line"})
-# The paragraph at the top of a pre-release's notes (a blank line after it).
-PRERELEASE_NOTE = (
-    "> **Pre-release.** The transcription in the cloud (Runpod) has not yet had a full run with the\n"
-    "> real services, so this build is marked as a pre-release.\n\n"
-)
 # The header of the table of downloads.
 DOWNLOADS_HEADER = "| File | For | SHA-256 |\n|---|---|---|"
 # A row of the table of downloads, as `_download_row` writes it (stripped): the file's name and its SHA-256.
@@ -77,7 +72,6 @@ class NotesFacts:
     zlib: Source
     # The configure arguments of each platform's FFmpeg build, in the release's platform order.
     configure: Mapping[Platform, Sequence[str]]
-    prerelease: bool
 
 
 def _download_row(download: Download) -> str:
@@ -168,7 +162,6 @@ def render_notes(facts: NotesFacts, template: str) -> str:
         "short_commit": facts.commit[:SHORT_SHA_LENGTH],
         "commit_url": f"{facts.repository}/commit/{facts.commit}",
         "repository": facts.repository,
-        "prerelease_note": PRERELEASE_NOTE if facts.prerelease else "",
         "downloads": downloads_table(facts.downloads),
         "linux_packages": " ".join(facts.linux_packages),
         "ffmpeg_version": facts.ffmpeg.version,

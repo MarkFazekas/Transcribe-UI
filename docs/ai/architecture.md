@@ -3845,7 +3845,7 @@ Few unit tests; mostly regression and flow tests:
   so the Linux executables run on glibc 2.34 or later. `scripts/build_desktop.py` composes the
   PyInstaller command line (no `.spec` file is kept; the project hooks, entry scripts and the
   runner that leaves `libstdc++` and `libgcc_s` to the host are in `apps/desktop/packaging/`)
-  and stamps the version `<base>+<YYYYMMDD>.<short sha>` (commit date in UTC) into
+  and stamps the version `<base>+<YYYYMMDD>.<HHMMSS>.<short sha>` (commit time in UTC) into
   `transcribe_ui/version.txt`, which `app_version()` prefers to the metadata version (from
   source there is none). A pull request run builds GitHub's temporary merge commit
   (`refs/pull/<n>/merge`), so the hash and date in a pull request artifact's version name that
@@ -3875,7 +3875,8 @@ Few unit tests; mostly regression and flow tests:
   `PYINSTALLER_VERIFY_BUNDLE_SIGNATURE=1`, so PyInstaller verifies it), with PyInstaller's default icon until M8.3 sets the
   project's (`APP_ICON` in `scripts/build_desktop_app.py`). Its `Info.plist` has
   `CFBundleIdentifier` `io.github.markfazekas.transcribe-ui`, and from the stamped version
-  (which must be `<base>+<YYYYMMDD>.<short sha>` with a real date, else the build stops)
+  (which must be `<base>+<YYYYMMDD>.<HHMMSS>.<short sha>` with a real date and time, else the
+  build stops)
   `CFBundleShortVersionString`, the release segment of its public part, and `CFBundleVersion`,
   the commit date as `YYYY.M.D` (three integers, as Apple asks), and `NSHighResolutionCapable`
   (no `LSMinimumSystemVersion`: the entry is fixed before PyInstaller writes the executable, so
@@ -3956,18 +3957,17 @@ Few unit tests; mostly regression and flow tests:
   the job summary and reads what a publication would do. On `main` only (a push or a dispatch),
   `publish` (the `desktop-release` environment, `main` only; the only job with
   `contents: write`) makes the GitHub Release of the commit: tag
-  `desktop-<YYYYMMDD>-<short sha>`, title `Transcribe-UI <version>`, the eight files and
+  `desktop-<YYYYMMDD>-<HHMMSS>-<short sha>`, title `Transcribe-UI <version>`, the eight files and
   `ffmpeg-<version>.tar.xz` (A25: the LGPL source of the bundled ffmpeg, which every
   executable's notices point to; the notes say why it is there, and the notices themselves stay
   inside the app), notes from `apps/desktop/packaging/release-notes.md` (each file's SHA-256,
   the minimum OS versions, the first start per OS, the Linux system libraries, the known
-  limits, the licences with the FFmpeg configure lines). Releases are pre-releases until M7 is
-  built (GitHub's `/releases/latest/download/` links skip them, so the README links to the
-  releases page). A re-run converges (`tooling.md` "Desktop release"): a published release
-  with exactly the nine files, each with GitHub's SHA-256 equal to the one its notes state, is
-  left as it is, drafts with its tag (an upload that was killed) are deleted and the release is
-  created again, and anything else (a corrupted upload too, whichever run made it) fails
-  without a change.
+  limits, the licences with the FFmpeg configure lines). Each release is a normal one, marked
+  as the latest (the README links to `/releases/latest/download/<file>`). A re-run converges
+  (`tooling.md` "Desktop release"): a published release with exactly the nine files, each
+  with GitHub's SHA-256 equal to the one its notes state, is left as it is, drafts with its
+  tag (an upload that was killed) are deleted and the release is created again, and anything
+  else (a corrupted upload too, whichever run made it) fails without a change.
   Builds are unsigned (macOS users
   confirm the first start once with "Open Anyway" in System Settings, or clear the quarantine
   flag of the CLI; Windows SmartScreen may warn).

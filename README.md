@@ -12,9 +12,6 @@ then land next to your files, or in a folder layout of your choice. The machine 
 when the work is done, so you pay only for the time it ran. There is an app with a window (GUI)
 for everyday use and a command line (CLI) that takes the same requests as JSON, for scripts.
 
-> **Pre-release.** The transcription in the cloud has not yet had a full run with the real
-> services, so the releases are marked as pre-releases.
-
 ## Contents
 
 - [How it works](#how-it-works)
@@ -93,17 +90,18 @@ no server and no subscription, only your own R2 bucket, and the Runpod machine w
 
 ## Download
 
-Download the newest release from the
-[releases page](https://github.com/MarkFazekas/Transcribe-UI/releases). Releases are marked as
-pre-releases for now (see above), so take the newest one listed. Each release has two files per
-system, the app with its window and the command line; they run as they are, with no installer:
+The links below download the files of the
+[latest release](https://github.com/MarkFazekas/Transcribe-UI/releases/latest); older ones are
+on the [releases page](https://github.com/MarkFazekas/Transcribe-UI/releases). Each release has
+two files per system, the app with its window and the command line; they run as they are, with
+no installer:
 
 | System | App (GUI) | Command line (CLI) |
 |---|---|---|
-| Windows x64 | `transcribe-ui-windows-x64-gui.exe` | `transcribe-ui-windows-x64-cli.exe` |
-| macOS, Apple silicon | `transcribe-ui-macos-arm64-gui.dmg` | `transcribe-ui-macos-arm64-cli` |
-| macOS, Intel | `transcribe-ui-macos-x64-gui.dmg` | `transcribe-ui-macos-x64-cli` |
-| Linux x64 | `transcribe-ui-linux-x64-gui` | `transcribe-ui-linux-x64-cli` |
+| Windows x64 | [`transcribe-ui-windows-x64-gui.exe`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-windows-x64-gui.exe) | [`transcribe-ui-windows-x64-cli.exe`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-windows-x64-cli.exe) |
+| macOS, Apple silicon | [`transcribe-ui-macos-arm64-gui.dmg`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-macos-arm64-gui.dmg) | [`transcribe-ui-macos-arm64-cli`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-macos-arm64-cli) |
+| macOS, Intel | [`transcribe-ui-macos-x64-gui.dmg`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-macos-x64-gui.dmg) | [`transcribe-ui-macos-x64-cli`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-macos-x64-cli) |
+| Linux x64 | [`transcribe-ui-linux-x64-gui`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-linux-x64-gui) | [`transcribe-ui-linux-x64-cli`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-linux-x64-cli) |
 
 The release notes list the SHA-256 of each file. You need Windows 10 version 1809 or later,
 or Linux x64 with glibc 2.34 or later (for example Ubuntu 22.04, Debian 12, Fedora 35); on

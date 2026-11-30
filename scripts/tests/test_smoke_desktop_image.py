@@ -253,7 +253,7 @@ def test_main_fails_when_the_image_cannot_be_attached(
     hdiutil = _Hdiutil(with_app=False, attach_code=1)
     monkeypatch.setattr(RUN_PROCESS, hdiutil)
     monkeypatch.setattr(Path, "is_mount", lambda _path: False)
-    assert main([str(cli), str(image), "--version", "0.1.0+20261128.abc1234"]) == 1
+    assert main([str(cli), str(image), "--version", "0.1.0+20261128.120509.abc1234"]) == 1
     assert [command[1] for command in hdiutil.commands] == ["attach"]
     assert "could not attach" in capsys.readouterr().err
 

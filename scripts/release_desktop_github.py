@@ -15,6 +15,9 @@ included) and the tag itself, and decides:
   from its notes, notes that give a file's SHA-256 twice or not at all, or a tag on another
   commit: refused, nothing changes (a human looks).
 
+The tag's format comes from `build_desktop.py` of the released commit itself, so a run never
+meets a release of its own commit under an older format of the tag.
+
 A failed round (a GitHub error, a create that failed or timed out, or an uploaded file GitHub
 gives no SHA-256 of yet, which it may fill in a little after the upload) is followed by a pause
 and a new round, which starts from what GitHub then shows, so a create that succeeded on GitHub

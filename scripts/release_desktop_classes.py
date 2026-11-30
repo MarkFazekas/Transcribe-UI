@@ -52,7 +52,6 @@ class ReleaseRequest:
     files: tuple[Path, ...]
     # SHA-256 of each file by its name.
     digests: Mapping[str, str]
-    prerelease: bool
 
 
 class GitHub(Protocol):

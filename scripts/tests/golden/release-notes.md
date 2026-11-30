@@ -1,7 +1,4 @@
-Transcribe-UI 0.1.0+20261128.abc1234, built from commit [abc1234](https://github.com/owner/name/commit/abc1234def5678abc1234def5678abc1234def56).
-
-> **Pre-release.** The transcription in the cloud (Runpod) has not yet had a full run with the
-> real services, so this build is marked as a pre-release.
+Transcribe-UI 0.1.0+20261128.120509.abc1234, built from commit [abc1234](https://github.com/owner/name/commit/abc1234def5678abc1234def5678abc1234def56).
 
 ## Downloads
 
