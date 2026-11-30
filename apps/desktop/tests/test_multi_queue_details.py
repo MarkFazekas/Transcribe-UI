@@ -1,14 +1,15 @@
 """Details of following failed pods and claimants (plans/secure-gpus.md §5a).
 
-A single pod whose GPU failed ends its run `worker_failed`; a failed pod's GPU name is cleaned
-once, when recorded; a recorded report is not read again; the claim is read even when the
-failed reports cannot be listed; a claimant the run followed before its claim keeps its fields.
+A single pod whose GPU failed ends its run `worker_failed` (once its failed reports can be
+listed); a failed pod's GPU name is cleaned once, when recorded; a recorded report is not read
+again; the claim is read even when the failed reports cannot be listed; a claimant the run
+followed before its claim keeps its fields.
 """
 
 import pytest
 
-from support.launch import launch_run, pods_of, run_row, set_up_cloud
-from support.monitor import end_pod, refresh
+from support.launch import launch_run, pods_of, run_row, send, set_up_cloud
+from support.monitor import REFRESH, end_pod, refresh
 from support.multi_queue import TRANSCRIBING, MultiQueueRun, failed_report, write_failed
 from support.runs import RunsWorld, seed_ready
 from transcribe_contracts.claim_layout import failed_pods_prefix, pod_failure_key
@@ -21,6 +22,18 @@ TRICKY_GPU = "RTX\u202e A4500\nx"
 CLEAN_GPU = "RTX  A4500 x"
 # The code of an unreachable R2.
 UNREACHABLE = "r2_unreachable"
+
+
+def _unlisted(monkeypatch: pytest.MonkeyPatch, prefix: str) -> None:
+    """Make R2's listing of this prefix fail as an unreachable R2 does (other listings work)."""
+    list_objects = R2ObjectStore.list_objects
+
+    def failing(store: R2ObjectStore, wanted: str) -> tuple[object, ...]:  # noqa: WPS430 -- wraps the saved method
+        if wanted == prefix:
+            raise StorageError(UNREACHABLE, "list", "ConnectError")
+        return list_objects(store, wanted)
+
+    monkeypatch.setattr(R2ObjectStore, "list_objects", failing)
 
 
 @pytest.fixture
@@ -51,6 +64,22 @@ def test_single_pod_gpu_failure_is_worker_failed(world: RunsWorld) -> None:
         "worker_failed",
         [pod_id],
     )
+
+
+def test_single_pod_end_waits_for_the_failed_listing(world: RunsWorld, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A gone single pod whose failed reports cannot be listed: the run stays open, then ends at the next refresh."""
+    run_id = launch_run(world).run_id
+    pod_id = pods_of(world)[0][0]
+    refresh(world)
+    write_failed(world, failed_report(run_id, pod_id, world.now()))
+    end_pod(world, pod_id)
+    _unlisted(monkeypatch, failed_pods_prefix(run_id))
+    response = send(world, REFRESH)
+    assert (response.status, run_row(world, run_id)[0]) == ("error", "running")
+    monkeypatch.undo()
+    refresh(world)
+    status, payload = run_row(world, run_id)
+    assert (status, payload.end_reason) == ("failed", "worker_failed")
 
 
 def test_failed_gpu_name_is_cleaned_once(run: MultiQueueRun) -> None:
@@ -86,15 +115,7 @@ def test_claim_read_when_failures_unlisted(run: MultiQueueRun, monkeypatch: pyte
     first = run.deploy(0)
     run.claim(first)
     run.report(TRANSCRIBING, first)
-    prefix = failed_pods_prefix(run.run_id)
-    list_objects = R2ObjectStore.list_objects
-
-    def failing(store: R2ObjectStore, wanted: str) -> tuple[object, ...]:  # noqa: WPS430 -- wraps the saved method
-        if wanted == prefix:
-            raise StorageError(UNREACHABLE, "list", "ConnectError")
-        return list_objects(store, wanted)
-
-    monkeypatch.setattr(R2ObjectStore, "list_objects", failing)
+    _unlisted(monkeypatch, failed_pods_prefix(run.run_id))
     run.later()
     assert run.payload().claimed_pod_id == first
 

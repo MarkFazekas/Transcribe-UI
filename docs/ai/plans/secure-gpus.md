@@ -536,7 +536,9 @@ a claimant's failed `RunStatus.diagnostic` (an engine that cannot start again; a
 - **Collection** deletes the run's objects, `failed-*` included, and `claim.json` last, so a
   pod that starts meanwhile finds no lease and writes nothing; `straggler_listed` leaves out the
   recorded queued pods that can no longer deploy (read ended, or deployed), so a queued pod the
-  end's best-effort stop missed holds the collection back until it ends.
+  end's best-effort stop missed holds the collection back until it ends; one that deployed counts
+  by its pod (`queue_records.pod_may_live`), so a pod the list does not show yet holds it back
+  until its deploy settled.
 - **The Cloud page and the CLI**: `RunProgress.queued_gpu_names` ("Waiting for a machine:
   queued on 3 GPU types (RTX A4500, RTX A5000, RTX A4000)"; with one, today's text) and the
   GPU reports (`gpu_reports`).

@@ -8,6 +8,7 @@ collection keeps nothing twice.
 """
 
 import logging
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -32,7 +33,7 @@ from transcribe_contracts.claim_layout import failed_pods_prefix, pod_failure_lo
 from transcribe_contracts.layout import run_status_key
 from transcribe_ui.runpod.wire import QueuedPod
 from transcribe_ui.runs import gpu_reports as reports_module
-from transcribe_ui.runs.constants import GPU_REPORT_POINTER, PRICING_PREFIX
+from transcribe_ui.runs.constants import DEPLOY_SETTLE_S, GPU_REPORT_POINTER, PRICING_PREFIX
 from transcribe_ui.runs.gpu_reports import GpuReport, render
 from transcribe_ui.runs.lingering import straggler_listed
 from transcribe_ui.runs.responses import ListRunsResponse
@@ -52,6 +53,8 @@ RENDERED_RUN = "01M8EE0VG08BW9FC8PBW4Q3DY4"
 # A worker-supplied error with a bidi override, a line break, a terminal escape and a line separator.
 TRICKY_ERROR = "evil\u202etxt.exe\nnext line\x1b[31m\u2028end"
 
+# A pod name no listed pod carries.
+ANY_NAME = "transcribe-elsewhere"
 # A refusal of a stop that is no rule the client retries (it stays not done).
 STOP_REFUSED = 409
 
@@ -252,6 +255,22 @@ def test_only_ended_queued_pods_are_no_stragglers(run: MultiQueueRun) -> None:
     records = tuple(entry.model_copy(update={"ended": True}) for entry in run.payload().queued_pods)
     ended = run.payload().model_copy(update={"queued_pods": records})
     assert not straggler_listed(pod_name, ended, listed, pods_api, run.world.now())  # type: ignore[arg-type]
+
+
+def test_a_deployed_pod_not_listed_yet_is_a_straggler(run: MultiQueueRun) -> None:
+    """`straggler_listed` counts a deployed pod not listed yet until its deploy settled; not the run's own."""
+    now = run.world.now()
+    payload = run.payload()
+    deployed = payload.queued_pods[0].model_copy(update={"pod_id": OTHER_POD, "deployed_at": now})
+    lagging = payload.model_copy(update={"queued_pods": (deployed,)})
+    pods_api = None
+    # Empty lists: nothing carries the name, so only the recorded queued pod can count.
+    nothing = Listed((), ())
+    assert straggler_listed(ANY_NAME, lagging, nothing, pods_api, now)  # type: ignore[arg-type]
+    settled = now + timedelta(seconds=DEPLOY_SETTLE_S)
+    assert not straggler_listed(ANY_NAME, lagging, nothing, pods_api, settled)  # type: ignore[arg-type]
+    own = lagging.model_copy(update={"pod_id": OTHER_POD})
+    assert not straggler_listed(ANY_NAME, own, nothing, pods_api, now)  # type: ignore[arg-type]
 
 
 def test_collection_waits_for_a_queued_pod_left(run: MultiQueueRun) -> None:

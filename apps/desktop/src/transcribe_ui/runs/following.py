@@ -20,6 +20,7 @@ followed.
 from dataclasses import dataclass
 from datetime import datetime
 
+from transcribe_ui.api.errors import CancelledError, DomainError
 from transcribe_ui.runpod.constants import POD_RUNNING, POD_TERMINATED
 from transcribe_ui.runpod.pods import PodsApi
 from transcribe_ui.runpod.wire import Pod
@@ -44,14 +45,33 @@ class Followed:
     # Whether the pod is gone for sure: it reads `TERMINATED`, or is missing after it was seen or
     # after its deploy settled.
     gone: bool = False
+    # A lookup by id that failed (`run` is then as recorded before it).
+    failure: DomainError | None = None
 
 
 def follow_run(state: LocalState, pods: PodsApi, run_id: str, listed: Listed, now: datetime) -> Followed:
     """Bring a run that is not final up to date with the lists (read once) and lookups by id.
 
+    A lookup by id that fails (`cloud_unreachable` or a key error) is returned in
+    `Followed.failure`; what was recorded before it stays. It happens only for a run that is
+    neither final nor `launching`.
+
     Raises:
-        DomainError: A lookup by id failed (`cloud_unreachable` or a key error); what was
-            recorded before it stays.
+        CancelledError: The request was cancelled.
+    """
+    try:
+        return _follow_run(state, pods, run_id, listed, now)
+    except CancelledError:
+        raise
+    except DomainError as error:
+        return Followed(read_run(state, run_id), failure=error)
+
+
+def _follow_run(state: LocalState, pods: PodsApi, run_id: str, listed: Listed, now: datetime) -> Followed:
+    """Follow the run (`follow_run`).
+
+    Raises:
+        DomainError: A lookup by id failed.
     """
     run = read_run(state, run_id)
     if run.status == "launching":
