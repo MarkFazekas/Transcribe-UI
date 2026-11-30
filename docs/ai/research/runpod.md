@@ -389,16 +389,52 @@ read-only key (GET only).
   62, A4000 12 / 31. Availability changes by the minute: these are samples, not rates.
 - [I] Both A5000 and A4500 currently show free capacity only on CUDA 13.x hosts, so research
   item 4 (the CUDA 12.8 image on a 13.x driver) matters for either.
-- [I] Relative speed (NVIDIA data sheet figures, from memory, not re-fetched): A4500 7168 CUDA
-  cores, 640 GB/s, ~23.7 FP32 TFLOPS against A5000 8192, 768 GB/s, ~27.8 TFLOPS, so about
-  0.83–0.87 times the A5000 on GPU-bound work; RTX 4000 Ada has 360 GB/s (Whisper's decoder is
-  memory-bound, so likely slower than the A4500); A4000 6144 cores, 448 GB/s (about 0.7x);
-  RTX 3090 936 GB/s (about 1.1–1.2x). Not measured for this worker.
+- Relative speed per GPU type: `docs/gpus.md` (the factors from Runpod's
+  https://www.runpod.io/articles/guides/best-gpu-for-whisper, faster-whisper `large-v3` int8,
+  single stream; derived estimates for the types it does not measure; our measured runs).
 - [V] VRAM: WhisperX's README: the faster-whisper backend "requires <8GB gpu memory for
   large-v2 with beam_size=5" (its default batch); for low memory it advises a smaller batch
   first. [I] The worker runs `large-v3` fp16 at batch 16 plus one wav2vec2-large alignment
   model (about 1.3 GB of fp32 weights); its peak is likely below 20 GB, but no figure exists
   for this configuration and the worker logs no GPU memory yet.
+- [V] A third read, 2026-11-30 (the candidates of `plans/secure-gpus.md`; ids, pool, Secure
+  `maxCount`, host CUDA versions, Secure price):
+  - `NVIDIA RTX A5000`: `AMPERE_24`, 10, CUDA 12.4/12.8/13.0/13.1/13.2, $0.27;
+  - `NVIDIA RTX A4500`: `AMPERE_16`, 4, 12.4/12.8/13.0/13.2, $0.25;
+  - `NVIDIA RTX 4000 Ada Generation`: `AMPERE_16`, 8, 12.7/12.8/13.2, $0.28;
+  - `NVIDIA RTX A4000`: `AMPERE_16`, 8, 12.4/12.6/13.0/13.1/13.2, $0.25;
+  - `NVIDIA GeForce RTX 3090`: `AMPERE_24`, 8, 12.4 to 13.2 (only 13.0 free), $0.50,
+    `minVcpuCount` 28 (`NVIDIA GeForce RTX 3090 Ti` is Community only);
+  - `NVIDIA RTX PRO 4500 Blackwell`: `BLACKWELL_32`, 32 GB, 8, CUDA 13.2 only, $0.72,
+    `minVcpuCount` 12, `LOW` (EU-RO-1, EUR-IS-1); a separate `NVIDIA RTX PRO 4500 Blackwell
+    Server Edition` has the same price and pool;
+  - `NVIDIA GeForce RTX 4090`: `ADA_24`, 8, CUDA 12.2 to 13.4 (only 13.2 free), $0.89, `LOW`.
+
+### The worker image and the GPU generations (2026-11-30)
+
+- The image: `nvidia/cuda:12.8.1-base-ubuntu24.04`, torch 2.8.0+cu128, CTranslate2 4.9.1
+  (`uv.lock`), cuBLAS 12.8.4 and cuDNN 9.10.2 from the torch wheels, `float16`.
+- Compute capabilities: RTX A5000, A4500, A4000 and 3090 sm_86 (Ampere); RTX 4000 Ada and 4090
+  sm_89 (Ada); RTX PRO 4500 sm_120 (Blackwell).
+- [I] CUDA 12.8 is the first toolkit with compiler support for sm_120 (NVIDIA's release notes,
+  seen in search results, not read).
+- [I] PyTorch: every CUDA 12.8 binary since 2.7.0 supports sm_120 (PyTorch forum answers seen
+  in search results, not read; a cu128 build's `torch.cuda.get_arch_list()` reportedly lists
+  `sm_120`). [?] Not checked on the 2.8.0 wheel itself.
+- [V] CTranslate2's Linux x86_64 wheels at tag v4.9.1 are built with CUDA 12.8 and
+  `CMAKE_CUDA_ARCHITECTURES="53-real;60-real;61-real;70-real;75-real;80-real;86;100-real;120-real"`
+  (`python/tools/prepare_build_environment_linux.sh`); its changelog adds the Blackwell
+  targets in 4.9.1 and disables INT8 on sm_120 (4.6.2). [I] sm_89 runs the sm_86 code (same
+  major architecture).
+- [I] cuDNN supports Blackwell since 9.7, cuBLAS since 12.8.
+- [I] So the image should run on all seven candidates; the PRO 4500 is not run yet, and its
+  hosts report only CUDA 13.2 ("Items to test" 4).
+
+Sources (2026-11-30):
+https://raw.githubusercontent.com/OpenNMT/CTranslate2/v4.9.1/python/tools/prepare_build_environment_linux.sh ;
+https://github.com/OpenNMT/CTranslate2/blob/master/CHANGELOG.md ;
+https://discuss.pytorch.org/t/pytorch-support-for-sm120/216099 ;
+https://docs.nvidia.com/cuda/archive/12.8.0/cuda-toolkit-release-notes/index.html .
 
 ### Secure and Community Cloud
 
