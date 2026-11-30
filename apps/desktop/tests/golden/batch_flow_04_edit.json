@@ -113,7 +113,7 @@
       },
       "items": [
         {
-          "item_id": "01M8EE0VG057PENN82CFTDDMHN",
+          "item_id": "01M8EE0VG07JXP9GC4Z94AFJ15",
           "path": "<root>/media/Audio/podcast.mp3",
           "name": "podcast.mp3",
           "kind": "audio",
@@ -140,7 +140,7 @@
           ]
         },
         {
-          "item_id": "01M8EE0VG019SK8EHCKYZD7T8W",
+          "item_id": "01M8EE0VG08JFF2Q77C3SY8MQJ",
           "path": "<root>/media/Movies/Film.mkv",
           "name": "Film.mkv",
           "kind": "video",
@@ -184,7 +184,7 @@
           ]
         },
         {
-          "item_id": "01M8EE0VG0QQ6ZWWP37EASAXFY",
+          "item_id": "01M8EE0VG0SF0HC9WMQZPAKEPH",
           "path": "<root>/media/Movies/Silent.mkv",
           "name": "Silent.mkv",
           "kind": "video",

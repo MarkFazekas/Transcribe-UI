@@ -30,7 +30,7 @@ from support.demo import build_library, demo_ports, library
 from support.demo_tour import (
     Demo,
     create_confirmed,
-    download_dialog,
+    download_step,
     new_job,
     reviewed,
     shown_texts,
@@ -65,8 +65,6 @@ SCREENSHOTS_VARIABLE = "TRANSCRIBE_UI_SCREENSHOTS"
 WINDOW_SIZE = (1200, 760)
 # Width of the start dialog in the pictures, in pixels (its table needs it).
 START_WIDTH = 720
-# Size of the download dialog in the pictures, in pixels (its plan's columns and a few rows).
-DOWNLOAD_SIZE = (940, 520)
 # How often a picture is taken again until two in a row are the same.
 SETTLE_ATTEMPTS = 20
 # Milliseconds the event loop runs between two pictures of one widget.
@@ -84,7 +82,7 @@ QUOTED: Mapping[str, tuple[Quote, ...]] = MappingProxyType(
         ),
         "start": (
             Quote("18 transcriptions, 15 h 50 min of audio", "18 transcriptions in 1 job, 15 h 50 min of audio"),
-            Quote("estimated at 0.24 to 0.94 USD", "0.24 USD to 0.94 USD"),
+            Quote("estimated at 0.15 to 0.52 USD", "0.15 USD to 0.52 USD"),
         ),
         "cloud": (
             Quote("6 of 18 transcriptions done", "6/18"),
@@ -229,7 +227,7 @@ def _step(qtbot: QtBot, window: MainWindow, step: str, name: str) -> None:
 
 
 def _files(qtbot: QtBot, demo: Demo, monkeypatch: pytest.MonkeyPatch) -> None:
-    """New job (pictured), the job created at step 1 (pictured); its check (pictured), upload and step 4 (pictured)."""
+    """New job (pictured), the job created (its step 1 pictured); its check (pictured), upload and step 4 (pictured)."""
     window = demo.window
     page = new_job(qtbot, demo, monkeypatch)
     picture(window, "new-job")
@@ -255,15 +253,22 @@ def _cloud(qtbot: QtBot, demo: Demo) -> None:
     transcribed(qtbot, demo)
 
 
+def _cloud_sections(qtbot: QtBot, window: MainWindow) -> None:
+    """The Cloud page's sections below its navigation entry (pictured): the earlier runs, other computers' jobs, the machines."""
+    for section in ("history", "others", "machines"):
+        window.context.signals.open_cloud.emit(section)
+        settle(qtbot, window)
+        picture(window, f"cloud-{section}")
+
+
 def _downloads(qtbot: QtBot, window: MainWindow) -> None:
-    """The finished job's page (pictured) and its download dialog (pictured, then closed)."""
+    """The finished job at its step 5: its results (pictured) and its download (pictured)."""
     open_job(qtbot, window, FIRST_BATCH_ID)
-    settle(qtbot, window)
-    picture(window, "job")
-    dialog = download_dialog(qtbot, window)
-    dialog.resize(*DOWNLOAD_SIZE)
-    picture(dialog, "download")
-    dialog.reject()
+    page = download_step(qtbot, window)
+    for tab, name in ((page.transcriptions, "job"), (page.views, "download")):
+        page.tabs.setCurrentWidget(tab)
+        settle(qtbot, window, tab.isVisible)
+        picture(window, name)
     _step(qtbot, window, "check", "step-2-check-done")
 
 
@@ -283,4 +288,5 @@ def test_a_job(qtbot: QtBot, demo: Demo, monkeypatch: pytest.MonkeyPatch) -> Non
     started(qtbot, demo.window)
     _files(qtbot, demo, monkeypatch)
     _cloud(qtbot, demo)
+    _cloud_sections(qtbot, demo.window)
     _downloads(qtbot, demo.window)

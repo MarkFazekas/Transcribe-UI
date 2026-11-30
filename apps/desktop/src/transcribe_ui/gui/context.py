@@ -9,7 +9,9 @@ from transcribe_ui.api.classes import AppearanceChoice
 from transcribe_ui.gui.activity import Activity
 from transcribe_ui.gui.bridge import QtExecutor
 from transcribe_ui.gui.closing import QuitNow
+from transcribe_ui.gui.job_names import JobNames
 from transcribe_ui.gui.runpod_access import RunpodAccess
+from transcribe_ui.gui.selection.saving import AfterRelease, at_once
 from transcribe_ui.gui.settings.restart import RestartRequest
 from transcribe_ui.gui.signals import GuiSignals, StartupHooks
 from transcribe_ui.gui.writer_lock import WriterLockGate
@@ -47,6 +49,10 @@ class GuiContext:
     system_language: Language = DEFAULT_LANGUAGE
     # Paints the GUI in the scheme of the `appearance` setting (`gui/appearance.py`; set by `run_gui`).
     apply_appearance: ApplyAppearance = _keep_appearance
+    # Runs a callback once the check (step 2) lets go of a job, for Save selection (set by the check page).
+    after_release: AfterRelease = at_once
+    # The names of this computer's jobs the window has seen, for texts that only have a job's id.
+    job_names: JobNames = field(default_factory=JobNames)
     # What the stored Runpod key may do (read-only: watch-only mode); shared by the Cloud page and Settings.
     runpod_access: RunpodAccess = field(init=False)
 

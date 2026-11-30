@@ -1,4 +1,4 @@
-"""The plan and the download parts of the download dialog: the plan table, the download's status and failures."""
+"""The plan and the download parts of the download page: the plan table, the download's status and failures."""
 
 from collections.abc import Callable
 
@@ -77,7 +77,7 @@ class PlanPanel(QWidget):
         self._rows: tuple[PlanRow, ...] | None = None
 
     def show_plan(self, shown: PlanData) -> None:
-        """Show the plan part of the dialog."""
+        """Show the plan part of the page."""
         show_text(self.hint, shown.hint)
         self.banner.show_error(shown.error)
         show_text(self.errors, _errors_text(shown.errors))

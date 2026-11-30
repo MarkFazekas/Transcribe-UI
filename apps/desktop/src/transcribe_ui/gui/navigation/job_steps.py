@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from transcribe_ui.batches.responses import BatchSummary
 from transcribe_ui.gui.constants import PAGE_JOBS
+from transcribe_ui.gui.job_names import job_tooltip
 from transcribe_ui.gui.navigation.constants import STEP_LEVEL
 from transcribe_ui.gui.navigation.view import SubEntry, Target
 from transcribe_ui.gui.steps.constants import FINISHED_PHASES
@@ -37,8 +38,7 @@ def _listed_or_open(summary: BatchSummary, open_id: str | None) -> bool:
 def _job_entry(batch_id: str, name: str) -> SubEntry:
     # Screen readers say what the entry is, not only the name; the tooltip adds the id (once named).
     spoken = tr("Job {name}").format(name=name)
-    tooltip = batch_id if name == batch_id else f"{name} ({batch_id})"
-    return SubEntry((batch_id, ""), name, spoken, tooltip)
+    return SubEntry((batch_id, ""), name, spoken, job_tooltip(name, batch_id))
 
 
 def job_entries(jobs: "JobsPage") -> tuple[SubEntry, ...]:
@@ -87,8 +87,8 @@ def _refresh(window: "MainWindow", jobs: "JobsPage", *_ignored: object) -> None:
     window.pages.navigation.show_sub_entries(PAGE_JOBS, job_entries(jobs), selected_target(jobs))
 
 
-def _chosen(window: "MainWindow", target: object) -> None:
-    if isinstance(target, tuple):
+def _chosen(window: "MainWindow", key: str, target: object) -> None:
+    if key == PAGE_JOBS and isinstance(target, tuple):
         batch_id, step = target
         window.context.signals.open_step.emit(str(batch_id), str(step))
 

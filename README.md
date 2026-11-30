@@ -159,7 +159,7 @@ The app is free; you pay Cloudflare and Runpod directly, at their prices.
   few minutes). The app reads the current price from Runpod; it was 0.27 USD per hour in
   November 2026. Before every start the app shows the total audio length, an estimated cost
   range and the time limit, and asks you to confirm; for example, 15 h 50 min of audio was
-  estimated at 0.24 to 0.94 USD. The estimate is not a promise: the real time depends on the
+  estimated at 0.15 to 0.52 USD. The estimate is not a promise: the real time depends on the
   audio. The small Global Volume and the machine's disk are billed by Runpod too.
 - **Limits**: the machine stops itself when the work is done, and at the latest at its time
   limit (worked out from the audio, at most 24 hours), even if the app is closed. You choose how
@@ -200,13 +200,17 @@ prefer it to the built-in one.
 
 ## Using the app
 
-The app has four pages on the left (**New job**, **Jobs**, **Cloud**, **Settings**); while a
-job is open, its name shows indented below **Jobs**. An activity panel at the bottom follows long
-work such as uploads, with Cancel and Resume, and below it the steps of the job (1 Files,
-2 Review & upload, 3 Transcription, 4 Download) span the window's full width, the steps done and
-the current one marked in the accent colour. The button of the next step (for
-example **Create job**, **Upload**, **Start transcription**, **Download**) stands out with a
-face and border in the accent colour (on Windows the system's) and bold text. The screenshots
+The app has four pages on the left (**New job**, **Jobs**, **Cloud**, **Settings**). Below
+**Jobs** the unfinished jobs are listed by name; the open job has its five steps below it
+(1 Files, 2 Check, 3 Extract audio and upload, 4 Transcription, 5 Download), and a click on a
+step opens it. Below **Cloud** are **Earlier runs**, **Other computers' jobs** and **Cloud
+machines**. The steps of the open job also span the window's full width at its bottom, the
+steps done and the current one marked in the accent colour; a click on a step's title opens it.
+Each step page ends in a row with **Back** on the left and the button of the next step on the
+right (for example **Create job**, **Start upload**, **Start transcription...**,
+**Download**), which stands out with a face and border in the accent colour (on Windows the
+system's) and bold text. An activity panel above the steps follows long work such as uploads,
+with Cancel and Resume, while the work's own step is not shown. The screenshots
 here are taken on Linux with a fixed accent colour; on Windows the fonts and the system's accent
 colour make the app look somewhat different.
 
@@ -222,25 +226,29 @@ transcribes more strictly: it repeats and makes up less over music, noise and lo
 but takes about three times the GPU time (and cost). Use it for files known to be hard; normal
 mode is right for most files.
 
-### 2. Review and upload
+### 2. Check, extract and upload
 
-**Continue to review** checks every file. Subtitles inside a video are listed with a choice to
-transcribe or to extract the existing one (picture subtitles from DVDs and Blu-rays can only be
-transcribed), and files with several audio tracks let you pick the track. **Upload** converts
-and uploads the audio one file at a time; meanwhile you can already choose the files of the
-next job.
+**Create job** goes on to the job's check, which looks at every file. Subtitles inside a video
+are listed with a choice to transcribe or to extract the existing one (picture subtitles from
+DVDs and Blu-rays can only be transcribed), and files with several audio tracks let you pick
+the track. Until the upload starts, **Back** and **Edit selection** on step 1 change the
+selection; the choices of the files still selected are kept, and the check runs again.
+**Start upload** extracts and uploads the audio one file at a time on step 3, which shows the
+file and whether its audio is being extracted or uploaded; meanwhile you can already choose
+the files of the next job. When the upload is done, the job moves on to step 4 by itself
+while you are still watching step 3.
 
 ![The review page: an embedded English subtitle and two audio tracks of a documentary](docs/images/review.png)
 
 ### 3. Transcribe
 
-On **Cloud**, **Start transcription** shows what will be transcribed, the audio length, the
+On the job's step 4, or on **Cloud**, **Start transcription...** shows what will be transcribed, the audio length, the
 estimated cost and how long to wait for a free machine. **Start** rents the machine, and the
 page follows it: waiting for a machine, starting, transcribing (the file, the transcriptions
 done, the elapsed time and the cost so far, counted each second, the remaining time), finished.
 **Stop waiting** (while waiting for a machine) and **Stop** (later) end it and keep every
 subtitle already made. Once the run has ended, **Download subtitles...** on the same page opens
-the download of the jobs it transcribed. You can close the
+step 5, the download, of the jobs it transcribed. You can close the
 app: the machine keeps working and stops itself, and the app shows its results the next time it
 starts.
 
@@ -255,9 +263,10 @@ you press **Refresh now**.
 
 A job is named after its date and the folder you chose its files in (`20261127_Videos`); type
 another name at the top of its page and press **Rename** (an empty name gives the default back).
-The job's page on **Jobs** shows every transcription with its result. **Download** places the
-subtitles with the option you choose, and before anything is written it lists what will be
-placed and what is skipped (an existing file, a missing folder, no speech). You can download
+The job's step 5 has two tabs: **Download subtitles** places the subtitles with the option you
+choose, and before anything is written it lists what will be placed and what is skipped (an
+existing file, a missing folder, no speech); **Results** shows every transcription with its
+result. You can download
 again, with any option, as long as the subtitles are in the cloud. **Retry ticked files** makes
 a new job of the ticked ones in careful mode (the audio already in the cloud is reused): failed
 and empty transcriptions start ticked. When a finished transcription repeats a word or phrase
@@ -270,7 +279,7 @@ history stays on your computer.
 
 ![A finished job: one transcription failed and one found no speech, both ticked for Retry; a sung "la" repeated 12 times is pointed out for careful mode, unticked](docs/images/job.png)
 
-![The download dialog: next to the original files, 15 subtitles to place and 3 skipped](docs/images/download.png)
+![The download, step 5: next to the original files, 15 subtitles to place and 3 skipped](docs/images/download.png)
 
 ## Command line
 

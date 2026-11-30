@@ -23,7 +23,7 @@ from transcribe_ui.gui.cloud.runs import RunList
 from transcribe_ui.gui.dialogs import open_file, wrapped_label
 from transcribe_ui.gui.feedback import ErrorView, Fix
 from transcribe_ui.gui.tables import fill_table, row_table, size_columns
-from transcribe_ui.gui.texts import fix_label
+from transcribe_ui.gui.texts import cloud_section_title, fix_label
 from transcribe_ui.i18n.catalog import tr
 from transcribe_ui.i18n.credential_texts import read_only_text
 
@@ -82,7 +82,7 @@ class MachinesSection(QGroupBox):
 
     def __init__(self, model: MachinesModel, key: RunpodKey, parent: QWidget | None = None) -> None:
         """Bind to `model` and `key`."""
-        super().__init__(tr("Cloud machines"), parent)
+        super().__init__(cloud_section_title("machines"), parent)
         self.model = model
         self.key = key
         layout = QVBoxLayout(self)
@@ -166,7 +166,7 @@ class HistorySection(QGroupBox):
 
     def __init__(self, runs: RunList, parent: QWidget | None = None) -> None:
         """Bind to `runs`."""
-        super().__init__(tr("Recent runs"), parent)
+        super().__init__(cloud_section_title("history"), parent)
         self.runs = runs
         layout = QVBoxLayout(self)
         self.table = row_table(_history_columns(), self, stretch=HISTORY_STRETCH_COLUMN, fit=True)

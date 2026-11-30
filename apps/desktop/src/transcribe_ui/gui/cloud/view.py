@@ -1,11 +1,13 @@
-"""The Cloud page: the check banners, the current run, the cloud machines and the run history (§3.1 "GUI").
+"""The Cloud page: the check banners, then one of its sections (§3.1 "GUI"; requirements T11, Q43).
 
-Binds the sections to the view-models and decides nothing. A failed check of the cloud shows a
-banner with its fix and Retry; machines that need attention show a banner that leads to the
-cloud machines list; without a Runpod key, or with a read-only one, a banner says what this
-computer can and cannot do, with a button to the accounts. Each showing of the page asks again whether the key is set.
-Other areas may add a section below the current run (`add_section`), which Tab reaches after the
-run's controls.
+The sections are the current run, the earlier runs, other computers' jobs and the cloud machines;
+the navigation lists them below Cloud (the current run is Cloud's own entry), and one shows at a
+time. Binds the sections to the view-models and decides nothing. A failed check of the cloud
+shows a banner with its fix and Retry; machines that need attention show a banner that leads to
+the cloud machines; without a Runpod key, or with a read-only one, a banner says what this
+computer can and cannot do, with a button to the accounts. Each showing of the page asks again
+whether the key is set. Another area adds its section by its key (`add_section`); Tab reaches
+it after the banners.
 """
 
 from collections.abc import Callable
@@ -17,7 +19,7 @@ from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from transcribe_ui.gui.cloud.area import CloudModels
-from transcribe_ui.gui.cloud.download_step import OpenDownload
+from transcribe_ui.gui.cloud.constants import CLOUD_SECTIONS, MACHINES_SECTION, RUN_SECTION, CloudSection
 from transcribe_ui.gui.cloud.ports import Clock, RunLinks
 from transcribe_ui.gui.cloud.run_panel import OpenJob, RunPanel
 from transcribe_ui.gui.cloud.sections import CheckBanner, HistorySection, KeyBanner, MachinesSection, OnFix
@@ -32,15 +34,17 @@ class PageCallbacks:
     """What the page's links and buttons lead to outside the page."""
 
     open_job: OpenJob
-    # Opens a job's download dialog (Download subtitles... after a final run).
-    open_download: OpenDownload
+    # Opens a job's download, its step 5 (Download subtitles... after a final run; its batch id).
+    open_download: Callable[[str], object]
     delete_unknown: Callable[[str], object]
     fix: OnFix
     retry_checks: Callable[[], object]
+    # Opens the cloud machines through the bus (`open_cloud`), so the navigation follows.
+    open_machines: Callable[[], object]
 
 
 class AttentionBanner(QWidget):
-    """Shown while a cloud machine is left over or past its time limit; leads to the machines list."""
+    """Shown while a cloud machine is left over or past its time limit; leads to the cloud machines."""
 
     def __init__(self, on_show: Callable[[], object], parent: QWidget | None = None) -> None:
         """Hidden until needed; "Show cloud machines" calls `on_show`."""
@@ -56,7 +60,12 @@ class AttentionBanner(QWidget):
 
 
 class CloudPage(QScrollArea):
-    """The Cloud page (scrolls when the window is small)."""
+    """The Cloud page (scrolls when the window is small): the banners, then the section shown.
+
+    The sections are the current run (the page's own navigation entry), the earlier runs, other
+    computers' jobs (added by the download area, `add_section`) and the cloud machines; one shows at
+    a time (`show_section`, the bus signal `open_cloud`).
+    """
 
     def __init__(
         self,
@@ -65,7 +74,7 @@ class CloudPage(QScrollArea):
         clock: Clock,
         parent: QWidget | None = None,
     ) -> None:
-        """Bind the sections to `models`."""
+        """Bind the sections to `models`; the run section shows first."""
         super().__init__(parent)
         self._models = models
         self.setWidgetResizable(True)
@@ -75,40 +84,88 @@ class CloudPage(QScrollArea):
         layout = QVBoxLayout(body)
         self.check_banner = CheckBanner(callbacks.retry_checks, callbacks.fix, body)
         self._key_banner = KeyBanner(callbacks.fix, body)
-        self.attention = AttentionBanner(self.show_machines, body)
+        self.attention = AttentionBanner(callbacks.open_machines, body)
         links = RunLinks(on_start=self.open_start, open_job=callbacks.open_job, open_download=callbacks.open_download)
         self.run_panel = RunPanel(models, clock, links, body)
         self.start_dialog = StartDialog(models.start, callbacks.delete_unknown, callbacks.fix, self)
         self.machines = MachinesSection(models.machines, models.key, body)
         self.history = HistorySection(models.runs, body)
         self._layout = layout
-        banners = (self.check_banner, self._key_banner, self.attention)
-        sections = (self.run_panel, self.machines, self.history)
-        for widget in (*banners, *sections):
+        self._sections: dict[CloudSection, QWidget] = {
+            RUN_SECTION: self.run_panel,
+            "history": self.history,
+            MACHINES_SECTION: self.machines,
+        }
+        self._shown: CloudSection = RUN_SECTION
+        # Told each time another section shows (the navigation selects its entry).
+        self._listeners: list[Callable[[], object]] = []
+        for widget in (
+            self.check_banner,
+            self._key_banner,
+            self.attention,
+            self.run_panel,
+            self.history,
+            self.machines,
+        ):
             layout.addWidget(widget)
-        layout.addStretch()
+        # The spare height goes below the section shown, never into it (a fitted table stays at the top).
+        layout.addStretch(1)
         self.setWidget(body)
         for model in (models.machines, models.poll, models.key):
             model.subscribe(self.refresh)
-        self.refresh()
+        self.show_section(RUN_SECTION)
 
     def refresh(self) -> None:
-        """Show the banners: the failed check (the machines' check first), the missing key, the machines' attention."""
+        """Show the banners: the failed check (the machines' check first), the missing key, the machines' attention.
+
+        The attention banner leads to the machines, so it does not show over them.
+        """
         models = self._models
         error = models.machines_error() or models.poll.shown_error()
         self.check_banner.show_error(error)
         self._key_banner.show_key(models.key)
-        self.attention.setVisible(models.machines.attention)
+        attention = models.machines.attention
+        self.attention.setVisible(attention and self._shown != MACHINES_SECTION)
 
-    def add_section(self, section: QWidget) -> None:
-        """Show another area's section below the current run."""
+    @property
+    def shown(self) -> CloudSection:
+        """Return the section shown."""
+        return self._shown
+
+    def section(self, key: CloudSection) -> QWidget:
+        """Return the section `key`."""
+        return self._sections[key]
+
+    def add_section(self, key: CloudSection, section: QWidget) -> None:
+        """Show another area's section `key` in its place among the sections (hidden until it is the one shown)."""
         section.setParent(self.widget())
-        below_run = self._layout.indexOf(self.run_panel) + 1
-        self._layout.insertWidget(below_run, section)
-        # Given its parent last, its controls would come last on Tab: they follow the run's.
-        run_stops = tab_stops(self.run_panel)
-        if run_stops:
-            chain_after(run_stops[-1], tab_stops(section))
+        self._sections[key] = section
+        first = self._layout.indexOf(self.attention) + 1
+        ordered = [self._sections[name] for name in CLOUD_SECTIONS if name in self._sections]
+        for offset, widget in enumerate(ordered):
+            self._layout.removeWidget(widget)
+            self._layout.insertWidget(first + offset, widget)
+        # Given its parent last, its controls would come last on Tab: they follow the banners'.
+        banner_stops = tab_stops(self.attention)
+        if banner_stops:
+            chain_after(banner_stops[-1], tab_stops(section))
+        section.setVisible(key == self._shown)
+
+    def on_section_shown(self, listener: Callable[[], object]) -> None:
+        """Call `listener` each time another section shows."""
+        self._listeners.append(listener)
+
+    def show_section(self, key: str) -> None:
+        """Show the section `key` (an unknown key: the current run), scrolled to the top."""
+        # `in` narrows the key to a `CloudSection` (the dictionary's keys).
+        shown: CloudSection = key if key in self._sections else RUN_SECTION
+        self._shown = shown
+        for name, section in self._sections.items():
+            section.setVisible(name == shown)
+        self.verticalScrollBar().setValue(0)
+        self.refresh()
+        for listener in list(self._listeners):
+            listener()
 
     def check_now(self) -> None:
         """Check the runs and the results now (another area added a job that may have results)."""
@@ -131,7 +188,3 @@ class CloudPage(QScrollArea):
         """Open the start dialog (it plans at once)."""
         self._models.start.show_dialog()
         self.start_dialog.open()
-
-    def show_machines(self) -> None:
-        """Scroll to the cloud machines list."""
-        self.ensureWidgetVisible(self.machines)

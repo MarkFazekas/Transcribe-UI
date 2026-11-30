@@ -310,11 +310,13 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
   `api/routes.py`; add a new link target there), its `desktop` filter `docs/cli.md`.
 - Screenshots: `uv run scripts/screenshots.py [--out FOLDER]` writes the README's PNGs and the
   job's steps for review before a test build (`step-1-files`, `step-2-check-done`,
-  `step-3-upload`, `step-4-transcription`, `step-4-running`; `navigation` is the navigation
+  `step-3-upload`, `step-4-transcription`, `step-4-running`, and the Cloud page's sections
+  `cloud-history`, `cloud-others`, `cloud-machines`; `download` and `job` are the two tabs of
+  step 5; `navigation` is the navigation
   alone over the seeded scenarios, several named jobs and the open one's steps, so it shows no
   path) (default `docs/images/`). It runs `apps/desktop/tests/screenshots.py` through pytest (the
   name keeps it out of the normal test run): the real window offscreen, in English, at a fixed
-  size (window 1200x760; the start and download dialogs at fixed widths, the set-up wizard at its
+  size (window 1200x760; the start dialog at a fixed width, the set-up wizard at its
   size hint), painted as `run_gui` paints it (`tests/support/painting.py`: the light scheme, the
   default tint, and the app's own accent `FALLBACK_ACCENT`, since the offscreen platform has
   none), over the seeded
@@ -336,7 +338,8 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
   files. The PNGs are written by Qt at its highest zlib level (palette
   reduction shifted the colours, so it is not used). Regenerate them on Linux (fonts differ
   between systems) in M8.6 and in every PR that visibly changes a pictured page or dialog
-  (the new job, review, job, Cloud pages; the set-up wizard, start and download dialogs), and
+  (the new job page, a job's step pages, the Cloud page's sections; the set-up wizard and the
+  start dialog), and
   look at them before committing. CI's Linux desktop leg runs the script into
   `$RUNNER_TEMP` and checks only that it succeeds: no pixel comparison, since offscreen fonts
   differ between machines.

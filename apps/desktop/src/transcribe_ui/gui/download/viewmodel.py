@@ -1,6 +1,6 @@
-"""The download dialog's view-model (architecture §3.1 "GUI" "Download").
+"""The download page's view-model (architecture §3.1 "GUI" "Download").
 
-Qt-free. One per batch, kept while the window lives, so the dialog reopens with the user's choices.
+Qt-free. One per batch, kept while the window lives, so the page reopens with the user's choices.
 The first opening loads the settings (`get_settings`) and the batch (`get_batch`) side by side and,
 once both answered, pre-fills the choices from the settings' placement defaults (`mirror` for a job
 uploaded from another computer: the summary's `adopted`); only then does it plan, so no plan of
@@ -38,14 +38,14 @@ from transcribe_ui.gui.download.form import (
     form_hint,
     plan_request,
 )
-from transcribe_ui.gui.download.loading import Deferral, Loaded, after_load, failed_some, plan_asked
+from transcribe_ui.gui.download.loading import Deferral, Loaded, after_load, failures_note, plan_asked
 from transcribe_ui.gui.download.running import DownloadOutlet, DownloadRun
 from transcribe_ui.gui.executor import CallHandle, Executor, LatestChannel
 from transcribe_ui.gui.viewmodel import ViewModel
 
 
 class DownloadModel(ViewModel):
-    """One batch's download dialog: the choices, the plan they make, the custom plan, and the download."""
+    """One batch's download page: the choices, the plan they make, the custom plan, and the download."""
 
     def __init__(
         self,
@@ -161,7 +161,7 @@ class DownloadModel(ViewModel):
     def _first_answer(self, response: Response) -> None:
         """Take an answer the first choices wait for; once both are in, pre-fill the choices and plan.
 
-        Without settings (unreadable file) the dialog starts from the request's defaults; late
+        Without settings (unreadable file) the page starts from the request's defaults; late
         answers never replace choices the user has made meanwhile.
         """
         state = self._state
@@ -197,20 +197,20 @@ class DownloadModel(ViewModel):
 
     def _downloaded(self, response: Response) -> None:
         # Whatever the answer (done, stopped, failed), outcomes may have been recorded: every page
-        # showing the batch reloads, and so does the dialog (the plan then shows what is placed).
+        # showing the batch reloads, and so does the page (the plan then shows what is placed).
         # (Signals reach their slots before `emit` returns; an exception in a slot stays in Qt.)
         self._state.emitting = True
         self._outlet.emit(BATCHES_CHANGED_SIGNAL, (self.batch_id,))
         self._state.emitting = False
         self.reload()
-        if failed_some(response):
-            # Failures would hide behind the activity panel's "Finished": show them.
-            self._outlet.show_dialog()
+        note = failures_note(response, self._outlet.job_label(self.batch_id))
+        if note is not None:
+            self._outlet.show_status(note)
 
 
 @dataclass
 class _ModelState:
-    """The view-model's bookkeeping, apart from what the dialog shows."""
+    """The view-model's bookkeeping, apart from what the page shows."""
 
     # `get_settings` was sent (the pre-fill happens once).
     settings_asked: bool = False
@@ -229,7 +229,7 @@ class _ModelState:
     generation: int = 0
     # The plan load in flight, cancelled when the choices change.
     plan_call: CallHandle | None = None
-    # Set while this dialog tells the window about its own change, which it has reloaded for already.
+    # Set while this page tells the window about its own change, which it has reloaded for already.
     emitting: bool = False
 
 

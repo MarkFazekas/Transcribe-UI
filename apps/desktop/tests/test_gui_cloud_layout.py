@@ -22,7 +22,6 @@ from transcribe_contracts.classes import JobRef
 from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.cloud.clock import clock_moves, clock_texts
 from transcribe_ui.gui.cloud.constants import HISTORY_ACTION_COLUMN, MACHINE_ACTION_COLUMN, PLAN_ACTION_COLUMN
-from transcribe_ui.gui.cloud.display import local_time
 from transcribe_ui.gui.cloud.download_display import DownloadOffer, offer_text
 from transcribe_ui.gui.cloud.download_step import DownloadStep
 from transcribe_ui.gui.cloud.start_view import StartDialog
@@ -91,6 +90,7 @@ def page(qtbot: QtBot, area: CloudArea, clock: MovingClock, downloads: list[str]
         delete_unknown=lambda _batch_id: None,
         fix=lambda _fix: None,
         retry_checks=lambda: None,
+        open_machines=lambda: None,
     )
     created = CloudPage(area.models, callbacks, clock)
     qtbot.addWidget(created)
@@ -294,25 +294,27 @@ def _stopped_after_one_file(world: CloudWorld, area: CloudArea) -> str:
 
 
 def test_several_jobs_are_picked_from_a_menu(qtbot: QtBot, downloads: list[str]) -> None:
-    """A run that finished several jobs offers them in a menu; a pick opens that job's download."""
+    """A run that finished several jobs offers them in a menu, each by its name (an `&` kept); a pick opens it."""
     holder = QWidget()
     qtbot.addWidget(holder)
     step = DownloadStep(downloads.append, holder)
     created = datetime.fromisoformat("2026-11-27T12:00:00+00:00")
     jobs = (
-        RunDownload(batch_id=FIRST_BATCH_ID, created_at=created, files=9, languages=(ENGLISH, "hu")),
-        RunDownload(batch_id=FOREIGN_BATCH_ID, created_at=created, files=1, languages=(ENGLISH,)),
+        RunDownload(
+            batch_id=FIRST_BATCH_ID, name="Films & Talks", created_at=created, files=9, languages=(ENGLISH, "hu")
+        ),
+        RunDownload(batch_id=FOREIGN_BATCH_ID, name="Talks", created_at=created, files=1, languages=(ENGLISH,)),
     )
     step.show_offers(tuple(DownloadOffer(job.batch_id, offer_text(job)) for job in jobs))
     step.click()
     menu = step.jobs_menu
     assert menu is not None
     actions = menu.actions()
-    shown = local_time(created)
-    assert [action.text() for action in actions] == [
-        f"Job of {shown}: 9 files (English, Hungarian)",
-        f"Job of {shown}: 1 file (English)",
+    assert [action.iconText() for action in actions] == [
+        "Films & Talks: 9 files (English, Hungarian)",
+        "Talks: 1 file (English)",
     ]
+    assert actions[0].text() == "Films && Talks: 9 files (English, Hungarian)"
     actions[1].trigger()
     assert downloads == [FOREIGN_BATCH_ID]
     menu.close()

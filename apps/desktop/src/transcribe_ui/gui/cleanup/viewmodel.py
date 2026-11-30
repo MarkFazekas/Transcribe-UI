@@ -59,6 +59,11 @@ def cleanup_request(target: CleanupTarget) -> CleanupCloudRequest:
     return CleanupCloudRequest(action="cleanup_cloud", batch_id=target.batch_id, scope=target.scope)
 
 
+def _job(steps: JobSteps, batch_id: str) -> str:
+    """Return how the window names the job (its name once known, T15)."""
+    return steps.outlet.job_label(batch_id)
+
+
 class CleanupModel:
     """Cloud cleanup of a job (audio only or everything), and deletion of another computer's job."""
 
@@ -85,7 +90,7 @@ class CleanupModel:
     def _send(self, sent: _Sent) -> None:
         target = sent.target
         answered = partial(self._answered, sent)
-        title = cleanup_title(target.batch_id, sent.kind)
+        title = cleanup_title(_job(self._steps, target.batch_id), sent.kind)
         self._steps.start(target.batch_id, sent.request, title, answered)
 
     def _answered(self, sent: _Sent, response: Response) -> None:
@@ -100,11 +105,12 @@ class CleanupModel:
             self._not_asked(sent, response)
 
     def _question(self, sent: _Sent, response: NeedsConfirmation) -> None:
+        job = _job(self._steps, sent.target.batch_id)
         if sent.generation != self._steps.generation:
-            self._steps.outlet.notify(not_asked_text(sent.target.batch_id))
+            self._steps.outlet.notify(not_asked_text(job))
             return
         confirmed = partial(self._confirmed, sent, response)
-        question = cleanup_question(sent.target, response, sent.kind)
+        question = cleanup_question(sent.target, job, response, sent.kind)
         self._steps.outlet.ask(question, confirmed)
 
     def _confirmed(self, sent: _Sent, asked: NeedsConfirmation) -> None:
@@ -133,7 +139,7 @@ class CleanupModel:
             resend = partial(self._send, sent)
             self._steps.outlet.show_error(explained_error(response), resend)
         else:
-            self._steps.outlet.notify(not_asked_text(batch_id))
+            self._steps.outlet.notify(not_asked_text(_job(self._steps, batch_id)))
 
     def _changed(self, sent: _Sent) -> None:
         # The question's codes and the signal may disagree (a job deleted here meanwhile): tell both sides.

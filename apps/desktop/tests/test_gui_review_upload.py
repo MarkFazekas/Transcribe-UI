@@ -128,6 +128,10 @@ def _stop_between_parts(qtbot: QtBot, window: MainWindow, page: ReviewPage, runn
     wait_for(qtbot, lambda: upload.phase_line.label.text() == "Uploading: 5.2 MB of 10.5 MB")
     assert upload.file_line.label.text().startswith("File ")
     assert (upload.phase_line.progress.isVisible(), upload.action_bar.primary_button.isVisible()) == (True, False)
+    # One progress and one Stop: the activity panel hides the row of the upload while step 3 shows it (Q46).
+    rows = window.activity_panel.rows
+    assert [row.entry.request.action for row in rows] == ["run_upload"]
+    wait_for(qtbot, lambda: not window.activity_panel.isVisible())
     stop = upload.action_bar.secondary.buttons["stop"]
     stop.click()
     runner.resume()
@@ -175,7 +179,9 @@ def test_a_changed_file_goes_back_to_review(qtbot: QtBot, world: RunsWorld, tmp_
     change_source(world.leg.root, FILM)
     page.action_row.primary_button.click()
     _sent_back(qtbot, window, page)
-    assert window.statusBar().currentMessage() == f"Job {FIRST_BATCH_ID}: 1 file is back in review."
+    name = _job_page(window).model.header
+    assert name is not None
+    assert window.statusBar().currentMessage() == f"Job {name.name}: 1 file is back in review."
     upload = page.action_row.primary_button
     # Once the job's summary after the upload loaded: the upload resumes.
     wait_for(qtbot, lambda: upload.isEnabled() and upload.text() == "Resume upload")
@@ -225,6 +231,9 @@ def _click_cloud_while_paused(qtbot: QtBot, window: MainWindow, runner: PausingR
     navigation = window.pages.navigation
     box = navigation.visualRect(navigation.model().index(navigation.page_row(PAGE_CLOUD), 0))
     QTest.mouseClick(navigation.viewport(), Qt.MouseButton.LeftButton, pos=box.center())
+    # Off step 3, the activity panel shows the row of the upload, with its Cancel (Q46).
+    panel = window.activity_panel
+    wait_for(qtbot, lambda: [row.isVisible() and row.cancel_button.isVisible() for row in panel.rows] == [True])
     runner.resume()
 
 

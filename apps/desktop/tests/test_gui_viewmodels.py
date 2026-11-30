@@ -66,7 +66,9 @@ def test_view_model_modules_do_not_load_qt() -> None:
 
 def test_error_view_offers_known_fixes() -> None:
     """Known codes get their fix (with the batch of `cleanup_pending`), others the generic layout."""
-    pending = error_view(_error("cleanup_pending", {"batch_ids": ["batch_20261127_120000"]}))
+    pending = error_view(
+        _error("cleanup_pending", {"batches": [{"batch_id": "batch_20261127_120000", "name": "Videos"}]})
+    )
     assert pending.fix == Fix("open_batch", fix_label("open_batch"), "batch_20261127_120000")
     missing = error_view(_error("credentials_missing"))
     assert missing.fix == Fix("accounts", fix_label("accounts"))

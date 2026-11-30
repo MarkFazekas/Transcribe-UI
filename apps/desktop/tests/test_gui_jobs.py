@@ -53,6 +53,7 @@ CLEAN_AUDIO: Final[JobButtonKey] = "cleanup_audio"
 CLEAN_ALL: Final[JobButtonKey] = "cleanup_everything"
 HIDE: Final[JobButtonKey] = "hide"
 DELETE: Final[JobButtonKey] = "delete"
+EDIT: Final[JobButtonKey] = "edit_selection"
 CHANGED = "batches_changed"
 # Where the repeats of the careful advice start (12:34 and 1:02:05), and a normal compression ratio.
 REPEAT_AT_S = 754.0
@@ -66,10 +67,10 @@ DONE: Final = "done"
 # The job page's buttons per scenario: its allowed actions as buttons, each once.
 BUTTONS = MappingProxyType(
     {
-        "composing": ("edit_selection", "continue_review", DELETE),
-        "reviewing_open": (DELETE, REVIEW),
-        "reviewing_done": (DELETE, REVIEW, UPLOAD),
-        "reviewing_single": (DELETE, REVIEW, UPLOAD),
+        "composing": (EDIT, "continue_review", DELETE),
+        "reviewing_open": (EDIT, DELETE, REVIEW),
+        "reviewing_done": (EDIT, DELETE, REVIEW, UPLOAD),
+        "reviewing_single": (EDIT, DELETE, REVIEW, UPLOAD),
         "uploading": (REVIEW, UPLOAD, CLEAN_ALL),
         "uploading_done": (UPLOAD, CLEAN_ALL),
         "ready": (DOWNLOAD, CLEAN_ALL),
@@ -269,19 +270,23 @@ def test_careful_jobs_and_closed_retries(area: JobsArea, ports: Ports) -> None:
 def test_signal_buttons_emit_their_signal(area: JobsArea) -> None:
     """Buttons other parts handle only emit their signal with the batch (and the scope or the ticked jobs)."""
     cases: tuple[tuple[str, JobButtonKey, str], ...] = (
-        ("composing", "edit_selection", "edit_selection"),
+        ("composing", EDIT, "edit_selection"),
         ("reviewing_open", REVIEW, "open_review"),
         ("reviewing_done", UPLOAD, "run_upload"),
-        ("ready", DOWNLOAD, "open_download"),
     )
     for name, key, signal_name in cases:
         _opened(area, name).page.press(key)
         assert area.outlet.emitted[-1] == (signal_name, (scenario_batch_id(name),))
     clean = scenario_batch_id("transcribed_clean")
     _opened(area, "transcribed_clean").page.press(CLEAN_AUDIO)
-    assert area.outlet.emitted[-1] == ("clean_up", (clean, "audio"))
     area.page.press(CLEAN_ALL)
-    assert area.outlet.emitted[-1] == ("clean_up", (clean, "everything"))
+    # Download (plain, on step 4) opens the job's step 5.
+    _opened(area, "ready").page.press(DOWNLOAD)
+    assert area.outlet.emitted[-3:] == [
+        ("clean_up", (clean, "audio")),
+        ("clean_up", (clean, "everything")),
+        ("open_step", (scenario_batch_id("ready"), "download")),
+    ]
     sent = _sent(area)
     area.page.press("delete")
     assert _sent(area) == sent, "a button the job does not show does nothing"
@@ -378,7 +383,7 @@ def test_continue_to_review_opens_the_review(area: JobsArea) -> None:
     page.reload()
     assert page.detail is not None
     assert page.detail.summary.phase == "reviewing"
-    assert _button_keys(area) == (DELETE, REVIEW)
+    assert _button_keys(area) == (EDIT, DELETE, REVIEW)
 
 
 def test_the_page_reloads_only_for_its_job(area: JobsArea) -> None:

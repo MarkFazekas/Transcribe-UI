@@ -190,8 +190,8 @@ ERROR_FIXES: Final[Mapping[str, FixKind]] = MappingProxyType(
         ERROR_APP_BUSY: "retry",
     },
 )
-# Details key of `cleanup_pending` that lists the batches to clean up.
-CLEANUP_PENDING_BATCHES_KEY: Final = "batch_ids"
+# Details key of `cleanup_pending` that lists the batches to clean up (each `{batch_id, name}`).
+CLEANUP_PENDING_BATCHES_KEY: Final = "batches"
 # Environment variable that starts the GUI in its smoke mode: it closes itself once start-up answered (release builds).
 SMOKE_TEST_VARIABLE: Final = "TRANSCRIBE_UI_SMOKE_TEST"
 # Value of the smoke mode's variable that turns the mode on (any other value leaves the GUI as it is).

@@ -23,7 +23,7 @@ class JobsPage(QStackedWidget):
         """Start on the list; a job's Rename calls `on_rename` (`JobCommands.rename`)."""
         super().__init__(parent)
         self.list_view = JobsListView(list_model, self)
-        self.page_view = JobPageView(page_model, navigator, (self.show_list, on_rename), self)
+        self.page_view = JobPageView(page_model, navigator, on_rename, self)
         self.addWidget(self.list_view)
         self.addWidget(self.page_view)
 
@@ -52,7 +52,9 @@ class JobsPage(QStackedWidget):
         self.setCurrentWidget(self.list_view)
 
     def close_job(self, batch_id: str) -> None:
-        """The job `batch_id` was deleted: close it if it is open, and show the list."""
+        """The job `batch_id` was deleted: close it if it is open, the step pages forget it, and show the list."""
+        for step_page in self.page_view.stack.pages.values():
+            step_page.forget_job(batch_id)
         if self.page_view.model.batch_id == batch_id:
             self.page_view.navigator.close()
             self.page_view.header.name.leave()

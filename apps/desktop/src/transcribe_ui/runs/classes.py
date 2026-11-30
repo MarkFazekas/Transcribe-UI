@@ -86,6 +86,9 @@ class ScopeBatch(FrozenModel):
     batch_id: str
     # Whether this database knows the batch (a batch of another computer is unknown).
     known: bool
+    # The name the batch is shown with (the user's, else its default; `BatchSummary.name`); None
+    # for a batch this database does not know, whose name is unknown here (frontends show its id).
+    name: str | None = None
     # Files (manifest items) of the batch.
     files: NonNegativeInt
     pending_jobs: tuple[PendingJob, ...]
@@ -114,7 +117,7 @@ class LaunchScope(FrozenModel):
 
 
 class CostEstimate(FrozenModel):
-    """Estimated cost range of a run (plan m5 §1 "Cost estimate"; factors recalibrated at M7)."""
+    """Estimated cost range of a run (plan m5 §1 "Cost estimate"; factors from the measured pace, Q47)."""
 
     low_usd: NonNegativeFloat
     high_usd: NonNegativeFloat

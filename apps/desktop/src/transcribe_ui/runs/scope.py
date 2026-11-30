@@ -3,8 +3,10 @@
 A run processes the batches its lease lists (A21); the launch lists every manifest under
 `batch_metadata/` without `_done.json`, including manifests this database does not know (another
 computer's, a deleted database's: `known` false, architecture §3.9 "Known batches"), read the way
-the worker plans its run (`runs/manifests.py`). The fingerprint lets `launch_worker` check that
-the scope it launches is the one the user confirmed.
+the worker plans its run (`runs/manifests.py`). A known batch carries the name it is shown with
+(read in the transaction that recognises it); an unknown one's name is unknown here. The
+fingerprint lets `launch_worker` check that the scope it launches is the one the user confirmed;
+the names are not part of it.
 """
 
 import hashlib
@@ -12,6 +14,8 @@ import json
 from collections.abc import Iterable
 from functools import partial
 
+from transcribe_ui.batches.actions import stored_name
+from transcribe_ui.batches.phases import load_batch
 from transcribe_ui.runs.classes import LaunchScope, PendingJob, ScopeBatch
 from transcribe_ui.runs.constants import FINGERPRINT_DURATION_DECIMALS
 from transcribe_ui.runs.manifests import LocalBatches, published_batches, total_duration
@@ -32,7 +36,7 @@ def read_launch_scope(state: LocalState, store: ObjectStore) -> LaunchScope:
     """
     with state.session() as session:
         withdrawing = withdrawing_digests(session)
-    published = published_batches(store, LocalBatches(partial(_known, state), withdrawing))
+    published = published_batches(store, LocalBatches(partial(_name_if_known, state), withdrawing))
     batches = sorted(published.batches, key=_batch_id)
     durations = [job.duration_s for batch in batches for job in batch.pending_jobs]
     return LaunchScope(
@@ -67,6 +71,9 @@ def _batch_id(batch: ScopeBatch) -> str:
     return batch.batch_id
 
 
-def _known(state: LocalState, batch_id: str, body: bytes) -> bool:
+def _name_if_known(state: LocalState, batch_id: str, body: bytes) -> str | None:
+    """Return the name of the batch when the manifest is this database's batch, else None."""
     with state.session() as session:
-        return is_known(session, batch_id, body)
+        if not is_known(session, batch_id, body):
+            return None
+        return stored_name(load_batch(session, batch_id))

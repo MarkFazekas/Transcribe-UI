@@ -5,8 +5,8 @@ this computer does not know (`known` false), each with its files, audio length a
 list loads only when asked (the only automatic requests are the checks of the cloud). Download
 sends `adopt_cloud_batch` (one at a time per job): the backend's confirmation shows in the
 window's confirmation dialog, and Confirm re-sends the request with each `set_to`. The adopted
-job is then one of this computer's jobs: the jobs pages reload (`batches_changed`), its download
-dialog opens (`open_download`; `mirror` is pre-selected there, since next to the media is
+job is then one of this computer's jobs: the jobs pages reload (`batches_changed`), its download,
+step 5, opens (`open_step`; `mirror` is pre-selected there, since next to the media is
 impossible for it), the cloud is checked, so its results are read and the poll follows it, and
 the list loads again; until a list succeeds, the adopted job's row counts as adopting, so its
 Download stays disabled. An error opens the error dialog (Retry re-sends) and also loads the
@@ -25,7 +25,7 @@ from transcribe_ui.api.constants import ERROR_CANCELLED
 from transcribe_ui.batches.classes import AdoptCloudBatchRequest, ListCloudBatchesRequest
 from transcribe_ui.batches.cloud_responses import AdoptCloudBatchResponse, ListCloudBatchesResponse
 from transcribe_ui.gui.constants import BATCHES_CHANGED_SIGNAL
-from transcribe_ui.gui.download.constants import CLOUD_JOBS_KEY, OPEN_DOWNLOAD_SIGNAL
+from transcribe_ui.gui.download.constants import CLOUD_JOBS_KEY
 from transcribe_ui.gui.download.others_display import CloudJobRow, cloud_job_row
 from transcribe_ui.gui.executor import ExclusiveChannel, Executor, LatestChannel
 from transcribe_ui.gui.feedback import (
@@ -52,6 +52,9 @@ class OthersOutlet(Protocol):
 
     def show_error(self, view: ErrorView, retry: Callable[[], object] | None) -> None:
         """Show an error; `retry` sends the request again."""
+
+    def open_download(self, batch_id: str) -> None:
+        """Open the job's download, its step 5."""
 
 
 class OtherJobsModel(ViewModel):
@@ -116,7 +119,7 @@ class OtherJobsModel(ViewModel):
             # Before the signals: the row stays disabled until the list loaded again shows it gone.
             self._adopted_ids.add(batch_id)
             self._outlet.emit(BATCHES_CHANGED_SIGNAL, (batch_id,))
-            self._outlet.emit(OPEN_DOWNLOAD_SIGNAL, batch_id)
+            self._outlet.open_download(batch_id)
             self._check_cloud()
             self.look()
         elif isinstance(response, ErrorResponse) and response.error.code != ERROR_CANCELLED:

@@ -1,13 +1,16 @@
-"""The confirmations of the batch requests that delete local work: `delete_batch`, `exclude_items`.
+"""The confirmations of the batch requests that delete local work or add jobs for existing subtitles.
 
-Without `confirm`, these requests answer `needs_confirmation` after their own checks and change
-nothing; every frontend confirms the same way (plan m6 §1 "Confirmations are data, always").
+`delete_batch` and `exclude_items` delete local work; `create_batch` and `edit_batch` add jobs in
+languages the files already have subtitles in (`existing_languages`). Without the confirmation's
+field, these requests answer `needs_confirmation` after their own checks and change nothing;
+every frontend confirms the same way (plan m6 §1 "Confirmations are data, always").
 """
 
 from typing import TYPE_CHECKING
 
 from transcribe_ui.api.classes import Confirmation, NeedsConfirmation
-from transcribe_ui.batches.classes import DeleteBatchRequest, ExcludeItemsRequest
+from transcribe_ui.batches.classes import CreateBatchRequest, DeleteBatchRequest, EditBatchRequest, ExcludeItemsRequest
+from transcribe_ui.batches.composition import Composition
 from transcribe_ui.batches.constants import CONFIRM_FIELD, CONFIRMATION_DELETE_BATCH, CONFIRMATION_EXCLUDE_ITEMS
 
 if TYPE_CHECKING:
@@ -46,4 +49,14 @@ def exclude_confirmation(request: ExcludeItemsRequest, phase: str, *, uploaded_a
         message=message,
         details=details,
     )
+    return NeedsConfirmation(action=request.action, confirmations=(confirmation,))
+
+
+def existing_languages_needed(
+    composition: Composition, request: CreateBatchRequest | EditBatchRequest
+) -> NeedsConfirmation | None:
+    """Return the confirmation of jobs in languages the files already have subtitles in, unless confirmed; or None."""
+    confirmation = composition.confirmation()
+    if confirmation is None or request.confirm_existing_languages:
+        return None
     return NeedsConfirmation(action=request.action, confirmations=(confirmation,))

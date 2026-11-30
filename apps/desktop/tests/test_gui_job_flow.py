@@ -4,7 +4,8 @@ Qt-free. Each row takes a seeded scenario's summary as the backend lists it (`su
 its real stage, labels and actions), and what the window knows besides (a live run, an upload
 running here), and checks the current step, the steps that can be opened, the current step's
 primary (and whether it can be pressed) and Back from the current step. Next on an earlier step,
-nothing after the current one, and the steps of a job not created yet are checked on their own.
+step 5's Download after the current one, and the steps of a job not created yet are checked on
+their own.
 """
 
 import json
@@ -28,6 +29,8 @@ NUMBERS = MappingProxyType({key: index + 1 for index, key in enumerate(STEPS)})
 ALL = (1, 2, 3, 4, 5)
 # The first step.
 FILES: StepKey = "files"
+# The last step, the download, and the key of its primary.
+DOWNLOAD: StepKey = "download"
 
 
 @dataclass(frozen=True)
@@ -65,13 +68,14 @@ ROWS = (
         WindowState(run_active=True),
         ("waits_for_current_run",),
     ),
-    Row("transcribed_flagged", 5, ALL, ("download", True), 4),
-    Row("downloaded_no_speech", None, ALL, None, 4),
-    Row("downloaded_hidden", None, ALL, None, 4),
+    Row("transcribed_flagged", 5, ALL, (DOWNLOAD, True), 4),
+    # Finished: the download page still downloads again while the subtitles are in the cloud (Q45).
+    Row("downloaded_no_speech", None, ALL, (DOWNLOAD, True), 4),
+    Row("downloaded_hidden", None, ALL, (DOWNLOAD, True), 4),
     Row("cleaned", None, ALL, None, 4),
     Row(COPYING_RETRY, 3, (1, 2, 3), ("resume_upload", True), 2),
     Row(PAST_RETRY, 4, (1, 2, 3, 4), ("start_transcription", True), 3),
-    Row(ADOPTED, 5, (1, 4, 5), ("download", True), 4),
+    Row(ADOPTED, 5, (1, 4, 5), (DOWNLOAD, True), 4),
     Row(REMOVED, None, ALL, None, 4),
 )
 
@@ -111,14 +115,16 @@ def test_the_state_table(row: Row, summaries: dict[str, BatchSummary]) -> None:
     assert primary is None or primary.enabled or primary.hint
 
 
-def test_next_before_the_current_step_none_after(summaries: dict[str, BatchSummary]) -> None:
-    """Before the current step the primary is Next (to the next step that can be opened); after it, none."""
+def test_next_before_the_current_step_download_after(summaries: dict[str, BatchSummary]) -> None:
+    """Before the current step the primary is Next (to the next step that can be opened); after it, only step 5's Download.
+
+    The download page downloads the subtitles so far of a job still at its transcription (Q45).
+    """
     flow = job_flow(summaries[scenario_batch_id("ready")])
     primary = flow.primary(FILES)
-    assert primary is not None
-    assert primary.key == "next"
-    assert flow.forward(FILES) == "check"
-    assert flow.primary("download") is None
+    download = flow.primary(DOWNLOAD)
+    keys = (None if primary is None else primary.key, None if download is None else download.key)
+    assert (keys, flow.forward(FILES)) == (("next", DOWNLOAD), "check")
     adopted = job_flow(summaries[scenario_batch_id(ADOPTED)])
     # Steps 2 and 3 happened on another computer: Next and Back skip them.
     assert (adopted.forward(FILES), adopted.back("transcription")) == ("transcription", FILES)

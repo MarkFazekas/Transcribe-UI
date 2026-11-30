@@ -1,10 +1,10 @@
-"""Constants of the download dialog (architecture §3.1 "GUI" "Download")."""
+"""Constants of the download, step 5 of a job (architecture §3.1 "GUI" "Download")."""
 
 from typing import Final, Literal
 
 from transcribe_ui.placement.classes import PlacementOutcome
 
-# What the strategy chooser of the dialog offers: the four placement strategies and the custom plan.
+# What the strategy chooser of the page offers: the four placement strategies and the custom plan.
 type StrategyChoice = Literal["next_to_media", "mirror", "flat", "flat_with_folders", "custom"]
 # How `flat_with_folders` picks the folders joined into the names: the closest ones, or chosen levels.
 type FolderMode = Literal["count", "levels"]
@@ -25,18 +25,12 @@ FOLDER_COUNT_MODE: Final[FolderMode] = "count"
 FOLDER_LEVELS_MODE: Final[FolderMode] = "levels"
 # How long the plan waits for the next folder count step or level tick, in milliseconds.
 PLAN_DELAY_MS: Final = 250
-# Largest folder count the dialog offers (a count past a file's depth keeps all of its folders).
+# Largest folder count the page offers (a count past a file's depth keeps all of its folders).
 MAX_FOLDER_COUNT: Final = 99
 
-# The step of the step header the download dialog is (the `download` stage).
-DOWNLOAD_STEP: Final = "download"
-
-# Margins of the layout of the dialog (left, top, right, bottom), in pixels.
-DIALOG_MARGINS: Final = (11, 11, 11, 11)
-
-# Channel key of the settings load that pre-fills the dialog.
+# Channel key of the settings load that pre-fills the page.
 SETTINGS_KEY: Final = "settings"
-# Channel key of the batch load (the step header's stage).
+# Channel key of the batch load (the job's stage and labels, what the first choices follow).
 BATCH_KEY: Final = "batch"
 # Channel key of the first opening's batch load, whose labels the first choices follow (another computer's job).
 FIRST_BATCH_KEY: Final = "first_batch"
@@ -46,8 +40,6 @@ PLAN_KEY: Final = "plan"
 EXPORT_KEY: Final = "export"
 # First part of the activity key of a batch's download (`run_download` or the custom plan's import).
 ACTIVITY_KEY: Final = "download"
-# Action signal the download dialog handles (`batch_id`).
-OPEN_DOWNLOAD_SIGNAL: Final = "open_download"
 # Channel key of the list of the cloud's jobs (other computers' jobs).
 CLOUD_JOBS_KEY: Final = "cloud_jobs"
 # File name suggested for an exported custom plan (`{batch_id}`: the job's id).

@@ -33,6 +33,9 @@ class CleanupOutlet(Protocol):
     def notify(self, text: str) -> None:
         """Show a short note in the status bar."""
 
+    def job_label(self, batch_id: str) -> str:
+        """Return how the window names the job `batch_id` (its name once known, T15)."""
+
 
 def _key(batch_id: str) -> tuple[str, str]:
     return (ACTIVITY_KEY, batch_id)
@@ -55,7 +58,7 @@ class JobSteps:
     def start(self, batch_id: str, request: Request, title: str, on_done: StepDone) -> None:
         """Start the job's step in the panel, or say that another step of the job still runs."""
         if self._activity.start(request, title, on_done, _key(batch_id)) is None:
-            self.outlet.notify(busy_text(batch_id))
+            self.outlet.notify(busy_text(self.outlet.job_label(batch_id)))
 
     def explain(self, batch_id: str, response: ErrorResponse) -> None:
         """Give the job's failed entry the error with its explanation (the panel's Details shows it)."""

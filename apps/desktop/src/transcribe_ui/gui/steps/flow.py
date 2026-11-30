@@ -17,13 +17,15 @@ The state table (architecture §3.1 "Job flow"; "r" = can be opened, read only):
   transcription..., or Open the run while a live run covers the job, or Start disabled with a
   hint while the job `waits_for_current_run`;
 - `transcribed` (stage `download`): 1r to 5; Download on step 5;
-- `downloaded`, `cleaned`, removed from the cloud (stage `done`): 1r to 5, landing on 5; no primary;
-- adopted: steps 2 and 3 happened on another computer and cannot be opened;
+- `downloaded`, `cleaned`, removed from the cloud (stage `done`): 1r to 5, landing on 5;
+- adopted: steps 2 and 3 happened on another computer and cannot be opened; step 5 opens from the
+  start (Download on another computer's job adopted it to download it, Q45);
 - hidden: as its phase.
 
 A step shown before the current one has Next (to the next step that can be opened) as its
-primary; a step after it (step 5 of a `ready` job) has none. Back is the step before the shown
-one that can be opened.
+primary; a step after it has none. Step 5, the download page, has Download whenever the job
+allows a download (`plan_download`): also for a `ready` job's subtitles so far and to download a
+finished job again (requirements Q45). Back is the step before the shown one that can be opened.
 """
 
 from collections.abc import Callable
@@ -40,7 +42,7 @@ from transcribe_ui.gui.steps.constants import (
     StepKey,
     StepState,
 )
-from transcribe_ui.gui.steps.primaries import Primary, WindowState, current_primary
+from transcribe_ui.gui.steps.primaries import Primary, WindowState, current_primary, download_primary
 from transcribe_ui.i18n.catalog import tr
 from transcribe_ui.i18n.texts import code_text
 
@@ -73,6 +75,8 @@ class JobFlow:
     steps: tuple[FlowStep, ...]
     current: StepKey | None
     current_primary: Primary | None
+    # The download page's primary: Download while the job allows a download, else None.
+    download_primary: Primary | None = None
 
     @property
     def landing(self) -> StepKey:
@@ -105,6 +109,8 @@ class JobFlow:
         The check of an upload that stopped (or whose files were checked again) resumes the upload
         itself: its check is what the upload waits for, so one click goes on.
         """
+        if shown == DOWNLOAD_STEP:
+            return self.download_primary
         resumes = shown == CHECK_STEP and self.current == UPLOAD_STEP
         if shown == self.current or (resumes and _resumes(self.current_primary)):
             return self.current_primary
@@ -172,9 +178,11 @@ def _reachable(index: int, current: int, summary: BatchSummary | None) -> bool:
     key = STEPS[index]
     if summary is None:
         return index == 0
-    if ADOPTED_LABEL in summary.labels and key in {CHECK_STEP, UPLOAD_STEP}:
+    adopted = ADOPTED_LABEL in summary.labels
+    if adopted and key in {CHECK_STEP, UPLOAD_STEP}:
         return False
-    if key == DOWNLOAD_STEP and SUBTITLES_READY_LABEL in summary.labels:
+    # An adopted job was taken over to be downloaded: its download opens before its results are read.
+    if key == DOWNLOAD_STEP and (adopted or SUBTITLES_READY_LABEL in summary.labels):
         return True
     return index <= current
 
@@ -203,7 +211,9 @@ def job_flow(summary: BatchSummary | None, window: WindowState | None = None) ->
             ),
         )
     current_key = _key_at(current)
-    return JobFlow(tuple(steps), current_key, current_primary(summary, known, current_key))
+    primary = current_primary(summary, known, current_key)
+    download = None if summary is None else download_primary(summary)
+    return JobFlow(tuple(steps), current_key, primary, download)
 
 
 def _shown_step(index: int, current: int) -> FlowStep:

@@ -53,7 +53,8 @@ class RetryModel:
         request = self.build_request(batch_id, jobs)
         if request is not None:
             retried = partial(self._retried, batch_id, self._steps.generation)
-            self._steps.start(batch_id, request, retry_title(batch_id), retried)
+            title = retry_title(self._steps.outlet.job_label(batch_id))
+            self._steps.start(batch_id, request, title, retried)
 
     def _retried(self, batch_id: str, generation: int, response: Response) -> None:
         outlet = self._steps.outlet
@@ -68,4 +69,4 @@ class RetryModel:
         if generation == self._steps.generation:
             outlet.emit(OPEN_JOB_SIGNAL, retry_id)
         else:
-            outlet.notify(retry_created_text(retry_id))
+            outlet.notify(retry_created_text(outlet.job_label(retry_id)))

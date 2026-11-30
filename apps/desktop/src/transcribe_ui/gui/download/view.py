@@ -1,96 +1,135 @@
-"""The download dialog: step 4 of a job (architecture §3.1 "GUI" "Download").
+"""Step 5 of a job, the download: a page of the job page (architecture §3.1 "GUI" "Download"; requirements Q45).
 
-Non-modal, one per job: the window stays usable, and the download goes on in the activity
-panel when the dialog is closed. It binds to the view-model and decides nothing: what it shows
-is `state.dialog_data`, repainted at most every `PROGRESS_REPAINT_MS`.
+Two tabs: Download subtitles (the choices, the plan they make and the download's progress, one
+view per job, kept while the window lives so a job's choices stay) and Results (the job's
+transcriptions with the Retry tick boxes). The action row has the flow's Back, Retry ticked files,
+Hide or Show, the cleanups apart, and the primary Download on the right, enabled only for a plan
+of the current choices without errors (else its hint says what is missing). The page binds to
+the view-models and decides nothing: what a job's view shows is `state.dialog_data`, repainted
+at most every `PROGRESS_REPAINT_MS` while it is visible.
 """
 
 from typing import override
 
-from PySide6.QtCore import QTimer
 from PySide6.QtGui import QShowEvent
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPushButton, QWidget
+from PySide6.QtWidgets import QStackedWidget, QTabWidget, QVBoxLayout, QWidget
 
-from transcribe_ui.gui.accent import PrimaryButton
-from transcribe_ui.gui.constants import PROGRESS_REPAINT_MS
-from transcribe_ui.gui.download.chooser import FileChooser
-from transcribe_ui.gui.download.constants import CUSTOM, DIALOG_MARGINS, DOWNLOAD_STEP
-from transcribe_ui.gui.download.panels import CustomPanel, OptionsPanel
-from transcribe_ui.gui.download.results import PlanPanel, RunPanel
-from transcribe_ui.gui.download.state import dialog_data
-from transcribe_ui.gui.download.viewmodel import DownloadModel
-from transcribe_ui.gui.download.widgets import stacked
-from transcribe_ui.gui.steps.view import StepHeader
-from transcribe_ui.i18n.catalog import tr
+from transcribe_ui.gui.action_bar import ActionBar, OnPress
+from transcribe_ui.gui.download.job_view import DownloadView, ViewFactory, tab_titles, waits_for
+from transcribe_ui.gui.jobs.details import JobButtons, JobTable, split_buttons
+from transcribe_ui.gui.jobs.job_page import StepPage
+from transcribe_ui.gui.jobs.viewmodel import JobPageModel
+from transcribe_ui.gui.repaint import repaint_timer
+from transcribe_ui.gui.steps.constants import DOWNLOAD_STEP
+from transcribe_ui.gui.steps.flow import StepActions
 
 
-def _download_button(buttons: QDialogButtonBox, parent: QWidget) -> PrimaryButton:
-    button = PrimaryButton(tr("Download"), parent)
-    buttons.addButton(button, QDialogButtonBox.ButtonRole.ActionRole)
-    return button
+class DownloadStepPage(StepPage):
+    """The job's download (one view per job) and its results, and the action row with Download on the right."""
 
-
-class DownloadDialog(QDialog):
-    """One job's download: the step header, the choices, the plan, Download, and the download's progress."""
-
-    def __init__(self, model: DownloadModel, chooser: FileChooser, parent: QWidget | None = None) -> None:
-        """Bind to `model`; the file dialogs come from `chooser`."""
+    def __init__(
+        self,
+        job: JobPageModel,
+        views: ViewFactory,
+        parent: QWidget | None = None,
+    ) -> None:
+        """Show `job`'s results; each job's download view (with its view-model) comes from `views`."""
         super().__init__(parent)
-        self.model = model
-        self.setWindowTitle(tr("Download subtitles of job {batch_id}").format(batch_id=model.batch_id))
-        self._steps = StepHeader(self)
-        self.options = OptionsPanel(model, chooser, self)
-        self.custom = CustomPanel(model, chooser, self)
-        self.plan_panel = PlanPanel(model, self)
-        self.run_panel = RunPanel(model, self)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
-        self.download_button = _download_button(buttons, self)
-        self.download_button.clicked.connect(model.download)
-        buttons.rejected.connect(self.reject)
-        # The step header at the bottom, across the full width of the dialog (as the window's step bar).
-        widgets = (
-            self.options,
-            self.custom,
-            self.plan_panel,
-            self.run_panel,
-            buttons,
-            self._steps,
-        )
-        layout = stacked(self, widgets, self.plan_panel)
-        layout.setContentsMargins(*DIALOG_MARGINS)
-        # No default button: Enter in the output folder only ends the typing.
-        for button in self.findChildren(QPushButton):
-            button.setAutoDefault(False)
-        self._timer = self._repaint_timer()
-        # The model outlives a dialog deleted with its window: stop telling it about changes.
-        self.destroyed.connect(model.subscribe(self._schedule))
+        self._views = views
+        self.tabs = QTabWidget(self)
+        self.views = QStackedWidget(self.tabs)
+        self.transcriptions = JobTable(job, self.tabs)
+        self.transcriptions.show_columns(DOWNLOAD_STEP)
+        download_title, results_title = tab_titles()
+        self.tabs.addTab(self.views, download_title)
+        self.tabs.addTab(self.transcriptions, results_title)
+        self.action_bar = ActionBar(self)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.tabs, 1)
+        layout.addWidget(self.action_bar)
+        # The view of each job opened so far, by batch id.
+        self.job_views: dict[str, DownloadView] = {}
+        self.step_actions = StepActions()
+        self._batch_id = ""
+        self._timer = repaint_timer(self, self.refresh)
+
+    @property
+    def view(self) -> DownloadView | None:
+        """Return the view of the job shown (None before a job is shown)."""
+        return self.job_views.get(self._batch_id)
+
+    @override
+    def show_step(self, batch_id: str, actions: StepActions, *, entered: bool) -> None:
+        """Show the job's download with the flow's Back and primary; an entry loads the job and the plan again."""
+        self.step_actions = actions
+        view = self.job_views.get(batch_id)
+        created = view is None
+        if view is None:
+            view = self._views(batch_id, self.views)
+            self.views.addWidget(view)
+            self.job_views[batch_id] = view
+            unsubscribe = view.model.subscribe(self._schedule)
+            view.destroyed.connect(lambda _view: unsubscribe())
+        if batch_id != self._batch_id:
+            # Another job starts on its download, not on the previous job's results.
+            self.tabs.setCurrentWidget(self.views)
+        self._batch_id = batch_id
+        self.views.setCurrentWidget(view)
+        if entered or created:
+            # A view made for a step shown without being entered (a reload) loads too.
+            view.model.on_open()
         self.refresh()
 
+    @override
+    def forget_job(self, batch_id: str) -> None:
+        """Drop the deleted job's view; its view-model goes with it (`DownloadArea.view`)."""
+        view = self.job_views.pop(batch_id, None)
+        if view is None:
+            return
+        if batch_id == self._batch_id:
+            self._batch_id = ""
+        self.views.removeWidget(view)
+        view.deleteLater()
+
+    @override
+    def show_job_buttons(self, buttons: JobButtons, on_press: OnPress) -> None:
+        """Show the job's maintenance buttons: Retry ticked files and Hide or Show, the cleanups apart (Q48)."""
+        others, destructive = split_buttons(buttons)
+        self.action_bar.secondary.show_buttons(others, on_press)
+        self.action_bar.destructive.show_buttons(destructive, on_press)
+
     def refresh(self) -> None:
-        """Show the model's state now."""
-        model = self.model
-        shown = dialog_data(model)
-        self._steps.setVisible(shown.stage is not None)
-        self._steps.show_stage(shown.stage, DOWNLOAD_STEP)
-        self.options.show_form(model.form, shown.levels)
-        self.custom.setVisible(model.form.strategy == CUSTOM)
-        self.custom.show_files(shown)
-        self.plan_panel.show_plan(shown.plan)
-        self.run_panel.show_run(shown.run)
-        self.download_button.setEnabled(shown.can_download)
+        """Show the shown job's download, and Download enabled while the plan allows it."""
+        self._timer.stop()
+        view = self.view
+        if view is None:
+            self.action_bar.show_flow(self.step_actions)
+            return
+        shown = view.refresh()
+        ready = shown.can_download
+        hint = "" if ready else waits_for(shown)
+        self.action_bar.show_flow(self.step_actions, ready=ready, waits_for=hint)
+
+    @override
+    def shows_entry(self, entry: object) -> bool:
+        """Return whether the Download subtitles tab shows the entry, the job's download (its row then hides).
+
+        The Results tab does not show the download's progress and Stop, so the activity panel does.
+        """
+        view = self.view
+        shown = self.tabs.currentWidget() is self.views
+        return shown and view is not None and entry is view.model.run.entry
+
+    def shows(self, batch_id: str) -> bool:
+        """Return whether the page is visible with the job `batch_id`'s download."""
+        return self.isVisible() and batch_id == self._batch_id
 
     @override
     def showEvent(self, event: QShowEvent) -> None:
-        """Show the model's state now (a hidden dialog does not repaint)."""
-        self.refresh()
+        """Repaint once shown (a hidden page does not follow the download)."""
         super().showEvent(event)
-
-    def _repaint_timer(self) -> QTimer:
-        timer = QTimer(self)
-        timer.setSingleShot(True)
-        timer.setInterval(PROGRESS_REPAINT_MS)
-        timer.timeout.connect(self.refresh)
-        return timer
+        self.refresh()
 
     def _schedule(self) -> None:
         if self.isVisible() and not self._timer.isActive():

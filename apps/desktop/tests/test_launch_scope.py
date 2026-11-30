@@ -3,7 +3,8 @@
 import json
 from datetime import datetime
 
-from support.batches import FILM, FIRST_BATCH_ID, PODCAST
+from support.batch_backend import run_ok
+from support.batches import FILM, FIRST_BATCH_ID, MEDIA, PODCAST, batch_request
 from support.runs import JSON_TYPE, RunsWorld, seed_ready
 from transcribe_contracts.classes import AudioObject, Manifest, ManifestItem, TranscribeJob
 from transcribe_contracts.layout import audio_key, done_key, manifest_key, result_json_key
@@ -30,6 +31,10 @@ FOREIGN_SECONDS = 120.5
 FOREIGN_CREATED = "2026-01-01T00:00:00+00:00"
 # Languages of the foreign item's jobs.
 FOREIGN_LANGUAGES = ("de", "fr")
+# The seeded batch's default name: its creation date and its scan folder.
+SEEDED_NAME = f"20261127_{MEDIA}"
+# A name the user gives the seeded batch.
+GIVEN_NAME = "Holiday 2025"
 
 
 def _foreign_manifest(batch_id: str) -> Manifest:
@@ -79,15 +84,18 @@ def test_scope_counts_unfinished_manifests(runs_world: RunsWorld) -> None:
     known_jobs = [(job.item_id, job.language) for job in known.pending_jobs]
     unknown_jobs = [(job.language, job.mode) for job in unknown.pending_jobs]
     unreadable = [(entry.key, entry.reason) for entry in scope.unreadable]
-    assert (known.batch_id, known.known, known.files, known_jobs) == (
+    assert (known.batch_id, known.known, known.name, known.files, known_jobs) == (
         FIRST_BATCH_ID,
         True,
+        SEEDED_NAME,
         len(EVERY_SEEDED),
         [(ids[PODCAST], "en")],
     )
-    assert (unknown.batch_id, unknown.known, unknown.files, unknown.pending_duration_s, unknown_jobs) == (
+    unknown_shown = (unknown.batch_id, unknown.known, unknown.name, unknown.files, unknown.pending_duration_s)
+    assert (*unknown_shown, unknown_jobs) == (
         UNKNOWN_BATCH_ID,
         False,
+        None,
         1,
         FOREIGN_SECONDS * len(FOREIGN_LANGUAGES),
         [(language, "careful") for language in FOREIGN_LANGUAGES],
@@ -111,7 +119,20 @@ def test_same_id_of_another_computer_is_unknown(runs_world: RunsWorld) -> None:
     seed_ready(runs_world)
     _write(runs_world, manifest_key(FIRST_BATCH_ID), _foreign_manifest(FIRST_BATCH_ID).model_dump_json().encode())
     scope = runs_world.scope()
-    assert [(batch.batch_id, batch.known) for batch in scope.batches] == [(FIRST_BATCH_ID, False)]
+    assert [(batch.batch_id, batch.known, batch.name) for batch in scope.batches] == [(FIRST_BATCH_ID, False, None)]
+
+
+def test_scope_names_a_renamed_batch(runs_world: RunsWorld) -> None:
+    """A batch this database knows carries the name the job list shows: the user's once renamed.
+
+    The name is not part of the fingerprint: a rename does not unconfirm a plan.
+    """
+    seed_ready(runs_world)
+    before = runs_world.scope()
+    run_ok(runs_world.leg, batch_request("rename_batch", name=GIVEN_NAME))
+    after = runs_world.scope()
+    assert [(batch.batch_id, batch.name) for batch in after.batches] == [(FIRST_BATCH_ID, GIVEN_NAME)]
+    assert after.fingerprint == before.fingerprint
 
 
 def test_fingerprint_follows_the_scope() -> None:

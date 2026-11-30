@@ -150,8 +150,9 @@ def test_a_straggler_at_start_up(qtbot: QtBot, world: CloudWorld, window: MainWi
     assert not page.attention.isHidden()
     line = _status_line(window)
     assert [shown.target for shown in line.shown] == ["machines"]
-    line.linkActivated.emit("machines:")
-    assert window.pages.current_page() == PAGE_CLOUD
+    line.linkActivated.emit("machines")
+    # The link opens the Cloud page's machines; the banner that leads there does not show over them.
+    assert (window.pages.current_page(), page.shown, page.attention.isHidden()) == (PAGE_CLOUD, "machines", True)
     buttons = list(machines.stop_buttons.values())
     assert [button.text() for button in buttons] == ["Terminate"]
     button = buttons[0]

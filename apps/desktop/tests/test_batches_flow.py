@@ -2,8 +2,9 @@
 
 The flow: create (needs a confirmation for an existing language) → get → edit → start the
 review → review (fake probes) → review narrowed by filters → resolve → refused choices →
-exclude (asked, then confirmed) → list → delete (asked, then confirmed); plus the refusals of
-each request.
+exclude (asked, then confirmed) → list → edit in review (back to the files, the choices kept) →
+start the review and review again → delete (asked, then confirmed); plus the refusals of each
+request.
 """
 
 import json
@@ -107,7 +108,9 @@ FLOW: tuple[tuple[str, Template], ...] = (
     ("exclude", WithIds(_exclude_confirmed)),
     ("list", list_request()),
     ("hide_refused", batch_request("set_batch_hidden", hidden=True)),
-    ("edit_refused", _edit(EN)),
+    ("edit_in_review", _edit(EN, HU, confirm_existing_languages=True)),
+    ("start_review_again", batch_request("start_review")),
+    ("review_again", batch_request("review_batch")),
     ("delete_needs_confirmation", batch_request("delete_batch")),
     ("delete", batch_request("delete_batch", confirm=True)),
     ("list_empty", list_request(include_hidden=True)),
@@ -132,7 +135,7 @@ def test_flow_matches_goldens(flow: dict[str, Exchange]) -> None:
 
 def test_flow_exit_codes(flow: dict[str, Exchange]) -> None:
     """The confirmation, the successes and the refusals have their exit codes."""
-    refused = ("resolve_bitmap_refused", "resolve_audio_track_refused", "hide_refused", "edit_refused")
+    refused = ("resolve_bitmap_refused", "resolve_audio_track_refused", "hide_refused")
     assert flow["create_needs_confirmation"].exit_code == EXIT_NEEDS_CONFIRMATION
     assert {flow[name].exit_code for name in refused} == {EXIT_ERROR}
     others = {flow[name].exit_code for name in STEP_NAMES if name not in refused}
@@ -148,6 +151,31 @@ def test_flow_outcomes(flow: dict[str, Exchange]) -> None:
     assert (created, edited) == (sorted(EVERY_FILE), sorted((FILM, PODCAST, SILENT)))
     assert review["complete"] is True
     assert not response_of(flow["list_empty"])["batches"]
+
+
+def _choices(review: object) -> dict[tuple[str, str], tuple[str, int | None, int | None]]:
+    """Return (file name, language) -> (kind, track, stream) of every job of a review's items."""
+    assert isinstance(review, dict)
+    files = {entry["item_id"]: entry for view in ("subtitle_view", "track_view") for entry in review[view]}
+    return {
+        (entry["name"], job["language"]): (job["kind"], job["track_index"], job["stream_index"])
+        for entry in files.values()
+        for job in entry["jobs"]
+    }
+
+
+def test_flow_edit_in_review_keeps_the_choices(flow: dict[str, Exchange]) -> None:
+    """Editing a batch in review takes it back to the files; the next check keeps the files' choices."""
+    edited = response_of(flow["edit_in_review"])["batch"]
+    assert isinstance(edited, dict)
+    kept = item_ids(flow["exclude"])
+    again = item_ids(flow["edit_in_review"])
+    resolved = _choices(response_of(flow["resolve"])["review"])
+    checked = _choices(response_of(flow["review_again"])["review"])
+    assert (edited["summary"]["phase"], edited["summary"]["stage"]) == ("composing", "files")
+    assert {name: again[name] for name in kept} == kept
+    assert sorted(again) == sorted(EVERY_FILE)
+    assert {place: checked[place] for place in resolved} == resolved
 
 
 @pytest.mark.parametrize(

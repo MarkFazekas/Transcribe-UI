@@ -163,9 +163,14 @@ def _connect_navigation(window: MainWindow) -> None:
     signals.open_step.connect(lambda _batch_id, _step: pages.show_page(constants.PAGE_JOBS))
     signals.open_jobs.connect(partial(pages.show_page, constants.PAGE_JOBS))
     signals.open_new_job.connect(partial(pages.show_page, constants.PAGE_NEW_JOB))
-    signals.open_cloud.connect(partial(pages.show_page, constants.PAGE_CLOUD))
-    signals.open_cloud_machines.connect(partial(pages.show_page, constants.PAGE_CLOUD))
+    signals.open_cloud.connect(lambda _section: pages.show_page(constants.PAGE_CLOUD))
     signals.open_settings.connect(lambda _section: pages.show_page(constants.PAGE_SETTINGS))
+
+
+def _observe_answers(context: GuiContext) -> None:
+    """Show every answer to the writer lock (`app_busy`) and to the jobs' names (their summaries)."""
+    context.executor.observe(context.lock.note)
+    context.executor.observe(context.job_names.note)
 
 
 def build_shell(context: GuiContext) -> MainWindow:
@@ -180,7 +185,7 @@ def build_shell(context: GuiContext) -> MainWindow:
     _connect_navigation(window)
     install_areas(window)
     window.connect_fallbacks()
-    context.executor.observe(context.lock.note)
+    _observe_answers(context)
     context.hooks.register(StartupSlot.DATABASE, context.lock.probe)
     context.lock.when_acquired(partial(context.signals.batches_changed.emit, ()))
     context.lock.when_acquired(context.signals.runs_changed.emit)

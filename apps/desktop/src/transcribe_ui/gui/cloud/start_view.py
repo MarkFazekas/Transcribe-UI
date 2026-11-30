@@ -47,7 +47,7 @@ def _batch_columns() -> list[str]:
 
 
 def _batch_cells(row: PlanBatchRow) -> list[str]:
-    return [row.batch_id, row.origin, row.files, row.transcriptions, row.audio, ""]
+    return [row.name, row.origin, row.files, row.transcriptions, row.audio, ""]
 
 
 def _phase_text(phase: str) -> str:

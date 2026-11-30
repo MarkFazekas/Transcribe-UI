@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
 from support.batches import FIRST_BATCH_ID
@@ -63,9 +63,19 @@ def _jobs(window: MainWindow) -> JobsPage:
     return jobs
 
 
-def _all_jobs(jobs: JobsPage) -> QPushButton:
-    """Return the job page's "All jobs" button (it switches the Jobs page without a bus signal)."""
-    return next(button for button in jobs.page_view.findChildren(QPushButton) if button.text() == "All jobs")
+def _name(window: MainWindow) -> str:
+    """Return the open job's name as its page shows it (the texts name the job, not its id)."""
+    header = _jobs(window).page_view.model.header
+    assert header is not None
+    assert header.name != FIRST_BATCH_ID
+    return header.name
+
+
+def _choose_jobs(window: MainWindow) -> None:
+    """Click the navigation's Jobs entry: back to the list (it switches the Jobs page without a bus signal)."""
+    navigation = window.pages.navigation
+    entry = navigation.visualRect(navigation.model().index(navigation.page_row(PAGE_JOBS), 0))
+    QTest.mouseClick(navigation.viewport(), Qt.MouseButton.LeftButton, pos=entry.center())
 
 
 def _cloud(window: MainWindow) -> CloudPage:
@@ -125,28 +135,28 @@ def test_delete_from_the_start_dialog_plans_again(qtbot: QtBot, world: CloudWorl
     assert not keys_under(world.store, FOREIGN_BATCH_ID)
 
 
-def test_all_jobs_after_a_cleanup_asks_nothing(qtbot: QtBot, world: CloudWorld, window: MainWindow) -> None:
-    """All jobs before the cleanup's question arrives: no question opens, a note says nothing was deleted."""
+def test_the_list_after_a_cleanup_asks_nothing(qtbot: QtBot, world: CloudWorld, window: MainWindow) -> None:
+    """Back to the jobs list before the cleanup's question arrives: no question opens, a note says nothing was deleted."""
     signals = window.context.signals
     signals.open_job.emit(FIRST_BATCH_ID)
     kept = keys_under(world.store)
     signals.clean_up.emit(FIRST_BATCH_ID, "everything")
-    _all_jobs(_jobs(window)).click()
+    _choose_jobs(window)
     wait_for(qtbot, lambda: not window.busy())
     assert (QApplication.activeModalWidget(), window.statusBar().currentMessage()) == (
         None,
-        not_asked_text(FIRST_BATCH_ID),
+        not_asked_text(_name(window)),
     )
     assert keys_under(world.store) == kept
 
 
-def test_all_jobs_after_a_retry_stays_on_the_list(qtbot: QtBot, window: MainWindow) -> None:
-    """All jobs before the retry answers: the list stays shown, a note says where the retry job is."""
+def test_the_list_after_a_retry_stays_shown(qtbot: QtBot, window: MainWindow) -> None:
+    """Back to the jobs list before the retry answers: the list stays shown, a note says where the retry job is."""
     signals = window.context.signals
     signals.open_job.emit(FIRST_BATCH_ID)
     signals.retry_jobs.emit(FIRST_BATCH_ID, (RetryJob(item_id=FILM_ID, language="en"),))
     jobs = _jobs(window)
-    _all_jobs(jobs).click()
+    _choose_jobs(window)
     wait_for(qtbot, lambda: _finished(window))
     # The job stays open behind the list (its entry stays in the navigation).
     assert (jobs.currentWidget(), jobs.page_view.model.batch_id) == (jobs.list_view, FIRST_BATCH_ID)
@@ -179,5 +189,5 @@ def test_opening_the_start_dialog_drops_the_question(qtbot: QtBot, world: CloudW
     _cloud(window).open_start()
     wait_for(qtbot, lambda: not window.busy())
     assert isinstance(QApplication.activeModalWidget(), StartDialog)
-    assert window.statusBar().currentMessage() == not_asked_text(FIRST_BATCH_ID)
+    assert window.statusBar().currentMessage() == not_asked_text(_name(window))
     assert keys_under(world.store) == kept

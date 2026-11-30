@@ -8,7 +8,15 @@ from sqlalchemy import ColumnElement, Select, case, func, select
 from sqlalchemy.orm import Session
 
 from transcribe_ui.api.ports import RequestContext
-from transcribe_ui.batches.actions import NO_JOBS, ItemCounts, JobKey, copying_sources, placed_job_ids, retried_jobs
+from transcribe_ui.batches.actions import (
+    NO_JOBS,
+    ItemCounts,
+    JobKey,
+    copying_sources,
+    placed_job_ids,
+    retried_jobs,
+    stored_name,
+)
 from transcribe_ui.batches.classes import GetBatchRequest, ListBatchesRequest, SetBatchHiddenRequest
 from transcribe_ui.batches.constants import (
     ALL_PHASES,
@@ -121,6 +129,15 @@ def downloadable_batches(session: Session, batch_ids: Collection[str]) -> dict[s
     shared = (copying_sources(session), RunScope())
     summaries = [_summary(row, counts, jobs, shared) for row in rows]
     return {summary.batch_id: summary for summary in summaries if _downloadable(summary)}
+
+
+def batch_names(session: Session, batch_ids: Collection[str]) -> dict[str, str]:
+    """Return batch id -> the name it is shown with (`BatchSummary.name`), of those batches this database has (one query)."""
+    if not batch_ids:
+        return {}
+    query = select(BatchRow).where(BatchRow.batch_id.in_(batch_ids))
+    rows = session.scalars(query)
+    return {row.batch_id: stored_name(row) for row in rows}
 
 
 def _downloadable(summary: BatchSummary) -> bool:

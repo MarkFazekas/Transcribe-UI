@@ -9,7 +9,7 @@ from types import MappingProxyType
 
 import pytest
 
-from support.batches import FILM, FIRST_BATCH_ID, PODCAST
+from support.batches import FILM, FIRST_BATCH_ID, MEDIA, PODCAST
 from support.launch import launch_run, pods_of, queued_of, run_row, set_up_cloud
 from support.monitor import (
     WORKER_LOG,
@@ -41,6 +41,8 @@ TRANSCRIBING_COST_USD = 0.09
 RUN_OBJECTS = 3
 # Item ids of the seeded batch, by file name (as `seed_uploading_batch` stores them).
 SEEDED_IDS = MappingProxyType({FILM: "01JDZZZZZZZZZZZZZZZZZZZZ01", PODCAST: "01JDZZZZZZZZZZZZZZZZZZZZ02"})
+# The seeded batch's default name: its creation date and its scan folder.
+SEEDED_NAME = f"20261127_{MEDIA}"
 
 
 @pytest.fixture
@@ -75,14 +77,15 @@ def _wait_then_deploy(world: RunsWorld, run_id: str) -> None:
 
 
 def _transcribe(world: RunsWorld, run_id: str) -> None:
-    """The worker reports the job it transcribes; elapsed time and cost so far grow."""
+    """The worker reports the job it transcribes, named as the job list shows it; elapsed time and cost so far grow."""
     current = JobRef(batch_id=FIRST_BATCH_ID, item_id=SEEDED_IDS[FILM], language="en")
     write_status(world.store, run_id, "transcribing", world.now(), current=current)
     world.cloud.clock.advance(timedelta(seconds=TRANSCRIBING_S))
     transcribing = refreshed_run(world, run_id)
     assert transcribing.worker is not None
-    assert transcribing.worker.current is not None
-    assert (transcribing.stage, transcribing.worker.current.item_id) == ("transcribing", SEEDED_IDS[FILM])
+    shown = transcribing.worker.current
+    assert shown is not None
+    assert (transcribing.stage, shown.item_id, shown.batch_name) == ("transcribing", SEEDED_IDS[FILM], SEEDED_NAME)
     assert (transcribing.elapsed_s, transcribing.cost_so_far_usd) == (TRANSCRIBING_ELAPSED_S, TRANSCRIBING_COST_USD)
 
 
@@ -118,6 +121,8 @@ def _pod_gone(world: RunsWorld, run_id: str) -> None:
     final = run_row(world, run_id)[1].final_status
     assert final is not None
     assert (final.state, final.done_jobs, refresh(world).runs) == ("finished", 2, ())
+    offered = [(download.batch_id, download.name) for download in ended.downloadable_batches]
+    assert offered == [(FIRST_BATCH_ID, SEEDED_NAME)]
 
 
 def test_queued_to_finished(world: RunsWorld) -> None:

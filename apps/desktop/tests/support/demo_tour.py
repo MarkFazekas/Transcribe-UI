@@ -45,7 +45,7 @@ from transcribe_ui.gui.cloud.start_view import StartDialog
 from transcribe_ui.gui.constants import PAGE_NEW_JOB
 from transcribe_ui.gui.dialogs import ConfirmationDialog
 from transcribe_ui.gui.download.install import DownloadArea
-from transcribe_ui.gui.download.view import DownloadDialog
+from transcribe_ui.gui.download.view import DownloadStepPage
 from transcribe_ui.gui.review.view import ReviewPage
 from transcribe_ui.gui.selection.view import NewJobPage
 from transcribe_ui.gui.shell import MainWindow
@@ -127,14 +127,15 @@ def create_confirmed(qtbot: QtBot, window: MainWindow, page: NewJobPage) -> None
     wait(qtbot, lambda: isinstance(window.dialog, ConfirmationDialog))
     dialog = window.dialog
     assert isinstance(dialog, ConfirmationDialog)
-    with qtbot.waitSignal(window.context.signals.open_job, timeout=WAIT_MS):
+    # Created, the job goes on to its check (requirements Q39).
+    with qtbot.waitSignal(window.context.signals.open_step, timeout=WAIT_MS):
         dialog.confirm_button.click()
     settle(qtbot, window)
 
 
 def reviewed(qtbot: QtBot, window: MainWindow) -> ReviewPage:
-    """Step 1's Continue to review; return step 2, the check, once it checked the files."""
-    job_button(qtbot, window, FIRST_BATCH_ID, "continue_review").click()
+    """Open step 2, the check (as its step title does); return it once it checked the files."""
+    window.context.signals.open_step.emit(FIRST_BATCH_ID, "check")
     page = jobs_page(window).page_view
     review = page.pages["check"]
     assert isinstance(review, ReviewPage)
@@ -187,12 +188,14 @@ def transcribed(qtbot: QtBot, demo: Demo) -> None:
     settle(qtbot, demo.window)
 
 
-def download_dialog(qtbot: QtBot, window: MainWindow) -> DownloadDialog:
-    """The job page's Download; return its dialog once its plan can download."""
-    job_button(qtbot, window, FIRST_BATCH_ID, "download").click()
+def download_step(qtbot: QtBot, window: MainWindow) -> DownloadStepPage:
+    """Open the job's step 5, the download; return it once its plan can download."""
+    window.context.signals.open_step.emit(FIRST_BATCH_ID, "download")
     area = window.findChild(DownloadArea)
     assert isinstance(area, DownloadArea)
-    wait(qtbot, lambda: FIRST_BATCH_ID in area.dialogs)
-    dialog = area.dialogs[FIRST_BATCH_ID]
-    wait(qtbot, dialog.download_button.isEnabled)
-    return dialog
+    page = area.page
+    assert page is not None
+    wait(qtbot, lambda: page.shows(FIRST_BATCH_ID))
+    download = job_button(qtbot, window, FIRST_BATCH_ID, "download")
+    wait(qtbot, download.isEnabled)
+    return page

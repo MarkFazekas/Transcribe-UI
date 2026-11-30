@@ -1,7 +1,8 @@
 """Runtime limit and cost estimate of a run (plan m5 §1 "Run deadline and wait", "Cost estimate").
 
 Both are sized on the pending transcribe jobs of the launch scope, `careful` jobs counted
-`CAREFUL_WEIGHT` (3) times. The factors are placeholders recalibrated at M7.
+`CAREFUL_WEIGHT` (3) times. The cost range's factors follow the measured pace (Q47,
+`docs/ai/research/runpod-run-2026-11-30.md`); the runtime limit's are placeholders recalibrated at M7.
 """
 
 import hashlib

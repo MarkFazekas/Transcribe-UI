@@ -34,6 +34,19 @@ def _missing_with_keyring(details: Details) -> str:
     )
 
 
+def _cleanup_pending(details: Details) -> str:
+    """Return the `cleanup_pending` text with its batches' names (braces escaped: the result is a template)."""
+    batches = details.get("batches")
+    listed = batches if isinstance(batches, list) else []
+    records = [entry for entry in listed if isinstance(entry, dict)]
+    shown = [str(record.get("name")) for record in records]
+    names = LIST_SEPARATOR.join(shown)
+    text = tr(
+        "A cloud cleanup was interrupted; repeat the cleanup of these jobs before starting a cloud machine: {names}.",
+    ).format_map({"names": names})
+    return text.replace("{", "{{").replace("}", "}}")
+
+
 def _local_errors() -> CodeTable:
     """Errors of the request, the local state, the scan, the media tools and the jobs."""
     return {
@@ -199,10 +212,7 @@ def _cloud_errors() -> CodeTable:
         ),
         "pod_not_found": tr("Runpod does not know this cloud machine."),
         "not_an_app_pod": tr("This is not one of the app's cloud machines; manage it in the Runpod console."),
-        "cleanup_pending": tr(
-            "A cloud cleanup was interrupted; repeat the cleanup of these jobs before starting a cloud machine: "
-            "{batch_ids}.",
-        ),
+        "cleanup_pending": _cleanup_pending,
         "download_plan_invalid": tr("The placement plan has errors; fix them and try again."),
         "custom_plan_unreadable": tr("The custom plan file cannot be read ({reason})."),
         "custom_plan_unwritable": tr("The custom plan file cannot be written ({reason})."),

@@ -91,7 +91,7 @@ def _relative(rules: PathRules, root: str, path: str) -> str:
     return RELATIVE_SEPARATOR.join(rules.parts(path)[depth:])
 
 
-def _path_key(rules: PathRules, path: str) -> tuple[str, ...]:
+def path_key(rules: PathRules, path: str) -> tuple[str, ...]:
     """Return the form under which the file system considers two spellings of a path the same file."""
     return tuple(rules.key(part) for part in rules.parts(path))
 
@@ -105,10 +105,10 @@ def _item_languages(request: BatchComposition, rules: PathRules, paths: list[str
     Raises:
         PathNotSelectedError: If an entry names a file that is not selected.
     """
-    by_key = {_path_key(rules, path): path for path in paths}
+    by_key = {path_key(rules, path): path for path in paths}
     own: dict[str, Languages] = {}
     for index, entry in enumerate(request.item_languages):
-        selected = by_key.get(_path_key(rules, entry.path))
+        selected = by_key.get(path_key(rules, entry.path))
         if selected is None:
             raise PathNotSelectedError(ITEM_LANGUAGES_FIELD, index)
         own[selected] = entry.languages
@@ -123,10 +123,10 @@ def _careful_paths(request: BatchComposition, rules: PathRules, paths: list[str]
     Raises:
         PathNotSelectedError: If an entry names a file that is not selected.
     """
-    by_key = {_path_key(rules, path): path for path in paths}
+    by_key = {path_key(rules, path): path for path in paths}
     chosen: dict[str, None] = {}
     for index, path in enumerate(request.careful_paths):
-        selected = by_key.get(_path_key(rules, path))
+        selected = by_key.get(path_key(rules, path))
         if selected is None:
             raise PathNotSelectedError(CAREFUL_PATHS_FIELD, index)
         chosen[selected] = None

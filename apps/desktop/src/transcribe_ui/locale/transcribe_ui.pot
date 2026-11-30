@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-30 05:15+0100\n"
+"POT-Creation-Date: 2026-11-30 09:47+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -34,7 +34,7 @@ msgstr ""
 #, python-brace-format
 msgid ""
 "A cloud cleanup was interrupted; repeat the cleanup of these jobs before "
-"starting a cloud machine: {batch_ids}."
+"starting a cloud machine: {names}."
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/view.py
@@ -53,9 +53,7 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid ""
-"A cloud step of job {batch_id} is still running in the activity panel "
-"below."
+msgid "A cloud step of job {job} is still running in the activity panel below."
 msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
@@ -176,10 +174,6 @@ msgstr ""
 
 #: src/transcribe_ui/gui/settings/texts.py
 msgid "All in one output folder, with folder names in the file name"
-msgstr ""
-
-#: src/transcribe_ui/gui/jobs/job_page.py
-msgid "All jobs"
 msgstr ""
 
 #: src/transcribe_ui/i18n/code_texts.py
@@ -440,7 +434,7 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "Checking the cleanup of job {batch_id}"
+msgid "Checking the cleanup of job {job}"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/sections.py
@@ -578,7 +572,7 @@ msgstr ""
 msgid "Cloud machine (Runpod)"
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/sections.py
+#: src/transcribe_ui/gui/texts.py
 msgid "Cloud machines"
 msgstr ""
 
@@ -592,6 +586,11 @@ msgstr ""
 msgid ""
 "Cloud setup done: {created} created, {updated} updated, {unchanged} "
 "unchanged."
+msgstr ""
+
+#: src/transcribe_ui/gui/navigation/cloud_entries.py
+#, python-brace-format
+msgid "Cloud: {section}"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/status.py
@@ -697,7 +696,7 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "Delete another computer's job {batch_id} from the cloud?"
+msgid "Delete another computer's job {job} from the cloud?"
 msgstr ""
 
 #: src/transcribe_ui/gui/cleanup/display.py
@@ -722,7 +721,7 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "Delete everything of job {batch_id} from the cloud?"
+msgid "Delete everything of job {job} from the cloud?"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/start_view.py
@@ -735,7 +734,7 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "Delete the audio of job {batch_id} from the cloud?"
+msgid "Delete the audio of job {job} from the cloud?"
 msgstr ""
 
 #: src/transcribe_ui/i18n/code_texts.py
@@ -753,12 +752,12 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "Deleting another computer's job {batch_id} from the cloud"
+msgid "Deleting another computer's job {job} from the cloud"
 msgstr ""
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "Deleting everything of job {batch_id} from the cloud"
+msgid "Deleting everything of job {job} from the cloud"
 msgstr ""
 
 #: src/transcribe_ui/i18n/code_texts.py
@@ -767,7 +766,7 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "Deleting the audio of job {batch_id} from the cloud"
+msgid "Deleting the audio of job {job} from the cloud"
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/volume_delete.py
@@ -811,10 +810,14 @@ msgstr ""
 msgid "Done; the cloud machine is stopping"
 msgstr ""
 
-#: src/transcribe_ui/gui/download/view.py src/transcribe_ui/gui/jobs/display.py
+#: src/transcribe_ui/gui/jobs/display.py
 #: src/transcribe_ui/gui/steps/primaries.py
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Download"
+msgstr ""
+
+#: src/transcribe_ui/gui/download/job_view.py
+msgid "Download can start once the plan of these choices is shown."
 msgstr ""
 
 #: src/transcribe_ui/gui/settings/form.py
@@ -823,12 +826,11 @@ msgstr ""
 
 #: src/transcribe_ui/gui/download/running.py
 #, python-brace-format
-msgid "Download of job {batch_id}"
+msgid "Download of job {job}"
 msgstr ""
 
-#: src/transcribe_ui/gui/download/view.py
-#, python-brace-format
-msgid "Download subtitles of job {batch_id}"
+#: src/transcribe_ui/gui/download/job_view.py
+msgid "Download subtitles"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/download_step.py
@@ -855,13 +857,17 @@ msgstr ""
 msgid "Dutch"
 msgstr ""
 
+#: src/transcribe_ui/gui/texts.py
+msgid "Earlier runs"
+msgstr ""
+
 #: src/transcribe_ui/gui/jobs/display.py
 msgid "Edit selection"
 msgstr ""
 
 #: src/transcribe_ui/gui/selection/view.py
 #, python-brace-format
-msgid "Editing the selection of job {batch_id}"
+msgid "Editing the selection of job {job}"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/run_panel.py
@@ -1015,6 +1021,15 @@ msgid "Finished an interrupted cloud cleanup of another computer's job."
 msgid_plural ""
 "Finished the interrupted cloud cleanups of {count} jobs of other "
 "computers."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/transcribe_ui/gui/download/loading.py
+#, python-brace-format
+msgid "Finished, {count} subtitle not placed; the job's Download step lists it."
+msgid_plural ""
+"Finished, {count} subtitles not placed; the job's Download step lists "
+"them."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -1206,13 +1221,6 @@ msgstr ""
 msgid "Job"
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/download_display.py
-#, python-brace-format
-msgid "Job of {created}: {count} file ({languages})"
-msgid_plural "Job of {created}: {count} files ({languages})"
-msgstr[0] ""
-msgstr[1] ""
-
 #: src/transcribe_ui/gui/jobs/header.py
 #, python-brace-format
 msgid "Job {batch_id}, created {created}"
@@ -1220,15 +1228,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/review/uploads.py
 #, python-brace-format
-msgid "Job {batch_id}: {count} file is back in review."
-msgid_plural "Job {batch_id}: {count} files are back in review."
+msgid "Job {job}: {count} file is back in review."
+msgid_plural "Job {job}: {count} files are back in review."
 msgstr[0] ""
 msgstr[1] ""
-
-#: src/transcribe_ui/gui/cloud/status.py
-#, python-brace-format
-msgid "Job {batch_id}: {status}"
-msgstr ""
 
 #: src/transcribe_ui/gui/navigation/job_steps.py
 #, python-brace-format
@@ -1237,10 +1240,6 @@ msgstr ""
 
 #: src/transcribe_ui/gui/texts.py
 msgid "Jobs"
-msgstr ""
-
-#: src/transcribe_ui/gui/download/others_view.py
-msgid "Jobs of other computers"
 msgstr ""
 
 #: src/transcribe_ui/gui/download/others_view.py
@@ -1590,8 +1589,8 @@ msgstr ""
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
 msgid ""
-"Nothing was deleted from job {batch_id}; start the cleanup again when you"
-" need it."
+"Nothing was deleted from job {job}; start the cleanup again when you need"
+" it."
 msgstr ""
 
 #: src/transcribe_ui/i18n/language_names.py
@@ -1653,6 +1652,10 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cloud/run_panel.py
 msgid "Open the worker log"
+msgstr ""
+
+#: src/transcribe_ui/gui/texts.py
+msgid "Other computers' jobs"
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/run_panel.py
@@ -1804,10 +1807,6 @@ msgstr ""
 msgid "Reason"
 msgstr ""
 
-#: src/transcribe_ui/gui/cloud/sections.py
-msgid "Recent runs"
-msgstr ""
-
 #: src/transcribe_ui/gui/cloud/run_panel.py
 msgid "Refresh now"
 msgstr ""
@@ -1869,6 +1868,10 @@ msgstr ""
 msgid "Restore defaults"
 msgstr ""
 
+#: src/transcribe_ui/gui/download/job_view.py
+msgid "Results"
+msgstr ""
+
 #: src/transcribe_ui/gui/activity_view.py
 #: src/transcribe_ui/gui/download/results.py
 msgid "Resume"
@@ -1889,7 +1892,7 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "Retry of job {batch_id}: copying the audio"
+msgid "Retry of job {job}: copying the audio"
 msgstr ""
 
 #: src/transcribe_ui/gui/jobs/display.py
@@ -2179,6 +2182,11 @@ msgstr ""
 msgid ""
 "Some files of the job have no result yet, so their audio is still needed;"
 " wait for the transcription, or delete everything instead."
+msgstr ""
+
+#: src/transcribe_ui/gui/download/loading.py
+#, python-brace-format
+msgid "Some subtitles of job {job} were not placed; its Download step lists them."
 msgstr ""
 
 #: src/transcribe_ui/i18n/state_texts.py
@@ -2716,6 +2724,10 @@ msgstr ""
 msgid "The download dialog starts with these choices."
 msgstr ""
 
+#: src/transcribe_ui/gui/download/job_view.py
+msgid "The download is running."
+msgstr ""
+
 #: src/transcribe_ui/i18n/credential_texts.py
 msgid ""
 "The endpoint URL must be an https URL with a host name only "
@@ -2952,6 +2964,10 @@ msgid ""
 "test mode)."
 msgstr ""
 
+#: src/transcribe_ui/gui/download/job_view.py
+msgid "The plan has errors; change the choices."
+msgstr ""
+
 #: src/transcribe_ui/i18n/code_texts.py
 #, python-brace-format
 msgid "The plan lists {item_id} ({language}), which is not part of this download."
@@ -2979,7 +2995,7 @@ msgstr ""
 
 #: src/transcribe_ui/gui/cleanup/display.py
 #, python-brace-format
-msgid "The retry job {batch_id} was created; it is on the Jobs page."
+msgid "The retry job {job} was created; it is on the Jobs page."
 msgstr ""
 
 #: src/transcribe_ui/i18n/error_texts.py
@@ -3045,7 +3061,7 @@ msgstr ""
 
 #: src/transcribe_ui/gui/review/uploads.py
 #, python-brace-format
-msgid "The upload of job {batch_id} is already running."
+msgid "The upload of job {job} is already running."
 msgstr ""
 
 #: src/transcribe_ui/gui/review/status.py
@@ -3320,7 +3336,7 @@ msgstr ""
 
 #: src/transcribe_ui/gui/review/uploads.py
 #, python-brace-format
-msgid "Upload of job {batch_id}"
+msgid "Upload of job {job}"
 msgstr ""
 
 #: src/transcribe_ui/i18n/state_texts.py
@@ -3941,6 +3957,13 @@ msgid ""
 msgid_plural ""
 "{items} files will be removed from the job. Their audio already uploaded "
 "to the cloud is deleted."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/transcribe_ui/gui/cloud/download_display.py
+#, python-brace-format
+msgid "{job}: {count} file ({languages})"
+msgid_plural "{job}: {count} files ({languages})"
 msgstr[0] ""
 msgstr[1] ""
 

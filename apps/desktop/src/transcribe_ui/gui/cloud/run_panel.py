@@ -70,11 +70,11 @@ def _field_titles() -> dict[str, str]:
     }
 
 
-def _job_link(job: str | None) -> str:
+def _job_link(job: str | None, name: str) -> str:
+    """Return the link to the job: its id as the target, its name as the text."""
     if job is None:
         return ""
-    shown = escape(job)
-    return f'<a href="{shown}">{shown}</a>'
+    return f'<a href="{escape(job)}">{escape(name)}</a>'
 
 
 def _texts(view: RunView) -> dict[str, str]:
@@ -89,7 +89,7 @@ def _texts(view: RunView) -> dict[str, str]:
         "pod": view.pod_status,
         "worker": view.worker_state,
         "file": view.current_file,
-        "job": _job_link(view.current_job),
+        "job": _job_link(view.current_job, view.current_job_name),
         "done": view.done,
         "deadline": view.deadline if ongoing else "",
         "updated": view.updated if ongoing else "",

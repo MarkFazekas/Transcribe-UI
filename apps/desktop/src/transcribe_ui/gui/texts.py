@@ -19,6 +19,17 @@ def page_title(page: str) -> str:
     return titles[page]
 
 
+def cloud_section_title(section: str) -> str:
+    """Return the navigation title of a section of the Cloud page (by its `CloudSection` key; requirements Q43)."""
+    titles = {
+        "run": tr("Cloud"),
+        "history": tr("Earlier runs"),
+        "others": tr("Other computers' jobs"),
+        "machines": tr("Cloud machines"),
+    }
+    return titles[section]
+
+
 def fix_label(kind: FixKind) -> str:
     """Return the label of the button that fixes an error."""
     labels: dict[FixKind, str] = {

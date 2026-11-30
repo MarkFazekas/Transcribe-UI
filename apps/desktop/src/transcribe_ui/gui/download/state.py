@@ -1,4 +1,4 @@
-"""What the download dialog shows now, from its view-model's state (architecture §3.1 "GUI" "Download").
+"""What the download page shows now, from its view-model's state (architecture §3.1 "GUI" "Download").
 
 Qt-free, so the tests read exactly what the widgets show. The plan's rows give way to the hint
 while a choice is missing; Download is enabled only for a plan of the current choices without
@@ -14,6 +14,7 @@ from transcribe_ui.gui.download.display import FailureRow, PlanRow, failure_rows
 from transcribe_ui.gui.download.form import form_hint
 from transcribe_ui.gui.download.viewmodel import DownloadModel, can_download
 from transcribe_ui.gui.feedback import ErrorView
+from transcribe_ui.gui.texts import activity_state_text
 from transcribe_ui.i18n.catalog import tr
 
 
@@ -47,7 +48,7 @@ class RunData:
 
 @dataclass(frozen=True)
 class DialogData:
-    """Everything the dialog shows besides the choices themselves."""
+    """Everything the page shows besides the choices themselves."""
 
     stage: BatchStage | None
     # The folder levels to choose from: level and its text.
@@ -78,9 +79,11 @@ def _plan_data(model: DownloadModel) -> PlanData:
 
 
 def _status(entry: ActivityEntry) -> str:
-    # The file being placed only while the download runs.
+    # The file being placed only while the download runs. The note of files not placed points to
+    # this page: the page lists them below instead.
     path = entry.path if entry.can_cancel else ""
-    return CELL_SEPARATOR.join(part for part in (entry.status, path) if part)
+    status = activity_state_text(entry.state) if entry.note else entry.status
+    return CELL_SEPARATOR.join(part for part in (status, path) if part)
 
 
 def _run_data(model: DownloadModel) -> RunData:
@@ -101,7 +104,7 @@ def _file_text(template: str, path: str | None) -> str:
 
 
 def dialog_data(model: DownloadModel) -> DialogData:
-    """Return what the dialog shows for the model's state now."""
+    """Return what the page shows for the model's state now."""
     loaded = model.loaded
     summary = loaded.summary
     exported = tr("The plan was saved to {path}. Fill in output_folder and output_file_name, then import it.")

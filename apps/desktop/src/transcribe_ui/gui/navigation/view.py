@@ -1,7 +1,8 @@
 """The left navigation list: the pages, and below a page indented entries of what it shows.
 
 The Jobs page's entry gets the unfinished jobs below it, and the open job's steps below that job
-(`gui/navigation/job_steps.py`), so the jobs read as a level of their own under Jobs. The indentation is the style's
+(`gui/navigation/job_steps.py`), so the jobs read as a level of their own under Jobs; the Cloud
+page's entry gets its sections below it (`gui/navigation/cloud_entries.py`). The indentation is the style's
 tree indentation; the selected entry keeps the accent look of `NavigationDelegate` (its tint and
 mark follow the indented entry). The list never scrolls sideways: an entry wider than the list
 is elided in the middle (an entry below a page has a tooltip with its full text and an accessible
@@ -71,7 +72,8 @@ class IndentedNavigationDelegate(NavigationDelegate):
         return QSize(width, size.height())
 
 
-# Where an entry below a page leads: a job's id and one of its steps ("": the job at its current step).
+# Where an entry below a page leads, as its page reads it: below Jobs a job's id and one of its steps
+# ("": the job at its current step); below Cloud the page's key and a section.
 type Target = tuple[str, str]
 
 
@@ -99,7 +101,7 @@ class NavigationList(QListWidget):  # noqa: WPS214 -- the entries' lookups, the 
 
     Choosing a page's own entry (a click, or Enter, the platform's activation) while entries
     below it are shown emits `page_entry_chosen`. Choosing an entry below a page (a click, or Enter)
-    emits `sub_entry_chosen` with its target, once per click (also where the style activates on a
+    emits `sub_entry_chosen` with its page's key and its target, once per click (also where the style activates on a
     single click, and on a double click); the arrow keys only move the highlight (and show the
     page it belongs to). A highlight the user moved and did not choose stays while the entries
     are shown again (a refresh), until the user chooses or the list loses focus to another
@@ -109,8 +111,8 @@ class NavigationList(QListWidget):  # noqa: WPS214 -- the entries' lookups, the 
 
     # The user chose the page's own entry (its key) while entries below it are shown.
     page_entry_chosen = Signal(str)
-    # The user chose an entry below a page (its `Target`).
-    sub_entry_chosen = Signal(object)
+    # The user chose an entry below a page (the page's key, the entry's `Target`).
+    sub_entry_chosen = Signal(str, object)
     # The user moved the current entry (a click or the keyboard; not the list's own changes).
     moved_by_user = Signal()
 
@@ -257,10 +259,10 @@ class NavigationList(QListWidget):  # noqa: WPS214 -- the entries' lookups, the 
         if row < 0:
             return
         target = self.target_at(row)
-        if target is not None:
-            self.sub_entry_chosen.emit(target)
-            return
         key = self.key_at(row)
+        if target is not None:
+            self.sub_entry_chosen.emit(key, target)
+            return
         if self._sub_entries.get(key):
             self.page_entry_chosen.emit(key)
 

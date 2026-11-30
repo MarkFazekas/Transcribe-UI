@@ -1,4 +1,4 @@
-"""Display data of the download dialog (architecture §3.1 "GUI" "Download").
+"""Display data of the download page (architecture §3.1 "GUI" "Download").
 
 Qt-free. Everything shown comes from the backend's responses: the plan's entries with their
 outcomes and rename reasons, its errors, the folder levels, the download's outcome and its
@@ -142,7 +142,7 @@ def plan_summary(entries: Sequence[PlannedPlacement]) -> str:
 
 @dataclass(frozen=True)
 class PlanView:
-    """A plan as the dialog shows it: its rows, its errors from the catalog and its summary line."""
+    """A plan as the page shows it: its rows, its errors from the catalog and its summary line."""
 
     rows: tuple[PlanRow, ...]
     errors: tuple[str, ...]

@@ -52,9 +52,9 @@ class CleanupQuestion:
     kind: CleanupKind
 
 
-def retry_title(batch_id: str) -> str:
-    """Return the activity panel's title of a retry (it copies the audio of the ticked files)."""
-    return tr("Retry of job {batch_id}: copying the audio").format(batch_id=batch_id)
+def retry_title(job: str) -> str:
+    """Return the activity panel's title of a retry of `job` (its name; it copies the audio of the ticked files)."""
+    return tr("Retry of job {job}: copying the audio").format(job=job)
 
 
 def target_kind(target: CleanupTarget) -> CleanupKind:
@@ -75,27 +75,27 @@ def asked_kind(target: CleanupTarget, response: NeedsConfirmation, previous: Cle
     return previous or target_kind(target)
 
 
-def cleanup_title(batch_id: str, kind: CleanupKind | None) -> str:
-    """Return the activity panel's title of a cleanup (`kind` None: the question's request, which deletes nothing)."""
+def cleanup_title(job: str, kind: CleanupKind | None) -> str:
+    """Return the activity panel's title of a cleanup of `job` (its name; `kind` None: the question's request)."""
     if kind is None:
-        text = tr("Checking the cleanup of job {batch_id}")
+        text = tr("Checking the cleanup of job {job}")
     elif kind == "audio":
-        text = tr("Deleting the audio of job {batch_id} from the cloud")
+        text = tr("Deleting the audio of job {job} from the cloud")
     elif kind == "everything":
-        text = tr("Deleting everything of job {batch_id} from the cloud")
+        text = tr("Deleting everything of job {job} from the cloud")
     else:
-        text = tr("Deleting another computer's job {batch_id} from the cloud")
-    return text.format(batch_id=batch_id)
+        text = tr("Deleting another computer's job {job} from the cloud")
+    return text.format(job=job)
 
 
-def _heading(batch_id: str, kind: CleanupKind) -> str:
+def _heading(job: str, kind: CleanupKind) -> str:
     if kind == "audio":
-        text = tr("Delete the audio of job {batch_id} from the cloud?")
+        text = tr("Delete the audio of job {job} from the cloud?")
     elif kind == "everything":
-        text = tr("Delete everything of job {batch_id} from the cloud?")
+        text = tr("Delete everything of job {job} from the cloud?")
     else:
-        text = tr("Delete another computer's job {batch_id} from the cloud?")
-    return text.format(batch_id=batch_id)
+        text = tr("Delete another computer's job {job} from the cloud?")
+    return text.format(job=job)
 
 
 def _accept_label(kind: CleanupKind) -> str:
@@ -108,10 +108,11 @@ def _accept_label(kind: CleanupKind) -> str:
 
 def cleanup_question(
     target: CleanupTarget,
+    job: str,
     response: NeedsConfirmation,
     previous: CleanupKind | None = None,
 ) -> CleanupQuestion:
-    """Return the confirmation dialog of a cleanup: its heading, the backend's confirmations, then that it is final.
+    """Return the confirmation dialog of a cleanup of `job` (its name): its heading, the confirmations, that it is final.
 
     The heading and the accept button follow the backend's confirmation codes (without such a
     code, an earlier round's `previous` kind, else what the signal asked for).
@@ -125,7 +126,7 @@ def cleanup_question(
     kind = asked_kind(target, response, previous)
     return CleanupQuestion(
         title=tr("Delete from the cloud"),
-        heading=_heading(target.batch_id, kind),
+        heading=_heading(job, kind),
         lines=tuple(lines),
         accept_label=_accept_label(kind),
         kind=kind,
@@ -141,20 +142,16 @@ def explained_error(response: ErrorResponse) -> ErrorView:
     return view
 
 
-def busy_text(batch_id: str) -> str:
+def busy_text(job: str) -> str:
     """Return the note shown when a job's retry or cleanup is asked for while another one of it runs."""
-    return tr("A cloud step of job {batch_id} is still running in the activity panel below.").format(
-        batch_id=batch_id,
-    )
+    return tr("A cloud step of job {job} is still running in the activity panel below.").format(job=job)
 
 
-def not_asked_text(batch_id: str) -> str:
+def not_asked_text(job: str) -> str:
     """Return the note shown when a cleanup's question arrives after the user went elsewhere."""
-    return tr("Nothing was deleted from job {batch_id}; start the cleanup again when you need it.").format(
-        batch_id=batch_id,
-    )
+    return tr("Nothing was deleted from job {job}; start the cleanup again when you need it.").format(job=job)
 
 
-def retry_created_text(batch_id: str) -> str:
+def retry_created_text(job: str) -> str:
     """Return the note shown when a retry job was created after the user went elsewhere."""
-    return tr("The retry job {batch_id} was created; it is on the Jobs page.").format(batch_id=batch_id)
+    return tr("The retry job {job} was created; it is on the Jobs page.").format(job=job)

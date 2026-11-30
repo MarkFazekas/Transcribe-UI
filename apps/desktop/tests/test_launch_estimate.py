@@ -1,4 +1,4 @@
-"""The runtime limit and the cost estimate of a run (plan m5 §1; factors recalibrated at M7)."""
+"""The runtime limit and the cost estimate of a run (plan m5 §1; cost factors from the measured pace, Q47)."""
 
 from transcribe_ui.runs.classes import PendingJob
 from transcribe_ui.runs.constants import (
@@ -40,8 +40,8 @@ def test_runtime_is_capped_and_fixed_in_test_mode() -> None:
 
 
 def test_cost_range() -> None:
-    """Price x (5 to 20 min start-up + audio x 0.05 to 0.2), in dollars with cents."""
+    """Price x (5 to 20 min start-up + audio x 0.03 to 0.1, Q47), in dollars with cents."""
     estimate = cost_estimate(HOUR_S, PRICE, None, test_mode=False)
-    assert (estimate.low_usd, estimate.high_usd, estimate.price_source) == (0.04, 0.16, "catalog")
+    assert (estimate.low_usd, estimate.high_usd, estimate.price_source) == (0.03, 0.13, "catalog")
     fallback = cost_estimate(HOUR_S, PRICE, "no price list", test_mode=True)
     assert (fallback.low_usd, fallback.high_usd, fallback.price_source) == (0.62, 0.7, "fallback")

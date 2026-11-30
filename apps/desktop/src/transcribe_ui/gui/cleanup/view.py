@@ -97,3 +97,8 @@ class CleanupWindowOutlet:
         window = self._window()
         if window is not None:
             window.statusBar().showMessage(text, STATUS_MESSAGE_MS)
+
+    def job_label(self, batch_id: str) -> str:
+        """Return how the window names the job: its name once the window has seen it, else its id (T15)."""
+        window = self._window()
+        return batch_id if window is None else window.context.job_names.label(batch_id)

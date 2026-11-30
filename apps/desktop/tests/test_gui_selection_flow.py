@@ -39,6 +39,8 @@ ENGLISH = "en"
 AUDIO = "Audio"
 MOVIES = "Movies"
 PREVIEW = "preview_selection"
+# The request that starts a saved job's check.
+START_REVIEW = "start_review"
 BATCH_ID = "batch_20261127_120000"
 UPDATING = "Updating the selection…"
 NOTHING = "Nothing is selected."
@@ -317,3 +319,85 @@ def test_another_folder_waits_for_its_own_matches(
     assert (any(row_dimmed(model, index, node) for node in nodes), _current_matches(model)) == (False, None)
     executor.answer_all()
     assert all(row_dimmed(model, index, node) for node in nodes), "no audio file in Movies: all dimmed"
+
+
+@pytest.fixture
+def retrying(ports: Ports, tmp_path: Path) -> tuple[DeferredExecutor, NewJobModel, RetryingOutlet]:
+    """Return a view-model on a deferred executor with an outlet that keeps the retries, the media tree scanned."""
+    executor = DeferredExecutor(Backend(ports))
+    outlet = RetryingOutlet()
+    model = NewJobModel(executor, outlet)
+    model.choose_folder(media_path(tmp_path))
+    executor.answer_all()
+    return executor, model, outlet
+
+
+def _refused(call: DeferredCall) -> ErrorResponse:
+    """Return the `app_busy` refusal of a call (its fix is Retry)."""
+    return ErrorResponse(action=call.request.action, error=ErrorBody(code="app_busy", message="busy"))
+
+
+def _saved_with_review_pending(executor: DeferredExecutor, model: NewJobModel, root: Path) -> DeferredCall:
+    """Tick the podcast in English and create the job; answer the create; return its `start_review`, unanswered."""
+    model.tick(media_path(root, AUDIO, PODCAST), folder=False)
+    model.targets.use_languages((ENGLISH,))
+    executor.answer_all()
+    model.save()
+    executor.answer(executor.pending("create_batch")[0])
+    return executor.pending(START_REVIEW)[0]
+
+
+def test_refused_check_start_after_create(
+    retrying: tuple[DeferredExecutor, NewJobModel, RetryingOutlet], tmp_path: Path
+) -> None:
+    """Q39: a refused `start_review` after Create opens the job at step 1 with the error; Retry goes on to the check."""
+    executor, model, outlet = retrying
+    executor.answer_with(*_answered_by_refusal(_saved_with_review_pending(executor, model, tmp_path)))
+    opened = _opened(outlet)
+    outlet.retries[-1]()
+    executor.answer_all()
+    assert (opened, [view.code for view in outlet.errors]) == ([(BATCH_ID, "files")], ["app_busy"])
+    assert _opened(outlet) == [(BATCH_ID, "files"), (BATCH_ID, "check")]
+
+
+def test_refused_check_start_after_save(
+    retrying: tuple[DeferredExecutor, NewJobModel, RetryingOutlet], area: SelectionArea, tmp_path: Path
+) -> None:
+    """Q38 + Q39: a refused `start_review` after Save selection opens the edited job at step 1 with the error."""
+    executor, model, outlet = retrying
+    _create_audio_job(area, tmp_path)
+    model.edit_batch(BATCH_ID)
+    executor.answer_all()
+    model.targets.use_languages((ENGLISH, "hu"))
+    model.save()
+    executor.answer(executor.pending("edit_batch")[0])
+    executor.answer_with(*_answered_by_refusal(executor.pending(START_REVIEW)[0]))
+    assert (_opened(outlet), [view.code for view in outlet.errors]) == ([(BATCH_ID, "files")], ["app_busy"])
+    assert (model.saver.editing, model.saver.busy()) == (None, False)
+
+
+@pytest.mark.parametrize(("refused", "reloads"), [(False, 2), (True, 1)], ids=["answered", "refused"])
+def test_check_start_after_leaving_opens_nothing(
+    retrying: tuple[DeferredExecutor, NewJobModel, RetryingOutlet], tmp_path: Path, *, refused: bool, reloads: int
+) -> None:
+    """A `start_review` answered (or refused) after the user chose another folder opens no step of the job."""
+    executor, model, outlet = retrying
+    started = _saved_with_review_pending(executor, model, tmp_path)
+    model.choose_folder(media_path(tmp_path, MOVIES))
+    executor.answer_others(started)
+    if refused:
+        executor.answer_with(*_answered_by_refusal(started))
+    else:
+        executor.answer(started)
+    signals = [signal for signal, _arguments in outlet.emitted]
+    assert (_opened(outlet), len(outlet.errors)) == ([], int(refused))
+    assert (set(signals), len(signals)) == ({"batches_changed"}, reloads)
+
+
+def _answered_by_refusal(call: DeferredCall) -> tuple[DeferredCall, ErrorResponse]:
+    return call, _refused(call)
+
+
+def _opened(outlet: RetryingOutlet) -> list[tuple[object, ...]]:
+    """Return the arguments of every `open_step` the page emitted."""
+    return [arguments for signal, arguments in outlet.emitted if signal == "open_step"]

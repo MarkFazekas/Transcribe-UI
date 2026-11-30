@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from transcribe_ui.gui.cloud.constants import COST_DECIMALS, PROGRESS_SCALE
+from transcribe_ui.gui.job_names import job_label
 from transcribe_ui.i18n.catalog import tr
 from transcribe_ui.i18n.formats import format_datetime, format_duration, format_number
 from transcribe_ui.i18n.texts import code_text
@@ -38,6 +39,8 @@ class RunView:
     current_file: str
     # The job (batch) of that file, or None.
     current_job: str | None
+    # How that job is named: its name, or its id for another computer's job; "" without one.
+    current_job_name: str
     # Transcriptions done of the worker's total, or "".
     done: str
     # Done share on the progress bar's scale (`PROGRESS_SCALE`), or None when unknown.
@@ -111,12 +114,14 @@ def countdown_text(finish_at: datetime | None, now: datetime, *, measured: bool 
     return tr("{duration} left").format(duration=duration)
 
 
-def _current_file(worker: WorkerProgress | None) -> tuple[str, str | None]:
+def _current_file(worker: WorkerProgress | None) -> tuple[str, str | None, str]:
+    """Return the file the worker is on (and its language), its job's id, and how the job is named."""
     current = None if worker is None else worker.current
     if current is None:
-        return "", None
+        return "", None, ""
     name = current.name or current.item_id
-    return f"{name} ({current.language})", current.batch_id
+    job = job_label(current.batch_name, current.batch_id)
+    return f"{name} ({current.language})", current.batch_id, job
 
 
 def _done(worker: WorkerProgress | None) -> str:
@@ -171,7 +176,7 @@ def run_view(progress: RunProgress) -> RunView:
     run = progress.run
     worker = progress.worker
     final = is_final(progress)
-    current_file, current_job = _current_file(worker)
+    current_file, current_job, current_job_name = _current_file(worker)
     shown_progress, progress_text = _progress(progress.progress_fraction)
     return RunView(
         run_id=run.run_id,
@@ -184,6 +189,7 @@ def run_view(progress: RunProgress) -> RunView:
         worker_state="" if worker is None else code_text("worker_state", worker.state),
         current_file=current_file,
         current_job=current_job,
+        current_job_name=current_job_name,
         done=_done(worker),
         progress=shown_progress,
         progress_text=progress_text,

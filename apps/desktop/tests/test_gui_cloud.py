@@ -29,12 +29,12 @@ from support.runs import RUN_ID, app_pod_name
 from support.worker_sim import SimulatedJob, finished, transcribing
 from transcribe_contracts.classes import JobRef
 from transcribe_ui.api.classes import ErrorBody, ErrorResponse, Request
-from transcribe_ui.gui.activity import Activity
+from transcribe_ui.batches.classes import GetBatchRequest
+from transcribe_ui.batches.responses import GetBatchResponse
 from transcribe_ui.gui.cloud.clock import clock_texts
 from transcribe_ui.gui.cloud.display import RunView, countdown_text, run_view
 from transcribe_ui.gui.cloud.startup import register_startup
 from transcribe_ui.gui.cloud.status import status_items
-from transcribe_ui.gui.executor import SyncExecutor
 from transcribe_ui.gui.signals import StartupHooks
 from transcribe_ui.i18n.catalog import activate
 from transcribe_ui.runs.classes import RefreshStatusRequest
@@ -111,6 +111,15 @@ def _launch(area: CloudArea, *, wait_s: int | None = None) -> str:
     return current.run.run_id
 
 
+def _name(area: CloudArea, batch_id: str) -> str:
+    """Return the job's name as the backend lists it (its default: the date and the folder), never its id."""
+    response = area.runner.backend.execute(GetBatchRequest(action="get_batch", batch_id=batch_id))
+    assert isinstance(response, GetBatchResponse)
+    name = response.batch.summary.name
+    assert name != batch_id
+    return name
+
+
 def _view(area: CloudArea) -> RunView:
     current = area.models.runs.current
     assert current is not None
@@ -169,10 +178,12 @@ def _transcribe(world: CloudWorld, area: CloudArea, run_id: str) -> None:
     transcribing(world.cloud, world.store, run_id, JobRef(batch_id=FIRST_BATCH_ID, item_id=FILM_ID, language="en"))
     area.timers.poll.fire()
     shown = _view(area)
-    assert (shown.stage, shown.current_file, shown.current_job, shown.done) == (
+    # The job is linked by its id and named by its name.
+    assert (shown.stage, shown.current_file, shown.current_job, shown.current_job_name, shown.done) == (
         "transcribing",
         f"{FILM} (en)",
         FIRST_BATCH_ID,
+        _name(area, FIRST_BATCH_ID),
         "0/2",
     )
     remaining, elapsed, cost = clock_texts(area.models.runs.current, world.now())
@@ -308,7 +319,7 @@ def test_the_start_up_checks_and_a_straggler(world: CloudWorld, area: CloudArea)
     started = [action for action in area.runner.actions() if action != LIST]
     assert (done, started) == ([True], ["credentials_status", "check_runpod_key", "reconcile_cloud", REFRESH])
     assert (machines.attention, [row.action_label for row in machines.rows]) == (True, ["Terminate"])
-    shown = status_items(area.models, Activity(SyncExecutor(area.runner)), world.now())
+    shown = status_items(area.models, world.now())
     assert [found.target for found in shown] == ["machines"]
     machines.stop(machines.rows[0])
     assert (machines.attention, machines.rows, len(area.outlet.asked)) == (False, (), 1)
@@ -321,7 +332,9 @@ def test_the_plan_lists_another_computers_job(area: CloudArea) -> None:
     start.show_dialog()
     view = start.form.view
     assert view is not None
-    assert [(row.batch_id, row.known) for row in view.batches] == [(FOREIGN_BATCH_ID, False), (FIRST_BATCH_ID, True)]
+    rows = [(row.batch_id, row.name, row.known) for row in view.batches]
+    # This computer's job by its name; another computer's by its id.
+    assert rows == [(FOREIGN_BATCH_ID, FOREIGN_BATCH_ID, False), (FIRST_BATCH_ID, _name(area, FIRST_BATCH_ID), True)]
     assert view.summary == "3 transcriptions in 2 jobs, 2 h 1 min of audio."
     plans = len(_picked(area, PLAN))
     start.plan_again()
@@ -426,10 +439,9 @@ def test_a_check_error_shows_in_the_status_bar(world: CloudWorld) -> None:
     """A check of the runs that failed for good shows in the status bar; a retrying one does not."""
     area, manual = _manual(world)
     poll = area.models.poll
-    activity = Activity(SyncExecutor(area.runner))
     poll.tick()
     manual.answer(REFRESH, ErrorResponse(action=REFRESH, error=ErrorBody(code="runs_busy", message="Busy.")))
-    assert status_items(area.models, activity, world.now()) == ()
+    assert status_items(area.models, world.now()) == ()
     poll.tick()
     manual.answer(REFRESH, ErrorResponse(action=REFRESH, error=ErrorBody(code="credentials_invalid", message="No.")))
-    assert [found.target for found in status_items(area.models, activity, world.now())] == ["cloud"]
+    assert [found.target for found in status_items(area.models, world.now())] == ["cloud"]

@@ -39,12 +39,12 @@ QT_FREE_MODULES = ("transcribe_ui.gui.download.others", "transcribe_ui.gui.downl
 # The requests of the list and the adoption.
 LIST = "list_cloud_batches"
 ADOPT = "adopt_cloud_batch"
-# The loads of the download dialog.
+# The loads of the download (a job's step 5).
 GET_BATCH = "get_batch"
 PLAN = "plan_download"
 # The bus signals the adoption emits.
 BATCHES_CHANGED = "batches_changed"
-OPEN_DOWNLOAD = "open_download"
+OPEN_STEP = "open_step"
 # The audio length of a listed job: 1 h 2 min 5 s.
 AUDIO_S = 3725
 
@@ -75,7 +75,7 @@ def test_another_computers_job_is_adopted(runs_world: RunsWorld, r2_only_world: 
     expected = f"Add the cloud job {FIRST_BATCH_ID} (2 files), uploaded from another computer"
     assert question.confirmations[0].message.startswith(expected)
     sent = [(request.action, getattr(request, "confirm", None)) for request in area.runner.requests]
-    emitted = [(BATCHES_CHANGED, ((FIRST_BATCH_ID,),)), (OPEN_DOWNLOAD, (FIRST_BATCH_ID,))]
+    emitted = [(BATCHES_CHANGED, ((FIRST_BATCH_ID,),)), (OPEN_STEP, (FIRST_BATCH_ID, "download"))]
     assert (area.outlet.emitted, sent) == (emitted, [(LIST, None), (ADOPT, False), (ADOPT, True), (LIST, None)])
     assert (area.checks, model.rows, model.adopting(FIRST_BATCH_ID)) == ([None], (), False)
 

@@ -1,16 +1,17 @@
-"""Steps 1, 4 and 5 of a job: its files, its transcriptions, its results (plan m8 §M8.14).
+"""The job's table (steps 1, 4 and step 5's results) and steps 1 and 4 (plan m8 §M8.14, §M8.15).
 
 One table of the job's transcriptions (a row per file and language), with the columns each step
 needs: step 1 the files and their state, step 4 the transcriptions' status, step 5 the results
-with the Retry tick boxes. The action row (`gui/action_bar.py`) has the flow's Back and primary,
-and the buttons of the job's allowed actions that belong to the step (`STEP_BUTTONS`), the
-destructive ones apart. It decides nothing: rows, labels and buttons are display data.
+with the Retry tick boxes (on the download page's Results tab). The action row
+(`gui/action_bar.py`) has the flow's Back and primary, and the buttons of the job's allowed
+actions that belong to the step (`STEP_BUTTONS`), the destructive ones apart. It decides
+nothing: rows, labels and buttons are display data.
 """
 
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import QTableWidgetItem, QVBoxLayout, QWidget
 
-from transcribe_ui.gui.action_bar import ActionBar, BarButton
+from transcribe_ui.gui.action_bar import ActionBar, BarButton, BarButtons
 from transcribe_ui.gui.jobs.constants import (
     DESTRUCTIVE_BUTTONS,
     FILE_COLUMN,
@@ -23,7 +24,7 @@ from transcribe_ui.gui.jobs.display import JobButton, TranscriptionRow
 from transcribe_ui.gui.jobs.viewmodel import JobPageModel
 from transcribe_ui.gui.steps.constants import FIRST_STEP, StepKey
 from transcribe_ui.gui.steps.flow import StepActions
-from transcribe_ui.gui.tables import fill_table, row_table, size_columns
+from transcribe_ui.gui.tables import RowTable, fill_table, row_table, size_columns
 from transcribe_ui.i18n.catalog import tr
 
 # A job's buttons, in order.
@@ -68,11 +69,19 @@ def step_buttons(buttons: JobButtons, step: StepKey, primary: str | None) -> Job
     return tuple(button for button in buttons if button.key in wanted)
 
 
-class JobDetailsView(QWidget):
-    """The job's transcriptions (the step's columns, Retry tick boxes on step 5) and the step's action row."""
+def split_buttons(buttons: JobButtons) -> tuple[BarButtons, BarButtons]:
+    """Return the buttons of the action row's own group and those kept apart (they delete something)."""
+    shown = [_bar_button(button) for button in buttons]
+    others = tuple(button for button in shown if button.key not in DESTRUCTIVE_BUTTONS)
+    destructive = tuple(button for button in shown if button.key in DESTRUCTIVE_BUTTONS)
+    return others, destructive
+
+
+class JobTable(QWidget):
+    """The job's transcriptions, a row per file and language, with the columns of a step (Retry tick boxes on step 5)."""
 
     def __init__(self, model: JobPageModel, parent: QWidget | None = None) -> None:
-        """Bind to `model`; the job page sets the step (`show_step`) and the flow's Back and primary."""
+        """Bind to `model`; the page sets the step (`show_columns`)."""
         super().__init__(parent)
         self.model = model
         layout = QVBoxLayout(self)
@@ -84,41 +93,26 @@ class JobDetailsView(QWidget):
             middle=frozenset((FILE_COLUMN, PATH_COLUMN)),
         )
         self.table.itemChanged.connect(self._tick_changed)
-        layout.addWidget(self.table, 1)
-        self.action_bar = ActionBar(self)
-        layout.addWidget(self.action_bar)
-        self.step: StepKey = FIRST_STEP
-        self._actions = StepActions()
+        layout.addWidget(self.table)
         # The rows the table shows: a tick changes no row, so the table is not rebuilt under the click.
         self._shown: tuple[TranscriptionRow, ...] | None = None
         model.subscribe(self.refresh)
 
-    def show_step(self, step: StepKey, actions: StepActions) -> None:
-        """Show the step `step` with the flow's Back and primary."""
-        self.step = step
-        self._actions = actions
+    def show_columns(self, step: StepKey) -> None:
+        """Show the columns of `step` (the files no results, the transcription no Retry)."""
+        hidden = HIDDEN_COLUMNS.get(step, frozenset())
         for column in range(self.table.columnCount()):
-            hidden = HIDDEN_COLUMNS.get(step, frozenset())
             self.table.setColumnHidden(column, column in hidden)
         self.refresh()
 
     def refresh(self) -> None:
-        """Show the model's transcriptions and the step's buttons."""
+        """Show the model's transcriptions (rebuilt only when they changed)."""
         model = self.model
         if model.rows != self._shown:
             self._shown = model.rows
             with QSignalBlocker(self.table):
                 self._fill_rows()
             size_columns(self.table)
-        primary = self._actions.primary
-        primary_key = None if primary is None else primary.key
-        wanted = step_buttons(model.buttons, self.step, primary_key)
-        shown = [_bar_button(button) for button in wanted]
-        destructive = tuple(button for button in shown if button.key in DESTRUCTIVE_BUTTONS)
-        others = tuple(button for button in shown if button.key not in DESTRUCTIVE_BUTTONS)
-        self.action_bar.secondary.show_buttons(others, self._press)
-        self.action_bar.destructive.show_buttons(destructive, self._press)
-        self.action_bar.show_flow(self._actions)
 
     def _fill_rows(self) -> None:
         rows = self.model.rows
@@ -152,7 +146,42 @@ class JobDetailsView(QWidget):
             checked = cell.checkState() == Qt.CheckState.Checked
             self.model.set_ticked(job, ticked=checked)
 
-    def _press(self, key: str) -> None:
-        for button in self.model.buttons:
-            if button.key == key:
-                self.model.press(button.key)
+
+class JobDetailsView(QWidget):
+    """Steps 1 and 4: the job's transcriptions (the step's columns) and the step's action row."""
+
+    def __init__(self, model: JobPageModel, parent: QWidget | None = None) -> None:
+        """Bind to `model`; the job page sets the step (`show_step`) and the flow's Back and primary."""
+        super().__init__(parent)
+        self.model = model
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.rows = JobTable(model, self)
+        layout.addWidget(self.rows, 1)
+        self.action_bar = ActionBar(self)
+        layout.addWidget(self.action_bar)
+        self.step: StepKey = FIRST_STEP
+        self._actions = StepActions()
+        model.subscribe(self.refresh)
+
+    @property
+    def table(self) -> RowTable:
+        """Return the table of the transcriptions."""
+        return self.rows.table
+
+    def show_step(self, step: StepKey, actions: StepActions) -> None:
+        """Show the step `step` with the flow's Back and primary."""
+        self.step = step
+        self._actions = actions
+        self.rows.show_columns(step)
+        self.refresh()
+
+    def refresh(self) -> None:
+        """Show the step's buttons (the table follows the model itself)."""
+        primary = self._actions.primary
+        primary_key = None if primary is None else primary.key
+        wanted = step_buttons(self.model.buttons, self.step, primary_key)
+        others, destructive = split_buttons(wanted)
+        self.action_bar.secondary.show_buttons(others, self.model.press)
+        self.action_bar.destructive.show_buttons(destructive, self.model.press)
+        self.action_bar.show_flow(self._actions)

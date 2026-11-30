@@ -135,9 +135,9 @@ def details_view(details: Mapping[str, JsonValue]) -> Details:
 
 def _first_batch(details: Mapping[str, JsonValue]) -> str | None:
     batches = details.get(CLEANUP_PENDING_BATCHES_KEY)
-    if isinstance(batches, list) and batches and isinstance(batches[0], str):
-        return batches[0]
-    return None
+    first = batches[0] if isinstance(batches, list) and batches else None
+    batch_id = first.get("batch_id") if isinstance(first, dict) else None
+    return batch_id if isinstance(batch_id, str) else None
 
 
 def _fix(code: str, details: Mapping[str, JsonValue]) -> Fix | None:

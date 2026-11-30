@@ -28,6 +28,7 @@
           "updated_at": "2026-11-27T12:01:00Z",
           "current": {
             "batch_id": "batch_20261127_130000",
+            "batch_name": "20261127_media",
             "item_id": "01JDZZZZZZZZZZZZZZZZZZZZ01",
             "language": "en",
             "name": "Film.mkv"

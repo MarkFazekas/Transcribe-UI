@@ -204,7 +204,7 @@ def _real_error_details() -> dict[str, Mapping[str, JsonValue]]:
         "runpod_key_missing_scope": api_failure(scope).details,
         "cloud_volume_duplicated": volume_duplicated(("v1", "v2")).details,
         "run_not_found": RunNotFoundError(RUN_ID).details,
-        "cleanup_pending": CleanupPendingError([BATCH_ID]).details,
+        "cleanup_pending": CleanupPendingError({BATCH_ID: "20261127_Videos"}).details,
         "custom_plan_unreadable": CustomPlanUnreadableError("FileNotFoundError").details,
     }
 

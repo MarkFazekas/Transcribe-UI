@@ -1,20 +1,22 @@
 """Clicking through every job's steps in the window (requirements T10, "clicked through end to end").
 
 The window runs offscreen over the seeded scenarios, one job per phase and situation of the job
-flow's state table. Each job is opened by a click on its navigation entry (a finished one from
+flow's state table (plan m8 M8.14, M8.15). Each job is opened by a click on its navigation entry (a finished one from
 the jobs list); then every title of the step bar is clicked: a step that can be opened shows
 (its page, the step bar and the navigation follow it), one that cannot is disabled and a click
 on it changes nothing. On every step page shown, at most one primary is visible and it is the
 rightmost button of its row; Back and Next (the primary of an earlier step) are clicked too and
-land where the flow says. The GUI end-to-end flow (`test_gui_end_to_end.py`) walks a job
-forward through every step with the same clicks.
+land where the flow says. Every Cloud section is clicked through its navigation entry, Delete and
+the maintenance buttons sit apart on the left, and step 5 is the download page. The GUI
+end-to-end flow (`test_gui_end_to_end.py`) walks a job forward through every step with the same
+clicks.
 """
 
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QPushButton, QWidget
 from pytestqt.qtbot import QtBot
@@ -25,10 +27,14 @@ from support.step_window import jobs_of, scenario_window
 from transcribe_ui.batches.responses import BatchSummary
 from transcribe_ui.gui.accent import PrimaryButton
 from transcribe_ui.gui.action_bar import ActionBar
-from transcribe_ui.gui.constants import PAGE_JOBS
+from transcribe_ui.gui.cloud.constants import CLOUD_SECTIONS, MACHINES_SECTION, RUN_SECTION
+from transcribe_ui.gui.cloud.view import CloudPage
+from transcribe_ui.gui.constants import PAGE_CLOUD, PAGE_JOBS
+from transcribe_ui.gui.download.view import DownloadStepPage
 from transcribe_ui.gui.jobs.job_page import JobPageView
 from transcribe_ui.gui.shell import MainWindow
 from transcribe_ui.gui.steps.constants import STEPS, StepKey
+from transcribe_ui.gui.texts import cloud_section_title
 from transcribe_ui.gui.upload.view import UploadPage
 from transcribe_ui.upload.responses import RunUploadResponse
 
@@ -114,8 +120,9 @@ def _primary_as_flow_says(page: JobPageView) -> bool:
     return button.isVisible() and button.text() == expected.label
 
 
-def _click(qtbot: QtBot, window: MainWindow, widget: QWidget) -> None:
-    QTest.mouseClick(widget, Qt.MouseButton.LeftButton)
+def _click(qtbot: QtBot, window: MainWindow, widget: QWidget, at: QPoint | None = None) -> None:
+    """Click `widget` (at `at`, else its centre) and wait until the window settled."""
+    QTest.mouseClick(widget, Qt.MouseButton.LeftButton, pos=widget.rect().center() if at is None else at)
     _settled(qtbot, window)
 
 
@@ -202,7 +209,7 @@ def test_every_step_is_clicked_through(qtbot: QtBot, window: MainWindow, name: s
 
 def test_the_cloud_page_jumps_to_the_job(qtbot: QtBot, window: MainWindow) -> None:
     """A job link elsewhere (the run panel's, the error dialog's "Open the job") opens the job at its current step."""
-    window.context.signals.open_cloud.emit()
+    window.context.signals.open_cloud.emit("run")
     window.context.signals.open_job.emit(scenario_batch_id(READY))
     page = jobs_of(window).page_view
     wait_for(qtbot, lambda: page.model.batch_id == scenario_batch_id(READY))
@@ -274,3 +281,109 @@ def test_a_deleted_jobs_upload_moves_nothing(qtbot: QtBot, window: MainWindow) -
     _answer(page, batch_id, summary)
     _settled(qtbot, window)
     assert (page.model.batch_id, page.navigator.requested, page.navigator.shown) == (None, None, "files")
+
+
+def _click_row(qtbot: QtBot, window: MainWindow, row: int) -> None:
+    """Click the navigation's entry at `row` as the user does."""
+    navigation = window.pages.navigation
+    box = navigation.visualRect(navigation.model().index(row, 0))
+    _click(qtbot, window, navigation.viewport(), box.center())
+
+
+def _cloud_row(window: MainWindow, section: str) -> int | None:
+    """Return the navigation's row of a Cloud section (the current run: Cloud's own entry)."""
+    navigation = window.pages.navigation
+    if section == RUN_SECTION:
+        return navigation.page_row(PAGE_CLOUD)
+    return navigation.sub_row(PAGE_CLOUD, (PAGE_CLOUD, section))
+
+
+def _spoken(window: MainWindow, row: int) -> str:
+    """Return what screen readers say for a navigation entry: its accessible name, else its text."""
+    entry = window.pages.navigation.item(row)
+    return str(entry.data(Qt.ItemDataRole.AccessibleTextRole) or entry.text())
+
+
+def _section_spoken(section: str) -> str:
+    """Return a Cloud section's spoken name: it names the page (Cloud's own entry is the page's name)."""
+    own_names: dict[str, str] = {RUN_SECTION: "Cloud"}
+    return own_names.get(section, f"Cloud: {cloud_section_title(section)}")
+
+
+@pytest.mark.parametrize("section", [*CLOUD_SECTIONS[1:], RUN_SECTION])
+def test_every_cloud_section_is_clicked_through(qtbot: QtBot, window: MainWindow, section: str) -> None:
+    """Each entry below Cloud shows its section alone, selected in the navigation; Cloud itself shows the current run.
+
+    From the open job's step the entry goes to Cloud, and the job's entry brings the job back at its step.
+    """
+    page = _open(qtbot, window, READY)
+    cloud = window.pages.page(PAGE_CLOUD)
+    assert isinstance(cloud, CloudPage)
+    row = _cloud_row(window, section)
+    assert row is not None
+    _click_row(qtbot, window, row)
+    shown = [name for name in CLOUD_SECTIONS if cloud.section(name).isVisible()]
+    navigation = window.pages.navigation
+    assert (window.pages.current_page(), cloud.shown, shown, navigation.currentRow()) == (
+        PAGE_CLOUD,
+        section,
+        [section],
+        row,
+    )
+    spoken = _spoken(window, row)
+    job_row = navigation.sub_row(PAGE_JOBS, (scenario_batch_id(READY), ""))
+    assert job_row is not None
+    _click_row(qtbot, window, job_row)
+    back = (window.pages.current_page(), page.navigator.shown)
+    assert (back, spoken) == ((PAGE_JOBS, "transcription"), _section_spoken(section))
+
+
+def test_the_links_lead_to_their_cloud_sections(qtbot: QtBot, window: MainWindow) -> None:
+    """`open_cloud` with a section (the attention banner's, the status bar's links) shows it; Cloud's entry the run."""
+    cloud = window.pages.page(PAGE_CLOUD)
+    assert isinstance(cloud, CloudPage)
+    window.context.signals.open_cloud.emit(MACHINES_SECTION)
+    wait_for(qtbot, lambda: cloud.shown == MACHINES_SECTION)
+    assert (window.pages.current_page(), cloud.shown) == (PAGE_CLOUD, MACHINES_SECTION)
+    _click_row(qtbot, window, window.pages.navigation.page_row(PAGE_CLOUD))
+    assert cloud.shown == RUN_SECTION
+
+
+@pytest.mark.parametrize(
+    ("name", "step", "kept_apart"),
+    [
+        ("composing", "files", ["delete"]),
+        ("reviewing_done", "check", ["delete"]),
+        ("transcribed_flagged", "download", ["cleanup_audio", "cleanup_everything"]),
+    ],
+)
+def test_deletes_are_kept_apart_on_the_left(
+    qtbot: QtBot, window: MainWindow, name: str, step: StepKey, kept_apart: list[str]
+) -> None:
+    """Delete on steps 1 and 2, the cleanups on step 5: in the row's destructive group, left of the primary (Q48)."""
+    page = _open(qtbot, window, name)
+    _click(qtbot, window, page.steps.titles[step])
+    row = page.action_bar
+    destructive = row.destructive.buttons
+    primary = row.primary_button
+    assert sorted(destructive) == kept_apart
+    left_of_primary = all(
+        button.mapTo(row, button.rect().topRight()).x() < primary.x() for button in destructive.values()
+    )
+    gone = [button for button in page.findChildren(QPushButton) if button.text() in {"All jobs", "Back to the job"}]
+    assert (left_of_primary, primary.isVisible(), gone) == (True, True, [])
+
+
+def test_step_five_downloads_and_maintains(qtbot: QtBot, window: MainWindow) -> None:
+    """A transcribed job lands on its download page: Download on the right, Retry ticked files beside it, Results a tab."""
+    page = _open(qtbot, window, "transcribed_flagged")
+    download = page.pages["download"]
+    assert isinstance(download, DownloadStepPage)
+    assert (page.navigator.shown, page.stack.currentWidget()) == ("download", download)
+    row = page.action_bar
+    assert (row.primary_button.text(), "retry" in row.secondary.buttons) == ("Download", True)
+    tab_bar = download.tabs.tabBar()
+    QTest.mouseClick(tab_bar, Qt.MouseButton.LeftButton, pos=tab_bar.tabRect(1).center())
+    wait_for(qtbot, lambda: download.tabs.currentWidget() is download.transcriptions)
+    table = download.transcriptions.table
+    assert not table.isColumnHidden(0), "Results show the Retry tick boxes"

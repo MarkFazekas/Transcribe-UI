@@ -36,8 +36,21 @@ READY: Final = "ready"
 REVIEWING: Final = "reviewing"
 # Every batch phase (unhiding is possible in any of them).
 ALL_PHASES: Final[frozenset[str]] = frozenset(get_args(BatchPhase.__value__))
-# Batch phases in which the items can still be edited (`edit_batch`).
-EDITABLE_PHASES: Final = frozenset(("composing",))
+# Batch phases in which the selection can still be edited (`edit_batch`; a `reviewing` batch goes
+# back to `composing`, requirements Q38).
+EDITABLE_PHASES: Final = frozenset((COMPOSING, REVIEWING))
+# Fields of a kept item's stored payload that an edited selection's scan replaces (`edit_batch`; the
+# probe and a problem stay).
+SCANNED_ITEM_FIELDS: Final = (
+    "position",
+    "path",
+    "relative_path",
+    "name",
+    "kind",
+    "size_bytes",
+    "mtime_ns",
+    "subtitle_languages",
+)
 # Batch phases in which a batch can be deleted (nothing is in the cloud yet, requirements "Cloud cleanup").
 DELETABLE_PHASES: Final = frozenset(("composing", "reviewing"))
 # Batch phases in which items are probed, resolved and excluded (§3.3; `uploading` for items back in review).

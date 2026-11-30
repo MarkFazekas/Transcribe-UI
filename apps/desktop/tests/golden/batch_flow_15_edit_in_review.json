@@ -1,0 +1,275 @@
+{
+  "exit_code": 0,
+  "response": {
+    "status": "ok",
+    "action": "edit_batch",
+    "batch": {
+      "summary": {
+        "batch_id": "batch_20261127_130000",
+        "name": "20261127_media",
+        "phase": "composing",
+        "created_at": "2026-11-27T12:00:00Z",
+        "updated_at": "2026-11-27T12:00:00Z",
+        "items": 4,
+        "jobs": 8,
+        "languages": [
+          "en",
+          "hu"
+        ],
+        "hidden": false,
+        "audio_deleted": false,
+        "adopted": false,
+        "cleanup_pending": null,
+        "extract_only": false,
+        "stage": "files",
+        "labels": [],
+        "actions": [
+          "edit_batch",
+          "start_review",
+          "delete_batch"
+        ]
+      },
+      "scan_root": "<root>/media",
+      "path_flavor": "<flavor>",
+      "composition": {
+        "scan": {
+          "root": "<root>/media",
+          "video_extensions": [
+            "3gp",
+            "avi",
+            "flv",
+            "m2ts",
+            "m4v",
+            "mkv",
+            "mov",
+            "mp4",
+            "mpeg",
+            "mpg",
+            "mts",
+            "ogv",
+            "ts",
+            "vob",
+            "webm",
+            "wmv"
+          ],
+          "audio_extensions": [
+            "aac",
+            "ac3",
+            "aif",
+            "aiff",
+            "amr",
+            "ape",
+            "dts",
+            "eac3",
+            "flac",
+            "m4a",
+            "m4b",
+            "mka",
+            "mp2",
+            "mp3",
+            "oga",
+            "ogg",
+            "opus",
+            "wav",
+            "wma",
+            "wv"
+          ],
+          "include_hidden": false
+        },
+        "operations": [
+          {
+            "operation": "include",
+            "path": "<root>/media",
+            "filters": {
+              "media_kind": "any",
+              "subtitles": null,
+              "name": null
+            }
+          }
+        ],
+        "languages": [
+          "en",
+          "hu"
+        ],
+        "item_languages": [],
+        "careful": false,
+        "careful_paths": []
+      },
+      "items": [
+        {
+          "item_id": "01M8EE0VG019SK8EHCKYZD7T8W",
+          "path": "<root>/media/Audio/Episode.mkv",
+          "name": "Episode.mkv",
+          "kind": "video",
+          "size_bytes": 0,
+          "phase": "composing",
+          "subtitle_languages": [],
+          "problem": null,
+          "jobs": [
+            {
+              "language": "en",
+              "kind": "transcribe",
+              "mode": "normal",
+              "track_index": null,
+              "stream_index": null,
+              "status": "pending",
+              "resolved": false,
+              "result_error": null,
+              "result_error_code": null,
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
+            },
+            {
+              "language": "hu",
+              "kind": "transcribe",
+              "mode": "normal",
+              "track_index": null,
+              "stream_index": null,
+              "status": "pending",
+              "resolved": false,
+              "result_error": null,
+              "result_error_code": null,
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
+            }
+          ]
+        },
+        {
+          "item_id": "01M8EE0VG0QQ6ZWWP37EASAXFY",
+          "path": "<root>/media/Audio/podcast.mp3",
+          "name": "podcast.mp3",
+          "kind": "audio",
+          "size_bytes": 0,
+          "phase": "composing",
+          "subtitle_languages": [],
+          "problem": null,
+          "jobs": [
+            {
+              "language": "en",
+              "kind": "transcribe",
+              "mode": "normal",
+              "track_index": null,
+              "stream_index": null,
+              "status": "pending",
+              "resolved": false,
+              "result_error": null,
+              "result_error_code": null,
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
+            },
+            {
+              "language": "hu",
+              "kind": "transcribe",
+              "mode": "normal",
+              "track_index": null,
+              "stream_index": null,
+              "status": "pending",
+              "resolved": false,
+              "result_error": null,
+              "result_error_code": null,
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
+            }
+          ]
+        },
+        {
+          "item_id": "01M8EE0VG08JFF2Q77C3SY8MQJ",
+          "path": "<root>/media/Movies/Film.mkv",
+          "name": "Film.mkv",
+          "kind": "video",
+          "size_bytes": 0,
+          "phase": "composing",
+          "subtitle_languages": [
+            "en"
+          ],
+          "problem": null,
+          "jobs": [
+            {
+              "language": "en",
+              "kind": "extract",
+              "mode": "normal",
+              "track_index": null,
+              "stream_index": 0,
+              "status": "pending",
+              "resolved": true,
+              "result_error": null,
+              "result_error_code": null,
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
+            },
+            {
+              "language": "hu",
+              "kind": "transcribe",
+              "mode": "normal",
+              "track_index": 1,
+              "stream_index": null,
+              "status": "pending",
+              "resolved": true,
+              "result_error": null,
+              "result_error_code": null,
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
+            }
+          ]
+        },
+        {
+          "item_id": "01M8EE0VG0SF0HC9WMQZPAKEPH",
+          "path": "<root>/media/Movies/Silent.mkv",
+          "name": "Silent.mkv",
+          "kind": "video",
+          "size_bytes": 0,
+          "phase": "composing",
+          "subtitle_languages": [],
+          "problem": null,
+          "jobs": [
+            {
+              "language": "en",
+              "kind": "extract",
+              "mode": "normal",
+              "track_index": null,
+              "stream_index": 0,
+              "status": "pending",
+              "resolved": true,
+              "result_error": null,
+              "result_error_code": null,
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
+            },
+            {
+              "language": "hu",
+              "kind": "extract",
+              "mode": "normal",
+              "track_index": null,
+              "stream_index": 0,
+              "status": "pending",
+              "resolved": true,
+              "result_error": null,
+              "result_error_code": null,
+              "flagged": false,
+              "repeats": [],
+              "compression_ratio": null,
+              "careful_advised": false
+            }
+          ]
+        }
+      ],
+      "careful_advised_jobs": 0
+    },
+    "warnings": []
+  },
+  "events": []
+}

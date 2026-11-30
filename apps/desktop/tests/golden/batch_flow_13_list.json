@@ -24,6 +24,7 @@
         "stage": "check",
         "labels": [],
         "actions": [
+          "edit_batch",
           "delete_batch",
           "review_batch",
           "resolve_review",
