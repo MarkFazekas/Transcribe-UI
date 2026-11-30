@@ -6,8 +6,8 @@ its frame and the taskbar, also with every page used and with controls padded as
 them, since every page scrolls in a scroll area of its own. The measured sizes are written to the
 output (`pytest -rA` shows them). On New job, the job page and the review page, Tab stops at
 every control of the page in the page's order and nowhere else, then at Back and Next of the
-step bar; on the jobs list, Cloud (a scroll area itself) and Settings, Tab reaches every control,
-in reading order.
+step bar; on the jobs list, Cloud (a scroll area itself) and each Settings tab, Tab reaches every
+control, in reading order, and comes back round to the navigation.
 """
 
 import sys
@@ -49,9 +49,13 @@ from transcribe_ui.gui.constants import (
     PAGE_JOBS,
     PAGE_SETTINGS,
     PAGES,
+    SECTION_ACCOUNTS,
+    SECTION_CLOUD_SETUP,
     WINDOW_FRAME_ROOM,
 )
 from transcribe_ui.gui.focus import tab_stops
+from transcribe_ui.gui.settings.constants import SECTION_ABOUT, SECTION_PREFERENCES, SECTIONS
+from transcribe_ui.gui.settings.view import SettingsPage
 from transcribe_ui.gui.shell import MainWindow, opening_size, show_on_screen
 from transcribe_ui.gui.steps.view import StepHeader
 
@@ -79,6 +83,8 @@ PADDED_TICKS = frozenset((QStyle.ContentsType.CT_CheckBox, QStyle.ContentsType.C
 STEP_PAGES = ("NewJobPage", "JobPageView", "ReviewPage")
 # Most Tab presses from a page's first control to its Next.
 MOST_TABS = 500
+# The pages besides the step pages, by key, with the Settings tab shown ("": a page without tabs).
+OTHER_PAGES = ((PAGE_JOBS, ""), (PAGE_CLOUD, ""), *((PAGE_SETTINGS, section) for section in SECTIONS))
 
 
 @pytest.fixture
@@ -286,31 +292,72 @@ def _shown_page(window: MainWindow, key: str) -> QWidget:
     return jobs_of(window).list_view if key == PAGE_JOBS else window.pages.page(key)
 
 
-@pytest.mark.parametrize("key", [PAGE_JOBS, PAGE_CLOUD, PAGE_SETTINGS])
-def test_tab_reaches_the_other_pages_controls_in_order(qtbot: QtBot, window: MainWindow, key: str) -> None:
-    """From the navigation, Tab reaches every control of the jobs list, Cloud and Settings, in reading order.
+def _settings_page(window: MainWindow) -> SettingsPage:
+    """Return the window's settings page."""
+    page = window.pages.page(PAGE_SETTINGS)
+    assert isinstance(page, SettingsPage)
+    return page
 
-    The Cloud page is a scroll area that is no Tab stop itself.
+
+def _known_stops(window: MainWindow, key: str, section: str) -> list[QWidget]:
+    """Return controls Tab must reach on the page of `key` (on Settings: on the tab of `section`).
+
+    The seeded window has no credentials, so the buttons of Cloud setup wait for a key and its
+    only stop is the tab bar.
     """
-    _only_the_window(window)
-    navigate(qtbot, window, key)
-    # The page's loads answered: the controls they show are laid out.
-    settle(qtbot, window)
-    page = _shown_page(window, key)
-    stops = _tab_stops(page)
-    boxes = _boxes(page, stops)
+    if key != PAGE_SETTINGS:
+        return []
+    page = _settings_page(window)
+    form = page.preferences.fields
+    accounts = page.accounts
+    known: dict[str, list[QWidget]] = {
+        SECTION_PREFERENCES: [form.video, form.language, form.tinted, form.languages.table],
+        SECTION_ACCOUNTS: [*(field.edit for field in accounts.fields.values()), accounts.controls.test_button],
+        SECTION_CLOUD_SETUP: [],
+        SECTION_ABOUT: [page.about.notices_button],
+    }
+    return [page.tabBar(), *known[section]]
+
+
+def _round_from_navigation(window: MainWindow) -> tuple[list[QWidget], bool]:
+    """Press Tab from the navigation once round the window's focus chain; return the widgets focused.
+
+    Also return whether Tab came back to the navigation (rather than stopping after `MOST_TABS`).
+    """
     navigation = window.pages.navigation
     navigation.setFocus()
     focused: list[QWidget] = [navigation]
-    # Once round the window's focus chain, back to the navigation.
     while len(focused) < MOST_TABS:
         QTest.keyClick(focused[-1], Qt.Key.Key_Tab)
         now = window.focusWidget()
         assert now is not None, _named(focused)
         if now is navigation:
-            break
+            return focused, True
         focused.append(now)
+    return focused, False
+
+
+@pytest.mark.parametrize(("key", "section"), OTHER_PAGES)
+def test_tab_reaches_the_other_pages_controls_in_order(
+    qtbot: QtBot, window: MainWindow, key: str, section: str
+) -> None:
+    """From the navigation, Tab reaches every control of the jobs list, Cloud and each Settings tab, in reading order.
+
+    The Cloud page is a scroll area that is no Tab stop itself. Tab comes back to the navigation.
+    """
+    _only_the_window(window)
+    navigate(qtbot, window, key)
+    if section:
+        _settings_page(window).show_section(section)
+    # The page's loads answered: the controls they show are laid out.
+    settle(qtbot, window)
+    page = _shown_page(window, key)
+    stops = _tab_stops(page)
+    boxes = _boxes(page, stops)
+    focused, returned = _round_from_navigation(window)
     visited = [widget for widget in focused if widget in stops]
     missed = [stop for stop in stops if stop not in focused]
+    unknown = [type(widget).__name__ for widget in _known_stops(window, key, section) if widget not in stops]
     assert stops
+    assert (returned, unknown) == (True, []), _named(focused)
     assert (missed, _out_of_reading_order(boxes, visited)) == ([], []), _named(focused)

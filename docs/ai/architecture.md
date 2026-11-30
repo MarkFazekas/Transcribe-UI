@@ -557,11 +557,13 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (`MainWindow.focusNextPrevChild`); a chain with no other Tab stop between its widgets is left
     as it is. This chain overrides a page's own `setTabOrder` calls (no page has any). The test
     checks that Tab visits the stops in reading order (top to bottom, left to right within a
-    line), on these pages and on the jobs list, Cloud and Settings' shown tab, which keep Qt's
-    chain: their controls are made in the order they are laid out (`settings/form.py`
-    `make_fields`), their scroll areas are no Tab stops, and Cloud chains the section another
-    area adds after the run's controls (`CloudPage.add_section`). The start and download dialogs
-    put their header at their own bottom, below the buttons, across the dialog's width.
+    line), on these pages and on the jobs list, Cloud and each Settings tab, which keep Qt's
+    chain, and that Tab comes back round to the navigation. Their controls are made in the
+    order they are laid out (`settings/form.py` `make_fields`; Accounts makes its groups, which
+    take the fields, before its buttons), their scroll areas are no Tab stops, and Cloud chains
+    the section another area adds after the run's controls (`CloudPage.add_section`). The start
+    and download dialogs put their header at their own bottom, below the buttons, across the
+    dialog's width.
 - **Jobs** (`gui/jobs/`; Qt-free `constants.py`, `display.py`, `commands.py`, `viewmodel.py`;
   widgets `widgets.py`, `view.py`; `install.py`). The Jobs page is a list and a job page.
   - The list sends `list_batches` (backend order, newest first; "Show hidden jobs" sets
