@@ -182,6 +182,13 @@ def test_queued_step_skips_a_forbidden_pool(ready: RunsWorld) -> None:
     assert ran.kept == [(A4500, FORBIDDEN, False), (A5000, REFUSED, False), (A5000, QUEUED, True)]
 
 
+def test_forbidden_queued_step_on_a_dearer_gpu(ready: RunsWorld) -> None:
+    """The queued step waits for the A5000 (the cheapest refused access); its own 403 ends the run with the key code."""
+    ran = launched(ready, TWO, Failure(status=FORBIDDEN), REFUSAL, Failure(status=FORBIDDEN))
+    assert (ran.code, ran.status, ran.steps) == (ERROR_RUNPOD_KEY_SCOPE, LAUNCH_FAILED, [*FIRST_TWO, (A5000, True)])
+    assert ran.kept == [(A4500, FORBIDDEN, False), (A5000, REFUSED, False), (A5000, FORBIDDEN, True)]
+
+
 def test_ambiguous_queued_step_adopts_the_queued_pod(ready: RunsWorld) -> None:
     """A lost answer on the queued (last) step: the queued pod it made is adopted by its name."""
     ready.cloud.settings.capacity = False

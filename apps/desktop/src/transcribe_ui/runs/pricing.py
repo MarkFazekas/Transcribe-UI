@@ -61,6 +61,9 @@ class LaunchStep:
     planned: LaunchAttempt
     # Whether an attempt of the request was sent (set just before each attempt).
     sent: bool = False
+    # The status of the refusal the client retried last (None: none, or a failed connection): the
+    # answer kept when a cancel ends the step before its next attempt.
+    retried_status: int | None = None
 
     @classmethod
     def plan(
@@ -86,6 +89,10 @@ class LaunchStep:
         """Keep whether the attempt about to be sent carries `queue` (the last attempt's is kept)."""
         if self.planned.queued != queued:
             self.planned = self.planned.model_copy(update={"queued": queued})
+
+    def retrying(self, http_status: int | None) -> None:
+        """Keep the status of a refusal the client is about to retry (`PodsApi.create`'s `on_retry`)."""
+        self.retried_status = http_status
 
     def attempts(self, http_status: int | None) -> tuple[LaunchAttempt, ...]:
         """Return the run's `launch_attempts` with this step answered so (without it when nothing was sent)."""

@@ -89,6 +89,7 @@ ERROR_VARIANTS: Final[Mapping[str, str]] = MappingProxyType(
         "cloud_unreachable": "part",
         "cloud_setup_interrupted": "reason",
         "credentials_missing": "keyring",
+        "launch_refused": "http_status",
     },
 )
 # Plan error codes whose wording depends on one detail, and that detail's key.

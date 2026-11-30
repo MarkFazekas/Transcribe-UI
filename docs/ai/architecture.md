@@ -232,7 +232,8 @@ docs/human/, docs/ai/     see CLAUDE.md
     variants `<code>.<value>` (`ERROR_VARIANTS`: the `source` of `media_tool_not_found`, the
     `operation` of `media_tool_failed` and `media_output_unwritable`, the `reason` of
     `choice_invalid` and `cloud_setup_interrupted`, the `part` of `cloud_unreachable`, the
-    `keyring` of `credentials_missing`), and so has the plan error `custom_plan_invalid_name`
+    `keyring` of `credentials_missing`, the `http_status` of `launch_refused`: a `400` may be
+    no free machine), and so has the plan error `custom_plan_invalid_name`
     (`PLAN_ERROR_VARIANTS`: its `problem`, a code such as `forbidden_characters` with its
     values, `characters` or `max_length`). Values are shown as the language writes them: numbers
     with its separators (`{cost:.2f}`), `{seconds:duration}` as a duration, lists joined with
@@ -2684,7 +2685,9 @@ database):
   last step, the last answer received is mapped so; when it was spent before the first step
   (a slow lease write or listing), nothing was sent and the answer is `launch_too_slow` (the
   run `launch_failed`, no `posted_at`). A cancel before a step's attempt (only refusals came
-  before) also makes it `launch_failed`, keeping the steps sent. A 2xx
+  before) also makes it `launch_failed`, keeping the steps sent; a step cancelled during the
+  client's retries is kept with the refusal it retried last (`PodsApi.create`'s `on_retry`:
+  a 429, none after a failed connection). A 2xx
   whose `status` is not one of the v2 statuses of its kind (pod statuses for 201, queued-pod
   statuses for 202) is ambiguous too. An ambiguous failure (`AmbiguousCreateError`) on any step
   is never re-sent and ends the sequence (a further create could make a second pod): both lists
@@ -2994,10 +2997,11 @@ database):
     and its `speed_source` (relative to the RTX A5000; `measured`, `article` or `derived`), the
     cost of 100 h of audio there (`per_100h_usd`: price × (`EXPECTED_STARTUP_S` + 100 h ×
     `EXPECTED_REAL_TIME_FACTOR` / speed factor)) and the `http_status` (`201` for a pod, `202`
-    for a queued pod, a refusal's or ambiguous failure's own, `unknown` without an answer). The
+    for a queued pod, a refusal's or ambiguous failure's own, `unknown` without an answer; a
+    step cancelled during the client's retries has the refusal it retried last). The
     payload keeps the same per request in `launch_attempts` (its sources as plain texts, so a
     source a later version adds never makes a stored run unreadable). The line also says
-    whether the request carried `queue` (`queue=true`). A launch sends one request per step of
+    whether the request's last attempt carried `queue` (`queue=true`). A launch sends one request per step of
     its sequence ("Launch" step 5).
   - When a run that had a pod is collected ("Monitoring" step 4; with or without a worker log),
     one `pricing summary:` line, once per run (`pricing_logged`): `run_id`, `gpu`, `dc`,
@@ -3056,7 +3060,9 @@ database):
       launch, scaled by 0.03 / 0.2 / the speed factor as a whole, an approximation: the number of
       those jobs is not kept); measurements in `research/runpod-run-2026-11-30.md`. The speed
       factor (`RunPayload.speed_factor`, plans/secure-gpus.md §6) is that of the GPU the pod
-      reports, else of the launch step that answered 201 or 202, else of the first checked
+      reports, else of the last launch step unless it was refused (a 4xx; otherwise it ended
+      the sequence with 201, 202 or an ambiguous answer, none, a 5xx or an unexpected status,
+      and what its lookup adopted was made by that step), else of the first checked
       candidate (`gpu_candidates`), else 1 (a run of an older version);
       `RunProgress.remaining_measured` says whether the pace was measured;
     - time on the file in progress, on the worker's clock (only differences of the worker's own
@@ -3872,8 +3878,11 @@ cancel the run's other queued pods; whether the pod-scoped key may do that is no
     kept) fails the start and kills the engine ("engine sent an unreadable start message: ...").
     A message that cannot even be unpickled (the error is logged) or is not a (kind, payload)
     pair kills the engine too and fails the start or the job ("engine sent an unreadable message
-    during the {start|job} ({error type, or what it is})"). Any other failure that ends a start
-    early (also Ctrl+C) kills the engine before it is raised.
+    during the {start|job} ({error type, or what it is})"). Any failure of the spawn itself (an
+    OS error, a failed pickling or import) is an engine start failure, so the run stops. Any
+    other failure that ends a start early, or interrupts a job's send or wait or the close's wait
+    (also Ctrl+C), kills the engine before it is raised; an interrupt inside the spawn before the
+    child has a handle cannot, and that child ends at its first send on the closed pipe.
   - GPU self-test: right after the models load, the engine process runs CTranslate2's Whisper
     encoder and decoder on a second of silence (`Transcriber.self_test_decode`; without the VAD,
     which would drop silence before the GPU), then one torch convolution

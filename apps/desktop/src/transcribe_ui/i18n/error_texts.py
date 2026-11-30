@@ -201,6 +201,11 @@ def _cloud_errors() -> CodeTable:
         "launch_refused": tr(
             "Runpod did not create the cloud machine; nothing was started. Check the Runpod account, then try again.",
         ),
+        # A 400: no capacity (a try without `queue`, also the last one once the wait was nearly spent) or a rule.
+        "launch_refused.400": tr(
+            "Runpod did not create the cloud machine: none was free, or Runpod did not accept the request. Nothing "
+            "was started; try again later.",
+        ),
         "launch_too_slow": tr("The start took too long; no cloud machine was created. Start again."),
         "gpu_type_unknown": tr("The app does not offer the GPU type {unknown}; it offers {candidates}."),
         "run_not_found": tr("The cloud run {run_id} does not exist."),

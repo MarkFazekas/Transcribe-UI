@@ -17,7 +17,7 @@ from transcribe_ui.runpod.constants import (
 from transcribe_ui.runpod.errors import AmbiguousCreateError
 from transcribe_ui.runpod.parsing import parse_body
 from transcribe_ui.runpod.session import RunpodHttp
-from transcribe_ui.runpod.timing import BeforeAttempt
+from transcribe_ui.runpod.timing import BeforeAttempt, OnRetry, ignore_retry
 from transcribe_ui.runpod.wire import Pod, PodPage, QueuedPod, QueuedPodPage
 
 
@@ -52,12 +52,15 @@ class PodsApi:
         self,
         body: CreatePod | Callable[[], CreatePod],
         before_attempt: BeforeAttempt | None = None,
+        on_retry: OnRetry = ignore_retry,
     ) -> Pod | QueuedPod:
         """Create a pod: 201 gives the pod, 202 (with `queue`) the queued pod.
 
         `before_attempt` runs before each attempt is sent (the caller records the time). `body`
         may be a function giving each attempt's body, asked after `before_attempt` (a body that
         depends on the time, such as one whose `queue` must not expire before it is sent).
+        `on_retry` gets the status of each refusal that is retried (a 429; None after a failed
+        connection), so a cancel during the retries can keep the last refusal.
 
         Raises:
             AmbiguousCreateError: The outcome is unknown, or the body's status does not fit the
@@ -66,7 +69,8 @@ class PodsApi:
         """
         make = _maker(body)
         call = self._create_call(make)
-        response = self._http.require(call, before_attempt, partial(self._create_call, make))
+        rebuild = partial(self._create_call, make)
+        response = self._http.require(call, before_attempt, rebuild, on_retry)
         if response.status_code == HTTP_ACCEPTED:
             created: Pod | QueuedPod = parse_body(call, response, QueuedPod)
             known = QUEUED_POD_STATUSES

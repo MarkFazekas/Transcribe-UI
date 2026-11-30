@@ -144,6 +144,8 @@ class Failure:
     garbled_body: bool = False
     # Carry the request out, then answer with this `status` in the body instead.
     status_in_body: str | None = None
+    # Carry the request out, then answer this HTTP status (a server error after the change took effect).
+    status_after: int | None = None
 
 
 @dataclass
@@ -635,6 +637,8 @@ def _after(failure: Failure, request: httpx.Request, response: httpx.Response) -
     if failure.status_in_body is not None:
         served = {**json.loads(response.content), STATUS: failure.status_in_body}
         return httpx.Response(response.status_code, json=served)
+    if failure.status_after is not None:
+        return problem(failure.status_after, "injected failure after the change")
     if failure.lost_response:
         # Like real transport errors, the message holds request data (here: the key).
         msg = f"fake: response lost ({request.headers.get('Authorization')})"

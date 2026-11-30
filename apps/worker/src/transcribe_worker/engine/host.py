@@ -48,6 +48,8 @@ logger = logging.getLogger(__name__)
 
 # The worker's secret values, which the engine process replaces in its start failure's texts.
 type SecretValues = tuple[SecretStr, ...]
+# A job as the engine process takes it: the audio path, the language, careful or not.
+type JobRequest = tuple[str, str, bool]
 
 
 class EngineError(Exception):
@@ -99,24 +101,22 @@ class EngineProcess:
             EngineStartError: The engine failed to start or did not get ready in time.
         """
         parent_conn, child_conn = self._context.Pipe()
-        arguments = (child_conn, self._factory, self._gpu_probe, self._redacted_values)
-        process = self._context.Process(target=serve, args=arguments)
-        process.daemon = True
-        try:
-            process.start()
-        except OSError as error:
-            parent_conn.close()
-            child_conn.close()
-            msg = f"engine process could not be spawned: {describe(error)}"
-            raise EngineStartError(msg) from error
-        child_conn.close()
-        self._process = process
         self._conn = parent_conn
         try:
+            # The parent's copy of the child's pipe end is closed whatever happens.
+            with child_conn:
+                arguments = (child_conn, self._factory, self._gpu_probe, self._redacted_values)
+                process = self._context.Process(target=serve, args=arguments)
+                process.daemon = True
+                # Kept before the spawn, so an interrupt once `start()` has a handle of the child
+                # (also late in `start()`) kills it. One earlier in `start()` cannot: that child
+                # ends at its first send, on the pipe `_kill` closed.
+                self._process = process
+                _spawn(process)
             self._await_ready()
         except BaseException:
             # Whatever ends the start early (also a log failure or Ctrl+C) leaves no engine running;
-            # a no-op when it is gone already.
+            # a no-op when it is gone already or was never spawned.
             self._kill()
             raise
 
@@ -142,30 +142,32 @@ class EngineProcess:
         if self._conn is None:
             self.start()
         assert self._conn is not None  # set by start(), which raises otherwise
+        job: JobRequest = (str(audio), language, careful)
         try:
-            self._conn.send((str(audio), language, careful))
+            self._conn.send(job)
+            # Turns its own pipe failures into an error message (the engine killed).
+            kind, payload = self._receive(timeout_s, timeout_s, "job")
         except OSError as error:
             self._kill()
             msg = f"engine process was gone before the job: {describe(error)}"
             raise EngineError(msg) from error
-        kind, payload = self._receive(timeout_s, timeout_s, "job")
-        if kind != MESSAGE_OK:
-            raise EngineError(str(payload))
-        try:
-            return Transcript.model_validate(payload)
-        except ValidationError as error:
-            msg = f"engine returned an invalid transcript: {error.error_count()} errors"
-            raise EngineError(msg) from error
+        except BaseException:
+            # Whatever interrupts the job (also Ctrl+C in the wait) leaves no engine running with
+            # a half-sent job or an unread answer.
+            self._kill()
+            raise
+        return job_transcript(kind, payload)
 
     def close(self) -> None:
-        """Ask the engine process to exit, and kill it if it does not."""
-        if self._conn is not None and self._process is not None:
-            try:
+        """Ask the engine process to exit, and kill it if it does not (also when the wait is interrupted)."""
+        try:
+            if self._conn is not None and self._process is not None:
                 self._conn.send(None)
-            except OSError:
-                logger.warning("engine pipe already closed")
-            self._process.join(STOP_TIMEOUT_S)
-        self._kill()
+                self._process.join(STOP_TIMEOUT_S)
+        except OSError:
+            logger.warning("engine pipe already closed")
+        finally:
+            self._kill()
 
     def _await_ready(self) -> None:
         """Wait for the started engine's GPU facts and "ready" within the one start limit.
@@ -247,6 +249,35 @@ class EngineProcess:
         self._conn = None
 
 
+def job_transcript(kind: str, payload: object) -> Transcript:
+    """Return the transcript a job's answer carries.
+
+    Raises:
+        EngineError: The job failed (its error), or the transcript could not be read.
+    """
+    if kind != MESSAGE_OK:
+        raise EngineError(str(payload))
+    try:
+        return Transcript.model_validate(payload)
+    except ValidationError as error:
+        msg = f"engine returned an invalid transcript: {error.error_count()} errors"
+        raise EngineError(msg) from error
+
+
+def _spawn(process: "BaseProcess") -> None:
+    """Start the engine process.
+
+    Raises:
+        EngineStartError: The process could not be spawned (an OS error, but also a failed pickling
+            or import): no job can run, so the run stops instead of every job trying again.
+    """
+    try:
+        process.start()
+    except Exception as error:
+        msg = f"engine process could not be spawned: {describe(error)}"
+        raise EngineStartError(msg) from error
+
+
 def serve(conn: Connection, factory: str, gpu_probe: str, redacted_values: SecretValues = ()) -> None:
     """Child process main loop: build the engine (`startup.start_engine`), then answer jobs until None arrives."""
     logging.basicConfig(level=logging.INFO)
@@ -262,9 +293,6 @@ def serve(conn: Connection, factory: str, gpu_probe: str, redacted_values: Secre
         if request is None:
             return
         conn.send(_answer(transcriber, sampler, request))
-
-
-type JobRequest = tuple[str, str, bool]
 
 
 def drop_language_notice(record: logging.LogRecord) -> bool:

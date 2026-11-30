@@ -63,6 +63,15 @@ def _jobs(window: MainWindow) -> JobsPage:
     return jobs
 
 
+def _open_job(qtbot: QtBot, window: MainWindow) -> None:
+    """Open the job and wait until its page has loaded it, as a user sees it before pressing its buttons.
+
+    The window learns the job's name from that answer; a cleanup's note made before it would name the job's id.
+    """
+    window.context.signals.open_job.emit(FIRST_BATCH_ID)
+    wait_for(qtbot, lambda: _jobs(window).page_view.model.header is not None)
+
+
 def _name(window: MainWindow) -> str:
     """Return the open job's name as its page shows it (the texts name the job, not its id)."""
     header = _jobs(window).page_view.model.header
@@ -138,7 +147,7 @@ def test_delete_from_the_start_dialog_plans_again(qtbot: QtBot, world: CloudWorl
 def test_the_list_after_a_cleanup_asks_nothing(qtbot: QtBot, world: CloudWorld, window: MainWindow) -> None:
     """Back to the jobs list before the cleanup's question arrives: no question opens, a note says nothing was deleted."""
     signals = window.context.signals
-    signals.open_job.emit(FIRST_BATCH_ID)
+    _open_job(qtbot, window)
     kept = keys_under(world.store)
     signals.clean_up.emit(FIRST_BATCH_ID, "everything")
     _choose_jobs(window)
@@ -153,7 +162,7 @@ def test_the_list_after_a_cleanup_asks_nothing(qtbot: QtBot, world: CloudWorld, 
 def test_the_list_after_a_retry_stays_shown(qtbot: QtBot, window: MainWindow) -> None:
     """Back to the jobs list before the retry answers: the list stays shown, a note says where the retry job is."""
     signals = window.context.signals
-    signals.open_job.emit(FIRST_BATCH_ID)
+    _open_job(qtbot, window)
     signals.retry_jobs.emit(FIRST_BATCH_ID, (RetryJob(item_id=FILM_ID, language="en"),))
     jobs = _jobs(window)
     _choose_jobs(window)
@@ -183,7 +192,7 @@ def test_closing_the_start_dialog_drops_the_question(qtbot: QtBot, world: CloudW
 def test_opening_the_start_dialog_drops_the_question(qtbot: QtBot, world: CloudWorld, window: MainWindow) -> None:
     """The start dialog opened while a job page's cleanup check is in flight: no question, a note instead."""
     signals = window.context.signals
-    signals.open_job.emit(FIRST_BATCH_ID)
+    _open_job(qtbot, window)
     kept = keys_under(world.store)
     signals.clean_up.emit(FIRST_BATCH_ID, "everything")
     _cloud(window).open_start()
