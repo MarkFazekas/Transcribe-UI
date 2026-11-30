@@ -23,12 +23,23 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 
 ## In progress
 
-- The architect is testing the desktop build 0.1.0+20261130.ee9010c on Windows; the feedback
-  is being collected and will become one GUI navigation PR (step buttons, sidebar steps,
-  enforced check before upload) after the architect confirms the navigation model.
+- Navigation PR 1 (M8.14 job flow): 5 steps, action row, clickable step bar, sidebar with
+  unfinished jobs, auto-check, step-3 per-file progress, and the T1/T12/T13/T15 fixes. PR 2
+  follows after PR 1 merges: Cloud split, step-5 download, Q38 edit-until-upload and the rest.
+- The worker logs the per-phase times of each job (aligner, load, asr, align, wait, build,
+  upload, plus a run total; #90, release-worker for c6811e8 green). The next Runpod run's
+  worker log shows these lines (T16 W1). Next step for T16 is W2 (batched alignment /
+  prefetch), decided from those numbers.
+- The desktop build the architect tested (0.1.0+20261130.ee9010c) is older than main's latest
+  pre-release.
+- Last real Runpod run (2026-11-30, run 01M8MZ1W39R6QPHYE35ZAG6E8P): 56 jobs, 59.5 h of audio,
+  all 81 results across 2 batches ok and aligned (en), about 33.8x real time in normal mode,
+  transcription 1 h 49 min, start-up about 4 min (extracting the image's venv layer, about
+  2 min, is the main cost; T14 research note pending). The pod deleted itself after the run.
 
 ## Waiting on the architect
 
+- Confirmation of the GUI navigation model, after PR 1 and PR 2 are clicked through.
 - The go for the next approved Runpod run from the desktop app (the architect present; one
   run at a time). It verifies the worker image of M8.9 and M8.11: careful mode only by the
   user's choice and the clearer worker log (M8.9), the zstd image pull (a shorter extraction
@@ -45,8 +56,8 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
   **(built)** in architecture §10 only after this acceptance, by the status PR that records it.
 - On the architect's machine: compacting the WSL vhdx and pruning the uv cache (the local disk
   is nearly full).
-- Open questions: none in `questions-for-architect.md` (next ID A29) or
-  `questions-for-product.md`.
+- Open questions: only the deferred A29 (parallel machines) in `questions-for-architect.md`
+  (next ID A30); none in `questions-for-product.md`.
 
 ## Next
 
