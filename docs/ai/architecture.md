@@ -3404,6 +3404,10 @@ pods-only key is passed as a Runpod secret.
   filesystem are logged at start, after each batch's language pass (the audio cache at its
   fullest) and at the end, so a Runpod run shows whether the image counts toward the container
   disk (`research/runpod.md` §11). Reading the usage never fails the run.
+- Phase times (`pipeline/process.py`, log only; never in a result): each transcribed job logs `phases:`
+  load (ffmpeg decode), asr (Silero VAD and the Whisper decode together; WhisperX runs them in one
+  call), align (with the number of segments aligned, one `whisperx.align` call each) and write
+  (cues and SRT), and the run ends with the sums, to show where the GPU idles.
 - Configuration (environment; values are never logged, and a validation error names only the
   field): `TRANSCRIBE_RUN_ID` (ULID from the desktop app; generated when missing),
   `R2_ENDPOINT_URL`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and optional

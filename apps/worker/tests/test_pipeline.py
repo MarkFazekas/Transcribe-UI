@@ -399,6 +399,20 @@ def test_job_lines_are_logged(store: S3ObjectStore, config: WorkerConfig, caplog
     assert [most in message for message in done] == [True]
 
 
+def test_phase_times_are_logged(store: S3ObjectStore, config: WorkerConfig, caplog: pytest.LogCaptureFixture) -> None:
+    """Each job logs its phases (the fake engine's times plus the clock's write time); the run logs the sums."""
+    put_batch(store, BATCH_A, [SPEECH_SOURCE, Source(SPEECH, (HUNGARIAN,))])
+
+    with caplog.at_level(logging.INFO, logger=PROCESS_LOGGER):
+        run(store, config)
+
+    messages = [record.getMessage() for record in caplog.records if record.name == PROCESS_LOGGER]
+    messages = [message for message in messages if " phases: " in message or message.startswith("phases of")]
+    times = "load 1.5 s, asr 2.5 s, align 0.5 s (1 segments), write 1.0 s"
+    assert [message.split(" phases: ")[1] for message in messages[:2]] == [times, times]
+    assert messages[2] == "phases of 2 jobs in total: load 3.0 s, asr 5.0 s, align 1.0 s (2 segments), write 2.0 s"
+
+
 def test_careful_job_runs_careful(run_once: Callable[[], int], store: S3ObjectStore) -> None:
     """A job the user marked careful runs careful from the start; a failed job reports no checks."""
     sources = [Source(b"FAKE:loop", mode=CAREFUL), Source(b"FAKE:loop"), Source(b"FAKE:fail")]

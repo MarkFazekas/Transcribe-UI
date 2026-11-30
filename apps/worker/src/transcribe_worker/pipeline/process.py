@@ -6,13 +6,13 @@ mode the user chose to be `careful`, never as an automatic re-run (architecture 
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
 from transcribe_contracts.classes import EngineInfo, JobResult, JobStatus, TranscriptChecks
-from transcribe_worker.engine.classes import Transcript
+from transcribe_worker.engine.classes import PhaseTimes, Transcript
 from transcribe_worker.engine.host import EngineError, EngineStartError, describe
 from transcribe_worker.pipeline.constants import CAREFUL_TIMEOUT_FACTOR, JOB_TIMEOUT_PER_AUDIO_S
 from transcribe_worker.pipeline.plan import PlannedJob
@@ -37,6 +37,53 @@ class Engine(Protocol):
         """
 
 
+@dataclass
+class PhaseTotals:
+    """The phase times and aligned segments summed over the jobs of a run."""
+
+    jobs: int = 0
+    load_s: float = 0
+    asr_s: float = 0
+    align_s: float = 0
+    write_s: float = 0
+    aligned_segments: int = 0
+
+    def add(self, phases: PhaseTimes, write_s: float) -> None:
+        """Add one job."""
+        self.jobs += 1
+        self.load_s += phases.load_s
+        self.asr_s += phases.asr_s
+        self.align_s += phases.align_s
+        self.write_s += write_s
+        self.aligned_segments += phases.aligned_segments
+
+    def log(self) -> None:
+        """Log the sums (nothing when no job reported phases)."""
+        if self.jobs:
+            logger.info(
+                "phases of %d jobs in total: load %.1f s, asr %.1f s, align %.1f s (%d segments), write %.1f s",
+                self.jobs,
+                self.load_s,
+                self.asr_s,
+                self.align_s,
+                self.aligned_segments,
+                self.write_s,
+            )
+
+
+def log_phases(key: str, phases: PhaseTimes, write_s: float) -> None:
+    """Log the phases of one job: audio load, VAD and decoding (asr), alignment, subtitle build."""
+    logger.info(
+        "job %s phases: load %.1f s, asr %.1f s, align %.1f s (%d segments), write %.1f s",
+        key,
+        phases.load_s,
+        phases.asr_s,
+        phases.align_s,
+        phases.aligned_segments,
+        write_s,
+    )
+
+
 @dataclass(frozen=True)
 class JobContext:
     """What every job of a run shares."""
@@ -45,6 +92,8 @@ class JobContext:
     engine: Engine
     now: Callable[[], datetime]
     min_timeout_s: float
+    # Sums of the phase times of the run's jobs (the runner logs them at the end).
+    totals: PhaseTotals = field(default_factory=PhaseTotals)
 
 
 @dataclass(frozen=True)
@@ -105,10 +154,15 @@ def _transcribe_to_srt(
     if wav is None:
         raise EngineError(problem or "audio could not be prepared")
     transcript = _run(context, planned, wav)
+    transcribed_at = context.now()
     cues = build_cues(clean(transcript))
     srt = srt_format.to_srt(cues)
     checks = _checks(transcript, planned.json_key)
     cue_count = len(cues)
+    write_s = (context.now() - transcribed_at).total_seconds()
+    if transcript.phases is not None:
+        log_phases(planned.json_key, transcript.phases, write_s)
+        context.totals.add(transcript.phases, write_s)
     return _Success(checks, transcript.aligned, cue_count), srt.encode()
 
 

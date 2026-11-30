@@ -17,6 +17,12 @@ STOP_TIMEOUT_S: Final = 30.0
 
 # Fake engine: prefix of a scripted fake audio file (anything else is "speech").
 FAKE_SCRIPT_PREFIX: Final = b"FAKE:"
+# Fake engine: seconds it reports for loading the audio.
+FAKE_LOAD_S: Final = 1.5
+# Fake engine: seconds it reports for the VAD and the transcription.
+FAKE_ASR_S: Final = 2.5
+# Fake engine: seconds it reports for the alignment.
+FAKE_ALIGN_S: Final = 0.5
 # Fake engine: seconds per word of the generated word times.
 FAKE_WORD_S: Final = 0.4
 # Fake engine: text of an unscripted file (real audio in the image smoke test).
