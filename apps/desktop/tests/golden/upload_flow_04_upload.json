@@ -42,6 +42,20 @@
   "events": [
     {
       "action": "run_upload",
+      "stage": "upload_file",
+      "completed": 0,
+      "total": 4,
+      "path": "<root>/media/Audio/Episode.mkv"
+    },
+    {
+      "action": "run_upload",
+      "stage": "convert_audio",
+      "completed": 0,
+      "total": null,
+      "path": "<root>/media/Audio/Episode.mkv"
+    },
+    {
+      "action": "run_upload",
       "stage": "upload_bytes",
       "completed": 45,
       "total": 45,
@@ -53,6 +67,13 @@
       "completed": 1,
       "total": 4,
       "path": "<root>/media/Audio/Episode.mkv"
+    },
+    {
+      "action": "run_upload",
+      "stage": "upload_file",
+      "completed": 1,
+      "total": 4,
+      "path": "<root>/media/Audio/podcast.mp3"
     },
     {
       "action": "run_upload",
@@ -70,9 +91,30 @@
     },
     {
       "action": "run_upload",
+      "stage": "upload_file",
+      "completed": 2,
+      "total": 4,
+      "path": "<root>/media/Movies/Film.mkv"
+    },
+    {
+      "action": "run_upload",
+      "stage": "convert_audio",
+      "completed": 0,
+      "total": null,
+      "path": "<root>/media/Movies/Film.mkv"
+    },
+    {
+      "action": "run_upload",
       "stage": "upload_bytes",
       "completed": 42,
       "total": 42,
+      "path": "<root>/media/Movies/Film.mkv"
+    },
+    {
+      "action": "run_upload",
+      "stage": "convert_audio",
+      "completed": 0,
+      "total": null,
       "path": "<root>/media/Movies/Film.mkv"
     },
     {
@@ -88,6 +130,20 @@
       "completed": 3,
       "total": 4,
       "path": "<root>/media/Movies/Film.mkv"
+    },
+    {
+      "action": "run_upload",
+      "stage": "upload_file",
+      "completed": 3,
+      "total": 4,
+      "path": "<root>/media/Movies/Silent.mkv"
+    },
+    {
+      "action": "run_upload",
+      "stage": "extract_subtitle",
+      "completed": 0,
+      "total": null,
+      "path": "<root>/media/Movies/Silent.mkv"
     },
     {
       "action": "run_upload",

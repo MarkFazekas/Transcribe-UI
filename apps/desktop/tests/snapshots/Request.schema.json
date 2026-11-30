@@ -688,6 +688,22 @@
       "title": "GetBatchRequest",
       "type": "object"
     },
+    "GetRecentFolderRequest": {
+      "additionalProperties": false,
+      "description": "Ask for the folder last chosen to scan (`scan_tree` with `remember`); needs no database.",
+      "properties": {
+        "action": {
+          "const": "get_recent_folder",
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "GetRecentFolderRequest",
+      "type": "object"
+    },
     "GetSettingsRequest": {
       "additionalProperties": false,
       "description": "Ask for the stored settings and every Whisper language (needs no database).",
@@ -1445,7 +1461,7 @@
     },
     "ScanTreeRequest": {
       "additionalProperties": false,
-      "description": "List the media files below a folder with their sidecar subtitles; changes nothing.",
+      "description": "List the media files below a folder with their sidecar subtitles.\n\nIt changes nothing, except that with `remember` it keeps the folder as the one last chosen.",
       "properties": {
         "action": {
           "const": "scan_tree",
@@ -1485,6 +1501,12 @@
           "default": false,
           "description": "Also scan hidden and system files and folders.",
           "title": "Include Hidden",
+          "type": "boolean"
+        },
+        "remember": {
+          "default": false,
+          "description": "Keep the folder as the one last chosen (`get_recent_folder`) once the scan succeeded.",
+          "title": "Remember",
           "type": "boolean"
         },
         "root": {
@@ -1963,6 +1985,7 @@
       "export_custom_plan": "#/$defs/ExportCustomPlanRequest",
       "get_app_info": "#/$defs/GetAppInfoRequest",
       "get_batch": "#/$defs/GetBatchRequest",
+      "get_recent_folder": "#/$defs/GetRecentFolderRequest",
       "get_settings": "#/$defs/GetSettingsRequest",
       "get_third_party_notices": "#/$defs/GetThirdPartyNoticesRequest",
       "import_custom_plan": "#/$defs/ImportCustomPlanRequest",
@@ -2012,6 +2035,9 @@
     },
     {
       "$ref": "#/$defs/ResetSettingsRequest"
+    },
+    {
+      "$ref": "#/$defs/GetRecentFolderRequest"
     },
     {
       "$ref": "#/$defs/StoreCredentialsRequest"

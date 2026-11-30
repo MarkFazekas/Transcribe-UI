@@ -148,7 +148,8 @@ def test_all_jobs_after_a_retry_stays_on_the_list(qtbot: QtBot, window: MainWind
     jobs = _jobs(window)
     _all_jobs(jobs).click()
     wait_for(qtbot, lambda: _finished(window))
-    assert (jobs.currentWidget(), jobs.page_view.model.batch_id) == (jobs.list_view, None)
+    # The job stays open behind the list (its entry stays in the navigation).
+    assert (jobs.currentWidget(), jobs.page_view.model.batch_id) == (jobs.list_view, FIRST_BATCH_ID)
     assert window.statusBar().currentMessage().startswith("The retry job ")
 
 

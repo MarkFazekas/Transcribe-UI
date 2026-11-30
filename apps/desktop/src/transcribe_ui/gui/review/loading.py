@@ -47,6 +47,9 @@ class Loaded:
     state: ReviewState = "shown"
     # The probe's latest progress event while a review runs.
     probe: ProgressEvent | None = None
+    # The check of this entry into the page finished (or there was nothing to check): the upload
+    # may start (requirements: the check enforced before the upload).
+    checked: bool = False
 
 
 @dataclass
@@ -67,7 +70,7 @@ def _without_review(loaded: Loaded, *, waiting: bool) -> Loaded:
     if waiting:
         loaded.state = "waiting_upload"
         return loaded
-    return Loaded(detail=loaded.detail, detail_error=loaded.detail_error)
+    return Loaded(detail=loaded.detail, detail_error=loaded.detail_error, checked=True)
 
 
 class ReviewLoader:
@@ -104,6 +107,8 @@ class ReviewLoader:
             self.batch_id = batch_id
             self.filters = ReviewFilter()
             self.loaded = Loaded()
+        # Every entry checks again before the upload may start.
+        self.loaded.checked = False
         return other
 
     def reload(self) -> None:
@@ -129,6 +134,7 @@ class ReviewLoader:
         generation = self.generation
         self.loaded.state = "queued"
         self.loaded.probe = None
+        self.loaded.checked = False
         reviewed = partial(self._reviewed, batch_id, generation)
         started = partial(self._followed, generation, None)
         follow = (partial(self._followed, generation), started)
@@ -180,6 +186,7 @@ class ReviewLoader:
         if isinstance(response, ReviewBatchResponse):
             loaded.review = response.review
             loaded.review_error = None
+            loaded.checked = True
         self._notify()
         self.load_detail()
         settled = self.on_settled

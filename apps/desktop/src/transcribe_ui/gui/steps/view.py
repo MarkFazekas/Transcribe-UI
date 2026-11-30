@@ -1,39 +1,53 @@
-"""The step header widget: the four steps of a job across its full width, with Back and Next (plan m6 §1 "Layout").
+"""The step header widget: the five steps of a job across its full width; each title opens its step (plan m8 §M8.14).
 
-The pages of the steps (New job, review and upload, the job page) hand theirs to the window's
-step bar (`gui/steps/dock.py`), which shows it at the window's bottom across its full width; the
-dialogs of the steps (start transcription, download) place it at their bottom. A page gives it
-the job's stage; Back and Next show only when the page connects them. It decides nothing: the
-stage is the backend's, the navigation the page's.
+The pages of the steps (New job, the job page) hand theirs to the window's step bar
+(`gui/steps/dock.py`), which shows it at the window's bottom across its full width. A page gives
+it the job's flow (`gui/steps/flow.py`) and the step it shows; a title whose step can be opened
+is a button that asks the page to open it, the others are disabled with the reason as tooltip.
+It decides nothing: the flow is the backend's summary rendered, the navigation the page's.
 """
 
 from collections.abc import Callable
+from functools import partial
 from typing import override
 
-from PySide6.QtCore import QRectF, QSize, Qt
+from PySide6.QtCore import QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QFont, QPainter, QPaintEvent, QPalette, QResizeEvent
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLayout,
+    QLayoutItem,
+    QPushButton,
+    QSizePolicy,
+    QStyle,
+    QStyleOptionButton,
+    QStylePainter,
+    QVBoxLayout,
+    QWidget,
+)
 
 from transcribe_ui.batches.responses import BatchStage
 from transcribe_ui.gui.appearance import active, high_contrast, qt_colour, rgb
 from transcribe_ui.gui.steps.colours import track_colour
 from transcribe_ui.gui.steps.constants import (
     DONE_MARK,
+    FIRST_STEP,
     STEPS,
     TITLE_LEAST_TEXT,
     TRACK_GAP,
     TRACK_HEIGHT,
     TRACK_RADIUS,
+    StepKey,
     StepState,
 )
-from transcribe_ui.gui.steps.viewmodel import StepView, step_views
-from transcribe_ui.i18n.catalog import tr
+from transcribe_ui.gui.steps.flow import FlowStep, JobFlow, job_flow, stage_flow
+from transcribe_ui.gui.steps.widths import share_widths
 
-# What Back or Next does (None: the button is hidden).
-type Navigate = Callable[[], object] | None
+# Opens a step of the shown job (None: the titles open nothing).
+type OpenStep = Callable[[StepKey], object] | None
 
 
-def step_text(step: StepView) -> str:
+def step_text(step: FlowStep) -> str:
     """Return a step's label: its number and title, a check mark when done."""
     text = f"{step.number}. {step.title}"
     return f"{DONE_MARK} {text}" if step.state == "done" else text
@@ -75,106 +89,209 @@ class StepTrack(QWidget):
         painter.end()
 
 
-class StepTitle(QLabel):
-    """A step's title, centred; cut at its end with "…" while its share of the width is too narrow.
+def _button_margin(button: QWidget) -> int:
+    """Return the style's margin between a button's frame and its text, in pixels."""
+    return button.style().pixelMetric(QStyle.PixelMetric.PM_ButtonMargin, None, button)
+
+
+def _text_inset(button: QWidget) -> int:
+    """Return how far a step's text keeps from each side: the style's frame, never more than its button margin."""
+    frame = button.style().pixelMetric(QStyle.PixelMetric.PM_DefaultFrameWidth, None, button)
+    return max(min(frame, _button_margin(button)), 0)
+
+
+def _asked_width(button: QWidget, text: str) -> int:
+    """Return the width a step's title asks for to show `text` whole: the text and its button margins."""
+    return 2 * _button_margin(button) + button.fontMetrics().horizontalAdvance(text)
+
+
+class StepTitle(QPushButton):
+    """A step's title, a flat button that opens its step; cut at its end with "…" while too narrow.
 
     It never makes the header (and so the window) wider than its share: its least width is
-    `TITLE_LEAST_TEXT`. A cut title has its full text as tooltip.
+    `TITLE_LEAST_TEXT`. Its tooltip is the full title while it is cut, and why the step cannot be
+    opened while it is disabled. The style paints the button without its text (focus frame and
+    hover as any flat button); the title paints its text itself, centred in its width less the
+    style's frame on each side. Its size hint asks for the style's button margin on each side
+    besides the text, at least that frame, so a title as wide as it asks is never cut, whatever
+    margins a style would put around a button's text.
     """
 
-    def show_title(self, text: str, font: QFont) -> None:
-        """Show `text` in `font`."""
-        self.setText(text)
+    def __init__(self, parent: QWidget) -> None:
+        """Start empty and flat; Tab and a click reach it while it is enabled."""
+        super().__init__(parent)
+        self.setFlat(True)
+        self.setAutoDefault(False)
+        # Wants its whole title, takes less down to `TITLE_LEAST_TEXT`.
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._title = ""
+        self._hint = ""
+
+    def show_reach(self, *, reachable: bool, navigable: bool) -> None:
+        """Open the step while `reachable` on a header that opens steps (`navigable`).
+
+        A step that cannot be opened is disabled, its reason the accessible description too; on
+        a header that opens nothing (New job, the download dialog) every title reads as text: not
+        greyed, no Tab stop, no hand cursor.
+        """
+        self.setEnabled(reachable or not navigable)
+        opens = reachable and navigable
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus if opens else Qt.FocusPolicy.NoFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor if opens else Qt.CursorShape.ArrowCursor)
+        self.setAccessibleDescription("" if reachable else self._hint)
+
+    def title(self) -> str:
+        """Return the full title (the button may show it cut)."""
+        return self._title
+
+    def show_title(self, text: str, font: QFont, hint: str) -> None:
+        """Show `text` in `font`; `hint` (why the step cannot be opened) is the tooltip of a disabled title."""
+        self._title = text
+        self._hint = hint
         self.setFont(font)
-        self._update_tooltip()
+        self.setAccessibleName(text)
+        self._fit()
+
+    def text_room(self) -> int:
+        """Return the width the title's text has: the button's width less its frame on each side."""
+        return max(self.width() - 2 * _text_inset(self), 0)
+
+    @override
+    def sizeHint(self) -> QSize:
+        """Return the size of the full title."""
+        height = super().sizeHint().height()
+        return QSize(_asked_width(self, self._title), height)
 
     @override
     def minimumSizeHint(self) -> QSize:
         """Return the least size: the width of `TITLE_LEAST_TEXT`, the full height."""
-        hint = super().minimumSizeHint()
-        return QSize(self.fontMetrics().horizontalAdvance(TITLE_LEAST_TEXT), hint.height())
-
-    @override
-    def paintEvent(self, event: QPaintEvent) -> None:
-        """Paint the title, cut to the width it has."""
-        area = self.contentsRect()
-        metrics = self.fontMetrics()
-        cut_at = Qt.TextElideMode.ElideRight
-        shown = metrics.elidedText(self.text(), cut_at, area.width())
-        painter = QPainter(self)
-        colour = self.palette().color(self.foregroundRole())
-        painter.setPen(colour)
-        flags = int(self.alignment().value)
-        painter.drawText(area, flags, shown)
-        painter.end()
+        height = super().minimumSizeHint().height()
+        return QSize(_asked_width(self, TITLE_LEAST_TEXT), height)
 
     @override
     def resizeEvent(self, event: QResizeEvent) -> None:
-        """Keep the tooltip: the full text while the title is cut."""
+        """Cut the title to the new width."""
         super().resizeEvent(event)
-        self._update_tooltip()
+        self._fit()
 
-    def _update_tooltip(self) -> None:
-        text = self.text()
-        width = self.contentsRect().width()
-        cut = self.fontMetrics().horizontalAdvance(text) > width
-        self.setToolTip(text if cut else "")
+    @override
+    def paintEvent(self, event: QPaintEvent) -> None:
+        """Paint the flat button without text (the style's hover, press and focus), then the shown text in its room."""
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        option.text = ""
+        painter = QStylePainter(self)
+        painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
+        inset = _text_inset(self)
+        room = self.rect().adjusted(inset, 0, -inset, 0)
+        role = QPalette.ColorRole.ButtonText
+        text = (option.palette, self.isEnabled(), self.text(), role)
+        painter.drawItemText(room, Qt.AlignmentFlag.AlignCenter, *text)
+        painter.end()
+
+    def _fit(self) -> None:
+        # Cut only when the whole title is wider than its room (the measure of `sizeHint`).
+        room = self.text_room()
+        metrics = self.fontMetrics()
+        title = self._title
+        cut = metrics.horizontalAdvance(title) > room
+        if cut:
+            title = metrics.elidedText(title, Qt.TextElideMode.ElideRight, room)
+        self.setText(title)
+        tooltip = self._title if cut else ""
+        if self._hint:
+            tooltip = f"{self._title}: {self._hint}" if cut else self._hint
+        self.setToolTip(tooltip)
+
+
+class StepsLayout(QHBoxLayout):
+    """The header's row of steps, each as wide as `share_widths` gives it.
+
+    Its size hint and least size are the box layout's: the steps' together with the gaps. It
+    places the steps itself: equal shares while every title fits one, else by need (the
+    shorter titles share the rest), the widest titles cut first when the row is narrower.
+    """
+
+    @override
+    def setGeometry(self, rect: QRect) -> None:
+        """Place the steps in `rect` from the leading edge, each as wide as its share."""
+        QLayout.setGeometry(self, rect)
+        area = rect.marginsRemoved(self.contentsMargins())
+        steps = _laid_out(self)
+        gap = self._gap()
+        widths = share_widths(
+            area.width() - gap * (len(steps) - 1),
+            [step.sizeHint().width() for step in steps],
+            [step.minimumSize().width() for step in steps],
+        )
+        owner = self.parentWidget()
+        direction = Qt.LayoutDirection.LeftToRight if owner is None else owner.layoutDirection()
+        left = area.left()
+        for step, width in zip(steps, widths, strict=True):
+            placed = QRect(left, area.top(), width, area.height())
+            step.setGeometry(QStyle.visualRect(direction, area, placed))
+            left += width + gap
+
+    def _gap(self) -> int:
+        """Return the space between two steps: the layout's spacing (a style without one: its spacing of controls)."""
+        spacing = self.spacing()
+        owner = self.parentWidget()
+        if spacing >= 0 or owner is None:
+            return max(spacing, 0)
+        control = QSizePolicy.ControlType.DefaultType
+        horizontal = Qt.Orientation.Horizontal
+        spacing = owner.style().layoutSpacing(control, control, horizontal, None, owner)
+        return max(spacing, 0)
+
+
+def _laid_out(layout: QLayout) -> list[QLayoutItem]:
+    """Return the layout's steps in order."""
+    found = (layout.itemAt(index) for index in range(layout.count()))
+    return [step for step in found if step is not None]
 
 
 class StepHeader(QWidget):
     """A track and a title per step, sharing its full width (the current one bold, the shown one underlined).
 
-    Back and Next sit at its ends.
+    A title whose step can be opened calls `open_step` with the step; the others are disabled.
     """
 
-    def __init__(self, parent: QWidget | None = None) -> None:
-        """Start at the first step, without Back and Next."""
+    def __init__(self, parent: QWidget | None = None, open_step: OpenStep = None) -> None:
+        """Start at the first step of a job not created yet; a title calls `open_step` (None: nothing)."""
         super().__init__(parent)
-        layout = QHBoxLayout(self)
+        layout = StepsLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.back_button = self._button(tr("Back"), self._go_back)
-        layout.addWidget(self.back_button)
         self.tracks: list[StepTrack] = []
         self.step_labels: list[StepTitle] = []
+        self.titles: dict[StepKey, StepTitle] = {}
         for key in STEPS:
-            # Every step gets the same share of the width.
-            layout.addWidget(self._step(key), 1)
-        self.next_button = self._button(tr("Next"), self._go_next)
-        layout.addWidget(self.next_button)
-        # As tall with Back or Next as without: the step bar keeps its height on every page (never
-        # below what its titles need, at any font size).
-        button = self.next_button.sizeHint().height()
-        self.setMinimumHeight(max(button, layout.totalMinimumSize().height()))
-        self._back: Navigate = None
-        self._next: Navigate = None
-        self.steps: tuple[StepView, ...] = ()
-        self.show_stage(None)
-        self.set_navigation(None, None)
+            # Equal shares while every title fits one, else by need (`StepsLayout`).
+            layout.addWidget(self._step(key))
+        self._open_step = open_step
+        self.steps: tuple[FlowStep, ...] = ()
+        self.shown: StepKey = FIRST_STEP
+        self.show_flow(job_flow(None), FIRST_STEP)
 
-    def show_stage(self, stage: BatchStage | None, shown: str | None = None) -> None:
-        """Show a job at `stage` (None: a job not created yet), the page showing step `shown` (default: the stage's)."""
-        self.steps = step_views(stage, shown)
-        for index, step in enumerate(self.steps):
-            label = self.step_labels[index]
-            font = label.font()
+    def show_flow(self, flow: JobFlow, shown: StepKey) -> None:
+        """Show a job's flow, the page showing the step `shown`."""
+        self.steps = flow.steps
+        self.shown = shown
+        for index, step in enumerate(flow.steps):
+            title = self.step_labels[index]
+            font = title.font()
             font.setBold(step.state == "current")
-            font.setUnderline(step.shown)
-            label.show_title(step_text(step), font)
+            font.setUnderline(step.key == shown)
+            title.show_title(step_text(step), font, step.hint)
+            title.show_reach(reachable=step.reachable, navigable=self._open_step is not None)
             self.tracks[index].show_state(step.state)
 
-    def set_navigation(self, back: Navigate, forward: Navigate) -> None:
-        """Show Back and Next with what they do; None hides the button."""
-        self._back = back
-        self._next = forward
-        self.back_button.setVisible(back is not None)
-        self.next_button.setVisible(forward is not None)
+    def show_stage(self, stage: BatchStage | None, shown: StepKey | None = None) -> None:
+        """Show a job at `stage` (None: not created yet) showing `shown` (default: its step); its titles open nothing."""
+        flow = stage_flow(stage)
+        self.show_flow(flow, flow.landing if shown is None else shown)
 
-    def _button(self, text: str, on_click: Callable[[], None]) -> QPushButton:
-        button = QPushButton(text, self)
-        button.clicked.connect(on_click)
-        return button
-
-    def _step(self, key: str) -> QWidget:
+    def _step(self, key: StepKey) -> QWidget:
         step = QWidget(self)
         # Named by its step (`STEPS`), for tests and accessibility tools.
         step.setObjectName(key)
@@ -182,18 +299,15 @@ class StepHeader(QWidget):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(TRACK_GAP)
         track = StepTrack(step)
-        label = StepTitle(step)
-        label.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        title = StepTitle(step)
+        title.clicked.connect(partial(self._chosen, key))
         column.addWidget(track)
-        column.addWidget(label)
+        column.addWidget(title)
         self.tracks.append(track)
-        self.step_labels.append(label)
+        self.step_labels.append(title)
+        self.titles[key] = title
         return step
 
-    def _go_back(self) -> None:
-        if self._back is not None:
-            self._back()
-
-    def _go_next(self) -> None:
-        if self._next is not None:
-            self._next()
+    def _chosen(self, key: StepKey, *_checked: object) -> None:
+        if self._open_step is not None:
+            self._open_step(key)

@@ -23,7 +23,8 @@ from support.jobs import RecordingRunner, scenario_ports
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.api.ports import Ports
 from transcribe_ui.gui.constants import PAGE_JOBS
-from transcribe_ui.gui.jobs.view import JobsPage, NameLine, OnRename
+from transcribe_ui.gui.jobs.header import NameLine, OnRename
+from transcribe_ui.gui.jobs.view import JobsPage
 from transcribe_ui.gui.shell import MainWindow
 from transcribe_ui.state.constants import BATCH_NAME_LENGTH
 

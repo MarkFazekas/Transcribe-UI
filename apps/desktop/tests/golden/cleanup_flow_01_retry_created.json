@@ -39,6 +39,20 @@
   "events": [
     {
       "action": "create_retry_batch",
+      "stage": "upload_file",
+      "completed": 0,
+      "total": 1,
+      "path": "<root>/media/Movies/Film.mkv"
+    },
+    {
+      "action": "create_retry_batch",
+      "stage": "copy_audio",
+      "completed": 0,
+      "total": null,
+      "path": "<root>/media/Movies/Film.mkv"
+    },
+    {
+      "action": "create_retry_batch",
       "stage": "upload_item",
       "completed": 1,
       "total": 1,

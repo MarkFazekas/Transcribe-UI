@@ -278,8 +278,8 @@ the line is a JSON object (NDJSON), which scripts can read:
 {"action":"review_batch","stage":"probe","completed":1,"total":3,"path":"/home/anna/media/Films/film.mkv"}
 ```
 
-`stage` names the step (`scan`, `probe`, `upload_item`, `upload_bytes`, `download`,
-`delete_objects`), `completed` and `total` count what is done (`total` is `null` when it is not
+`stage` names the step (`scan`, `probe`, `upload_file`, `extract_subtitle`, `convert_audio`,
+`copy_audio`, `upload_item`, `upload_bytes`, `download`, `delete_objects`), `completed` and `total` count what is done (`total` is `null` when it is not
 known) and `path` is the file or folder the event is about (`null` when there is none). The
 JSON is never translated. With `--progress text` each line is readable, in the language of the
 `language` setting: the stage, the numbers as that language writes them, and the path, with
@@ -576,6 +576,20 @@ cannot be read.
 {"action": "reset_settings"}
 ```
 
+### `get_recent_folder`
+
+Returns the folder last chosen to scan (no database): the folder of the last
+[`scan_tree`](#scan_tree) sent with `remember` that succeeded, on this computer. A frontend opens
+its folder picker there. The folder is kept in the data folder, apart from the settings.
+
+- Request fields: none besides `action`.
+- Response: `folder`, the folder, or `null` when none was kept or it is no folder any more (a
+  deleted folder, an unplugged drive, a network share that cannot be reached).
+
+```json
+{"action": "get_recent_folder"}
+```
+
 ### `store_credentials`
 
 Stores credentials in the keyring (no database). Fields you leave out keep what is stored. The
@@ -784,8 +798,8 @@ database). It needs the Runpod API key.
 
 ### `scan_tree`
 
-Lists the media files below a folder, with their sidecar subtitles. It changes nothing and never
-runs ffprobe, so even a large tree lists quickly (no database).
+Lists the media files below a folder, with their sidecar subtitles. It changes nothing (with
+`remember`, it keeps the folder as the one last chosen) and never runs ffprobe, so even a large tree lists quickly (no database).
 
 #### Scan options
 
@@ -805,7 +819,10 @@ media file (`srt`, `vtt`, `ass`, `ssa`, `sub`) belongs to it by name: `film.en.s
 `film.mkv`, with the language read from the name (`language` is `null` when it cannot be
 recognised) and `forced` set for a forced subtitle.
 
-- Request fields: `root`, `video_extensions`, `audio_extensions`, `include_hidden`, as above.
+- Request fields: `root`, `video_extensions`, `audio_extensions`, `include_hidden`, as above, and
+  `remember` (default `false`): once the scan succeeded, keep `root` as the folder last chosen
+  ([`get_recent_folder`](#get_recent_folder)); that is the one thing `scan_tree` writes. The GUI
+  sends it for a folder the user chose.
 - Response: `scan_id`; `root` and `path_flavor` (`posix` or `windows`); `folders`, in depth-first
   order, each with `name`, `path` and the index of its `parent` (the root has index 0 and parent
   `null`; folders without media files are left out); `files`, grouped by folder, each with `name`,
@@ -1219,7 +1236,10 @@ the cloud yet. Needs the database.
 Starts or resumes a batch's upload: it extracts the embedded subtitles chosen for extraction,
 converts the audio of each file with ffmpeg, uploads it to R2, verifies it, and at the end
 publishes the batch's manifest, which makes the batch `ready` for the worker. It reports progress
-(`upload_item`, `upload_bytes`). Send the same request again to resume after a stop or a failure;
+per file: `upload_file` when a file starts (`completed` = the files done before it, `total`,
+`path`), then its phases, `extract_subtitle` (an embedded subtitle), `convert_audio` (its audio
+is converted; no total yet) or `copy_audio` (a retry copies the audio in the cloud), and
+`upload_bytes` (the bytes sent of the current object), and `upload_item` when the file is done. Send the same request again to resume after a stop or a failure;
 an interrupted file is uploaded again from its start. A file that changed since the review goes
 back to review. Needs the database, R2 and ffmpeg.
 
@@ -1260,8 +1280,9 @@ Lists the batches of this computer, newest first. Needs the database.
   the default `YYYYMMDD_<folder>`), `phase` (`composing`, `reviewing`,
   `uploading`, `ready`, `transcribed`, `downloaded`, `cleaned`), `created_at`, `updated_at`, the
   counts `items` and `jobs`, `languages`, `hidden`, `audio_deleted`, `adopted`,
-  `cleanup_pending`, `extract_only`, `stage` (`files`, `review_upload`, `transcription`,
-  `download`, `done`), `labels` and `actions` (the batch requests that are possible now).
+  `cleanup_pending`, `extract_only`, `stage` (`files`, `check`, `upload`, `transcription`,
+  `download`, `done`: the step of the guided flow; `check` for `reviewing`, and for `uploading`
+  while the upload sent files back to review; `upload` for the rest of `uploading`), `labels` and `actions` (the batch requests that are possible now).
 
 ```json
 {"action": "list_batches", "include_hidden": false}
@@ -1483,7 +1504,9 @@ read).
   `cancelled`, `launch_failed`), the `pod_status` Runpod reported, the `worker`'s own report
   (`state`, `current`, `done_jobs`, `total_jobs`, `error`), the times, `end_reason`, and the
   estimate of the remaining time (`progress_fraction`, `remaining_estimate_s`,
-  `estimated_finish_at`). The elapsed time (`elapsed_s`) and the cost so far (`cost_so_far_usd`)
+  `estimated_finish_at`, `remaining_measured`: before the run's first result the remaining time
+  follows the typical pace, a rough estimate, and `remaining_measured` is `false`; afterwards it
+  follows the worker's measured pace). The elapsed time (`elapsed_s`) and the cost so far (`cost_so_far_usd`)
   count from the machine's creation (`pod_created_at`) at its `price_per_hour_usd` up to
   `elapsed_until`: the run's end, else this refresh. The response is a snapshot: it does not count
   on afterwards (the window counts a run that is not final on each second from `pod_created_at`

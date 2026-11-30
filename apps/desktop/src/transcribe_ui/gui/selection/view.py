@@ -127,8 +127,18 @@ class FolderBar(QWidget):
         self.error.show_error(scan.error)
 
     def _choose_folder(self) -> None:
+        """Open the folder picker at the folder shown, else at the folder last chosen (T1), else where it opens."""
         spec = self._model.scan.spec
-        chosen = self._choose(self, "" if spec is None else spec.root)
+        if spec is not None:
+            self._open_picker(spec.root)
+            return
+        self._model.scan.recent_folder(self._open_picker)
+
+    def _open_picker(self, start: str) -> None:
+        # The folder last chosen answers later: no picker once the user went to another page.
+        if not self.isVisible():
+            return
+        chosen = self._choose(self, start)
         if chosen:
             self._model.choose_folder(chosen)
 

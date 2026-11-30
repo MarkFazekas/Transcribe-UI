@@ -308,8 +308,11 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
   anchor rules); links with a scheme are not followed. `ci.yml`'s `tooling` filter lists
   `README.md`, `docs/**` and the other files the two link to (`LICENSE`, `CLAUDE.md`,
   `api/routes.py`; add a new link target there), its `desktop` filter `docs/cli.md`.
-- Screenshots: `uv run scripts/screenshots.py [--out FOLDER]` writes the README's PNGs
-  (default `docs/images/`). It runs `apps/desktop/tests/screenshots.py` through pytest (the
+- Screenshots: `uv run scripts/screenshots.py [--out FOLDER]` writes the README's PNGs and the
+  job's steps for review before a test build (`step-1-files`, `step-2-check-done`,
+  `step-3-upload`, `step-4-transcription`, `step-4-running`; `navigation` is the navigation
+  alone over the seeded scenarios, several named jobs and the open one's steps, so it shows no
+  path) (default `docs/images/`). It runs `apps/desktop/tests/screenshots.py` through pytest (the
   name keeps it out of the normal test run): the real window offscreen, in English, at a fixed
   size (window 1200x760; the start and download dialogs at fixed widths, the set-up wizard at its
   size hint), painted as `run_gui` paints it (`tests/support/painting.py`: the light scheme, the

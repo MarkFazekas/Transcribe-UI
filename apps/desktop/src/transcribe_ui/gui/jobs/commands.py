@@ -66,6 +66,8 @@ class JobCommands:
         """Send through `executor`; confirmations, errors and the follow-up signals go to `outlet`."""
         self._channel = ExclusiveChannel(executor)
         self._outlet = outlet
+        # Told the id of a job once it is deleted (the job page closes it), or None.
+        self.on_deleted: Callable[[str], object] | None = None
 
     def press(self, key: constants.JobButtonKey, batch_id: str) -> None:
         """Send the request of a button the jobs pages handle (hide, show, delete, continue to review)."""
@@ -122,7 +124,9 @@ class JobCommands:
         self._outlet.emit(BATCHES_CHANGED_SIGNAL, (batch_id,))
 
     def _deleted(self, batch_id: str, _response: Response) -> None:
-        # Back to the list first, so the closed job page does not reload the deleted job.
+        # The job closed and the list shown first, so the job page does not reload the deleted job.
+        if self.on_deleted is not None:
+            self.on_deleted(batch_id)
         self._outlet.emit(constants.OPEN_JOBS_SIGNAL)
         self._outlet.emit(BATCHES_CHANGED_SIGNAL, (batch_id,))
 

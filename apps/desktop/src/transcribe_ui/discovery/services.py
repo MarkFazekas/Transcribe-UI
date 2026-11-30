@@ -7,6 +7,7 @@ from transcribe_ui.discovery.classes import (
     ScanTreeRequest,
     ScanTreeResponse,
 )
+from transcribe_ui.discovery.recent import remember_folder
 from transcribe_ui.discovery.scan import scan
 from transcribe_ui.discovery.selection import select
 
@@ -15,6 +16,8 @@ def scan_tree(request: ScanTreeRequest, context: RequestContext) -> ScanTreeResp
     """Return the media tree below the request's root and keep it for previews."""
     tree = scan(request, context, request.action)
     context.ports.scan_cache.put(request, tree)
+    if request.remember:
+        remember_folder(context.ports.state.paths.recent_folder_file, request.root)
     return tree
 
 

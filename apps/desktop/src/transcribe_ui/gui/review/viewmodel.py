@@ -125,6 +125,12 @@ class ReviewModel(ViewModel):
         self._telling = False
 
     def _upload_changed(self, batch_id: str) -> None:
-        # An upload that ends emits `batches_changed`, which loads the job again.
-        if batch_id == self.loader.batch_id:
-            self.changed()
+        # An upload that ends emits `batches_changed`, which loads the job again; a check that
+        # waited for the upload runs once it stopped, whatever came first.
+        if batch_id != self.loader.batch_id:
+            return
+        waited = self.loader.loaded.state == "waiting_upload"
+        if waited and not self.uploads.busy(batch_id):
+            self.loader.page.stale = True
+            self._load_if_shown()
+        self.changed()

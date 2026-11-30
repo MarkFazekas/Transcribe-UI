@@ -271,6 +271,10 @@ def stage_texts() -> CodeTable:
     return {
         "scan": tr("Scanning folders"),
         "probe": tr("Checking files"),
+        "upload_file": tr("Starting a file"),
+        "extract_subtitle": tr("Extracting subtitles"),
+        "convert_audio": tr("Extracting audio"),
+        "copy_audio": tr("Copying in the cloud"),
         "upload_item": tr("Uploading files"),
         "upload_bytes": tr("Uploading"),
         "download": tr("Downloading subtitles"),

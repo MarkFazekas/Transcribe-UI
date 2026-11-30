@@ -14,7 +14,13 @@ from pathlib import Path
 from transcribe_contracts.layout import audio_key
 from transcribe_ui.api.classes import ProgressEvent
 from transcribe_ui.batches.records import StoredItem
-from transcribe_ui.upload.constants import AUDIO_EXTENSION_RULE, FLAC_CODEC_NAME, UPLOAD_BYTES_STAGE
+from transcribe_ui.upload.constants import (
+    AUDIO_EXTENSION_RULE,
+    CONVERT_AUDIO_STAGE,
+    COPY_AUDIO_STAGE,
+    FLAC_CODEC_NAME,
+    UPLOAD_BYTES_STAGE,
+)
 from transcribe_ui.upload.errors import (
     AudioUnusableError,
     CopySourceMissingError,
@@ -38,6 +44,11 @@ class _Encoding:
     codec: str
 
 
+def phase_event(action: str, stage: str, member: StoredItem) -> ProgressEvent:
+    """Return the event that tells which phase of the item's upload starts (no count: it has no measure yet)."""
+    return ProgressEvent(action=action, stage=stage, completed=0, path=member.payload.path)
+
+
 def put_track(run: UploadRun, member: StoredItem, track: int | None) -> None:
     """Upload (or copy) the item's audio object of one track, verify it and record it.
 
@@ -59,6 +70,7 @@ def _copy_track(run: UploadRun, member: StoredItem, track: int | None) -> None:
     source = _copy_source(member, track)
     audio = source.audio
     key = audio_key(member.row.batch_id, member.item_id, audio.extension, track)
+    run.context.progress.emit(phase_event(run.action, COPY_AUDIO_STAGE, member))
     copy_object(run.store, source.source_key, key, audio.size_bytes)
     record_audio(run.context, member, key, audio)
 
@@ -78,6 +90,7 @@ def _upload_converted(run: UploadRun, member: StoredItem, track: int) -> None:
     media = run.context.ports.media
     source = Path(member.payload.path)
     cancel = run.context.cancel
+    run.context.progress.emit(phase_event(run.action, CONVERT_AUDIO_STAGE, member))
     converted = media_call(member, lambda: media.convert(source, track, base, cancel))
     codec = FLAC_CODEC_NAME if converted.fell_back else probe_of(member).audio_tracks[track].codec
     with ExitStack() as cleanup:

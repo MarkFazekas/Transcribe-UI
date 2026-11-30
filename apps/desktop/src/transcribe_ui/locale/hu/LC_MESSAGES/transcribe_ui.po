@@ -215,7 +215,7 @@ msgstr "Mind egy kimeneti mappába"
 msgid "All in one output folder, with folder names in the file name"
 msgstr "Mind egy kimeneti mappába, a fájlnévben a mappák nevével"
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/job_page.py
 msgid "All jobs"
 msgstr "Összes feladat"
 
@@ -346,17 +346,33 @@ msgstr "Csak hang"
 msgid "Audio tracks ({count})"
 msgstr "Hangsávok ({count})"
 
+#: src/transcribe_ui/gui/steps/flow.py
+msgid "Available after Continue to review."
+msgstr "A Tovább az ellenőrzéshez után érhető el."
+
+#: src/transcribe_ui/gui/steps/flow.py
+msgid "Available after the upload."
+msgstr "A feltöltés után érhető el."
+
+#: src/transcribe_ui/gui/steps/flow.py
+msgid "Available once subtitles are ready."
+msgstr "Amint kész feliratok vannak, elérhető."
+
+#: src/transcribe_ui/gui/steps/flow.py
+msgid "Available once the job is created."
+msgstr "A feladat létrehozása után érhető el."
+
+#: src/transcribe_ui/gui/steps/flow.py
+msgid "Available once the upload starts."
+msgstr "A feltöltés indítása után érhető el."
+
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Azerbaijani"
 msgstr "Azerbajdzsáni"
 
-#: src/transcribe_ui/gui/settings/wizard.py src/transcribe_ui/gui/steps/view.py
+#: src/transcribe_ui/gui/action_bar.py src/transcribe_ui/gui/settings/wizard.py
 msgid "Back"
 msgstr "Vissza"
-
-#: src/transcribe_ui/gui/review/header.py
-msgid "Back to the job"
-msgstr "Vissza a feladathoz"
 
 #: src/transcribe_ui/gui/settings/account_texts.py
 msgid "Backup volume"
@@ -398,10 +414,6 @@ msgstr "Bolgár"
 #: src/transcribe_ui/gui/download/results.py
 msgid "Cancel"
 msgstr "Megszakítás"
-
-#: src/transcribe_ui/gui/review/widgets.py
-msgid "Cancel upload"
-msgstr "Feltöltés megszakítása"
 
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Cantonese"
@@ -457,6 +469,7 @@ msgstr "Módosítva; még nincs alkalmazva"
 
 #: src/transcribe_ui/gui/cloud/sections.py
 #: src/transcribe_ui/gui/settings/cloud_view.py
+#: src/transcribe_ui/i18n/state_texts.py
 msgid "Check"
 msgstr "Ellenőrzés"
 
@@ -681,8 +694,17 @@ msgid "Confirm"
 msgstr "Megerősítés"
 
 #: src/transcribe_ui/gui/jobs/display.py
+#: src/transcribe_ui/gui/steps/primaries.py
 msgid "Continue to review"
 msgstr "Tovább az ellenőrzéshez"
+
+#: src/transcribe_ui/i18n/code_texts.py
+msgid "Copying in the cloud"
+msgstr "Másolás a felhőben"
+
+#: src/transcribe_ui/gui/upload/display.py
+msgid "Copying in the cloud…"
+msgstr "Másolás a felhőben…"
 
 #: src/transcribe_ui/gui/cloud/sections.py
 msgid "Cost"
@@ -704,7 +726,7 @@ msgstr "Nem sikerült elindítani"
 msgid "Create job"
 msgstr "Feladat létrehozása"
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Created"
 msgstr "Létrehozva"
 
@@ -722,11 +744,6 @@ msgstr ""
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Croatian"
 msgstr "Horvát"
-
-#: src/transcribe_ui/gui/review/status.py
-#, python-brace-format
-msgid "Current file: {sent} of {size} sent"
-msgstr "Aktuális fájl: {sent} / {size} elküldve"
 
 #: src/transcribe_ui/gui/cloud/plan_display.py
 msgid "Current run"
@@ -843,9 +860,9 @@ msgstr "Adat"
 #: src/transcribe_ui/gui/activity_view.py src/transcribe_ui/gui/dialogs.py
 #: src/transcribe_ui/gui/download/results.py
 #: src/transcribe_ui/gui/review/table.py
-#: src/transcribe_ui/gui/review/widgets.py
 #: src/transcribe_ui/gui/settings/about_view.py
 #: src/transcribe_ui/gui/settings/cloud_view.py
+#: src/transcribe_ui/gui/upload/view.py
 msgid "Details"
 msgstr "Részletek"
 
@@ -861,19 +878,20 @@ msgstr "Elrejtés"
 msgid "Done"
 msgstr "Kész"
 
-#: src/transcribe_ui/gui/review/status.py
-msgid ""
-"Done: the embedded subtitles are extracted; download them from the job "
-"page."
-msgstr ""
-"Kész: a beágyazott feliratok ki vannak nyerve; a feladat oldalán "
-"tölthetők le."
+#: src/transcribe_ui/gui/steps/flow.py
+msgid "Done on another computer."
+msgstr "Egy másik számítógépen történt."
+
+#: src/transcribe_ui/gui/upload/display.py
+msgid "Done: the embedded subtitles are extracted and ready to download."
+msgstr "Kész: a beágyazott feliratok kinyerve, letölthetők."
 
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Done; the cloud machine is stopping"
 msgstr "Kész; a felhőgép leáll"
 
 #: src/transcribe_ui/gui/download/view.py src/transcribe_ui/gui/jobs/display.py
+#: src/transcribe_ui/gui/steps/primaries.py
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Download"
 msgstr "Letöltés"
@@ -982,6 +1000,10 @@ msgstr "Kiterjesztések pont nélkül, szóközzel elválasztva."
 msgid "Extract all shown"
 msgstr "Minden látható kinyerése"
 
+#: src/transcribe_ui/i18n/state_texts.py
+msgid "Extract audio and upload"
+msgstr "Hang kinyerése és feltöltés"
+
 #: src/transcribe_ui/gui/review/options.py
 #, python-brace-format
 msgid "Extract subtitle {number}: {stream}"
@@ -990,6 +1012,22 @@ msgstr "{number}. felirat kinyerése: {stream}"
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Extracted"
 msgstr "Kinyerve"
+
+#: src/transcribe_ui/i18n/code_texts.py
+msgid "Extracting audio"
+msgstr "Hang kinyerése"
+
+#: src/transcribe_ui/gui/upload/display.py
+msgid "Extracting audio…"
+msgstr "Hang kinyerése…"
+
+#: src/transcribe_ui/i18n/code_texts.py
+msgid "Extracting subtitles"
+msgstr "Felirat kinyerése"
+
+#: src/transcribe_ui/gui/upload/display.py
+msgid "Extracting subtitles…"
+msgstr "Felirat kinyerése…"
 
 #: src/transcribe_ui/gui/settings/account_texts.py
 #: src/transcribe_ui/gui/texts.py src/transcribe_ui/i18n/state_texts.py
@@ -1001,8 +1039,8 @@ msgid "Faroese"
 msgstr "Feröeri"
 
 #: src/transcribe_ui/gui/cloud/run_panel.py
-#: src/transcribe_ui/gui/download/results.py src/transcribe_ui/gui/jobs/view.py
-#: src/transcribe_ui/gui/review/table.py
+#: src/transcribe_ui/gui/download/results.py
+#: src/transcribe_ui/gui/jobs/details.py src/transcribe_ui/gui/review/table.py
 msgid "File"
 msgstr "Fájl"
 
@@ -1010,7 +1048,7 @@ msgstr "Fájl"
 msgid "File name"
 msgstr "Fájlnév"
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/details.py
 msgid "File status"
 msgstr "Fájl állapota"
 
@@ -1018,16 +1056,17 @@ msgstr "Fájl állapota"
 msgid "File types"
 msgstr "Fájltípusok"
 
+#: src/transcribe_ui/gui/upload/display.py
+#, python-brace-format
+msgid "File {number} of {total}: {name}"
+msgstr "Fájl: {number} / {total}: {name}"
+
 #: src/transcribe_ui/gui/cloud/start_view.py
 #: src/transcribe_ui/gui/download/others_table.py
-#: src/transcribe_ui/gui/jobs/view.py src/transcribe_ui/i18n/state_texts.py
+#: src/transcribe_ui/gui/jobs/list_view.py
+#: src/transcribe_ui/i18n/state_texts.py
 msgid "Files"
 msgstr "Fájlok"
-
-#: src/transcribe_ui/gui/review/status.py
-#, python-brace-format
-msgid "Files uploaded: {done} of {total}"
-msgstr "Feltöltött fájlok: {done} / {total}"
 
 #: src/transcribe_ui/gui/settings/languages_view.py
 msgid "Filter languages"
@@ -1252,7 +1291,7 @@ msgstr "Jávai"
 #: src/transcribe_ui/gui/cloud/run_panel.py
 #: src/transcribe_ui/gui/cloud/start_view.py
 #: src/transcribe_ui/gui/download/others_table.py
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Job"
 msgstr "Feladat"
 
@@ -1263,7 +1302,7 @@ msgid_plural "Job of {created}: {count} files ({languages})"
 msgstr[0] "{created} feladat: {count} fájl ({languages})"
 msgstr[1] "{created} feladat: {count} fájl ({languages})"
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/header.py
 #, python-brace-format
 msgid "Job {batch_id}, created {created}"
 msgstr "{batch_id} feladat, létrehozva: {created}"
@@ -1280,7 +1319,7 @@ msgstr[1] "{batch_id} feladat: {count} fájl visszakerült az ellenőrzéshez."
 msgid "Job {batch_id}: {status}"
 msgstr "{batch_id} feladat: {status}"
 
-#: src/transcribe_ui/gui/navigation/job_entry.py
+#: src/transcribe_ui/gui/navigation/job_steps.py
 #, python-brace-format
 msgid "Job {name}"
 msgstr "{name} feladat"
@@ -1318,7 +1357,8 @@ msgstr "Csak olvasható kulcs megtartása"
 msgid "Khmer"
 msgstr "Khmer"
 
-#: src/transcribe_ui/gui/cloud/sections.py src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/cloud/sections.py
+#: src/transcribe_ui/gui/jobs/details.py
 #: src/transcribe_ui/gui/selection/models.py
 msgid "Kind"
 msgstr "Típus"
@@ -1327,8 +1367,9 @@ msgstr "Típus"
 msgid "Korean"
 msgstr "Koreai"
 
-#: src/transcribe_ui/gui/download/results.py src/transcribe_ui/gui/jobs/view.py
-#: src/transcribe_ui/gui/review/table.py src/transcribe_ui/gui/settings/form.py
+#: src/transcribe_ui/gui/download/results.py
+#: src/transcribe_ui/gui/jobs/details.py src/transcribe_ui/gui/review/table.py
+#: src/transcribe_ui/gui/settings/form.py
 #: src/transcribe_ui/gui/settings/languages_view.py
 #: src/transcribe_ui/gui/settings/notice_view.py
 msgid "Language"
@@ -1338,7 +1379,8 @@ msgstr "Nyelv"
 msgid "Language of the app"
 msgstr "Az alkalmazás nyelve"
 
-#: src/transcribe_ui/gui/jobs/view.py src/transcribe_ui/gui/settings/form.py
+#: src/transcribe_ui/gui/jobs/list_view.py
+#: src/transcribe_ui/gui/settings/form.py
 msgid "Languages"
 msgstr "Nyelvek"
 
@@ -1488,14 +1530,15 @@ msgstr "Mongol"
 msgid "Myanmar"
 msgstr "Burmai"
 
-#: src/transcribe_ui/gui/cloud/sections.py src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/cloud/sections.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 #: src/transcribe_ui/gui/selection/models.py
 #: src/transcribe_ui/gui/selection/widgets.py
 #: src/transcribe_ui/gui/settings/cloud_view.py
 msgid "Name"
 msgstr "Név"
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/header.py
 msgid "Name of the job"
 msgstr "A feladat neve"
 
@@ -1524,7 +1567,7 @@ msgstr "Nepáli"
 msgid "New job"
 msgstr "Új feladat"
 
-#: src/transcribe_ui/gui/settings/wizard.py src/transcribe_ui/gui/steps/view.py
+#: src/transcribe_ui/gui/settings/wizard.py src/transcribe_ui/gui/steps/flow.py
 msgid "Next"
 msgstr "Tovább"
 
@@ -1619,7 +1662,7 @@ msgstr "Nincs megadva"
 msgid "Note"
 msgstr "Megjegyzés"
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Notes"
 msgstr "Megjegyzések"
 
@@ -1685,7 +1728,7 @@ msgstr ""
 "Csak a sikertelen, beszédet nem találó vagy gondos módban várhatóan jobb "
 "átírások ismételhetők meg."
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Open"
 msgstr "Megnyitás"
 
@@ -1709,6 +1752,10 @@ msgstr "A feladat megnyitása"
 #: src/transcribe_ui/gui/cleanup/display.py
 msgid "Open the retry job"
 msgstr "Az újrapróbáló feladat megnyitása"
+
+#: src/transcribe_ui/gui/steps/primaries.py
+msgid "Open the run"
+msgstr "Futás megnyitása"
 
 #: src/transcribe_ui/gui/cloud/run_panel.py
 msgid "Open the worker log"
@@ -1736,7 +1783,7 @@ msgstr "Kimeneti mappa:"
 msgid "Pashto"
 msgstr "Pastu"
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/details.py
 #: src/transcribe_ui/gui/selection/widgets.py
 msgid "Path"
 msgstr "Elérési út"
@@ -1775,7 +1822,7 @@ msgstr "Portugál"
 msgid "Preferences"
 msgstr "Általános"
 
-#: src/transcribe_ui/gui/review/status.py
+#: src/transcribe_ui/gui/upload/display.py
 msgid "Preparing the upload…"
 msgstr "A feltöltés előkészítése…"
 
@@ -1783,7 +1830,7 @@ msgstr "A feltöltés előkészítése…"
 msgid "Press Enter alone to keep what is stored."
 msgstr "Ha csak Entert nyom, a tárolt érték megmarad."
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/details.py
 msgid "Problem"
 msgstr "Probléma"
 
@@ -1865,7 +1912,7 @@ msgstr "Kész"
 msgid "Ready for transcription"
 msgstr "Átírásra kész"
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/details.py
 msgid "Reason"
 msgstr "Indok"
 
@@ -1897,7 +1944,7 @@ msgstr "Egy másik számítógép törölte a felhőből"
 msgid "Removed from the job"
 msgstr "Kivéve a feladatból"
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/header.py
 msgid "Rename"
 msgstr "Átnevezés"
 
@@ -1940,12 +1987,13 @@ msgid "Resume"
 msgstr "Folytatás"
 
 #: src/transcribe_ui/gui/jobs/display.py
-#: src/transcribe_ui/gui/review/widgets.py
+#: src/transcribe_ui/gui/steps/primaries.py
 msgid "Resume upload"
 msgstr "Feltöltés folytatása"
 
-#: src/transcribe_ui/gui/cloud/sections.py src/transcribe_ui/gui/jobs/view.py
-#: src/transcribe_ui/gui/jobs/widgets.py src/transcribe_ui/gui/pages.py
+#: src/transcribe_ui/gui/cloud/sections.py
+#: src/transcribe_ui/gui/jobs/details.py src/transcribe_ui/gui/jobs/widgets.py
+#: src/transcribe_ui/gui/pages.py
 #: src/transcribe_ui/gui/settings/preferences_view.py
 #: src/transcribe_ui/gui/texts.py
 msgid "Retry"
@@ -1963,15 +2011,6 @@ msgstr "Bejelölt fájlok újrapróbálása"
 #: src/transcribe_ui/gui/jobs/display.py
 msgid "Review"
 msgstr "Ellenőrzés"
-
-#: src/transcribe_ui/i18n/state_texts.py
-msgid "Review & upload"
-msgstr "Ellenőrzés és feltöltés"
-
-#: src/transcribe_ui/gui/review/header.py
-#, python-brace-format
-msgid "Review and upload: job {batch_id}"
-msgstr "Ellenőrzés és feltöltés: {batch_id} feladat"
 
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Reviewed"
@@ -2205,7 +2244,7 @@ msgstr "Megjelenítés"
 msgid "Show cloud machines"
 msgstr "Felhőgépek megjelenítése"
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Show hidden jobs"
 msgstr "Rejtett feladatok megjelenítése"
 
@@ -2324,8 +2363,13 @@ msgid "Start transcription"
 msgstr "Átírás indítása"
 
 #: src/transcribe_ui/gui/cloud/run_panel.py
+#: src/transcribe_ui/gui/steps/primaries.py
 msgid "Start transcription..."
 msgstr "Átírás indítása..."
+
+#: src/transcribe_ui/gui/steps/primaries.py
+msgid "Start upload"
+msgstr "Feltöltés indítása"
 
 #: src/transcribe_ui/gui/cloud/run_panel.py
 #: src/transcribe_ui/gui/cloud/sections.py
@@ -2335,6 +2379,10 @@ msgstr "Indítva"
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Starting"
 msgstr "Indul"
+
+#: src/transcribe_ui/i18n/code_texts.py
+msgid "Starting a file"
+msgstr "Fájl indítása"
 
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid ""
@@ -2351,7 +2399,9 @@ msgstr "Állapot"
 #: src/transcribe_ui/gui/cloud/run_panel.py
 #: src/transcribe_ui/gui/cloud/sections.py
 #: src/transcribe_ui/gui/download/others_table.py
-#: src/transcribe_ui/gui/jobs/view.py src/transcribe_ui/gui/review/table.py
+#: src/transcribe_ui/gui/jobs/details.py
+#: src/transcribe_ui/gui/jobs/list_view.py
+#: src/transcribe_ui/gui/review/table.py
 msgid "Status"
 msgstr "Állapot"
 
@@ -2368,7 +2418,7 @@ msgstr ""
 "indíthatja el és nem állíthatja le, nem futtathatja a felhőbeállítást, és"
 " nem törölheti a mentési kötetet."
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/header.py
 #, python-brace-format
 msgid ""
 "Status: {status}. Files: {files}. Transcriptions: {transcriptions}. "
@@ -2377,7 +2427,7 @@ msgstr ""
 "Állapot: {status}. Fájlok: {files}. Átírások: {transcriptions}. Nyelvek: "
 "{languages}."
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Step"
 msgstr "Lépés"
 
@@ -2391,6 +2441,7 @@ msgstr "2. lépés (2-ből): felhőbeállítás"
 
 #: src/transcribe_ui/gui/cloud/display.py
 #: src/transcribe_ui/gui/cloud/run_panel.py
+#: src/transcribe_ui/gui/upload/view.py
 msgid "Stop"
 msgstr "Leállítás"
 
@@ -2843,6 +2894,14 @@ msgstr ""
 msgid "The converted audio cannot be written: {reason}"
 msgstr "Az átalakított hang nem írható ki: {reason}"
 
+#: src/transcribe_ui/gui/steps/primaries.py
+msgid ""
+"The current cloud run does not include this job; start its transcription "
+"once that run ends."
+msgstr ""
+"A jelenlegi felhős futás nem tartalmazza ezt a feladatot; az átírását a "
+"futás vége után indítsa el."
+
 #: src/transcribe_ui/i18n/code_texts.py
 #, python-brace-format
 msgid "The custom plan does not match its format: {problems}"
@@ -3062,7 +3121,7 @@ msgstr ""
 "A feladat hangja törlődik a felhőből; a feliratai megmaradnak, de a "
 "feladat többé nem próbálható újra."
 
-#: src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/jobs/header.py
 msgid "The job's name (empty: the date and the folder's name)"
 msgstr "A feladat neve (üresen: a dátum és a mappa neve)"
 
@@ -3229,14 +3288,36 @@ msgstr ""
 msgid "The track or stream number must not be negative."
 msgstr "A sáv sorszáma nem lehet negatív."
 
+#: src/transcribe_ui/gui/steps/primaries.py
+msgid "The upload can start once every file is checked and has its choices."
+msgstr ""
+"A feltöltés akkor indulhat, ha minden fájl ellenőrizve van, és minden "
+"választás megtörtént."
+
 #: src/transcribe_ui/gui/review/view.py
 msgid "The upload cannot start now."
 msgstr "A feltöltés most nem indítható."
+
+#: src/transcribe_ui/gui/upload/display.py
+msgid "The upload is complete."
+msgstr "A feltöltés kész."
+
+#: src/transcribe_ui/gui/upload/display.py
+msgid ""
+"The upload is not running; resume it any time. It continues where it "
+"stopped."
+msgstr ""
+"A feltöltés nem fut; bármikor folytatható, ott folytatódik, ahol "
+"abbamaradt."
 
 #: src/transcribe_ui/gui/review/uploads.py
 #, python-brace-format
 msgid "The upload of job {batch_id} is already running."
 msgstr "{batch_id} feladat feltöltése már fut."
+
+#: src/transcribe_ui/gui/review/status.py
+msgid "The upload waits until the files are checked."
+msgstr "A feltöltés megvárja, amíg a fájlok ellenőrzése befejeződik."
 
 #: src/transcribe_ui/gui/cloud/start_view.py
 msgid ""
@@ -3469,7 +3550,8 @@ msgstr "Átírás"
 msgid "Transcription in the cloud"
 msgstr "Átírás a felhőben"
 
-#: src/transcribe_ui/gui/cloud/start_view.py src/transcribe_ui/gui/jobs/view.py
+#: src/transcribe_ui/gui/cloud/start_view.py
+#: src/transcribe_ui/gui/jobs/list_view.py
 msgid "Transcriptions"
 msgstr "Átírások"
 
@@ -3526,11 +3608,11 @@ msgstr "A terv frissítése…"
 msgid "Updating the selection…"
 msgstr "A kijelölés frissítése…"
 
-#: src/transcribe_ui/gui/jobs/display.py src/transcribe_ui/gui/review/view.py
+#: src/transcribe_ui/gui/jobs/display.py
 msgid "Upload"
 msgstr "Feltöltés"
 
-#: src/transcribe_ui/gui/review/status.py
+#: src/transcribe_ui/gui/upload/display.py
 msgid "Upload complete: the job is ready for transcription."
 msgstr "A feltöltés kész: a feladat átírásra kész."
 
@@ -3542,11 +3624,6 @@ msgstr "A feltöltés nem fejeződött be"
 #, python-brace-format
 msgid "Upload of job {batch_id}"
 msgstr "{batch_id} feladat feltöltése"
-
-#: src/transcribe_ui/gui/review/widgets.py
-#, python-brace-format
-msgid "Upload: {state}"
-msgstr "Feltöltés: {state}"
 
 #: src/transcribe_ui/i18n/state_texts.py
 msgid "Uploaded"
@@ -3567,6 +3644,11 @@ msgstr "Feltöltés"
 #: src/transcribe_ui/i18n/code_texts.py
 msgid "Uploading files"
 msgstr "Fájlok feltöltése"
+
+#: src/transcribe_ui/gui/upload/display.py
+#, python-brace-format
+msgid "Uploading: {sent} of {size}"
+msgstr "Feltöltés: {sent} / {size}"
 
 #: src/transcribe_ui/i18n/language_names.py
 msgid "Urdu"
@@ -3736,6 +3818,11 @@ msgid "Your review choices are not applied yet; open Review to apply them."
 msgstr ""
 "Az ellenőrzésben tett választásai még nincsenek alkalmazva; az Ellenőrzés"
 " gombbal alkalmazhatja őket."
+
+#: src/transcribe_ui/gui/cloud/display.py
+#, python-brace-format
+msgid "about {duration} left (estimate)"
+msgstr "kb. {duration} van hátra (becslés)"
 
 #: src/transcribe_ui/gui/jobs/display.py
 #, python-brace-format
@@ -3959,27 +4046,23 @@ msgid_plural "{count} files in review"
 msgstr[0] "{count} fájl ellenőrzés alatt"
 msgstr[1] "{count} fájl ellenőrzés alatt"
 
-#: src/transcribe_ui/gui/review/status.py
-#, python-brace-format
-msgid ""
-"{count} file is back in review (it changed, or needs a choice): {names}. "
-"Review it, then resume the upload."
-msgid_plural ""
-"{count} files are back in review (they changed, or need a choice): "
-"{names}. Review them, then resume the upload."
-msgstr[0] ""
-"{count} fájl visszakerült az ellenőrzéshez (megváltozott, vagy döntés "
-"kell róla): {names}. Ellenőrizze, majd folytassa a feltöltést."
-msgstr[1] ""
-"{count} fájl visszakerült az ellenőrzéshez (megváltozott, vagy döntés "
-"kell róla): {names}. Ellenőrizze, majd folytassa a feltöltést."
-
 #: src/transcribe_ui/gui/selection/display.py
 #, python-brace-format
 msgid "{count} file selected ({video} video, {audio} audio), {size}."
 msgid_plural "{count} files selected ({video} video, {audio} audio), {size}."
 msgstr[0] "{count} fájl kijelölve ({video} videó, {audio} hang), {size}."
 msgstr[1] "{count} fájl kijelölve ({video} videó, {audio} hang), {size}."
+
+#: src/transcribe_ui/gui/upload/display.py
+#, python-brace-format
+msgid "{count} file went back to the check (it changed, or needs a choice)."
+msgid_plural "{count} files went back to the check (they changed, or need a choice)."
+msgstr[0] ""
+"{count} fájl visszakerült az ellenőrzéshez (megváltozott, vagy választás "
+"kell hozzá)."
+msgstr[1] ""
+"{count} fájl visszakerült az ellenőrzéshez (megváltoztak, vagy választás "
+"kell hozzájuk)."
 
 #: src/transcribe_ui/gui/download/display.py
 #, python-brace-format
@@ -4241,11 +4324,6 @@ msgstr "{language} (kényszerített)"
 #, python-brace-format
 msgid "{minutes} min {seconds} s"
 msgstr "{minutes} p {seconds} mp"
-
-#: src/transcribe_ui/gui/review/status.py
-#, python-brace-format
-msgid "{names} and {count} more"
-msgstr "{names} és még {count}"
 
 #: src/transcribe_ui/gui/selection/choices.py
 #, python-brace-format

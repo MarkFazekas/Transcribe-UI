@@ -18,10 +18,10 @@ from pathlib import Path
 from transcribe_ui.api.classes import ProgressEvent
 from transcribe_ui.batches.records import StoredItem, StoredJob
 from transcribe_ui.batches.rereview import return_item_to_review
-from transcribe_ui.upload.constants import UPLOAD_ITEM_STAGE
+from transcribe_ui.upload.constants import EXTRACT_SUBTITLE_STAGE, UPLOAD_FILE_STAGE, UPLOAD_ITEM_STAGE
 from transcribe_ui.upload.rows import Extracted, item_progress, items_to_upload, mark_uploaded, record_extraction
 from transcribe_ui.upload.sources import SourceChangedError, UploadRun, media_call, require_unchanged
-from transcribe_ui.upload.tracks import put_track
+from transcribe_ui.upload.tracks import phase_event, put_track
 
 
 @dataclass(frozen=True)
@@ -45,18 +45,21 @@ def upload_items(run: UploadRun, batch_id: str) -> ItemTally:
     total = len(waiting)
     uploaded = 0
     extracted = 0
-    for done, member in enumerate(waiting, start=1):
+    for before, member in enumerate(waiting):
         context.check_cancelled()
+        path = member.payload.path
+        # A file starts with the files done before it, as `upload_item` counts them.
+        context.progress.emit(_count_event(run.action, UPLOAD_FILE_STAGE, before, total, path))
         tally = upload_item(run, member)
         uploaded += tally.uploaded
         extracted += tally.extracted
-        event = _item_event(run.action, done, total, member.payload.path)
-        context.progress.emit(event)
+        done = before + 1
+        context.progress.emit(_count_event(run.action, UPLOAD_ITEM_STAGE, done, total, path))
     return ItemTally(uploaded=uploaded, extracted=extracted)
 
 
-def _item_event(action: str, done: int, total: int, path: str) -> ProgressEvent:
-    return ProgressEvent(action=action, stage=UPLOAD_ITEM_STAGE, completed=done, total=total, path=path)
+def _count_event(action: str, stage: str, done: int, total: int, path: str) -> ProgressEvent:
+    return ProgressEvent(action=action, stage=stage, completed=done, total=total, path=path)
 
 
 def upload_item(run: UploadRun, member: StoredItem) -> ItemTally:
@@ -97,6 +100,7 @@ def _extract(run: UploadRun, member: StoredItem, job: StoredJob) -> None:
     assert stream is not None, "a resolved extract job has a stream"
     media = context.ports.media
     source = Path(member.payload.path)
+    context.progress.emit(phase_event(run.action, EXTRACT_SUBTITLE_STAGE, member))
     srt_text = media_call(member, lambda: media.extract(source, stream, context.cancel))
     require_unchanged(member)
     record_extraction(context, member, job.row.job_id, Extracted(stream, srt_text))

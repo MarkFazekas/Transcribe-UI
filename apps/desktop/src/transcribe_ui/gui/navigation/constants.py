@@ -8,5 +8,9 @@ KEY_ROLE: Final = 256
 LEVEL_ROLE: Final = 257
 # Level of a page's own entry.
 PAGE_LEVEL: Final = 0
-# Level of the entry below a page (the open job below Jobs), drawn indented.
+# Item data role of an entry's target below a page (`Qt.ItemDataRole.UserRole` + 2).
+TARGET_ROLE: Final = 258
+# Level of an entry below a page (a job below Jobs), drawn indented.
 SUB_LEVEL: Final = 1
+# Level of an entry below such an entry (a step of the open job), drawn indented twice.
+STEP_LEVEL: Final = 2

@@ -22,6 +22,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
+from support.actions import scenario_batch_id
 from support.batches import FIRST_BATCH_ID
 from support.cloud import ManualTimers
 from support.credentials import moto_bucket
@@ -43,6 +44,7 @@ from support.flow_window import open_job, planned_start, settle, started, wait
 from support.launch_legs import LaunchLegs
 from support.painting import pictured_look
 from support.selection_window import settled_and_closed, settled_window
+from support.step_window import jobs_of, scenario_window
 from transcribe_ui.api.backend import Backend
 from transcribe_ui.gui import areas
 from transcribe_ui.gui.cloud.install import install_cloud
@@ -95,6 +97,18 @@ QUOTED: Mapping[str, tuple[Quote, ...]] = MappingProxyType(
         ),
         "download": (Quote("15 subtitles to place and 3 skipped", "15 subtitles will be placed, 3 skipped"),),
     }
+)
+# The job opened in the navigation's picture (at step 4, every step open), and the scenario
+# jobs' names there (their default names are all the same).
+OPEN_SCENARIO = "ready"
+NAVIGATION_NAMES: Mapping[str, str] = MappingProxyType(
+    {
+        "ready": "Physics lectures",
+        "reviewing_open": "Holiday 2025",
+        "composing": "Drafts",
+        "uploading_done": "Interviews",
+        "transcribed_flagged": "Conference talks",
+    },
 )
 # Prefix of the demo leg's bucket.
 DEMO_BUCKET_PREFIX = "transcribe-demo-"
@@ -205,15 +219,27 @@ def test_setup_wizard(qtbot: QtBot, tmp_path: Path) -> None:
         settled_and_closed(qtbot, window)
 
 
+def _step(qtbot: QtBot, window: MainWindow, step: str, name: str) -> None:
+    """Open the job's step `step` as the sidebar does, then picture the window as `name`."""
+    window.context.signals.open_step.emit(FIRST_BATCH_ID, step)
+    page = jobs_of(window).page_view
+    wait(qtbot, lambda: page.navigator.shown == step and page.navigator.requested is None)
+    settle(qtbot, window)
+    picture(window, name)
+
+
 def _files(qtbot: QtBot, demo: Demo, monkeypatch: pytest.MonkeyPatch) -> None:
-    """New job (pictured), the job created; its review (pictured) and upload."""
+    """New job (pictured), the job created at step 1 (pictured); its check (pictured), upload and step 4 (pictured)."""
     window = demo.window
     page = new_job(qtbot, demo, monkeypatch)
     picture(window, "new-job")
     create_confirmed(qtbot, window, page)
+    _step(qtbot, window, "files", "step-1-files")
     review = reviewed(qtbot, window)
     picture(window, "review")
     upload(qtbot, window, review)
+    _step(qtbot, window, "transcription", "step-4-transcription")
+    _step(qtbot, window, "upload", "step-3-upload")
 
 
 def _cloud(qtbot: QtBot, demo: Demo) -> None:
@@ -225,6 +251,7 @@ def _cloud(qtbot: QtBot, demo: Demo) -> None:
     start(qtbot, window, dialog)
     transcribing(qtbot, demo)
     picture(window, "cloud")
+    _step(qtbot, window, "transcription", "step-4-running")
     transcribed(qtbot, demo)
 
 
@@ -237,6 +264,18 @@ def _downloads(qtbot: QtBot, window: MainWindow) -> None:
     dialog.resize(*DOWNLOAD_SIZE)
     picture(dialog, "download")
     dialog.reject()
+    _step(qtbot, window, "check", "step-2-check-done")
+
+
+def test_the_jobs_in_the_navigation(qtbot: QtBot, tmp_path: Path) -> None:
+    """Several jobs in the navigation, the open one with its five steps (only the navigation: no paths)."""
+    with scenario_window(qtbot, tmp_path / "jobs", NAVIGATION_NAMES) as window:
+        window.resize(*WINDOW_SIZE)
+        window.context.signals.open_job.emit(scenario_batch_id(OPEN_SCENARIO))
+        page = jobs_of(window).page_view
+        wait(qtbot, lambda: page.model.header is not None and page.navigator.requested is None)
+        settle(qtbot, window)
+        picture(window.pages.navigation, "navigation")
 
 
 def test_a_job(qtbot: QtBot, demo: Demo, monkeypatch: pytest.MonkeyPatch) -> None:

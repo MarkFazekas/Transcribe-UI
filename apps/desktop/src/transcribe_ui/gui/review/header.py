@@ -1,10 +1,9 @@
-"""The top of the review page: the job and its step, the check's status, and the filters.
+"""The top of the check's page: the load error, the check's status, and the filters.
 
-Binds to `ReviewModel` and decides nothing: the step is the job's stage, the status and the
-filters' choices are display data, and a change of a filter calls the view-model.
+Binds to `ReviewModel` and decides nothing: the status and the filters' choices are display
+data, and a change of a filter calls the view-model.
 """
 
-from functools import partial
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QSignalBlocker
@@ -12,19 +11,11 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidg
 
 from transcribe_ui.gui.dialogs import wrapped_label
 from transcribe_ui.gui.jobs.widgets import ErrorBanner
-from transcribe_ui.gui.review.constants import (
-    LATER_STAGES,
-    OPEN_CLOUD_SIGNAL,
-    OPEN_JOB_SIGNAL,
-    REVIEW_STEP,
-    TRANSCRIPTION_STAGE,
-)
 from transcribe_ui.gui.review.status import buttons, changes_hint, review_status
 from transcribe_ui.gui.review.viewmodel import ReviewModel
 from transcribe_ui.gui.review.widgets import WheelSafeCombo, action_button
 from transcribe_ui.gui.selection.choices import LanguageChoice
 from transcribe_ui.gui.selection.widgets import LanguageChecks
-from transcribe_ui.gui.steps.view import Navigate, StepHeader
 from transcribe_ui.i18n.catalog import tr
 
 if TYPE_CHECKING:
@@ -32,47 +23,20 @@ if TYPE_CHECKING:
 
 
 class ReviewHeader(QWidget):
-    """Back to the job, the title and a load error; the step header (Next once the upload is done) for the step bar.
-
-    The step header is shown in the window's step bar (`gui/steps/dock.py`), not in this header.
-    """
+    """The error of the job's load, with Retry (the job page's header names the job)."""
 
     def __init__(self, model: ReviewModel, parent: QWidget) -> None:
         """Bind to `model`."""
         super().__init__(parent)
         self._model = model
-        self.back_button = action_button(tr("Back to the job"), self._open_job, self)
-        self.steps = StepHeader(self)
-        self.title = QLabel(self)
         self.banner = ErrorBanner(model.loader.reload, self)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        line = QHBoxLayout()
-        line.addWidget(self.back_button)
-        line.addWidget(self.title, 1)
-        layout.addLayout(line)
         layout.addWidget(self.banner)
 
     def refresh(self) -> None:
-        """Show the job's id, its stage (Next leads to the step after the upload) and the load error."""
-        loader = self._model.loader
-        detail = loader.loaded.detail
-        stage = None if detail is None else detail.summary.stage
-        title = tr("Review and upload: job {batch_id}")
-        self.title.setText(title.format(batch_id=loader.batch_id or ""))
-        self.steps.show_stage(stage, REVIEW_STEP)
-        self.steps.set_navigation(None, self._next(stage))
-        self.banner.show_error(loader.loaded.detail_error)
-
-    def _next(self, stage: str | None) -> Navigate:
-        if stage == TRANSCRIPTION_STAGE:
-            return partial(self._model.outlet.emit, OPEN_CLOUD_SIGNAL)
-        return self._open_job if stage in LATER_STAGES else None
-
-    def _open_job(self) -> None:
-        batch_id = self._model.loader.batch_id
-        if batch_id is not None:
-            self._model.outlet.emit(OPEN_JOB_SIGNAL, batch_id)
+        """Show the load error."""
+        self.banner.show_error(self._model.loader.loaded.detail_error)
 
 
 class ReviewControls(QWidget):

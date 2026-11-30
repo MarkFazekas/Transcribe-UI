@@ -17,6 +17,7 @@ from transcribe_ui.gui.cloud.start_view import StartDialog
 from transcribe_ui.gui.cloud.view import CloudPage
 from transcribe_ui.gui.constants import PAGE_CLOUD, PAGE_JOBS
 from transcribe_ui.gui.jobs.constants import JobButtonKey
+from transcribe_ui.gui.jobs.job_page import JobPageView
 from transcribe_ui.gui.jobs.view import JobsPage
 from transcribe_ui.gui.shell import MainWindow
 
@@ -89,11 +90,25 @@ def jobs_page(window: MainWindow) -> JobsPage:
     return page
 
 
-def job_button(qtbot: QtBot, window: MainWindow, batch_id: str, key: JobButtonKey) -> QPushButton:
-    """Return a button of the job page once it shows the job with that button."""
+def shown_button(view: JobPageView, key: str) -> QPushButton | None:
+    """Return the shown step's button `key`: one of its row's buttons, or its primary when that is `key`'s action."""
+    row = view.action_bar
+    found = row.secondary.buttons.get(key) or row.destructive.buttons.get(key)
+    if found is not None:
+        return found
+    navigator = view.navigator
+    primary = navigator.flow().primary(navigator.shown)
+    shown = primary is not None and primary.key == key and navigator.requested is None
+    return row.primary_button if shown else None
+
+
+def job_button(qtbot: QtBot, window: MainWindow, batch_id: str, key: JobButtonKey | str) -> QPushButton:
+    """Return a button of the job page's shown step once it shows the job with that button."""
     view = jobs_page(window).page_view
-    wait(qtbot, lambda: view.model.batch_id == batch_id and key in view.button_row.buttons)
-    return view.button_row.buttons[key]
+    wait(qtbot, lambda: view.model.batch_id == batch_id and shown_button(view, key) is not None)
+    found = shown_button(view, key)
+    assert found is not None
+    return found
 
 
 def open_job(qtbot: QtBot, window: MainWindow, batch_id: str) -> None:

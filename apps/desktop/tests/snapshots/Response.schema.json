@@ -417,7 +417,8 @@
     "BatchStage": {
       "enum": [
         "files",
-        "review_upload",
+        "check",
+        "upload",
         "transcription",
         "download",
         "done"
@@ -1921,6 +1922,41 @@
         "batch"
       ],
       "title": "GetBatchResponse",
+      "type": "object"
+    },
+    "GetRecentFolderResponse": {
+      "additionalProperties": false,
+      "description": "The folder last chosen to scan; None when none was, or it is no folder any more (gone, unplugged).",
+      "properties": {
+        "action": {
+          "const": "get_recent_folder",
+          "default": "get_recent_folder",
+          "title": "Action",
+          "type": "string"
+        },
+        "folder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LocalPath"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "const": "ok",
+          "default": "ok",
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "action",
+        "folder"
+      ],
+      "title": "GetRecentFolderResponse",
       "type": "object"
     },
     "GetSettingsResponse": {
@@ -3703,6 +3739,11 @@
           "default": null,
           "title": "Remaining Estimate S"
         },
+        "remaining_measured": {
+          "default": false,
+          "title": "Remaining Measured",
+          "type": "boolean"
+        },
         "run": {
           "$ref": "#/$defs/RunInfo"
         },
@@ -3763,6 +3804,7 @@
         "progress_fraction",
         "remaining_estimate_s",
         "estimated_finish_at",
+        "remaining_measured",
         "downloadable_batches"
       ],
       "title": "RunProgress",
@@ -4769,6 +4811,7 @@
           "export_custom_plan": "#/$defs/ExportCustomPlanResponse",
           "get_app_info": "#/$defs/GetAppInfoResponse",
           "get_batch": "#/$defs/GetBatchResponse",
+          "get_recent_folder": "#/$defs/GetRecentFolderResponse",
           "get_settings": "#/$defs/GetSettingsResponse",
           "get_third_party_notices": "#/$defs/GetThirdPartyNoticesResponse",
           "import_custom_plan": "#/$defs/ImportCustomPlanResponse",
@@ -4818,6 +4861,9 @@
         },
         {
           "$ref": "#/$defs/ResetSettingsResponse"
+        },
+        {
+          "$ref": "#/$defs/GetRecentFolderResponse"
         },
         {
           "$ref": "#/$defs/StoreCredentialsResponse"

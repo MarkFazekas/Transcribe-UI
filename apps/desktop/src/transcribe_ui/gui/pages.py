@@ -129,8 +129,6 @@ class PageArea(QWidget):
         if previous is None:
             self.stack.addWidget(holder)
             self.navigation.add_page(key, title)
-            if self.navigation.currentRow() < 0:
-                self.navigation.setCurrentRow(0)
             return
         index = self.stack.indexOf(previous.holder)
         self.stack.removeWidget(previous.holder)

@@ -1,13 +1,13 @@
 """The jobs' uploads in the activity panel (architecture §3.1 "GUI" "Review and upload").
 
-Qt-free. Upload on the review page and Upload or Resume upload on the job page (the `run_upload`
-signal) start `run_upload` here; it runs in the activity panel (one per job), whose Cancel and
+Qt-free. Start upload on the check (step 2) and Resume upload on step 3 (and the `run_upload` signal)
+start `run_upload` here; it runs in the activity panel (one per job), whose Cancel and
 Resume work as for every long request: a cancelled upload is shown as stopped, and Resume sends
 the same request again, which continues from the steps already recorded (§3.3 "Upload").
 
-The tracker follows its entries in the panel: the latest progress event per stage (the files done
-and the bytes of the current object), each tagged with the call it came from, so a Resume shows
-only its own progress. Its listeners hear only about the job that changed. A finished upload emits
+The tracker follows its entries in the panel: the file being uploaded (`upload_file`), the phase
+it is in (extracting a subtitle, converting or copying its audio, sending its bytes) and the files
+done, each tagged with the call it came from, so a Resume shows only its own progress. Its listeners hear only about the job that changed. A finished upload emits
 `batches_changed`; files it sent back to review (their source changed) are named in the status bar.
 """
 
@@ -20,9 +20,10 @@ from transcribe_ui.gui.activity import Activity, ActivityEntry
 from transcribe_ui.gui.constants import BATCHES_CHANGED_SIGNAL
 from transcribe_ui.gui.executor import CallHandle
 from transcribe_ui.gui.review.commands import ReviewOutlet
-from transcribe_ui.gui.review.constants import BYTES_STAGE, ITEM_STAGE
+from transcribe_ui.gui.review.constants import PHASE_KEY, PHASE_STAGES
 from transcribe_ui.i18n.catalog import ntr, tr
 from transcribe_ui.upload.classes import RunUploadRequest
+from transcribe_ui.upload.constants import UPLOAD_FILE_STAGE, UPLOAD_ITEM_STAGE
 from transcribe_ui.upload.responses import RunUploadResponse
 
 # Told the id of the job whose upload changed.
@@ -31,12 +32,14 @@ type UploadListener = Callable[[str], None]
 
 @dataclass(frozen=True)
 class UploadStatus:
-    """A job's upload as the review page shows it."""
+    """A job's upload as its step 3 shows it."""
 
     entry: ActivityEntry
-    # The latest progress after a file and within the current object, of the entry's current call.
+    # The latest progress of the entry's current call: after a file, the file being uploaded, and
+    # its phase (the latest of its phase events, `upload_bytes` included).
     files: ProgressEvent | None
-    part: ProgressEvent | None
+    started: ProgressEvent | None
+    phase: ProgressEvent | None
     # The answer of the upload that finished last (None while one runs, or after a failure).
     finished: RunUploadResponse | None
 
@@ -48,6 +51,32 @@ class _Seen:
     call: CallHandle | None
 
 
+# The latest progress events per job and stage (`PHASE_KEY` for a file's phase), with the call each came from.
+type KeptEvents = dict[tuple[str, str], tuple[CallHandle | None, ProgressEvent]]
+
+
+def _note(events: KeptEvents, upload: tuple[str, ActivityEntry], event: ProgressEvent) -> None:
+    """Keep the event: a file's start or end ends the phase of the file before; a phase event is the phase."""
+    batch_id, entry = upload
+    kept = (entry.call, event)
+    if event.stage in PHASE_STAGES:
+        events[batch_id, PHASE_KEY] = kept
+        return
+    events[batch_id, event.stage] = kept
+    if event.stage in {UPLOAD_ITEM_STAGE, UPLOAD_FILE_STAGE}:
+        events.pop((batch_id, PHASE_KEY), None)
+
+
+def _latest(events: KeptEvents, upload: tuple[str, ActivityEntry], stage: str) -> ProgressEvent | None:
+    """Return the latest event of `stage` of the upload's current call while it runs (None: none)."""
+    batch_id, entry = upload
+    kept = events.get((batch_id, stage))
+    if kept is None or entry.state != "running":
+        return None
+    call, event = kept
+    return event if call is entry.call else None
+
+
 class UploadTracker:
     """Starts the jobs' uploads in the activity panel and follows their progress."""
 
@@ -57,7 +86,7 @@ class UploadTracker:
         self._outlet = outlet
         self._entries: dict[str, ActivityEntry] = {}
         self._seen: dict[str, _Seen] = {}
-        self._events: dict[tuple[str, str], tuple[CallHandle | None, ProgressEvent]] = {}
+        self._events: KeptEvents = {}
         self._finished: dict[str, RunUploadResponse] = {}
         self._listeners: list[UploadListener] = []
         activity.subscribe(self._activity_changed)
@@ -97,17 +126,15 @@ class UploadTracker:
             return None
         return UploadStatus(
             entry=entry,
-            files=self._event(batch_id, entry, ITEM_STAGE),
-            part=self._event(batch_id, entry, BYTES_STAGE),
+            files=_latest(self._events, (batch_id, entry), UPLOAD_ITEM_STAGE),
+            started=_latest(self._events, (batch_id, entry), UPLOAD_FILE_STAGE),
+            phase=_latest(self._events, (batch_id, entry), PHASE_KEY),
             finished=self._finished.get(batch_id),
         )
 
-    def _event(self, batch_id: str, entry: ActivityEntry, stage: str) -> ProgressEvent | None:
-        kept = self._events.get((batch_id, stage))
-        if kept is None or entry.state != "running":
-            return None
-        call, event = kept
-        return event if call is entry.call else None
+    def finished(self, batch_id: str) -> RunUploadResponse | None:
+        """Return the answer of the job's upload that finished last in this session (None: none, or one runs)."""
+        return self._finished.get(batch_id)
 
     def _activity_changed(self) -> None:
         """Note what changed in the tracked entries (each progress event comes with one change)."""
@@ -119,10 +146,7 @@ class UploadTracker:
             self._seen[batch_id] = seen
             event = entry.last_event
             if event is not None:
-                self._events[batch_id, event.stage] = (entry.call, event)
-            if event is not None and event.stage == ITEM_STAGE:
-                # The object of the latest part event is done with its file.
-                self._events.pop((batch_id, BYTES_STAGE), None)
+                _note(self._events, (batch_id, entry), event)
             changed.append(batch_id)
         for batch_id in changed:
             self._notify(batch_id)

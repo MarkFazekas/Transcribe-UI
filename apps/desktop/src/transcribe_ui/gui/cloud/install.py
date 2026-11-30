@@ -57,6 +57,7 @@ def install_cloud(window: "MainWindow", timers: TimerFactory | None = None, cloc
     window.statusBar().addPermanentWidget(line, 1)
     signals = context.signals
     signals.open_cloud_machines.connect(page.show_machines)
+    window.connect_handler("start_transcription", page.open_start)
     signals.plan_invalidated.connect(models.start.plan_again)
     signals.runs_changed.connect(models.runs.on_runs_changed)
     signals.batches_changed.connect(models.on_batches_changed)

@@ -13,15 +13,16 @@ progress, never below 0, so it counts down between refreshes:
   summed `finished_at - started_at` of those results per weighted second of their audio) applied
   to the pending weighted audio, that of the covered batches of another computer included (their
   pending jobs read from R2: the run's lease lists them, so the worker does them too). Before
-  that, the launch estimate's runtime factors without the margin (audio x factor + overhead per
-  job and pass), plus the covered batches of another computer (`unknown_runtime_s`, kept at the
-  launch).
+  that, the typical pace (requirements T13: `EXPECTED_REAL_TIME_FACTOR` x audio +
+  `EXPECTED_JOB_OVERHEAD_S` per job and pass), plus the covered batches of another computer
+  (`unknown_runtime_s`, kept at the launch by the launch factors, scaled to the typical pace);
+  `remaining_measured` says which one it is, so a frontend can call the first an estimate.
 - Time on the file in progress, on the worker's clock: its report's `updated_at` minus the latest
   `finished_at` of the run's results, else minus the `updated_at` of the first report that showed
   `transcribing` with a current job (`transcribing_since`, kept in the run payload; the worker
   reports `transcribing` before its model loads and names its first job only once loaded).
-- Until then (no result and no such report), what is left of the start-up allowance since the
-  first `RUNNING` sighting is added instead.
+- Until then (no result and no such report), what is left of the typical start-up
+  (`EXPECTED_STARTUP_S`) since the first `RUNNING` sighting is added instead.
 - 0 once the worker reported its end (the pod is being stopped).
 
 It is unknown (None) while no machine runs the run (launching or waiting), for an unreadable
@@ -38,12 +39,16 @@ from typing import NamedTuple
 from transcribe_contracts.classes import RunStatus as WorkerStatus
 from transcribe_ui.api.ports import RequestContext
 from transcribe_ui.runs.constants import (
+    EXPECTED_JOB_OVERHEAD_S,
+    EXPECTED_REAL_TIME_FACTOR,
+    EXPECTED_STARTUP_S,
     FINAL_WORKER_STATES,
     PROGRESS_FRACTION_DECIMALS,
-    STARTUP_ALLOWANCE_S,
+    RUNTIME_REAL_TIME_FACTOR,
+    UNMEASURED_FLOOR_S,
     WORKER_TRANSCRIBING,
 )
-from transcribe_ui.runs.estimate import job_runtime_s, weighted_duration
+from transcribe_ui.runs.estimate import job_weight, weighted_duration
 from transcribe_ui.runs.followed_jobs import FollowedJobs, followed_jobs
 from transcribe_ui.runs.manifests import total_duration
 from transcribe_ui.runs.payloads import RunPayload
@@ -59,6 +64,8 @@ class RunEstimate(NamedTuple):
     progress_fraction: float | None = None
     remaining_estimate_s: int | None = None
     estimated_finish_at: datetime | None = None
+    # The remaining time follows the worker's measured pace (False: the typical pace, an estimate).
+    remaining_measured: bool = False
 
 
 class RunWork(NamedTuple):
@@ -94,7 +101,8 @@ def estimate_progress(work: RunWork, worker: WorkerReport | None) -> RunEstimate
     finish = None
     if remaining is not None and refreshed_at is not None:
         finish = refreshed_at + timedelta(seconds=remaining)
-    return RunEstimate(done_share(pending_s, total), remaining, finish)
+    measured = _paced_audio_s(work) > 0
+    return RunEstimate(done_share(pending_s, total), remaining, finish, remaining_measured=measured)
 
 
 def done_share(pending_s: float, total_s: float) -> float:
@@ -124,19 +132,42 @@ def _reported_s(work: RunWork, report: WorkerStatus, pending_s: float) -> int:
     since = _in_progress_since(work)
     if since is None:  # no job started yet: the start-up (model load included) is still ahead
         return round(_startup_left_s(work.payload) + work_s)
-    work_s -= max((report.updated_at - since).total_seconds(), 0)
-    return round(max(work_s, 0))
+    spent_s = max((report.updated_at - since).total_seconds(), 0)
+    if _paced_audio_s(work) > 0:
+        return round(max(work_s - spent_s, 0))
+    # The typical pace is only an estimate: a first file slower than it never makes the time
+    # left 0 while the work is not done; at most its own typical time is taken off.
+    floor_s = max(work_s - _largest_job_s(work), min(work_s, UNMEASURED_FLOOR_S))
+    return round(max(work_s - spent_s, floor_s))
+
+
+def _paced_audio_s(work: RunWork) -> float:
+    """Return the weighted audio of the run's results that measure the pace (0: the pace is not measured yet)."""
+    return total_duration(done.weighted_s for done in work.jobs.worked if done.paced)
 
 
 def _pending_work_s(work: RunWork, pending_s: float) -> float:
-    """Return the pending work: at the worker's measured pace, else by the launch estimate's factors."""
-    paced = [done for done in work.jobs.worked if done.paced]
-    audio_s = total_duration(done.weighted_s for done in paced)
+    """Return the pending work: at the worker's measured pace, else at the typical pace."""
+    audio_s = _paced_audio_s(work)
     if audio_s > 0:
-        spent = total_duration(done.spent_s for done in paced)
+        spent = total_duration(done.spent_s for done in work.jobs.worked if done.paced)
         return spent / audio_s * (pending_s + weighted_duration(work.jobs.others))
-    launch_s = total_duration(job_runtime_s(job) for job in work.jobs.pending)
-    return launch_s + (work.payload.unknown_runtime_s or 0)
+    pending = work.jobs.pending
+    passes = sum(job_weight(job) for job in pending)
+    typical_s = weighted_duration(pending) * EXPECTED_REAL_TIME_FACTOR + EXPECTED_JOB_OVERHEAD_S * passes
+    # Kept at the launch by the launch factors (audio and overhead together): scaled as a whole,
+    # an approximation; the number of the foreign jobs is not kept.
+    unknown_s = (work.payload.unknown_runtime_s or 0) * EXPECTED_REAL_TIME_FACTOR / RUNTIME_REAL_TIME_FACTOR
+    return typical_s + unknown_s
+
+
+def _largest_job_s(work: RunWork) -> float:
+    """Return the typical time of the longest pending job (the file in progress takes at most that much off)."""
+    times = [
+        (job.duration_s * EXPECTED_REAL_TIME_FACTOR + EXPECTED_JOB_OVERHEAD_S) * job_weight(job)
+        for job in work.jobs.pending
+    ]
+    return max(times, default=0)
 
 
 def _in_progress_since(work: RunWork) -> datetime | None:
@@ -146,12 +177,12 @@ def _in_progress_since(work: RunWork) -> datetime | None:
 
 
 def _startup_left_s(payload: RunPayload) -> float:
-    """Return what is left of the start-up allowance at the refresh, counted from the first `RUNNING` sighting."""
+    """Return what is left of the typical start-up at the refresh, counted from the first `RUNNING` sighting."""
     since = payload.first_running_at
     until = payload.refreshed_at
     if since is None or until is None:
-        return STARTUP_ALLOWANCE_S
-    return max(STARTUP_ALLOWANCE_S - (until - since).total_seconds(), 0)
+        return EXPECTED_STARTUP_S
+    return max(EXPECTED_STARTUP_S - (until - since).total_seconds(), 0)
 
 
 def _noted_transcribing(work: RunWork, worker: WorkerReport | None) -> RunWork:

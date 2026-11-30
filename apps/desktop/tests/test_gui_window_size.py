@@ -81,7 +81,7 @@ PADDED_CONTROLS = frozenset(
 PADDED_TICKS = frozenset((QStyle.ContentsType.CT_CheckBox, QStyle.ContentsType.CT_RadioButton))
 # The pages of a step, by their class name.
 STEP_PAGES = ("NewJobPage", "JobPageView", "ReviewPage")
-# Most Tab presses from a page's first control to its Next.
+# Most Tab presses from a page's first control to its last step title.
 MOST_TABS = 500
 # The pages besides the step pages, by key, with the Settings tab shown ("": a page without tabs).
 OTHER_PAGES = ((PAGE_JOBS, ""), (PAGE_CLOUD, ""), *((PAGE_SETTINGS, section) for section in SECTIONS))
@@ -210,21 +210,33 @@ def _tab_stops(page: QWidget) -> list[QWidget]:
 
 
 def _tabbed(window: MainWindow, page: QWidget, header: StepHeader) -> list[QWidget]:
-    """Press Tab from the page's first control until Next has the focus; return the widgets focused.
+    """Press Tab from the page's first control until the last step title that opens has the focus; return the widgets focused.
+
+    Without such a title (New job: its steps open nothing), until the focus leaves the page.
 
     Each Tab goes to the focused widget (`QTest.keyClick`), and the test reads the window's own
     focus widget, so it does not depend on which window the platform makes active (on Windows CI
     the application's focus did not follow). Tables do not keep Tab (`gui/tables.py`).
     """
+    titles = _titles(header)
+    end = titles[-1] if titles else None
     first = _tab_stops(page)[0]
     first.setFocus()
     focused: list[QWidget] = [first]
-    while focused[-1] is not header.next_button and len(focused) < MOST_TABS:
+    while focused[-1] is not end and len(focused) < MOST_TABS:
         QTest.keyClick(focused[-1], Qt.Key.Key_Tab)
         now = window.focusWidget()
         assert now is not None, _named(focused)
         focused.append(now)
+        if end is None and not page.isAncestorOf(now):
+            break
     return focused
+
+
+def _titles(header: StepHeader) -> list[QWidget]:
+    """Return the step bar's titles Tab can reach: those whose step can be opened."""
+    tab = Qt.FocusPolicy.TabFocus
+    return [title for title in header.step_labels if title.isEnabled() and title.focusPolicy() & tab == tab]
 
 
 def _named(widgets: list[QWidget]) -> list[str]:
@@ -264,23 +276,33 @@ def _outside(page: QWidget, widgets: list[QWidget]) -> list[str]:
     return [type(widget).__name__ for widget in widgets if not page.isAncestorOf(widget)]
 
 
-def test_tab_goes_through_the_page_to_back_and_next(qtbot: QtBot, window: MainWindow) -> None:
-    """On each page of a step, Tab stops at every control of the page in reading order, then at Back and Next of the bar."""
+def _page_then_titles(page: QWidget, focused: list[QWidget], titles: list[QWidget]) -> tuple[list[str], bool]:
+    """Return the focused widgets outside the page before the titles, and whether the titles come last in order."""
+    if not titles:
+        return _outside(page, focused[:-1]), True
+    split = len(focused) - len(titles)
+    return _outside(page, focused[:split]), focused[split:] == titles
+
+
+def test_tab_goes_through_the_page_to_the_step_titles(qtbot: QtBot, window: MainWindow) -> None:
+    """On each page of a step, Tab stops at every control of the page in reading order, then at the bar's step titles.
+
+    Only titles whose step can be opened are stops (New job has none); the page's action row ends
+    the page's controls, its primary last.
+    """
     pages = step_pages(qtbot, window)
     _only_the_window(window)
     found = {}
     visited = {}
     for page, header in pages:
         show_step_page(qtbot, window, page)
-        header.set_navigation(lambda: None, lambda: None)
         stops = _tab_stops(page)
         boxes = _boxes(page, stops)
         focused = _tabbed(window, page, header)
         found[type(page).__name__] = (
             [widget for widget in focused if widget in stops] == stops,
             _out_of_reading_order(boxes, stops),
-            _outside(page, focused[:-2]),
-            focused[-2:] == [header.back_button, header.next_button],
+            *_page_then_titles(page, focused, _titles(header)),
         )
         visited[type(page).__name__] = _named(focused)
     active = type(QApplication.activeWindow()).__name__

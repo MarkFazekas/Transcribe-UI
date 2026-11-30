@@ -1,4 +1,4 @@
-"""File helpers of the settings writes: temp files, durable replace, Windows sharing retries."""
+"""File helpers of the small JSON files the app writes: temp files, durable replace, Windows sharing retries."""
 
 import os
 import sys
@@ -17,10 +17,10 @@ from transcribe_ui.state.constants import (
 
 
 @contextmanager
-def temp_file(folder: Path) -> Iterator[tuple[int, Path]]:
-    """Yield a new temp file in the folder (descriptor, path); it is gone when the block ends."""
+def temp_file(folder: Path, prefix: str = SETTINGS_TEMP_PREFIX) -> Iterator[tuple[int, Path]]:
+    """Yield a new temp file in the folder (descriptor, path), named with `prefix`; it is gone when the block ends."""
     folder.mkdir(parents=True, exist_ok=True)
-    descriptor, temp_name = tempfile.mkstemp(prefix=SETTINGS_TEMP_PREFIX, suffix=SETTINGS_TEMP_SUFFIX, dir=folder)
+    descriptor, temp_name = tempfile.mkstemp(prefix=prefix, suffix=SETTINGS_TEMP_SUFFIX, dir=folder)
     temp_path = Path(temp_name)
     try:
         yield descriptor, temp_path
@@ -28,10 +28,10 @@ def temp_file(folder: Path) -> Iterator[tuple[int, Path]]:
         temp_path.unlink(missing_ok=True)
 
 
-def remove_stale_temp_files(folder: Path) -> None:
-    """Remove temp files a crashed write left behind (old enough not to be another writer's)."""
+def remove_stale_temp_files(folder: Path, prefix: str = SETTINGS_TEMP_PREFIX) -> None:
+    """Remove temp files named with `prefix` a crashed write left behind (old enough not to be another writer's)."""
     cutoff = time.time() - SETTINGS_STALE_TEMP_S
-    for leftover in folder.glob(f"{SETTINGS_TEMP_PREFIX}*{SETTINGS_TEMP_SUFFIX}"):
+    for leftover in folder.glob(f"{prefix}*{SETTINGS_TEMP_SUFFIX}"):
         with suppress(OSError):
             if leftover.stat().st_mtime < cutoff:
                 leftover.unlink()

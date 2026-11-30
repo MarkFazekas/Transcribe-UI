@@ -28,7 +28,8 @@ def batch_stage_texts() -> CodeTable:
     """Return the entries of every stage of a batch (the steps of the guided flow, and done)."""
     return {
         "files": tr("Files"),
-        "review_upload": tr("Review & upload"),
+        "check": tr("Check"),
+        "upload": tr("Extract audio and upload"),
         "transcription": tr("Transcription"),
         "download": tr("Download"),
         "done": tr("Done"),
