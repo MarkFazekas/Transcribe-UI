@@ -201,7 +201,7 @@ def _cloud_errors() -> CodeTable:
         "not_an_app_pod": tr("This is not one of the app's cloud machines; manage it in the Runpod console."),
         "cleanup_pending": tr(
             "A cloud cleanup was interrupted; repeat the cleanup of these jobs before starting a cloud machine: "
-            "{batch_ids}.",
+            "{batch_names}.",
         ),
         "download_plan_invalid": tr("The placement plan has errors; fix them and try again."),
         "custom_plan_unreadable": tr("The custom plan file cannot be read ({reason})."),

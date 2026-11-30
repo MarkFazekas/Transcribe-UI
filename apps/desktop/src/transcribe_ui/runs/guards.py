@@ -3,6 +3,7 @@
 from sqlalchemy import func, select
 
 from transcribe_ui.api.ports import RequestContext
+from transcribe_ui.batches.actions import stored_name
 from transcribe_ui.runpod.write_access import refuse_read_only_key
 from transcribe_ui.runs.activity import check_activity
 from transcribe_ui.runs.cloud import CloudAccess
@@ -31,12 +32,12 @@ def require_no_pending_cleanup(state: LocalState) -> None:
     a worker started now could transcribe it; repeating the cleanup finishes it.
 
     Raises:
-        CleanupPendingError: The batches whose cleanup must be repeated (`cleanup_pending`).
+        CleanupPendingError: The batches whose cleanup must be repeated, by id and name (`cleanup_pending`).
     """
     marked = func.json_extract(BatchRow.payload, CLEANUP_PENDING_PATH).is_not(None)
-    query = select(BatchRow.batch_id).where(marked).order_by(BatchRow.batch_id)
+    query = select(BatchRow).where(marked).order_by(BatchRow.batch_id)
     with state.session() as session:
-        pending = list(session.scalars(query))
+        pending = {row.batch_id: stored_name(row) for row in session.scalars(query)}
     if pending:
         raise CleanupPendingError(pending)
 

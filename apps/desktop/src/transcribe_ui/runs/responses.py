@@ -132,6 +132,9 @@ class CurrentJob(FrozenModel):
     """The job the worker reports working on."""
 
     batch_id: str
+    # The name the job (batch) is shown with (the user's, else its default; `BatchSummary.name`),
+    # read when the run is shown; None for a batch this database does not know.
+    batch_name: str | None = None
     item_id: str
     language: str
     # The file name of the item (None for a batch or item this database does not know).
@@ -155,6 +158,8 @@ class RunDownload(FrozenModel):
     """A job of a final run whose subtitles can be downloaded now (the Cloud page's next step)."""
 
     batch_id: str
+    # The name the job is shown with (the user's, else its default; `BatchSummary.name`).
+    name: str
     created_at: AwareDatetime
     # The job's files, and the languages of its transcriptions.
     files: NonNegativeInt

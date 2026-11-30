@@ -112,6 +112,10 @@
       "batch_ids": [
         "batch_20261127_120000",
         "batch_20261127_130000"
+      ],
+      "batch_names": [
+        "20261127_Videos",
+        "Interviews"
       ]
     },
     "custom_plan_unreadable": {

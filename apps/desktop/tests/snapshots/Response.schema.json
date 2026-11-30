@@ -1335,6 +1335,18 @@
           "title": "Batch Id",
           "type": "string"
         },
+        "batch_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Batch Name"
+        },
         "item_id": {
           "title": "Item Id",
           "type": "string"
@@ -1358,6 +1370,7 @@
       },
       "required": [
         "batch_id",
+        "batch_name",
         "item_id",
         "language",
         "name"
@@ -3437,10 +3450,15 @@
           },
           "title": "Languages",
           "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
         }
       },
       "required": [
         "batch_id",
+        "name",
         "created_at",
         "files",
         "languages"
@@ -4212,6 +4230,18 @@
           "title": "Known",
           "type": "boolean"
         },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
         "pending_duration_s": {
           "minimum": 0,
           "title": "Pending Duration S",
@@ -4228,6 +4258,7 @@
       "required": [
         "batch_id",
         "known",
+        "name",
         "files",
         "pending_jobs",
         "pending_duration_s"

@@ -23,6 +23,7 @@
                 {
                   "batch_id": "batch_20260101_090000",
                   "known": false,
+                  "name": null,
                   "files": 1,
                   "pending_jobs": [
                     {
@@ -37,6 +38,7 @@
                 {
                   "batch_id": "batch_20261127_130000",
                   "known": true,
+                  "name": "20261127_media",
                   "files": 2,
                   "pending_jobs": [
                     {

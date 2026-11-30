@@ -1385,7 +1385,8 @@ changes nothing. Needs the database, R2 and the Runpod key.
 - Request fields: `test_mode`: a test run with a runtime limit of 2 hours and the machine kept
   until then (default `false`).
 - Response: `plan`: `scope`, every batch the next run would process (`batches`, each with
-  `batch_id`, whether this computer knows it as `known`, its `files`, its `pending_jobs` and
+  `batch_id`, whether this computer knows it as `known`, its `name` as the batch list shows it
+  (`null` for a batch of another computer, whose name is not known here), its `files`, its `pending_jobs` and
   `pending_duration_s`), the manifests the worker cannot read (`unreadable`), the totals
   `pending_jobs` and `pending_duration_s`, and the scope's `fingerprint`; `test_mode`;
   `weighted_duration_s`; `max_runtime_s`; `cost` (`low_usd`, `high_usd`, `price_per_hour_usd`,
@@ -1393,7 +1394,7 @@ changes nothing. Needs the database, R2 and the Runpod key.
   in seconds (`default_s`, `min_s`, `max_s`); and `fingerprint`, the value to give as
   `confirm_fingerprint` to [`launch_worker`](#launch_worker).
 - Notable errors: `credentials_missing`, `cleanup_pending` (an interrupted cleanup must be
-  repeated first), `cloud_unreachable`.
+  repeated first; `details.batch_ids` and `details.batch_names` name the batches), `cloud_unreachable`.
 
 ```json
 {"action": "plan_launch", "test_mode": false}
@@ -1409,6 +1410,7 @@ changes nothing. Needs the database, R2 and the Runpod key.
         {
           "batch_id": "batch_20261128_101500",
           "known": true,
+          "name": "20261128_media",
           "files": 3,
           "pending_jobs": [
             {"item_id": "01M8EE0VG0HA1MTS2ZMV8KRM9T", "language": "en", "mode": "normal", "duration_s": 60.0},
@@ -1502,7 +1504,9 @@ read).
 - Response: `runs`, every run that was not final before, as it is now, each with its `run`, its
   `stage` (`launching`, `waiting`, `starting`, `transcribing`, `stopping`, `finished`, `failed`,
   `cancelled`, `launch_failed`), the `pod_status` Runpod reported, the `worker`'s own report
-  (`state`, `current`, `done_jobs`, `total_jobs`, `error`), the times, `end_reason`, and the
+  (`state`, `current`: the job it works on, with its `batch_id`, `batch_name` as the batch list
+  shows it (`null` for a batch of another computer), `item_id`, `language` and the file's `name`;
+  `done_jobs`, `total_jobs`, `error`), the times, `end_reason`, and the
   estimate of the remaining time (`progress_fraction`, `remaining_estimate_s`,
   `estimated_finish_at`, `remaining_measured`: before the run's first result the remaining time
   follows the typical pace, a rough estimate, and `remaining_measured` is `false`; afterwards it
@@ -1513,7 +1517,8 @@ read).
   by the same rule; a script can do the same). A final run shows nothing live: `pod_status` is
   `null`, the worker has no `current` job, and a worker that had not reported its end shows the
   state `stopped`; `downloadable_batches` lists the run's jobs whose subtitles can be
-  downloaded now, each with its `batch_id`, `created_at`, `files` and `languages` (see
+  downloaded now, each with its `batch_id`, `name` (as the batch list shows it), `created_at`,
+  `files` and `languages` (see
   [`plan_download`](#plan_download)), empty while the run is not final ([`list_runs`](#list_runs)
   fills it for its newest final run only);
   `batches`, each `ready` batch with its `phase` and the counts of its jobs by result (`ok`,
@@ -1544,7 +1549,7 @@ read).
       "end_reason": "worker_finished",
       "progress_fraction": 1.0,
       "downloadable_batches": [
-        {"batch_id": "batch_20261128_101500", "created_at": "2026-11-28T10:15:00Z", "files": 6, "languages": ["en"]}
+        {"batch_id": "batch_20261128_101500", "name": "20261128_media", "created_at": "2026-11-28T10:15:00Z", "files": 6, "languages": ["en"]}
       ],
       "…": "…"
     }

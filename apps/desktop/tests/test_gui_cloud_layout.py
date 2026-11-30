@@ -300,8 +300,8 @@ def test_several_jobs_are_picked_from_a_menu(qtbot: QtBot, downloads: list[str])
     step = DownloadStep(downloads.append, holder)
     created = datetime.fromisoformat("2026-11-27T12:00:00+00:00")
     jobs = (
-        RunDownload(batch_id=FIRST_BATCH_ID, created_at=created, files=9, languages=(ENGLISH, "hu")),
-        RunDownload(batch_id=FOREIGN_BATCH_ID, created_at=created, files=1, languages=(ENGLISH,)),
+        RunDownload(batch_id=FIRST_BATCH_ID, name="Films", created_at=created, files=9, languages=(ENGLISH, "hu")),
+        RunDownload(batch_id=FOREIGN_BATCH_ID, name="Talks", created_at=created, files=1, languages=(ENGLISH,)),
     )
     step.show_offers(tuple(DownloadOffer(job.batch_id, offer_text(job)) for job in jobs))
     step.click()

@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Transcribe-UI VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-30 05:15+0100\n"
+"POT-Creation-Date: 2026-11-30 07:25+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -34,7 +34,7 @@ msgstr ""
 #, python-brace-format
 msgid ""
 "A cloud cleanup was interrupted; repeat the cleanup of these jobs before "
-"starting a cloud machine: {batch_ids}."
+"starting a cloud machine: {batch_names}."
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/view.py

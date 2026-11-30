@@ -1866,7 +1866,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (nothing publishes the batch again). A last transaction after the last delete clears
     `cleanup_pending`. While any batch has it (a kill or an R2 failure in between: its manifest
     or audio may still be in R2), `plan_launch` and `launch_worker` refuse with
-    `cleanup_pending` (details: the batch ids), so nothing half deleted is transcribed;
+    `cleanup_pending` (details: the batch ids, and the names they are shown with, `batch_names`,
+    which the message lists), so nothing half deleted is transcribed;
     repeating the cleanup clears it. The rows stay (history; extracted subtitles stay
     downloadable).
   - **Deletes** (`stages.py`; each object checked before its delete, so what is gone is not
@@ -2483,7 +2484,10 @@ database):
   one (`invalid`) is unreadable and not counted; otherwise every job whose result JSON is not
   listed under `<id>/results/` is pending (with its mode and audio duration). A leftover
   manifest a pending withdrawal will delete counts as absent. Each batch says whether this database knows it (`known`; unknown ones are
-  another computer's, Q28; the rule is §3.9 "Known batches") and its file count. The
+  another computer's, Q28; the rule is §3.9 "Known batches"), the `name` a known batch is shown
+  with (`BatchSummary.name`, read in the transaction that recognises it; None for an unknown one,
+  whose name is not known here: frontends show its id; not part of the fingerprint, so a rename
+  does not unconfirm a plan) and its file count. The
   fingerprint is the SHA-256 of the sorted covered batch ids, the sorted pending jobs (`<batch>/<item>/<language>/<mode>`) and the total
   pending duration (3 decimals): a new result or another batch changes it.
 - **Plan and estimate** (`runs/planning.py`, `estimate.py`; request `plan_launch`, DB, no
@@ -2774,7 +2778,9 @@ database):
   machine, `starting`, `transcribing`, `stopping` while the worker is done and its pod still
   exists, or the final status), the pod status as last read (None once final), the stored worker
   report (state, current job with its file `name` from this database (None for a batch or item it
-  does not know), done/total, error; once final no current job, and `stopped` for a worker that
+  does not know) and its batch's `batch_name` as the batch list shows it now (`BatchSummary.name`,
+  read when the run is shown with one query for the listed runs, so a rename shows at once; None for
+  a batch it does not know), done/total, error; once final no current job, and `stopped` for a worker that
   had not reported its end), `first_running_at`, the desktop `deadline`, `elapsed_s` and
   `cost_so_far_usd` (from the pod's creation until `elapsed_until`: the run's end, else its
   `refreshed_at`, never the moment of the request; at its price; a display estimate), with
@@ -2784,7 +2790,7 @@ database):
   below, and once final `downloadable_batches`: its covered batches of this computer whose
   subtitles can be downloaded now, `plan_download` allowed and `subtitles_ready`, by the batch
   list's own rules (`batches/listing.py` `downloadable_batches`, one grouped query), each with
-  its creation time, files and languages (`RunDownload`); `refresh_status` fills it for every
+  its `name` (`BatchSummary.name`), creation time, files and languages (`RunDownload`); `refresh_status` fills it for every
   final run it lists, `list_runs` only for its newest final run (the one the Cloud page can
   show)), the checked `ready` batches with their job counts and phase, the `busy` ones, and
   `awaiting_results`.

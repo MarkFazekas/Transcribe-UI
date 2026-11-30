@@ -39,8 +39,9 @@ type ScopeEntry = ScopeBatch | UnreadableManifest | FinishedBatch | None
 class LocalBatches(NamedTuple):
     """What this database says about the batches in R2."""
 
-    # Whether a manifest (batch id, bytes) is this database's batch (`upload/leftover.py` `is_known`).
-    known: Callable[[str, bytes], bool]
+    # The name a manifest (batch id, bytes) is shown with when it is this database's batch
+    # (`upload/leftover.py` `is_known`), None when it is not.
+    name_of: Callable[[str, bytes], str | None]
     # Batch id -> digest of its leftover manifest that a pending withdrawal will delete.
     withdrawing: Mapping[str, str]
 
@@ -73,15 +74,19 @@ def published_batches(store: ObjectStore, local: LocalBatches) -> PublishedView:
     return PublishedView(batches, unreadable, finished)
 
 
-def scope_batch(manifest: Manifest, finished: Collection[str], *, known: bool) -> ScopeBatch:
-    """Return the manifest's batch with its jobs whose result JSON is not among `finished` (keys)."""
+def scope_batch(manifest: Manifest, finished: Collection[str], name: str | None) -> ScopeBatch:
+    """Return the manifest's batch with its jobs whose result JSON is not among `finished` (keys).
+
+    `name`: the batch's name when this database knows it, None when it does not.
+    """
     done = frozenset(finished)
     pending: list[PendingJob] = []
     for entry in manifest.items:
         pending.extend(_pending_jobs(manifest.batch_id, entry, done))
     return ScopeBatch(
         batch_id=manifest.batch_id,
-        known=known,
+        known=name is not None,
+        name=name,
         files=len(manifest.items),
         pending_jobs=tuple(pending),
         pending_duration_s=total_duration(job.duration_s for job in pending),
@@ -120,7 +125,7 @@ def _published_entry(store: ObjectStore, key: str, local: LocalBatches) -> Scope
     if not isinstance(manifest, Manifest):
         return manifest
     finished = [found.key for found in store.list_objects(results_prefix(batch_id))]
-    return scope_batch(manifest, finished, known=local.known(batch_id, body))
+    return scope_batch(manifest, finished, local.name_of(batch_id, body))
 
 
 def _being_withdrawn(body: bytes, digest: str | None) -> bool:
@@ -150,5 +155,5 @@ def pending_of_batches(store: ObjectStore, batch_ids: Iterable[str]) -> list[Pen
         manifest = None if body is None else _read_manifest(key, body)
         if isinstance(manifest, Manifest):
             finished = [found.key for found in store.list_objects(results_prefix(batch_id))]
-            pending.extend(scope_batch(manifest, finished, known=False).pending_jobs)
+            pending.extend(scope_batch(manifest, finished, None).pending_jobs)
     return pending

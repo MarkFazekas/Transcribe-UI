@@ -35,10 +35,10 @@ msgstr "Egy választás nem illik a fájljához."
 #, python-brace-format
 msgid ""
 "A cloud cleanup was interrupted; repeat the cleanup of these jobs before "
-"starting a cloud machine: {batch_ids}."
+"starting a cloud machine: {batch_names}."
 msgstr ""
 "Egy felhőtakarítás megszakadt; felhőgép indítása előtt ismételje meg "
-"ezeknek a feladatoknak a takarítását: {batch_ids}."
+"ezeknek a feladatoknak a takarítását: {batch_names}."
 
 #: src/transcribe_ui/gui/cloud/view.py
 msgid ""
