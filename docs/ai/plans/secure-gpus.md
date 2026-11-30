@@ -231,12 +231,17 @@ Rejected alternatives:
 - The remaining time before the first result (`runs/remaining.py`) divides every use of
   `EXPECTED_REAL_TIME_FACTOR` by the speed factor of the GPU the pod reports. That means the
   typical pace, the other computers' share (`unknown_s`) and the largest job's time
-  (`_largest_job_s`). Until a pod was read (the run `launching`, or its pod queued), the
-  factor of the first (cheapest) checked candidate applies. The pod read is the only other
-  source, so the launch keeps that candidate in the run: `insert_run` (`runs/starting.py`)
-  writes `gpu_candidates`, the checked ids in the plan's order, into the payload before the
-  first send (`launch_attempts` exists only after a send). A payload without it (a run of an
-  older version) uses the A5000's 1.0.
+  (`_largest_job_s`). The remaining time exists only for a `running` run (`runs/remaining.py`
+  gives None for every other status, so a launching or queued run has none).
+- The GPU is recorded on every path that makes a run `running`, from the pod it holds: a create
+  that returned a pod (`runs/creating.py`), a pod adopted by its name and a queued pod's
+  deployed pod (`runs/refreshing.py`) all have the listed or returned `Pod`, whose parser
+  reads `gpu.id` (§7). So the fallback below is rare.
+- The fallback, for a running run whose pod GPU is not recorded yet (a pod answer without
+  `gpu.id`): the factor of the first (cheapest) checked candidate. The launch keeps the order
+  in the run: `insert_run` (`runs/starting.py`) writes `gpu_candidates`, the checked ids in
+  the plan's order, into the payload before the first send (`launch_attempts` exists only
+  after a send). A payload without it (a run of an older version) uses the A5000's 1.0.
 - Once a result exists, the measured pace takes over as today. The 7 min start-up stays, since
   the image is the same.
 - Speed factors: A5000 1.0 (measured); A4500 0.85 (estimate) until the first A4500 run measures
@@ -300,10 +305,9 @@ The requests (the same for the GUI and the CLI):
 - `plan_launch` and `launch_worker` take `gpu_types`: the GPU type ids checked besides the
   cheapest (it may be named too; the order and repeats do not matter: the same set gives the
   same plan and fingerprint). The default is empty: the cheapest only.
-- The GUI sends the checked ids without the cheapest, since the backend adds it anyway. When a
-  price change makes another GPU the cheapest, the former cheapest is not in `gpu_types`, so it
-  drops out of the set silently; the new plan shows it unchecked (and Start's confirmation says
-  the GPUs changed, below).
+- The GUI sends every checked id, the cheapest included. So when a price change makes another
+  GPU the cheapest, every GPU the user saw checked stays checked; only the order and the
+  required row change, and Start's confirmation says the GPUs changed (below).
 - An id that is not offered (unknown or disabled) is refused with a new error code,
   `gpu_type_unknown` (English and Hungarian texts); its details list the offered ids.
 - The CLI has no per-action options (every action is a JSON request, `docs/cli.md`), so its
@@ -333,7 +337,9 @@ Prices:
 - Every plan reads the catalog (one listing read for all candidates, the `catalog:read` scope
   the key already needs), as today's estimate does for the A5000. A candidate the catalog does
   not list, or a catalog that cannot be read, gives that candidate's fallback constant with the
-  note, never an error.
+  note, never an error. Today's notes (`runs/estimate.py` `catalog_price`) say "the GPU"; the
+  note now names the GPUs on their fallback price ("The Runpod price list does not list the
+  RTX A4500; the estimate uses its usual price.").
 - Stale prices: the dialog's figures are as fresh as its last plan, which is read when the
   dialog opens, on every change of the checked set or test mode, and again by `launch_worker`.
   If the order or the cheapest changed in between (a price change), the fingerprint differs
@@ -345,8 +351,10 @@ Prices:
   - the confirmation (`runs/planning.py` `confirmation()`): "The plan changed since it was
     confirmed (the work, the runtime limit, the test mode, or the GPUs and their order)."; its
     summary adds the checked GPUs ("on RTX A5000, then RTX A4500"), and its details
-    `gpu_types`, the checked ids in order;
-  - the CLI's text of the same code (`i18n/code_texts.py` `_launch_plan`), likewise;
+    `gpu_types` (the checked ids in order) and `gpu_names` (their display names, in the same
+    order; an id such as "NVIDIA RTX A5000" is not a display name);
+  - the CLI's text of the same code (`i18n/code_texts.py` `_launch_plan`, which reads the flat
+    details): the GPUs from `gpu_names`;
   - the dialog's notices (`gui/cloud/start_view.py` "The work changed since you saw it ..." and
     `gui/cloud/start.py` "Your earlier Start started nothing, as the work changed ..."): "the
     work or the GPUs changed".
@@ -486,7 +494,10 @@ the 0.85 estimate.
     - `plans/m5.md` §1 "Create calls are never re-sent" (still true per create; the sequence
       stops at an ambiguous one);
     - `docs/cli.md` (`gpu_types`, `remember`, `get_recent_gpus`, `gpu_options`, the overall
-      `cost`, `gpu_type_unknown`, `gpu_name`);
+      `cost`, `gpu_type_unknown`, `gpu_name`), with `get_recent_gpus` in its request reference
+      and among the requests that need no database;
+    - architecture: the list of requests that need no database (§3.8, next to the writer
+      lock) and the "Plan and estimate" bullet in §3.7 (`get_recent_gpus`);
     - the README's three RTX A5000 mentions, once A35 is answered.
   - Tests (flow, fake Runpod transport; the A4500 entry enabled in the test settings):
     - A5000 `201`;
@@ -532,8 +543,10 @@ the 0.85 estimate.
     - a CLI flow: `plan_launch` and `launch_worker` with the same `gpu_types` launch on that
       plan's fingerprint; a different `gpu_types` answers `needs_confirmation`;
     - the changed confirmation names the GPUs in its text, summary and details;
-    - `gpu_candidates` is in the payload of a run still `launching` and of a queued one, and
-      the remaining time of both uses the first candidate's factor;
+    - `gpu_candidates` is in the payload from the run's creation; a running run whose pod GPU
+      is not recorded yet gets the first candidate's factor in its remaining time;
+    - each path that makes a run `running` (a create that returned a pod, a pod adopted by its
+      name, a queued pod's deployed pod) records `gpu_type_id` from that pod;
     - a catalog that cannot be read gives every candidate its fallback price, with the note;
     - a changed checked set or order changes the fingerprint; a launch whose plan's order
       changed (prices) answers `needs_confirmation`;
@@ -543,7 +556,9 @@ the 0.85 estimate.
       and runs while another process holds the writer lock;
     - the remaining time on an A4500 pod (typical pace, `unknown_s`, largest job);
     - a stored payload without the new fields still loads.
-    The parity goldens are updated.
+    The parity goldens, the Request and Response schema snapshots
+    (`tests/snapshots/Request.schema.json`, `Response.schema.json`) and the golden listing
+    the actions (`tests/golden/invalid_request_unknown_action.json`) are updated.
   - Depends on A35. **High effort** (launch failure handling, CLAUDE.md
     "Effort"). Size: M.
 - **A3 GUI** (after A2)
@@ -554,7 +569,7 @@ the 0.85 estimate.
       every change of the checked set, the pre-fill from `get_recent_gpus` (the cheapest only
       if it fails), and Start with `gpu_types` and `remember`;
     - the dialog's changed notices naming the GPUs (§7);
-    - the plan section's cost line as the overall range;
+    - with more than one GPU offered, the plan section's cost line as the overall range;
     - the run panel's GPU;
     - the Hungarian texts, and the screenshots of those pages.
   - Docs: architecture §3.1 "Cloud" (the start dialog, the run panel).
