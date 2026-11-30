@@ -9,6 +9,8 @@ is elided in the middle (an entry below a page has a tooltip with its full text 
 name of its own).
 """
 
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import override
 
@@ -17,6 +19,7 @@ from PySide6.QtGui import QFocusEvent, QKeyEvent, QPainter
 from PySide6.QtGui import Qt as GuiQt
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QListView,
     QListWidget,
     QListWidgetItem,
@@ -30,6 +33,7 @@ from transcribe_ui.gui.navigation.constants import (
     CHOOSING_KEYS,
     KEY_ROLE,
     LEVEL_ROLE,
+    MS_PER_S,
     PAGE_LEVEL,
     SUB_LEVEL,
     TARGET_ROLE,
@@ -101,6 +105,8 @@ class SubEntry:
 
 # The entries below a page, in order.
 type SubEntries = tuple[SubEntry, ...]
+# Seconds of a monotonic clock (`time.monotonic`; tests pass their own).
+type Clock = Callable[[], float]
 
 
 class NavigationList(QListWidget):  # noqa: WPS214 -- the entries' lookups, the choices and Qt's event handlers of one list
@@ -110,11 +116,13 @@ class NavigationList(QListWidget):  # noqa: WPS214 -- the entries' lookups, the 
     entries below it are shown emits `page_entry_chosen`. Choosing an entry below a page (a click,
     Enter or Space) emits `sub_entry_chosen` with its page's key and its target, once per click
     (also where the style activates on a single click, and on a double click); the arrow keys only
-    move the highlight (and show the page it belongs to). A screen reader's action on an entry
-    (Qt's "Toggle" of a list item) only selects it, as in any Qt list: screen readers follow the
-    focus, and Enter or Space chooses. A highlight the user moved and did not choose stays while the entries
-    are shown again (a refresh), until the user chooses or the list loses focus to another
-    widget; then it goes back to the selected entry. The list's own changes (`select_page`,
+    move the highlight (and show the page it belongs to). A Space typed within the platform's
+    keyboard input interval after a character is part of a type-ahead search ("New j"), not a
+    choice; a held Space chooses once. A screen reader's action on an entry (Qt's "Toggle" of a
+    list item) only selects it, as in any Qt list: screen readers follow the focus, and Enter or
+    Space chooses. A highlight the user moved and did not choose stays while the entries are
+    shown again (a refresh), until the user chooses or the list loses focus to another widget;
+    then it goes back to the selected entry. The list's own changes (`select_page`,
     `show_sub_entries`) emit nothing.
     """
 
@@ -125,9 +133,12 @@ class NavigationList(QListWidget):  # noqa: WPS214 -- the entries' lookups, the 
     # The user moved the current entry (a click or the keyboard; not the list's own changes).
     moved_by_user = Signal()
 
-    def __init__(self, parent: QWidget | None = None) -> None:
-        """Start without entries."""
+    def __init__(self, parent: QWidget | None = None, clock: Clock = time.monotonic) -> None:
+        """Start without entries; `clock` times the type-ahead search."""
         super().__init__(parent)
+        self._clock = clock
+        # When the user last typed a character of a type-ahead search (`clock` seconds; None: never).
+        self._typed_at: float | None = None
         # The selected entry in the accent colour (`gui/accent.py`), entries below a page indented.
         self.setItemDelegate(IndentedNavigationDelegate(self))
         # Entries as wide as the list, laid out again when it is resized; a longer text is elided.
@@ -242,13 +253,21 @@ class NavigationList(QListWidget):  # noqa: WPS214 -- the entries' lookups, the 
 
     @override
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        """Choose the current entry on Space (or Select), as Enter does; Qt's list would only select it."""
-        current = self.currentIndex()
+        """Choose the current entry on Space (or Select), as Enter does; Qt's list would only select it.
+
+        A Space while the user types a type-ahead search goes on with the search; a held one
+        chooses once.
+        """
+        now = self._clock()
         plain = event.modifiers() == Qt.KeyboardModifier.NoModifier
-        if event.key() in CHOOSING_KEYS and plain and current.isValid():
+        if event.key() in CHOOSING_KEYS and plain and not self._typing(now):
             event.accept()
-            self._chosen(current)
+            current = self.currentIndex()
+            if current.isValid() and not event.isAutoRepeat():
+                self._chosen(current)
             return
+        if _types(event):
+            self._typed_at = now
         super().keyPressEvent(event)
 
     @override
@@ -262,6 +281,12 @@ class NavigationList(QListWidget):  # noqa: WPS214 -- the entries' lookups, the 
         row = self.currentRow()
         if self._pending and event.reason() not in kept and row >= 0:
             self.select_page(self.key_at(row))
+
+    def _typing(self, now: float) -> bool:
+        """Return whether a character was typed within the keyboard input interval (a type-ahead search runs)."""
+        typed_at = self._typed_at
+        interval_s = QApplication.keyboardInputInterval() / MS_PER_S
+        return typed_at is not None and now - typed_at < interval_s
 
     def _moved(self, row: int) -> None:
         if self._quiet or row < 0:
@@ -287,6 +312,16 @@ class NavigationList(QListWidget):  # noqa: WPS214 -- the entries' lookups, the 
             return
         if self._sub_entries.get(key):
             self.page_entry_chosen.emit(key)
+
+
+def _types(event: QKeyEvent) -> bool:
+    """Return whether the key types a character of a type-ahead search (no Ctrl, Alt or Meta held)."""
+    text = event.text()
+    modifier = Qt.KeyboardModifier
+    held = modifier.ControlModifier | modifier.AltModifier | modifier.MetaModifier
+    if event.modifiers() & held:
+        return False
+    return bool(text) and text.isprintable()
 
 
 def _row_of(navigation: "NavigationList", key: str, target: Target | None) -> int | None:
