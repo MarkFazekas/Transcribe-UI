@@ -4080,7 +4080,8 @@ next step are in `docs/ai/status.md`.
   as the default. Today only R2 is built and tested: both sides sign with the region `auto`,
   and the worker's result marker needs `If-None-Match: *`. Comes before MCP. Open questions
   A30-A34, deferred.
-- **Several GPU types on Secure Cloud** (planned in `plans/secure-gpus.md`; A35, A37): seven
+- **Several GPU types on Secure Cloud** (planned in `plans/secure-gpus.md`; decided by the
+  architect's answers to A35 and A37, requirements "Cloud GPU types and Community Cloud"): seven
   candidate GPU types on Secure Cloud (RTX A4500, RTX A5000, RTX A4000, RTX 4000 Ada, RTX 3090,
   RTX PRO 4500 Blackwell, RTX 4090; speed factors from `docs/gpus.md`), all selectable at once,
   chosen with checkboxes in the start dialog (cheapest per 100 h of audio first and always

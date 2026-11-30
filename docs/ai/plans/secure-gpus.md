@@ -75,9 +75,10 @@ The list's form:
   over the article's; a derived figure is the least certain). The figures above are its values
   of 2026-11-30; part A3 takes the constants from `docs/gpus.md` as it stands then, and every
   measurement updates both (A5). The constants' comments name `docs/gpus.md` and the date.
-  `speed_measured` is true only for a factor from the app's own measured runs (today the
-  A5000's); the article's (measured on its own set-up) and the derived ones are shown as
-  estimates.
+  Each entry's `speed_source` says where its factor comes from: `measured` (the app's own runs;
+  today only the A5000's), `article` (Runpod's article, measured on its own set-up) or
+  `derived` (estimated from similar GPUs, "derived, rough estimate" in `docs/gpus.md`). Only
+  `measured` counts as measured; the dialog marks the other two, `derived` more strongly (§7).
 - The fallback prices are the catalog's Secure prices of 2026-11-30, dated in their comments.
   The catalog's price wins at runtime (§7 "Prices").
 - The list's order is not the launch order. Each plan orders the candidates by their cost per
@@ -117,23 +118,36 @@ Per architecture:
 - **Ada, sm_89** (4000 Ada, 4090): torch's cu128 wheels and CTranslate2's wheels carry sm_86
   code, which runs on sm_89 (the same major architecture). Fine with today's image.
 - **Blackwell, sm_120** (PRO 4500):
-  - torch's cu128 wheels include sm_120 kernels [V, PyTorch forum: every CUDA 12.8 binary since
-    2.7 supports sm_120].
+  - torch's cu128 wheels include sm_120 kernels [I, from PyTorch forum answers seen in search
+    results: every CUDA 12.8 binary since 2.7 supports sm_120; not checked on the 2.8.0 wheel].
   - CTranslate2's CUDA 12 wheels are built with CUDA 12.8 for
     `53-real;60-real;61-real;70-real;75-real;80-real;86;100-real;120-real` [V, its build script
     at v4.9.1]; its changelog adds the Blackwell targets in 4.9.1, so older versions have no
     sm_120 code.
   - CTranslate2 disables INT8 on sm_120; the worker uses `float16`, so that does not matter.
   - [I] cuBLAS 12.8 and cuDNN 9.10 support Blackwell (cuDNN since 9.7).
-  - So the PRO 4500 should work with today's image, without an image change. It is not run yet
-    [I]. One safeguard: part A1 raises the worker's floor to `ctranslate2>=4.9.1,<5`, so a
-    later re-lock cannot fall back to a version without Blackwell code.
+  - So the PRO 4500 should work with today's image, without a change to its base or stack. It
+    is not run yet [I]. One safeguard: part A1 raises the worker's floor to
+    `ctranslate2>=4.9.1,<5` (with the lock's `requires-dist` refreshed and the worker image
+    republished), so a later re-lock cannot fall back to a version without Blackwell code.
   - Its hosts report only CUDA 13.2 (the driver), so it also depends on the CUDA 12.8 image
     running on a 13.x driver (`research/runpod.md` "Items to test" 4). [I] NVIDIA drivers run
     older CUDA runtimes, and the A5000 runs on 13.x hosts answer the same question.
-  - If it fails anyway (no kernel image for the device at the engine's start), the run fails
-    before its first job: the user pays the start-up and unchecks the PRO 4500. A5 records the
-    first PRO 4500 run.
+  - If it fails anyway: today's engine start (`assert_gpu` and the model loads,
+    `engine/whisperx_engine.py`) runs no GPU kernel, so a missing kernel image would only
+    appear in each job's engine step, and every job would fail one by one, each as a result.
+    So A1 adds a GPU self-test at the engine's start (below), which turns it into a failed
+    engine start: the run stops before its first job with a clear log line, the user pays the
+    start-up and unchecks the PRO 4500. A5 records the first PRO 4500 run.
+- The GPU self-test (part A1): after the models are loaded, in the engine process, the engine
+  runs one short Whisper decode on one second of silence (`WhisperModel.transcribe` directly,
+  without the VAD, greedy, the generator consumed) and one small torch operation on the device
+  followed by `torch.cuda.synchronize()`. That exercises CTranslate2's and torch's kernels on
+  this GPU. A failure raises in the engine's constructor, so `EngineProcess.start` raises
+  `EngineStartError` and the run stops (`pipeline/process.py`), with the log line "GPU
+  self-test failed on {GPU name} (sm_{cc}): {error}; the image may not support this GPU". Its
+  cost: [I] about 1–3 s of pod time per run (one 30 s encoder window and a few decoder steps);
+  the log line gives its time.
 - `minCudaVersion: "12.8"` for every candidate (the image's CUDA). Every candidate has 12.8 or
   newer hosts; the PRO 4500's are 13.2 only.
 - In the catalog reads, mostly 13.x hosts had capacity (A5000 13.2, A4500 13.0, 4090 13.2,
@@ -179,9 +193,14 @@ The sequence budget:
   creates (429s and their waits) could otherwise spend the whole budget on the dearer GPUs and
   skip the queued cheapest, the only step that waits for the user.
 - A step that the budget no longer allows is not sent. When the queued step itself is not
-  allowed, the last answer received is mapped as the last step's: a `400` gives
-  `launch_refused`, a `403` the key code. In normal operation the whole sequence takes seconds
-  (each refusal is one short request).
+  allowed, the last answer received is mapped as the last step's: a `400` or `429` gives
+  `launch_refused` with its status, a `403` the key code. Nothing was created, the run ends
+  `launch_failed`, and the user starts again. In normal operation the whole sequence takes
+  seconds (each refusal is one short request).
+- The immediate share does not protect the queued step against one slow create: a step started
+  just before 120 s can take up to `CREATE_BOUND_S` (440 s) with 429 waits, so the queued step
+  would start after 240 s and is not sent (the outcome above). That needs a rate limit lasting
+  minutes, and it is accepted as rare.
 - The budget can already be spent before step 1, after a slow lease write or a slow
   `concurrent_leases` listing (`runs/starting.py`). Then nothing is sent: the run ends
   `launch_failed` with `posted` false, and the answer is a new code, `launch_too_slow` ("the
@@ -202,6 +221,11 @@ The lease window:
   `MAX_ATTEMPTS × (CONNECT_TIMEOUT_S + READ_TIMEOUT_S) + (MAX_ATTEMPTS − 1) × RETRY_AFTER_MAX_S`
   = 5 × (10 + 30) + 4 × 60 = 440 s. (The backoff, at most `RETRY_MAX_DELAY_S` 30 s, is below
   `RETRY_AFTER_MAX_S`. A sent request that timed out is ambiguous and ends the sequence.)
+  - It is a bound for normal operation, not a hard one: httpx's read timeout runs between
+    received bytes, not over the whole answer, and the client's write and pool timeouts are 30
+    s too (`runpod/session.py`, `httpx.Timeout(read, connect=...)`), with a pool timeout
+    retried. An answer trickling in byte by byte could take longer. That is accepted as rare;
+    the flow test below checks the bound with the client's maximal 429 waits.
 - The bound does not depend on the number of steps: whichever step is last starts at most
   `LAUNCH_SEQUENCE_BUDGET_S` after the budget started and ends at most `CREATE_BOUND_S` later,
   so the last create is sent at most 240 + 440 = 680 s after the budget started, with two
@@ -217,10 +241,11 @@ The lease window:
     names the run.
   - The alternative, keeping 900 s and accepting the shrunken lag allowance, risks a second
     worker on another computer; it is not taken.
-- A unit test asserts the inequality: the lease window ≥ `LAUNCH_SEQUENCE_BUDGET_S` +
-  `CREATE_BOUND_S` + `LAUNCH_SETTLE_S` + `HEARTBEAT_MARGIN_S`, with `CREATE_BOUND_S` computed
-  from the Runpod constants, and `IMMEDIATE_STEPS_BUDGET_S` ≤ `LAUNCH_SEQUENCE_BUDGET_S`, so a
-  later change to the timeouts or attempts cannot silently break it.
+- A flow test checks the bound rather than restating the formula: on an injected clock, every
+  step of an all-checked launch answers `429` with the largest `Retry-After` until its retries
+  run out, and a step starts as late as the budget allows. The test asserts that the last send
+  happens at most the lease window − `LAUNCH_SETTLE_S` − `HEARTBEAT_MARGIN_S` after the budget
+  started, so a later change to the timeouts, attempts or budgets cannot silently break it.
 - `runs/activity.py`'s docstring says `LAUNCH_SETTLE_S` alone for the lease window; A3 corrects
   it.
 
@@ -229,6 +254,10 @@ Outcomes per step:
 - A `201` ends the sequence (`outcome` `pod`). A `202` on the last step is today's `queued`.
 - A `400` (a rule or no capacity: indistinguishable, `research/runpod.md` §12) or a `403` (no
   access to that GPU's pool) on a step before the last goes on to the next step.
+- A `429` that is still there after the client's retries, on an immediate step, skips the
+  remaining immediate steps: the sequence goes straight to the queued step, under the same
+  budget rules (the rate limit may have passed by then, and the queued step is the one that
+  waits). A `429` on the queued step itself is final and mapped as today.
 - The last step's answer is mapped exactly as today (`runs/errors.py` `launch_refusal`):
   - `401`, `403` and a failed connection give the key and reachability codes (`403`:
     `runpod_key_missing_scope`);
@@ -237,7 +266,7 @@ Outcomes per step:
   code. So does a plan without deploy-when-available, which gets `403` on the queued step.
 - On a step before the last, any other answer stops the sequence and is mapped as today. That
   includes `401`, a failed connection, `402` (no balance), `409` (account limits or a full
-  queue), `413`, `422`, a `429` that is still there after the retries, and every other `4xx`.
+  queue), `413`, `422`, and every other `4xx`.
 - An ambiguous create (`AmbiguousCreateError`) on any step stops the sequence. That covers a
   timeout, a dropped connection and a `5xx`. Runpod's sample retries a `5xx` on the same
   candidate, but a create `5xx` stays ambiguous here as today (architecture §3.7, plans/m5.md
@@ -294,16 +323,17 @@ Rejected alternatives:
   typical pace, the other computers' share (`unknown_s`) and the largest job's time
   (`_largest_job_s`). The remaining time exists only for a `running` run (`runs/remaining.py`
   gives None for every other status, so a launching or queued run has none).
-- The GPU is recorded on every path that makes a run `running`, from the pod it holds: a create
-  that returned a pod (`runs/creating.py`), a pod adopted by its name and a queued pod's
-  deployed pod (`runs/refreshing.py`) all have the listed or returned `Pod`, whose parser
-  reads `gpu.id` (A2). So the fallback below is rare.
-- The fallback, for a running run whose pod GPU is not recorded yet (a pod answer without
-  `gpu.id`) or is not a candidate: the factor of the first (cheapest) checked candidate. The
-  launch keeps the order in the run: `insert_run` (`runs/starting.py`) writes `gpu_candidates`,
-  the checked ids in the plan's order, into the payload before the first send
-  (`launch_attempts` exists only after a send). A payload without it (a run of an older
-  version) uses the A5000's 1.0.
+- The GPU is recorded from the pod reads (A2, §7 "What the run records"): the first read that
+  carries `gpu.id` fills it, on whichever path made the run `running`.
+- The fallback, for a running run whose pod GPU is not recorded yet or is not a candidate, in
+  this order:
+  1. the GPU of the step that answered `201`, or of the queued step whose pod deployed (from
+     `launch_attempts`; the queued pod's GPU is the one it was created for);
+  2. the first (cheapest) checked candidate. The launch keeps the order in the run:
+     `insert_run` (`runs/starting.py`) writes `gpu_candidates`, the checked ids in the plan's
+     order, into the payload before the first send (`launch_attempts` exists only after a
+     send);
+  3. for a payload without either (a run of an older version), the A5000's 1.0.
 - Once a result exists, the measured pace takes over as today. The 7 min start-up stays, since
   the image is the same.
 - The account's spending limit still applies; there is no in-app limit (requirements "Runpod
@@ -362,10 +392,13 @@ The order and the cheapest:
 
 The cost question (more than 30% above the cheapest):
 
-- `COST_CONFIRM_RATIO` = 1.3 (`runs/constants.py`, with its comment: the architect's 30%).
-- Each option's `cost_ratio` is its `per_100h_usd` divided by the cheapest's (the cheapest
-  1.0), computed by the backend (`runs/estimate.py`) from unrounded figures. An option is
-  `above_cost_ratio` when `cost_ratio` > `COST_CONFIRM_RATIO` (strictly).
+- `COST_CONFIRM_RATIO` = `Decimal("1.3")` (`runs/constants.py`, with its comment: the
+  architect's 30%).
+- The comparison is exact: the backend (`runs/estimate.py`) computes each option's cost per 100
+  h in `Decimal` (the price from its decimal string, the constants as decimals) and marks it
+  `above_cost_ratio` when `option × 10 > cheapest × 13` (strictly, without a division). The
+  response's `cost_ratio` (the option over the cheapest; the cheapest 1.0) is that ratio
+  rounded to 4 places, for display only.
 - With the figures of §2 the cheapest's (the A4500's) $0.836 sets the line at $1.086: the A5000
   (+1%), A4000 (+8%) and 4000 Ada (+29.6%, just below) are below it; the 3090 (+92%), PRO 4500
   (+169%) and 4090 (+226%) are above it.
@@ -382,16 +415,15 @@ The cost question (more than 30% above the cheapest):
   `per_100h_usd` and `extra_percent` (`ceil((cost_ratio − 1) × 100)`, so an option just above
   the line never shows "+30%"), `cheapest_name`,
   `cheapest_per_100h_usd` and `ratio_percent` (30).
-- Its texts (the confirmation's message and the CLI's catalog text in `i18n/code_texts.py`,
-  English and Hungarian):
-  - "{gpus} cost more than {ratio_percent}% more per 100 h of audio than {cheapest} ({figures},
-    against {cheapest_figure}). The machine starts on the first free GPU from the top, so a
-    dearer GPU is used only when the ones above it are not free. Start anyway?"
-    ({figures} e.g. "RTX 3090 $1.60, +92%").
-  - "{gpus} 100 óra hanganyagra számolva több mint {ratio_percent}%-kal drágább, mint
-    {cheapest} ({figures}, szemben ezzel: {cheapest_figure}). A gép a lista tetejéről az első
-    szabad GPU-n indul, így drágább GPU-t csak akkor használ, ha a fölötte lévők nem szabadok.
-    Mégis indítod?"
+- Its text (the confirmation's message and the CLI's catalog text in `i18n/code_texts.py`; the
+  Hungarian one goes into the i18n catalog with the implementation), with one GPU and with
+  several:
+  - "The RTX 3090 costs more than 30% above the RTX A4500 per 100 h of audio ($1.60, +92%,
+    against $0.84)."
+  - "The RTX 3090 and the RTX 4090 cost more than 30% above the RTX A4500 per 100 h of audio
+    (RTX 3090 $1.60, +92%; RTX 4090 $2.72, +226%; against $0.84)."
+  - Both continue: "The machine starts on the first free GPU from the top, so a dearer GPU is
+    used only when the ones above it are not free. Start anyway?"
 - Every Start with such a set asks; nothing remembers the answer. Test mode follows the same
   rule (the GPU choice is the same).
 - The GUI: Start sends `confirm_fingerprint` as today. A `needs_confirmation` whose only
@@ -422,7 +454,7 @@ The response (`LaunchPlan`):
 - `gpu_options`: every candidate, in the order above. Each has:
   - `gpu_type_id`, `name`, `vram_gb`;
   - `price_per_hour_usd` and `price_source` (`catalog` or `fallback`);
-  - `speed_factor` and `speed_measured`;
+  - `speed_factor` and `speed_source` (`measured`, `article` or `derived`, §2);
   - `per_100h_usd`, the cost per 100 h of audio above, `cost_ratio` and `above_cost_ratio`;
   - `cost`, the estimated cost range of the jobs being started on that GPU (`cost_estimate`
     with that GPU's price and speed; in test mode its test-mode range);
@@ -470,8 +502,15 @@ The GUI (part A4; display data Qt-free in `gui/cloud/plan_display.py`):
   - a checkbox with the GPU's name (its accessible name too);
   - the memory ("24 GB");
   - the price per hour ("$0.27/h");
-  - "100 h of audio ≈ $0.84". Where `speed_measured` is false the figure is marked as an
-    estimate ("≈ $0.90*", and a line below the grid: "* Speed estimated, not yet measured.");
+  - "100 h of audio ≈ $0.84". The figure carries the speed's source, with a line below the
+    grid for each mark shown:
+    - `measured`: no mark;
+    - `article`: "≈ $0.90*", "* Speed from Runpod's measurements, not yet measured by this
+      app.";
+    - `derived`: "≈ $0.84 (rough)", "(rough) Speed estimated from similar GPUs, a rough
+      estimate; it decides this GPU's place in the order." The word, not a symbol, as these
+      three (A4500, 4000 Ada, PRO 4500) decide the order and the cost question the most
+      uncertainly, consistent with `docs/gpus.md`'s "derived, rough estimate";
   - "These jobs: $0.30 to $1.10", the row's `cost`.
 - The cheapest's box is checked and disabled, with the tooltip "The cheapest GPU is always
   used."
@@ -489,9 +528,18 @@ The GUI (part A4; display data Qt-free in `gui/cloud/plan_display.py`):
 
 What the run records:
 
-- From the pod read (`refresh_status`, `resolve_launching`), the run records `gpu_type_id`,
-  `cuda_version`, `data_center_id` and `pod_price_per_hour_usd` (the pod's `cost`) in its
-  payload (A2, §8).
+- From the pod reads, the run records `gpu_type_id`, `cuda_version`, `data_center_id` and
+  `pod_price_per_hour_usd` (the pod's `cost`) in its payload (A2, §8).
+  - Which reads carry them: `GET /v2/pods/{id}` does [V, `research/runpod.md` §1, §12]. The
+    list items of `GET /v2/pods` are not verified [?]. A create's `201` answer is a
+    `PROVISIONING` pod and may lack them, and a queued pod has no pod id until it deploys.
+  - So each field is filled by the first read that has it and stays missing until then: every
+    later pod read fills the fields still missing (`runs/following.py` `_sighting`, the same
+    backfill as `pod_created_at` and `first_running_at`). When the listed pod of a `running`
+    run lacks `gpu.id` and none is recorded yet, `_follow_pod` makes one `GET /v2/pods/{id}`
+    for it (once per run, not on every refresh).
+  - The first approved run after A2 records in `research/runpod.md` whether the list items
+    carry the fields.
 - The new payload fields are optional, so a run stored by an older version still loads.
 - `RunProgress.gpu_name` gives the GPU's display name (the candidate's name, else the id), None
   until a pod was read. The run panel on the Cloud page and the CLI show which machine the run
@@ -511,37 +559,46 @@ desktop as `<log dir>/worker-<run_id>.log` when the run is collected, architectu
   CUDA version torch was built for; the driver's version and the CUDA version it supports
   (NVML); the pod id (`RUNPOD_POD_ID`) and, when set, `RUNPOD_DC_ID` [I, Runpod's documented
   pod variable; the desktop's `data_center_id` is the reliable one].
+- The GPU self-test's line (§4): its result and time.
 - Each job: the existing `engine phases:` and `other phases:` lines, with the job's audio
   duration, its mode (normal or careful) and the engine step's GPU memory peak.
 - The timeline, each point logged with its time as it happens: the entry's start (the
   container's start), the engine ready (models loaded), the first job's start, the last job's
   end, and the worker's end.
 - At the end, after the existing sums, one line, `pricing summary:` with `key=value` fields:
-  `run_id`, `pod_id`, `gpu`, `driver`, `driver_cuda`, `torch_cuda`, `dc`, `jobs`,
-  `careful_jobs`, `audio_s`, `busy_s` (the jobs' phase times added up), `pace` (`audio_s /
-  busy_s`, times real time), `gpu_share` (asr + align over the total, §9), the timeline as
-  seconds from the entry's start (`engine_ready_s`, `first_job_s`, `last_job_end_s`, `end_s`)
-  and `gpu_mem_peak_mb`. The worker knows no price; the desktop line has it.
+  `run_id`, `pod_id`, `gpu`, `driver`, `driver_cuda`, `torch_cuda`, `dc`; per mode (normal and
+  careful, which differ about threefold): `normal_jobs`, `normal_audio_s`, `normal_busy_s` (the
+  jobs' phase times added up), `normal_pace` (audio over busy time, times real time) and the
+  same with `careful_`; `gpu_share` (asr + align over the total, §9); the timeline as seconds
+  from the entry's start (`engine_ready_s`, `first_job_s`, `last_job_end_s`, `end_s`); and
+  `gpu_mem_peak_mb`. The worker knows no price; the desktop line has it.
 - If anything is missing (no NVML, a run that failed before its first job), the fields say
   `unknown`, and nothing fails.
 
 The desktop (part A2; its human-readable log, architecture §3.8, and the run payload):
 
 - At launch, one line per step: the GPU id, the price the plan used and its source (`catalog`
-  or `fallback`), the speed factor and whether it is measured, the cost per 100 h, and the HTTP
+  or `fallback`), the speed factor and its `speed_source`, the cost per 100 h, and the HTTP
   status. The payload's `launch_attempts` keeps the same per step (GPU, price, source, status).
-- From the pod read: `gpu_type_id`, `cuda_version`, `data_center_id` and Runpod's own price,
-  the pod's `cost` (USD/h; v1 called it `costPerHr`), as `pod_price_per_hour_usd`. The pod
-  parser reads `gpu.id`, `cudaVersion`, `dataCenterId` and `cost`.
+- From the pod reads (§7 "What the run records"): `gpu_type_id`, `cuda_version`,
+  `data_center_id` and Runpod's own price, the pod's `cost` (USD/h; v1 called it
+  `costPerHr`), as `pod_price_per_hour_usd`. The pod parser reads `gpu.id`, `cudaVersion`,
+  `dataCenterId` and `cost`.
 - The run's timeline is in the payload already: the pod's `created_at`, `first_running_at`,
   `ended_at`.
 - When the run is collected (its worker log written), one line, `pricing summary:` with
   `key=value` fields: `run_id`, `gpu`, `dc`, `cuda`, `plan_price` and `price_source`,
-  `pod_price`, `startup_s` (created → first running), `pod_s` (created → ended), `cost_usd`
-  (`pod_s` × the pod's price, the cost-so-far rule), `jobs` and `audio_s` (the run's jobs that
-  got a result), `pace` (audio over the time from first running to the end), `speed_factor`
-  (the one the plan used) and `worker_log` (the kept file). A run without a pod (launch failed)
-  logs no summary.
+  `pod_price`, `startup_approx_s` (`pod_created_at` → `first_running_at`, the first refresh
+  that saw `RUNNING`, so approximate; the worker line's `engine_ready_s` gives the exact part
+  after the container started, the image pull before it is only in Runpod's system log),
+  `pod_s` (created → ended), `cost_usd` (`pod_s` × the pod's price, the cost-so-far rule),
+  `jobs` and `audio_s` (the run's jobs that got a result), `wall_pace`
+  (audio over the time from first running to the end, so including start-up and gaps; the
+  worker line's per-mode pace is the engine's), `speed_factor` (the one the plan used) and
+  `worker_log` (the kept file).
+- It is logged once per run, when its first worker log is collected; a later straggler's log
+  (`worker-<run_id>-2.log`, `runs/constants.py` `WORKER_LOG_EXTRA_NAME`) logs no second
+  summary. A run without a pod (launch failed) logs none.
 - Both lines carry the `run_id`, so `grep "pricing summary"` over the log folder joins a run's
   two sides. The measured pace against the A5000's gives a GPU's speed factor (A5).
 
@@ -579,25 +636,39 @@ its estimate (A5).
     in-batch peak.
   - The step's peak travels back to the parent with the engine's phase times. Each job's
     `engine phases:` line shows it, with the audio duration and the mode.
-  - The timeline points and the worker's `pricing summary:` line (§8).
+  - The GPU self-test at the engine's start (§4).
+  - The timeline points and the worker's `pricing summary:` line, per mode (§8).
   - If NVML is missing, the lines say so, and nothing fails.
-  - `apps/worker/pyproject.toml`: `ctranslate2>=4.9.1,<5` (§4).
-  - Docs: architecture §5.3 "Phase times" (the GPU lines, the timeline, the summary line).
-  - Tests: the fake engine and a fake sampler report fixed figures, and a flow test checks the
-    lines, the timeline and the summary (also for a run that fails before its first job).
+  - `apps/worker/pyproject.toml`: `ctranslate2>=4.9.1,<5` (§4); `uv.lock` refreshed (its
+    `requires-dist`), and the worker image republished by the usual release workflow.
+  - Docs: architecture §5.3 "Phase times" (the GPU lines, the self-test, the timeline, the
+    summary line).
+  - Tests:
+    - the fake engine and a fake sampler report fixed figures, and a flow test checks the
+      lines, the timeline and the per-mode summary;
+    - a self-test that raises (fake engine) makes the engine start fail: the run stops with
+      `EngineStartError` before its first job, with the self-test's log line, and records no
+      result; the summary of that run says `unknown` for the job fields.
   - Concurrency (the sampler thread): **high effort**. Size: S.
 - **A2 Desktop pricing log** (desktop backend; before A3)
   - The pod parser reads `gpu.id`, `cudaVersion`, `dataCenterId` and `cost`.
   - The payload: `gpu_type_id`, `cuda_version`, `data_center_id`, `pod_price_per_hour_usd`,
-    all optional, recorded on every path that makes a run `running` (§6).
-  - The `pricing summary:` line at collection (§8).
+    all optional, each filled by the first pod read that carries it and backfilled on every
+    later read (`runs/following.py` `_sighting`), with one `GET /v2/pods/{id}` when the list
+    item lacks `gpu.id` (§7 "What the run records").
+  - The `pricing summary:` line at collection, once per run (§8).
   - `RunProgress.gpu_name` (the display name of the recorded type; the A5000's until A3 adds
     the others), shown by the CLI.
   - Docs: architecture §3.7 (the progress fields, collection), `docs/cli.md` (`gpu_name`).
-  - Tests: each path that makes a run `running` (a create that returned a pod, a pod adopted by
-    its name, a queued pod's deployed pod) records the fields; a stored payload without them
-    still loads; the summary line's fields for a finished run, and none for a run without a
-    pod.
+  - Tests:
+    - a `201` answer without the fields, then a list item without them: one `GET` fills them;
+      a later read does not repeat it;
+    - a list item with them fills them without a `GET`;
+    - each path that makes a run `running` (a create that returned a pod, a pod adopted by its
+      name, a queued pod's deployed pod) ends with the fields recorded;
+    - a stored payload without them still loads;
+    - the summary line's fields for a finished run; none for a run without a pod; none again
+      when a straggler's second worker log is collected.
   - Size: S.
 - **A3 The seven candidates, the launch sequence and the cost question** (desktop backend and
   CLI)
@@ -671,9 +742,16 @@ its estimate (A5).
       answer mapped as the last step's);
     - budget spent before step 1 (a slow lease listing, injected clock): nothing sent,
       `launch_failed` with `posted` false, `launch_too_slow`;
-    - the unit test of the lease-window inequality and of the immediate share (§5);
+    - the flow test of the lease window (§5): all steps answer `429` with the largest
+      `Retry-After` until their retries run out, each step starting as late as the budget
+      allows (injected clock); the last send is at most the window − `LAUNCH_SETTLE_S` −
+      `HEARTBEAT_MARGIN_S` after the budget started;
     - `402` stops after step 1;
     - `429` on step 2 is retried there;
+    - a `429` still there after the retries on step 2 skips steps 3 to 7 and sends the queued
+      step; a final `429` on the queued step gives today's mapping;
+    - one slow immediate step (429 waits) that ends after 240 s: the queued step is not sent,
+      the run ends `launch_failed` with the last answer's mapping;
     - an ambiguous create on step 2 sends nothing more and adopts by name;
     - a cancel between steps;
     - a crash between steps (the run stays `launching` and settles from the last
@@ -692,14 +770,16 @@ its estimate (A5).
     - the cheapest is checked when `gpu_types` does not name it;
     - an unknown id in `gpu_types` gives `gpu_type_unknown`, and nothing is launched;
     - each option's `cost`, `per_100h_usd`, `cost_ratio` and `above_cost_ratio` (the A5000,
-      A4000 and 4000 Ada below the line, the 3090, PRO 4500 and 4090 above it; a ratio of
-      exactly 1.3 is not above it; `extra_percent` rounds up), and the overall range across
-      the checked GPUs (also in test mode);
+      A4000 and 4000 Ada below the line, the 3090, PRO 4500 and 4090 above it; `extra_percent`
+      rounds up), and the overall range across the checked GPUs (also in test mode);
+    - the line exactly: a test list of two GPUs with the speed factor 1.0 (so each cost per
+      100 h is the price × 187 min, exact in `Decimal`) at $0.20/h and $0.26/h is exactly 1.3
+      and not above; at $0.27/h it is above;
     - the cost question: with the first four checked no `launch_gpu_cost` is asked; with the
       3090 checked, `confirm_fingerprint` alone answers `needs_confirmation` with
       only `launch_gpu_cost`; both fields missing list both confirmations; both set launch;
-      a `confirm_gpu_cost` of another plan is asked again; its details and its English and
-      Hungarian texts;
+      a `confirm_gpu_cost` of another plan is asked again; its details, and its English (one
+      GPU and several) and Hungarian texts;
     - catalog prices that move a checked GPU across the line without changing the order change
       the fingerprint;
     - mixed price sources: the cheapest from the catalog, another not listed. With both
@@ -711,7 +791,8 @@ its estimate (A5).
       plan's fingerprint; a different `gpu_types` answers `needs_confirmation`;
     - the changed confirmation names the GPUs in its text, summary and details;
     - `gpu_candidates` is in the payload from the run's creation; a running run whose pod GPU
-      is not recorded yet gets the first candidate's factor in its remaining time;
+      is not recorded yet gets, in its remaining time, the factor of the step that answered
+      `201` (or of the queued step), else the first candidate's, else 1.0 (§6);
     - a catalog that cannot be read gives every candidate its fallback price, with the note;
     - a changed checked set or order changes the fingerprint; a launch whose plan's order
       changed (prices) answers `needs_confirmation`;
@@ -728,7 +809,7 @@ its estimate (A5).
 - **A4 GUI** (after A3)
   - Scope:
     - the start dialog's "GPUs" section (§7): the rows in the response's order, the
-      cheapest's box checked and disabled, the estimate mark, the two lines below the grid,
+      cheapest's box checked and disabled, the speed-source marks, the lines below the grid,
       the boxes disabled while launching, a re-plan on every change of the checked set, the
       pre-fill from `get_recent_gpus` (the cheapest only if it fails), and Start with
       `gpu_types` and `remember`;
@@ -740,7 +821,8 @@ its estimate (A5).
   - Docs: architecture §3.1 "Cloud" (the start dialog, the cost question, the run panel).
   - Tests (GUI, fake backend):
     - the rows follow the response's order, the `required` row is checked and disabled;
-    - a row with `speed_measured` false shows the estimate mark and the line below the grid;
+    - a `measured` row has no mark, an `article` row the "*" and a `derived` row "(rough)",
+      each with its line below the grid, shown only when such a row is present;
     - checking a box plans again with the new `gpu_types`, and Start sends them with
       `remember` and the shown fingerprint;
     - the dialog opens with the remembered set checked;
@@ -754,7 +836,7 @@ its estimate (A5).
   - Size: M.
 - **A5 Measured pace per GPU** (after the first run on each GPU; repeats)
   - Scope: the GPU's speed factor from the run's pace (the pricing summaries, §8) against the
-    A5000's, in `docs/gpus.md` and the constant, with `speed_measured` (the estimate mark
+    A5000's, in `docs/gpus.md` and the constant, with `speed_source` `measured` (the mark
     goes); a `research/runpod-run-*.md` note. For the PRO 4500, the first run also confirms the
     image (§4).
   - Size: XS each.
@@ -795,8 +877,12 @@ their availability. A separate plan before it is built; the points it starts fro
   and a changed order asks again, §7). The A4500 is also the scarcer (`maxCount` 4 against 10),
   so the default queue now waits for it. The user can check the A5000 too, which then gets an
   immediate try; A5's first A4500 measurement settles the order.
-- **The PRO 4500 on today's image** (§4): expected to work, not run yet. If it does not, its
-  runs fail before the first job and cost the start-up; the user unchecks it.
+- **The RTX 4000 Ada just below the cost line**: at +29.6%, on a derived factor (about 0.80),
+  it is not asked about, but a small price or speed change puts it above the line (the
+  fingerprint then changes and the question appears, §7).
+- **The PRO 4500 on today's image** (§4): expected to work, not run yet. If it does not, the
+  GPU self-test (A1) stops its runs before the first job; they cost the start-up, and the user
+  unchecks it.
 - **Out of GPU memory on a smaller GPU**: unlikely at about 4 GB against 16 GB. If it happens,
   every job may fail, the pod ends, the user pays the start-up and the time used, and re-runs
   on another GPU.

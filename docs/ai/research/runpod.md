@@ -416,10 +416,11 @@ read-only key (GET only).
   (`uv.lock`), cuBLAS 12.8.4 and cuDNN 9.10.2 from the torch wheels, `float16`.
 - Compute capabilities: RTX A5000, A4500, A4000 and 3090 sm_86 (Ampere); RTX 4000 Ada and 4090
   sm_89 (Ada); RTX PRO 4500 sm_120 (Blackwell).
-- [V] CUDA 12.8 is the first toolkit with compiler support for sm_120 (NVIDIA's release notes).
-- [V] PyTorch: every CUDA 12.8 binary since 2.7.0 supports sm_120 (PyTorch forum answers; a
-  cu128 build's `torch.cuda.get_arch_list()` lists `sm_120`). [?] Not checked on the 2.8.0
-  wheel itself.
+- [I] CUDA 12.8 is the first toolkit with compiler support for sm_120 (NVIDIA's release notes,
+  seen in search results, not read).
+- [I] PyTorch: every CUDA 12.8 binary since 2.7.0 supports sm_120 (PyTorch forum answers seen
+  in search results, not read; a cu128 build's `torch.cuda.get_arch_list()` reportedly lists
+  `sm_120`). [?] Not checked on the 2.8.0 wheel itself.
 - [V] CTranslate2's Linux x86_64 wheels at tag v4.9.1 are built with CUDA 12.8 and
   `CMAKE_CUDA_ARCHITECTURES="53-real;60-real;61-real;70-real;75-real;80-real;86;100-real;120-real"`
   (`python/tools/prepare_build_environment_linux.sh`); its changelog adds the Blackwell

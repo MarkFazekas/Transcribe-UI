@@ -85,11 +85,12 @@ Nothing in this plan starts anything on Runpod.
 - An opt-in setting, off by default (a product question when it comes). Its text names the
   trade-off: cheaper, third-party hosts, no result backup, no waiting while the app is closed.
 - With the setting on, the Community candidates come in as immediate steps after the Secure
-  ones and before the Secure queue (`plans/secure-gpus.md` §5). For example: A5000 Secure →
-  A4500 Secure → A5000 Community → A4500 Community → queued A5000 Secure.
+  ones and before the Secure queue (`plans/secure-gpus.md` §5). An illustration with two
+  types (not the current order or set): A5000 Secure → A4500 Secure → A5000 Community → A4500
+  Community → queued A5000 Secure.
 - A Community step sends `cloud: COMMUNITY`, no `mounts.global` and no `queue`, and the env
   turns the backup off. The outcome rules are the Secure sequence's.
-- The sequence budget (`plans/secure-gpus.md` §5) stays as it is. With up to five creates, it
+- The sequence budget (`plans/secure-gpus.md` §5) stays as it is. With more creates, it
   matters more: a step that would start more than `LAUNCH_SEQUENCE_BUDGET_S` (240 s) after the
   budget started is not sent. The lease window covers the latest send, its list lag and the
   clock difference, so the lease does not lapse on another computer before the pod is listed.
@@ -126,7 +127,7 @@ Nothing in this plan starts anything on Runpod.
   - Scope: the cloud field on candidates; Community steps in the sequence (§4); the estimate;
     the run's cloud tier; the setting in the backend and the CLI.
   - Docs: architecture §3.7.
-  - Tests: as in `plans/secure-gpus.md` A2, plus a Community step after the Secure ones, a
+  - Tests: as in `plans/secure-gpus.md` A3, plus a Community step after the Secure ones, a
     body without `mounts.global` and `queue`, and the backup-off env.
   - **High effort.** Size: M.
 - **C3 GUI**: the setting with its explanation, and the tier on the Cloud page. Size: S.
