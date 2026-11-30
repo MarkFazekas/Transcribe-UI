@@ -5,12 +5,21 @@ import signal
 import subprocess
 import sys
 import sysconfig
+from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
+from types import MappingProxyType
 from typing import override
 
 import pytest
 
+from support.credentials import (
+    TEST_ACCESS_KEY_ID,
+    TEST_BUCKET,
+    TEST_ENDPOINT,
+    TEST_RUNPOD_KEY,
+    TEST_SECRET,
+)
 from support.fakes import seeded_ports
 from support.golden import SNAPSHOT_DIR
 from transcribe_ui.api.backend import Backend
@@ -31,6 +40,7 @@ from transcribe_ui.cli.constants import (
 )
 from transcribe_ui.cli.main import main
 from transcribe_ui.cli.run_command import BackendFactory
+from transcribe_ui.credentials.classes import CredentialName
 
 GET_APP_INFO = b'{"action": "get_app_info"}'
 # A request whose problem location echoes a non-ASCII field name.
@@ -39,6 +49,16 @@ SUBPROCESS_TIMEOUT_S = 60
 CRASH_DETAIL = "internal detail that must not leak"
 # Name of the request files the tests write.
 REQUEST_FILE = "request.json"
+# Every sentinel credential, by name (a store that holds them all).
+EVERY_CREDENTIAL: Mapping[CredentialName, str] = MappingProxyType(
+    {
+        "r2_endpoint_url": TEST_ENDPOINT,
+        "r2_bucket": TEST_BUCKET,
+        "r2_access_key_id": TEST_ACCESS_KEY_ID,
+        "r2_secret_access_key": TEST_SECRET,
+        "runpod_api_key": TEST_RUNPOD_KEY,
+    },
+)
 
 
 def _interrupt_then_finish(interrupts: int, request: GetAppInfoRequest, context: RequestContext) -> Response:
@@ -57,11 +77,19 @@ def _broken_backend() -> Backend:
     raise RuntimeError(CRASH_DETAIL)
 
 
-def _run(request_file: Path, make_backend: BackendFactory | None = None) -> tuple[int, Response]:
+def _run_with_stderr(request_file: Path, make_backend: BackendFactory | None = None) -> tuple[int, Response, bytes]:
+    """Run the request file; return the exit code, the one response on stdout and what stderr got."""
     factory = partial(_seeded_backend, request_file.parent) if make_backend is None else make_backend
     stdout = io.BytesIO()
-    code = main(["run", str(request_file)], make_backend=factory, console=Console(stdout=stdout, stderr=io.BytesIO()))
-    return code, response_adapter().validate_json(stdout.getvalue())
+    stderr = io.BytesIO()
+    code = main(["run", str(request_file)], make_backend=factory, console=Console(stdout=stdout, stderr=stderr))
+    # Parses one JSON document only: a second response on stdout fails here.
+    return code, response_adapter().validate_json(stdout.getvalue()), stderr.getvalue()
+
+
+def _run(request_file: Path, make_backend: BackendFactory | None = None) -> tuple[int, Response]:
+    code, response, _stderr = _run_with_stderr(request_file, make_backend)
+    return code, response
 
 
 def _error_code(response: Response) -> str:
@@ -120,26 +148,61 @@ def test_failure_outside_a_request_answers_json(tmp_path: Path) -> None:
 
 
 class CloseFails(Backend):
-    """A backend whose `close` fails (a client or the database that cannot be closed)."""
+    """A backend whose `close` fails after closing (a client or the database that cannot be closed)."""
 
     @override
     def close(self) -> None:
-        """Fail.
+        """Close the seeded state, then fail.
 
         Raises:
             OSError: Always.
         """
+        super().close()
         raise OSError(CRASH_DETAIL)
 
 
-def test_a_failing_close_keeps_the_answer(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    """A backend that fails to close after the command is only logged: one response, the command's exit code."""
+class CloseInterrupted(Backend):
+    """A backend whose `close` is interrupted by a Ctrl+C (after the command answered)."""
+
+    @override
+    def close(self) -> None:
+        """Close the seeded state, then stop as a Ctrl+C does.
+
+        Raises:
+            KeyboardInterrupt: Always.
+        """
+        super().close()
+        raise KeyboardInterrupt
+
+
+def _with_credentials(root: Path, backend: type[Backend]) -> Backend:
+    """Return `backend` over seeded ports whose store holds every sentinel credential."""
+    ports = seeded_ports(root)
+    ports.credentials.store(EVERY_CREDENTIAL)
+    return backend(ports)
+
+
+@pytest.mark.usefixtures("no_credential_logs")
+@pytest.mark.parametrize(
+    ("backend", "logged"),
+    [
+        (CloseFails, "Closing the backend failed after the command"),
+        (CloseInterrupted, "Closing the backend was interrupted after the command"),
+    ],
+)
+def test_a_failing_close_keeps_the_answer(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, backend: type[Backend], logged: str
+) -> None:
+    """A close that fails or is interrupted after the command is only logged: one response, the command's exit code.
+
+    Nothing reaches stderr, and the logged traceback shows no credential (`no_credential_logs`).
+    """
     request_file = tmp_path / REQUEST_FILE
     request_file.write_bytes(GET_APP_INFO)
-    code, response = _run(request_file, lambda: CloseFails(seeded_ports(tmp_path)))
-    assert code == EXIT_OK
+    code, response, stderr = _run_with_stderr(request_file, partial(_with_credentials, tmp_path, backend))
+    assert (code, stderr) == (EXIT_OK, b"")
     assert isinstance(response, GetAppInfoResponse)
-    assert "Closing the backend failed after the command" in caplog.text
+    assert logged in caplog.text
 
 
 def test_missing_command_is_refused() -> None:

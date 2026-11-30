@@ -100,7 +100,8 @@ docs/human/, docs/ai/     see CLAUDE.md
     `credentials`, below; log records and warnings go to
     the log file, §3.8), and stdout gets a JSON response whatever fails: an
     unexpected exception outside the backend gives `internal_error` (exit 1), a Ctrl+C before a
-    request was read gives `cancelled` (exit 130). The one exception is `--help`/`-h`: argparse's
+    request was read gives `cancelled` (exit 130); a failure or a Ctrl+C while the backend closes
+    after the command answered is only logged. The one exception is `--help`/`-h`: argparse's
     usage text, exit 0. The request file must be UTF-8; a UTF-8 byte order mark is stripped,
     and a UTF-16 file (PowerShell 5.1 `>` / `Out-File`) is refused with `invalid_request`
     ("must be UTF-8"). Ctrl+C sets the cancel token, a second Ctrl+C stops at
