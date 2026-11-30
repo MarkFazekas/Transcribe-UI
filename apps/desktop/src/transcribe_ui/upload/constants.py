@@ -34,6 +34,14 @@ AUDIO_CONTENT_TYPE: Final = "application/octet-stream"
 FLAC_CODEC_NAME: Final = "flac"
 # Pattern of an audio object's extension in the R2 layout (as-is audio files keep theirs, lower-cased).
 AUDIO_EXTENSION_RULE: Final = r"[a-z0-9]{1,10}"
+# Progress stage of `run_upload`: an item starts (`completed` items done before it, of `total`; its path).
+UPLOAD_FILE_STAGE: Final = "upload_file"
+# Progress stage of `run_upload`: an embedded subtitle of the current item is extracted (its path).
+EXTRACT_SUBTITLE_STAGE: Final = "extract_subtitle"
+# Progress stage of `run_upload`: an audio track of the current item is converted (no total yet; its path).
+CONVERT_AUDIO_STAGE: Final = "convert_audio"
+# Progress stage of `run_upload`: a retry item's audio is copied in the cloud, server side (its path).
+COPY_AUDIO_STAGE: Final = "copy_audio"
 # Progress stage of `run_upload`: an item is done (`completed` of `total` items).
 UPLOAD_ITEM_STAGE: Final = "upload_item"
 # Progress stage of `run_upload`: bytes of the current audio object sent so far (`completed` of `total`).

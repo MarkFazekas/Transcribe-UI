@@ -34,9 +34,9 @@ type BatchAction = Literal[
     "show_batch",
 ]
 
-# The step of the guided flow a batch is at (plan m6 §1 "Layout"), from its phase and flags:
-# select files, review and upload, transcribe in the cloud, download, or done.
-type BatchStage = Literal["files", "review_upload", "transcription", "download", "done"]
+# The step of the guided flow a batch is at (plan m8 §M8.14), from its phase and flags: select
+# files, check them, extract their audio and upload it, transcribe in the cloud, download, or done.
+type BatchStage = Literal["files", "check", "upload", "transcription", "download", "done"]
 # A note on a batch for the frontends (`BatchSummary.labels`; each has a catalog entry), in the
 # order they are shown.
 type BatchLabel = Literal[

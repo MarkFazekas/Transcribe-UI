@@ -40,7 +40,8 @@ FLAGGED = "flagged_jobs"
 UNFINISHED = "upload_unfinished"
 AUDIO_DELETED = "audio_deleted"
 PENDING = "cleanup_pending"
-REVIEW_UPLOAD = "review_upload"
+CHECK = "check"
+UPLOAD = "upload"
 TRANSCRIPTION = "transcription"
 DOWNLOAD = "download"
 DONE = "done"
@@ -50,11 +51,12 @@ type Shown = tuple[str, tuple[str, ...]]
 EXPECTED = MappingProxyType(
     {
         "composing": ("files", ()),
-        "reviewing_open": (REVIEW_UPLOAD, ()),
-        "reviewing_done": (REVIEW_UPLOAD, ()),
-        "reviewing_single": (REVIEW_UPLOAD, ()),
-        "uploading": (REVIEW_UPLOAD, (UNFINISHED,)),
-        "uploading_done": (REVIEW_UPLOAD, (UNFINISHED,)),
+        "reviewing_open": (CHECK, ()),
+        "reviewing_done": (CHECK, ()),
+        "reviewing_single": (CHECK, ()),
+        # A file is back in review: the check comes first.
+        "uploading": (CHECK, (UNFINISHED,)),
+        "uploading_done": (UPLOAD, (UNFINISHED,)),
         "ready": (TRANSCRIPTION, (READY,)),
         "transcribed_flagged": (DOWNLOAD, (READY, FLAGGED)),
         "transcribed_clean": (DOWNLOAD, (READY,)),
@@ -65,7 +67,7 @@ EXPECTED = MappingProxyType(
         "cleaned": (DONE, (FLAGGED,)),
         "cleaned_pending": (DONE, (PENDING,)),
         COPIED_SOURCE: (DOWNLOAD, (READY, FLAGGED)),
-        COPYING_RETRY: (REVIEW_UPLOAD, (UNFINISHED,)),
+        COPYING_RETRY: (UPLOAD, (UNFINISHED,)),
         RETRIED_SOURCE: (DONE, (FLAGGED, AUDIO_DELETED)),
         PAST_RETRY: (TRANSCRIPTION, ()),
         ADOPTED: (DOWNLOAD, (READY, FLAGGED, "adopted")),
@@ -106,23 +108,31 @@ def test_every_phase_has_a_stage() -> None:
     assert set(PHASE_STAGES) == set(get_args(BatchPhase.__value__))
 
 
-def _facts(phase: str) -> BatchFacts:
+def _facts(phase: str, items: ItemCounts | None = None) -> BatchFacts:
     return BatchFacts(
         phase=phase,
         audio_deleted=False,
         hidden=False,
         adopted=False,
         cleanup_pending=None,
-        item_counts=ItemCounts(total=1),
+        item_counts=ItemCounts(total=1) if items is None else items,
         job_counts=JobCounts(pending_results=1, flagged=0, extract=0),
         copying_retry=False,
     )
 
 
-def test_an_upload_is_at_the_review_upload_step() -> None:
-    """An `uploading` batch is at the review and upload step until its manifest is published."""
+def test_an_upload_is_at_the_upload_step() -> None:
+    """An `uploading` batch is at the upload step until its manifest is published."""
     unfinished = _facts("uploading")
-    assert (batch_stage(unfinished), batch_labels(unfinished)) == (REVIEW_UPLOAD, (UNFINISHED,))
+    assert (batch_stage(unfinished), batch_labels(unfinished)) == (UPLOAD, (UNFINISHED,))
+
+
+def test_files_back_in_review_bring_the_upload_back_to_the_check() -> None:
+    """An upload that sent a file back to review (it is `reviewing` again) is at the check step."""
+    items = ItemCounts(total=2, not_reviewed=2, in_review=1, unresolved=1)
+    assert batch_stage(_facts("uploading", items)) == CHECK
+    waiting = ItemCounts(total=2, not_reviewed=1, in_review=1)
+    assert batch_stage(_facts("uploading", waiting)) == UPLOAD
 
 
 def test_the_labels_are_shown_in_order() -> None:

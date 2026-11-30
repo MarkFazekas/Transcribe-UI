@@ -29,7 +29,7 @@ from transcribe_ui.batches.run_scope import RunScope
 from transcribe_ui.cleanup.constants import CLEANED, FLAGGED_STATUSES, RETRY_ORIGIN_PATH, RETRY_SOURCE_PATH
 from transcribe_ui.placement.constants import RECORDED_OUTCOMES
 from transcribe_ui.state.models import BatchRow, ItemRow, PlacementRow
-from transcribe_ui.upload.constants import ITEM_REVIEWED, ITEM_UPLOADED, REVIEWED_BATCH, UPLOADING_BATCH
+from transcribe_ui.upload.constants import ITEM_IN_REVIEW, ITEM_REVIEWED, ITEM_UPLOADED, REVIEWED_BATCH, UPLOADING_BATCH
 
 # A job of a batch: its item id and language.
 type JobPlace = tuple[str, str]
@@ -92,18 +92,21 @@ class JobKey(NamedTuple):
 
 @dataclass(frozen=True)
 class ItemCounts:
-    """How many items a batch has, how many are not `reviewed`, and how many are in review."""
+    """How many items a batch has, how many are not `reviewed`, how many are in review, and how many unresolved."""
 
     total: int = 0
     not_reviewed: int = 0
     in_review: int = 0
+    # Items in the phase `reviewing` (a choice missing, or sent back by the upload).
+    unresolved: int = 0
 
     @classmethod
     def of_phases(cls, phases: Sequence[str]) -> "ItemCounts":
         """Return the counts of a batch whose items' phases are read."""
         not_reviewed = sum(1 for phase in phases if phase != ITEM_REVIEWED)
         in_review = sum(1 for phase in phases if phase in rules.ITEM_REVIEW_PHASES)
-        return cls(total=len(phases), not_reviewed=not_reviewed, in_review=in_review)
+        unresolved = sum(1 for phase in phases if phase == ITEM_IN_REVIEW)
+        return cls(len(phases), not_reviewed, in_review, unresolved)
 
 
 @dataclass(frozen=True)
@@ -277,9 +280,14 @@ def allowed_actions(facts: BatchFacts) -> tuple[BatchAction, ...]:
 
 
 def batch_stage(facts: BatchFacts) -> BatchStage:
-    """Return the step of the guided flow the batch is at, by its phase (a batch removed from the cloud is done)."""
+    """Return the step of the guided flow the batch is at, by its phase.
+
+    A batch removed from the cloud is done; an upload that sent files back to review is at the check.
+    """
     if facts.removed_from_cloud:
         return rules.STAGE_WHEN_REMOVED
+    if facts.phase == UPLOADING_BATCH and facts.item_counts.unresolved:
+        return rules.STAGE_BACK_IN_REVIEW
     return rules.PHASE_STAGES[facts.phase]
 
 

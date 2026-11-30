@@ -27,20 +27,21 @@ from transcribe_ui.batches.responses import (
 )
 from transcribe_ui.batches.run_scope import RunScope, run_scope
 from transcribe_ui.state.models import BatchRow, ItemRow, JobRow, PlacementRow
-from transcribe_ui.upload.constants import ITEM_REVIEWED
+from transcribe_ui.upload.constants import ITEM_IN_REVIEW, ITEM_REVIEWED
 
 # The conditions that pick the listed batches (none: every batch).
 type Listing = Sequence[ColumnElement[bool]]
-# Per listed batch: its id, item count, items not `reviewed` and items in review.
-type CountsQuery = Select[str, int, int, int]
+# Per listed batch: its id, item count, items not `reviewed`, items in review and items unresolved.
+type CountsQuery = Select[str, int, int, int, int]
 
 
 def _counts_query(listed: Listing) -> CountsQuery:
-    """Return the grouped query of the listed batches' item counts: all, not `reviewed`, in review."""
+    """Return the grouped query of the listed batches' item counts: all, not `reviewed`, in review, unresolved."""
     phase = ItemRow.phase
     waiting = case((phase != ITEM_REVIEWED, 1), else_=0)
     reviewing = case((phase.in_(ITEM_REVIEW_PHASES), 1), else_=0)
-    sums = (func.sum(waiting), func.sum(reviewing))
+    unresolved = case((phase == ITEM_IN_REVIEW, 1), else_=0)
+    sums = (func.sum(waiting), func.sum(reviewing), func.sum(unresolved))
     columns = select(ItemRow.batch_id, func.count(), *sums)
     joined = columns.join(BatchRow).where(*listed)
     return cast("CountsQuery", joined.group_by(ItemRow.batch_id))
@@ -50,8 +51,8 @@ def _item_counts(session: Session, listed: Listing) -> dict[str, ItemCounts]:
     """Return the item counts of the listed batches, one grouped query."""
     counts = {}
     query = _counts_query(listed)
-    for batch_id, total, not_reviewed, in_review in session.execute(query):
-        counts[batch_id] = ItemCounts(total, not_reviewed, in_review)
+    for batch_id, total, not_reviewed, in_review, unresolved in session.execute(query):
+        counts[batch_id] = ItemCounts(total, not_reviewed, in_review, unresolved)
     return counts
 
 
