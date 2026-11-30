@@ -2047,7 +2047,7 @@
         },
         "path": {
           "$ref": "#/$defs/LocalPath",
-          "description": "The file's path exactly as the scan reported it."
+          "description": "The file's path as the scan reported it, or any spelling the path rule treats as the same file (on Windows: another case or separator); it is stored as the scan spells it."
         }
       },
       "required": [

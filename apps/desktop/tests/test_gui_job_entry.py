@@ -2,19 +2,23 @@
 
 The window runs offscreen over the seeded scenarios. The open job is an entry below Jobs, painted
 further in than the pages' entries in the light and the dark scheme, never wider than the list.
-It shows the job's name (M8.13), follows the job shown (another job, the review) and a rename,
-the arrow keys reach it, and a deliberate choice of Jobs (a click or Enter), All jobs and a
-deleted job remove it.
+It shows the job's name (M8.13), its id while the job loads, follows the job shown (another job,
+the review, with the name of a rename at once) and a rename, never another job's late rename; its
+tooltip is plain text. The arrow keys reach it, and a deliberate choice of Jobs (a click or Enter),
+All jobs and a deleted job remove it.
 """
 
+import threading
 from collections.abc import Iterator
 from contextlib import ExitStack
 from pathlib import Path
 from types import MappingProxyType
+from typing import Self
 
 import pytest
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QColor, QImage
+from PySide6.QtGui import Qt as GuiQt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QListWidget, QPushButton, QStyle
 from pytestqt.qtbot import QtBot
@@ -23,7 +27,9 @@ from support.actions import scenario_batch_id
 from support.flow_window import navigate
 from support.gated import wait_for
 from support.step_window import resize_window, scenario_window
-from transcribe_ui.api.classes import AppearanceChoice, AppearanceSetting
+from transcribe_ui.api.backend import Backend
+from transcribe_ui.api.classes import AppearanceChoice, AppearanceSetting, Request, Response
+from transcribe_ui.api.ports import CancelToken, ProgressSink
 from transcribe_ui.gui.application import use_appearance
 from transcribe_ui.gui.constants import FALLBACK_ACCENT, MINIMUM_WINDOW_SIZE, PAGE_CLOUD, PAGE_JOBS
 from transcribe_ui.gui.dialogs import ConfirmationDialog
@@ -48,6 +54,12 @@ LONG_NAME = "Lectures of the autumn term, recorded in the big hall"
 # Rows of Jobs' own entry and of the open job's entry (below it).
 JOBS_ROW = 1
 JOB_ROW = 2
+# A name with markup, which the tooltip shows as it is.
+MARKUP_NAME = "<b>Bold</b> lectures"
+# A name given while the review holds the job as it loaded it before.
+NEW_NAME = "Physics, autumn"
+# Seconds a held rename waits for the test at most.
+HOLD_LIMIT_S = 30
 
 
 @pytest.fixture
@@ -128,12 +140,17 @@ def test_the_open_job_is_indented_below_jobs(qtbot: QtBot, window: MainWindow, s
     assert min(selected[JOB_ROW], unselected[JOB_ROW]) >= max(pages) + least
 
 
-def _renamed(qtbot: QtBot, jobs: JobsPage, name: str) -> None:
-    """Rename the open job on its page (as the user does) and wait for its new name."""
+def _type_name(jobs: JobsPage, name: str) -> None:
+    """Type a name for the open job on its page and click Rename (as the user does)."""
     line = jobs.page_view.header.name
     line.field.selectAll()
     QTest.keyClicks(line.field, name)
     line.rename_button.click()
+
+
+def _renamed(qtbot: QtBot, jobs: JobsPage, name: str) -> None:
+    """Rename the open job on its page and wait for its new name."""
+    _type_name(jobs, name)
     wait_for(qtbot, lambda: _name(jobs) == name)
 
 
@@ -151,7 +168,48 @@ def test_a_long_name_is_elided_without_scrolling(qtbot: QtBot, window: MainWindo
     width = navigation.visualRect(navigation.model().index(JOB_ROW, 0)).width()
     assert (width <= room, navigation.horizontalScrollBar().isVisible()) == (True, False)
     named = (entry.toolTip(), entry.data(Qt.ItemDataRole.AccessibleTextRole))
-    assert named == (f"{LONG_NAME} ({scenario_batch_id(READY)})", f"Job {LONG_NAME}")
+    assert named == (_plain(f"{LONG_NAME} ({scenario_batch_id(READY)})"), f"Job {LONG_NAME}")
+
+
+def _plain(text: str) -> str:
+    """Return `text` as a tooltip shows plain text."""
+    return GuiQt.convertFromPlainText(text)
+
+
+def test_a_loading_job_shows_its_id(qtbot: QtBot, window: MainWindow) -> None:
+    """While the job loads, the entry and its tooltip show its id alone; once loaded, its name and id."""
+    batch_id = scenario_batch_id(READY)
+    window.context.signals.open_job.emit(batch_id)
+    entry = window.pages.navigation.item(JOB_ROW)
+    loading = (entry.text(), entry.toolTip())
+    wait_for(qtbot, lambda: entry.text() == NAMES[READY])
+    assert (loading, entry.toolTip()) == ((batch_id, _plain(batch_id)), _plain(f"{NAMES[READY]} ({batch_id})"))
+
+
+def test_a_name_with_markup_shows_as_typed(qtbot: QtBot, window: MainWindow) -> None:
+    """A name like `<b>Bold</b>` is plain text in the tooltip, not bold."""
+    jobs = _open(qtbot, window, COMPOSING)
+    _renamed(qtbot, jobs, MARKUP_NAME)
+    entry = window.pages.navigation.item(JOB_ROW)
+    wait_for(qtbot, lambda: entry.text() == MARKUP_NAME)
+    tooltip = entry.toolTip()
+    assert (tooltip, "&lt;b&gt;" in tooltip) == (_plain(f"{MARKUP_NAME} ({scenario_batch_id(COMPOSING)})"), True)
+
+
+def test_the_review_shows_a_new_name_at_once(qtbot: QtBot, window: MainWindow) -> None:
+    """Renamed after its review was loaded, the job's review names the entry with the new name before it loads again."""
+    jobs = _open(qtbot, window, REVIEWING)
+    batch_id = scenario_batch_id(REVIEWING)
+    signals = window.context.signals
+    signals.open_review.emit(batch_id)
+    review = jobs.currentWidget()
+    assert isinstance(review, ReviewPage)
+    wait_for(qtbot, lambda: review.model.loader.loaded.detail is not None and not window.busy())
+    signals.open_job.emit(batch_id)
+    _renamed(qtbot, jobs, NEW_NAME)
+    signals.open_review.emit(batch_id)
+    # No event was processed since: the review still holds the job as it loaded it before.
+    assert window.pages.navigation.item(JOB_ROW).text() == NEW_NAME
 
 
 def test_the_entry_follows_the_job_shown(qtbot: QtBot, window: MainWindow) -> None:
@@ -176,18 +234,45 @@ def test_the_entry_follows_the_job_shown(qtbot: QtBot, window: MainWindow) -> No
     )
 
 
-def test_a_late_rename_of_another_job_leaves_the_entry(qtbot: QtBot, window: MainWindow) -> None:
-    """Rename A, open B before A's answer: the entry shows B's name, and the list A's new name."""
-    jobs = _open(qtbot, window, READY)
-    line = jobs.page_view.header.name
-    line.field.selectAll()
-    QTest.keyClicks(line.field, LONG_NAME)
-    line.rename_button.click()
-    _open(qtbot, window, REVIEWING)
-    wait_for(qtbot, lambda: not window.busy())
-    listed = {row.batch_id: row.name for row in jobs.list_view.model.rows}
-    shown = (window.pages.navigation.item(JOB_ROW).text(), listed[scenario_batch_id(READY)])
-    assert shown == (NAMES[REVIEWING], LONG_NAME)
+class HeldRenames:
+    """Runs requests on a backend (`over`); a `rename_batch` waits on its pool thread until `released`."""
+
+    def __init__(self) -> None:
+        """Start without a backend."""
+        self._backend: Backend | None = None
+        self.holding = threading.Event()
+        self.released = threading.Event()
+
+    def over(self, backend: Backend) -> Self:
+        """Run on `backend`; return itself (the window's runner)."""
+        self._backend = backend
+        return self
+
+    def execute(self, request: Request, progress: ProgressSink | None, cancel: CancelToken | None) -> Response:
+        """Hold a rename until released (or `HOLD_LIMIT_S`), then run the request."""
+        assert self._backend is not None
+        if request.action == "rename_batch":
+            self.holding.set()
+            self.released.wait(HOLD_LIMIT_S)
+        return self._backend.execute(request, progress, cancel)
+
+
+def test_a_late_rename_of_another_job_leaves_the_entry(qtbot: QtBot, tmp_path: Path) -> None:
+    """Rename A, open B, then A's answer arrives: the entry shows B's name, and the list A's new name."""
+    renames = HeldRenames()
+    with ExitStack() as stack:
+        window = stack.enter_context(scenario_window(qtbot, tmp_path, NAMES, renames.over))
+        # Released before the window waits for its calls (callbacks run last in, first out).
+        stack.callback(renames.released.set)
+        jobs = _open(qtbot, window, READY)
+        _type_name(jobs, LONG_NAME)
+        assert renames.holding.wait(HOLD_LIMIT_S)
+        _open(qtbot, window, REVIEWING)
+        renames.released.set()
+        wait_for(qtbot, lambda: not window.busy())
+        listed = {row.batch_id: row.name for row in jobs.list_view.model.rows}
+        shown = (window.pages.navigation.item(JOB_ROW).text(), listed[scenario_batch_id(READY)])
+        assert shown == (NAMES[REVIEWING], LONG_NAME)
 
 
 def test_arrow_keys_reach_the_entry_enter_chooses(qtbot: QtBot, window: MainWindow) -> None:

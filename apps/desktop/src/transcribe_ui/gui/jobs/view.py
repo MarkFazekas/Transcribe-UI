@@ -158,8 +158,8 @@ class NameLine(QWidget):
     The field shows the job's name (the user's, or its default); Rename (or Enter) sends the
     typed name while it differs from the shown one and makes a request (`rename_request`); an
     empty name gives the job its default name back. A reload keeps a name being typed (the field
-    modified since it was shown, until the backend stored it); another job, or the same one opened
-    again from the list, starts afresh.
+    modified since it was shown, until the backend stored that name; one typed while it was sent
+    stays); another job, or the same one opened again from the list, starts afresh.
     """
 
     def __init__(self, on_rename: OnRename, parent: QWidget | None = None) -> None:
@@ -219,13 +219,15 @@ class NameLine(QWidget):
 
     def _rename(self) -> None:
         if self.rename_button.isEnabled():
-            stored = partial(self._stored, self._batch_id)
-            self._on_rename(self._batch_id, self.field.text(), stored)
+            typed = self.field.text()
+            stored = partial(self._stored, self._batch_id, typed)
+            self._on_rename(self._batch_id, typed, stored)
 
-    def _stored(self, batch_id: str) -> None:
+    def _stored(self, batch_id: str, sent: str) -> None:
         # Stored: the reload that follows shows the stored name (trimmed, or the default for an empty
-        # one), unless the line shows another job by now (what is typed for that one stays).
-        if batch_id == self._batch_id:
+        # one), unless the line shows another job by now, or another name was typed meanwhile (what
+        # is typed stays).
+        if batch_id == self._batch_id and self.field.text() == sent:
             self.field.setModified(False)
 
 

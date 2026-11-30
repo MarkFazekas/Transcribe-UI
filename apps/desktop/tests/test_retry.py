@@ -110,6 +110,28 @@ def test_retry_batch_copies_the_source_name(world: RunsWorld) -> None:
     assert (retried.batch.batch_id, retried.batch.name) == (SECOND_BATCH_ID, SOURCE_NAME)
 
 
+@dataclass(frozen=True)
+class _RenamedMeanwhile:
+    """Stands in for `retry_batch_id`: the source is renamed (as by a `rename_batch`) after the planning."""
+
+    world: RunsWorld
+
+    def __call__(self, context: RequestContext, store: ObjectStore, target: ExistingRetry | RetryPlan) -> str:
+        """Rename the source, then reserve the retry batch's id."""
+        with self.world.ports.state.session() as session:
+            source = session.get(BatchRow, FIRST_BATCH_ID)
+            assert source is not None
+            source.name = SOURCE_NAME
+        return retry_batch_id(context, store, target)
+
+
+def test_retry_batch_takes_a_name_given_meanwhile(world: RunsWorld, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The source renamed between the planning and the retry batch's creation: the retry batch gets the new name."""
+    monkeypatch.setattr("transcribe_ui.cleanup.services.retry_batch_id", _RenamedMeanwhile(world))
+    retried = ok_as(send(world, retry_document()), CreateRetryBatchResponse)
+    assert (retried.created, retried.batch.name) == (True, SOURCE_NAME)
+
+
 def test_retry_of_an_unnamed_source_stays_unnamed(world: RunsWorld) -> None:
     """A source without a name of its own gives a retry batch without one: both show their default names."""
     retried = ok_as(send(world, retry_document()), CreateRetryBatchResponse)
@@ -201,6 +223,8 @@ def test_retry_interrupted_at_every_call_resumes(
     """A kill before or after any R2 call: repeating the request finishes the one retry batch."""
     fired = 0
     with moto_bucket():
+        # `seed_world` gives the items fixed ids and draws none, so the ids a copy draws (its id
+        # source restarts from the seed, `Template.copy`) cannot repeat one of the template's.
         template = Template.prepare(tmp_path / TEMPLATE, TEMPLATE, seed_world)
         for at in itertools.count(1):
             if not _killed_then_resumed(template, tmp_path, monkeypatch, Tripwire(at=at, after=after)):

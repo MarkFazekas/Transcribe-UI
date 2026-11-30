@@ -23,14 +23,16 @@ class NewBatch:
 
 def insert_retry(session: Session, new: NewBatch, plan: RetryPlan, ids: IdSource) -> None:
     """Insert the retry batch in `uploading`, its items `reviewed` (copy sources set) and its jobs pending."""
+    # The source's own name as it is now (a rename since the planning counts), if the user gave it
+    # one (architecture §3.3 "Names"); None: both show their default names.
+    source = session.get(BatchRow, plan.source_batch_id)
     session.add(
         BatchRow(
             batch_id=new.batch_id,
             phase=UPLOADING_BATCH,
             audio_deleted=False,
             hidden=False,
-            # The source's own name, if the user gave it one (architecture §3.3 "Names").
-            name=plan.name,
+            name=None if source is None else source.name,
             created_at=new.now,
             updated_at=new.now,
             payload=plan.payload.model_dump(mode="json"),

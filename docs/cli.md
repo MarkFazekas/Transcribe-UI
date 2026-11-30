@@ -958,12 +958,15 @@ The selection fields of `create_batch` and [`edit_batch`](#edit_batch):
 - `operations`: the [selection operations](#selection-operations), at least one (required).
 - `languages`: the target languages of every selected file, at least one, none twice (required).
 - `item_languages`: other target languages for single files (default: none). Each entry has
-  `path`, the file's path exactly as the scan reported it, and `languages`, at least one language,
-  none twice. A path that is not in the selection is refused with `path_not_selected`.
+  `path`, the file's path as the scan reported it, or any spelling of it that names the same file
+  on this system (on Windows another case or separator), and `languages`, at least one language,
+  none twice. A path that is not in the selection is refused with `path_not_selected`. The
+  batch's `composition` keeps the paths as the scan spells them.
 - `careful`: transcribe every selected file in careful mode (default `false`).
-- `careful_paths`: single files to transcribe in careful mode (default: none), each path exactly
-  as the scan reported it, none twice; a path that is not in the selection is refused with
-  `path_not_selected`. The batch's `composition` keeps them as the scan spells them.
+- `careful_paths`: single files to transcribe in careful mode (default: none), each path as the
+  scan reported it or another spelling of it (as for `item_languages`), none twice; a path that is
+  not in the selection is refused with `path_not_selected`. The batch's `composition` keeps them
+  as the scan spells them.
 - `confirm_existing_languages`: create jobs also for languages a file already has a (not forced)
   sidecar subtitle in (default `false`; without it such a request needs a confirmation).
 

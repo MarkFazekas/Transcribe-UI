@@ -490,32 +490,36 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   below, and the step bar at the very bottom. Pages are marked whether they need the database
   (Settings does not).
   - Small screens (M8.12; main session for the architect: the main window fits a 1280x720
-    screen area): `PageArea` shows every page in a frameless scroll area (`pages.scrolled`; a page
-    that is a scroll area itself, Cloud, as it is). A page fills the area while the window is large
-    enough and scrolls when it is smaller, so no page sets the window's least size; no page's
-    scroll area is a Tab stop (Cloud's own neither). Measured offscreen, the pages' own least size went from 950x650 (the New
-    job page's width, the Settings page's height) to 357x252, and 357x266 with Windows-like
-    padded controls. The window's least size is then `MINIMUM_WINDOW_SIZE`, 800x560 (usable with
-    the pages scrolling, inside 1280x720 with the frame and the taskbar); it opens at
-    `DEFAULT_WINDOW_SIZE`, 1200x760, less on a smaller screen (its available area minus
-    `WINDOW_FRAME_ROOM` for the frame), never below the least size (`shell.opening_size`,
-    `show_on_screen` in `run_gui`). A test checks the least size with Qt's style and a padded
-    one, and writes the measured sizes and the screen's room to its output.
+    screen area): `PageArea` shows every page in a frameless scroll area (`pages.scrolled`; a
+    page that is a scroll area itself, Cloud, as it is). A page fills the area while the window
+    is large enough and scrolls when it is smaller, so no page sets the window's least size; no
+    page's scroll area is a Tab stop (Cloud's own neither). Measured offscreen, the pages' own
+    least size went from 950x650 (the New job page's width, the Settings page's height) to
+    357x252, and 357x266 with Windows-like padded controls. The window's least size is then
+    `MINIMUM_WINDOW_SIZE`, 800x560 (usable with the pages scrolling, inside 1280x720 with the
+    frame and the taskbar); it opens at `DEFAULT_WINDOW_SIZE`, 1200x760, less on a smaller
+    screen (its available area minus `WINDOW_FRAME_ROOM` for the frame), never below the least
+    size (`shell.opening_size`, `show_on_screen` in `run_gui`). A test checks the least size with
+    Qt's style and a padded one (with the frame inside 1280x720 less a 48 px taskbar) and that
+    `show_on_screen` fits the window into such a screen, and writes the measured sizes and the
+    screen's room to its output.
   - The navigation (`gui/navigation/`, M8.12; the architect: "the batch-specific part should be
     indented"): a page's entry can have one entry below it, indented by the style's tree
     indentation (`PM_TreeViewIndentation`) and painted by `NavigationDelegate` like any entry
     (the selected one's tint and mark move in with it). While the Jobs page shows a job (its
-    page or its review and upload), the job's name (M8.13: `BatchSummary.name` as the page or the
-    review loaded it, the id while it loads) is that entry below Jobs
-    (`navigation/job_entry.py`, following the Jobs page's stack, `open_job`, `open_review` and
-    the two pages' loads, so also a rename), selected while the Jobs page shows. Choosing Jobs itself (a click, or Enter:
-    the list's `clicked` and `activated`, `NavigationList.page_entry_chosen`; on macOS the
-    activation key is Cmd+O, Return does not activate) shows the list (as
-    All jobs does), which removes the entry; moving the current entry (the arrow keys,
-    `show_page`) only shows the page, so the job's entry stays reachable by keyboard and
-    `show_page(PAGE_JOBS)` selects it while there is one. `PageArea` maps entries to pages by
-    key, not by row. Entries are never wider than the list (no sideways scrolling): a longer
-    text is elided in the middle; the job's entry has its name and id as tooltip and
+    page or its review and upload), the job's name (M8.13: `BatchSummary.name` as the job page
+    loaded it, else as the review did, the id while it loads; only the job page renames a job
+    and loads it again after a rename, while the review may still hold the job as it loaded it
+    before) is that entry below Jobs (`navigation/job_entry.py`, following the Jobs page's stack,
+    `open_job`, `open_review` and the two pages' loads, so also a rename), selected while the
+    Jobs page shows. Choosing Jobs itself (a click, or Enter: the list's `clicked` and
+    `activated`, `NavigationList.page_entry_chosen`; on macOS the activation key is Cmd+O, Return
+    does not activate) shows the list (as All jobs does), which removes the entry; moving the
+    current entry (the arrow keys, `show_page`) only shows the page, so the job's entry stays
+    reachable by keyboard and `show_page(PAGE_JOBS)` selects it while there is one. `PageArea`
+    maps entries to pages by key, not by row. Entries are never wider than the list (no sideways
+    scrolling): a longer text is elided in the middle; the job's entry has its name and id as
+    tooltip (the id alone while it loads; plain text, so a name with markup shows as typed) and
     "Job <name>" as its accessible name.
 - **Step header** (`gui/steps/`; Qt-free `viewmodel.py`, `colours.py`): the four steps 1 Files, 2
   Review & upload, 3 Transcription, 4 Download, rendered from the job's `stage` (steps before it
@@ -536,20 +540,23 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     offscreen with Qt's style, 306 px on Windows CI's windows11 style, well inside the
     1280x720 the window must fit.
   - The window's step bar (`steps/dock.py` `StepDock`, `PageArea.step_bar`, which the shell
-    places at the window's bottom): the pages keep
-    their own header and set its stage as before; `gui/areas.py` hands the headers of New job,
-    the job page and review and upload to the bar, which sits below the page area and the
-    activity panel across the window's full width and shows the header of the visible page
-    (it watches the pages' show and hide events); on the jobs list, Cloud and Settings it shows
-    an empty space of the same height, so the pages keep their height when the user switches
-    pages. Back and Next follow the page's own controls in the Tab order: Qt leaves a moved
-    widget at its old place in the window's focus chain and appends the controls a page builds
-    later (a job's buttons) at the chain's end, so `StepDock.order_tabs` chains the shown page's
-    Tab stops (`steps/dock.py` `tab_stops`: Tab focus, no focus proxy; the Tab order test uses
-    the same function) one after the other in their chain order, then Back and Next, whenever
-    the bar changes page and before every Tab (`MainWindow.focusNextPrevChild`); a chain with
-    no other Tab stop between its widgets is left as it is. The start and download dialogs put their header at their own
-    bottom, below the buttons, across the dialog's width.
+    places at the window's bottom): the pages keep their own header and set its stage as
+    before; `gui/areas.py` hands the headers of New job, the job page and review and upload to
+    the bar, which sits below the page area and the activity panel across the window's full
+    width and shows the header of the visible page (it watches the pages' show and hide events);
+    on the jobs list, Cloud and Settings it shows an empty space of the same height, so the pages
+    keep their height when the user switches pages. Back and Next follow the page's own controls
+    in the Tab order: Qt leaves a moved widget at its old place in the window's focus chain and
+    appends the controls a page builds later (a job's buttons, the languages offered) at the
+    chain's end, so `StepDock.order_tabs` chains the shown page's Tab stops (`steps/dock.py`
+    `tab_stops`: Tab focus, no focus proxy, not in a popup; the Tab order test uses the same
+    function) one after the other in the order of the page's widget tree (each widget before its
+    children, children in the order they were added, a tab widget's tab bar before its pages),
+    which is the order the pages lay them out in, then Back and Next, whenever the bar changes
+    page and before every Tab (`MainWindow.focusNextPrevChild`); a chain with no other Tab stop
+    between its widgets is left as it is. The test checks that Tab visits the stops in reading
+    order (top to bottom, left to right within a line). The start and download dialogs put their
+    header at their own bottom, below the buttons, across the dialog's width.
 - **Jobs** (`gui/jobs/`; Qt-free `constants.py`, `display.py`, `commands.py`, `viewmodel.py`;
   widgets `widgets.py`, `view.py`; `install.py`). The Jobs page is a list and a job page.
   - The list sends `list_batches` (backend order, newest first; "Show hidden jobs" sets
@@ -562,9 +569,9 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (or any job); it shows the job's name in a field with Rename (`NameLine`, M8.13: Rename or
     Enter sends `rename_batch` while the typed name differs from the shown one and makes a
     request, `commands.rename_request`; an empty name gives the default back; a reload keeps a
-    name being typed until the backend stored it, and opening a job starts afresh; the answer
-    emits `batches_changed`), the id and the creation time, the
-    step header, the phase, counts, languages and labels, and one
+    name being typed until the backend stored it, also one typed while another was sent, and
+    opening a job starts afresh; the answer emits `batches_changed`), the id and the creation
+    time, the step header, the phase, counts, languages and labels, and one
     row per transcription: file, language, kind, status, the reason of a failure (the catalog
     text of `result_error_code`, else the worker's own `result_error`), the file's phase and
     problem, its path. A careful-advised transcription's reason is what repeats most ("“blah”
@@ -830,7 +837,7 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     originals are on another computer, so `next_to_media` is refused); only then does it plan.
     If that `get_batch` failed, the first batch summary that loads later (a plan's, or Retry's
     `get_batch`) still sets `mirror` for an adopted job; a strategy the user chose meanwhile
-    stays. A batch that loads clears the error of a failed batch load; a plan's error stays
+    stays, also the one already shown (the box's `activated`). A batch that loads clears the error of a failed batch load; a plan's error stays
     until a plan loads or the choices make none (a hint instead). A reload stays consistent with
     an executor that answers at once (a batch or plan answer that changes the choices reloads
     them; no second plan is sent). Every later opening loads `get_batch` (the stage) and the
@@ -1108,9 +1115,10 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (`gui/settings/key_hashes.py`, HMAC-SHA-256 with a random salt per window). The probe runs on
     a latest channel (the long pool): a key changed or discarded ("Set up later") while it runs
     cancels it and drops its answer, a cancelled probe (the window closing) stores nothing, and
-    Test waits for it. A key Runpod rejects (401) is stored as typed, and the message says so. A
-    question that arrives while the section is hidden is asked once it is shown; the dialogs are
-    deleted when closed. After a Runpod key is stored, the shared `RunpodAccess` forgets the
+    Test waits for it. A key Runpod rejects (401) is stored as typed, and the message of a store
+    that wrote that key says so (the rejected key is remembered by its hash, so the warning
+    follows the key stored). A question that arrives while the section is hidden is asked once it
+    is shown; the dialogs are deleted when closed. After a Runpod key is stored, the shared `RunpodAccess` forgets the
     access (unknown: nothing disabled) and probes the new key (`recheck`), so a failed probe
     never keeps an earlier key's lock-out.
   - Cloud setup: Check (`cloud_setup_status`: a row per object with its state, outdated
@@ -1278,8 +1286,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
   validating the whole payload (`actions.stored_name`), so a payload of an odd shape still lists,
   with the date alone. The name the user gave is the column `batches.name` (null: the default),
   set by `create_batch` (`name`, default empty) and `rename_batch` (`batches/naming.py`), a
-  request allowed in every phase; a retry batch (`create_retry_batch`) copies its source's (null
-  stays null). A name is one line without control characters or line and paragraph separators
+  request allowed in every phase; a retry batch (`create_retry_batch`) copies its source's as it
+  is when the retry batch is created (null stays null). A name is one line without control characters or line and paragraph separators
   (`BATCH_NAME_REFUSED_CATEGORIES`) and without bidirectional controls (directional marks,
   embedding, override and isolate controls: `BATCH_NAME_REFUSED_CHARACTERS`); other format
   characters stay allowed (the zero-width joiners of Persian, Indic scripts and emoji sequences,
@@ -1396,7 +1404,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     later of two spellings winning) and `careful_paths` are stored as the scan spells the files,
     so a reopened job finds them whatever the request's case and separators (the GUI keys a
     file's own languages and mode by the scanned path); the scan options and the operations stay
-    as sent, since the backend resolves them again by the path rule.
+    as sent, since the backend repeats the scan from its options and matches the operations by
+    the path rule.
     Stored payloads use their own plain models (strings, JSON values, unknown keys ignored, no
     request validators), so a later change of the request models never makes a stored batch
     unreadable. `BatchDetail.composition` (`BatchSelection`, the request models) maps it at the
@@ -2084,9 +2093,9 @@ database):
   the next store of any credential). One lock serialises the stores and the keyring reads, so a
   read never sees a credential between its delete and its new write. The value in use is read
   first (best effort); if a delete or the write of the new value fails and the keyring no longer
-  answers the old value, it is written back (best effort, logged when that fails too; when
-  nothing was deleted it is not written again, which would add a duplicate on Windows), and the
-  store answers `keyring_failed`. Non-secret settings live in a
+  answers the old value, it is written back (best effort, logged when that fails too; when the
+  keyring still answers the old value it is not written again, which would add a duplicate on
+  Windows), and the store answers `keyring_failed`. Non-secret settings live in a
   JSON config file in the user config dir. (`credentials/store.py`; the backend is injected:
   `keyring.get_keyring`, created on first use; tests use an in-memory one.)
 - Environment fallback, per credential: the keyring entry wins when it is set; otherwise the

@@ -5,7 +5,10 @@ once every run was handled (the next refresh tries again). A read-only Runpod ke
 stop it (`runpod_key_read_only`, §3.6): that is recorded as the `stop_error`, and the refresh
 goes on without failing (the pod stops itself at its time limit, §5.2). Once recorded, a refusal
 of the same key is not probed again at every poll; the stop is still tried (one call), so a key
-with write permission stored meanwhile stops the pod at the next poll.
+with write permission stored meanwhile stops the pod at the next poll. The skip goes by the
+recorded `stop_error`, not by the key: a key stored meanwhile that lacks only the pods' write
+scope is still reported as read-only, not as `runpod_key_missing_scope` (accepted: both mean
+that the key cannot stop the pod, and the pod stops itself).
 """
 
 from transcribe_ui.api.errors import CancelledError, DomainError

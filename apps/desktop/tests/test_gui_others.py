@@ -43,6 +43,8 @@ ADOPT = "adopt_cloud_batch"
 # The loads of the download dialog.
 GET_BATCH = "get_batch"
 PLAN = "plan_download"
+# The default strategy, which an adopted job's `mirror` replaces unless the user chose it.
+NEXT_TO_MEDIA = "next_to_media"
 # The bus signals the adoption emits.
 BATCHES_CHANGED = "batches_changed"
 OPEN_DOWNLOAD = "open_download"
@@ -130,14 +132,14 @@ def _opened_without_its_batch(runs_world: RunsWorld, r2_only_world: RunsWorld) -
     return model, executor
 
 
-@pytest.mark.parametrize(("chosen", "expected"), [(None, "mirror"), ("flat", "flat")])
+@pytest.mark.parametrize(("chosen", "expected"), [(None, "mirror"), ("flat", "flat"), (NEXT_TO_MEDIA, NEXT_TO_MEDIA)])
 def test_a_failed_first_batch_load_still_mirrors(
     runs_world: RunsWorld,
     r2_only_world: RunsWorld,
     chosen: StrategyChoice | None,
     expected: StrategyChoice,
 ) -> None:
-    """The pre-fill's `get_batch` failed: the first summary that loads still pre-selects `mirror` (a chosen strategy stays).
+    """The pre-fill's `get_batch` failed: the first summary that loads still pre-selects `mirror` (a chosen one stays, also the one shown).
 
     The pre-fill's plan brings the summary; Retry loads the batch again, and its error goes.
     """
@@ -148,7 +150,7 @@ def test_a_failed_first_batch_load_still_mirrors(
     executor.release()
     model.reload()
     executor.release()
-    assert (first, model.form.strategy, model.loaded.error) == (("next_to_media", True), expected, None)
+    assert (first, model.form.strategy, model.loaded.error) == ((NEXT_TO_MEDIA, True), expected, None)
 
 
 def test_choices_made_before_the_answers_still_mirror(runs_world: RunsWorld, r2_only_world: RunsWorld) -> None:
@@ -161,7 +163,7 @@ def test_choices_made_before_the_answers_still_mirror(runs_world: RunsWorld, r2_
     executor.release()
     executor.release()
     plans = [request.placement.strategy for request in executor.sent if isinstance(request, PlanDownloadRequest)]
-    assert (plans, model.form.output_folder, model.loaded.error) == (["next_to_media", "mirror"], out, None)
+    assert (plans, model.form.output_folder, model.loaded.error) == ([NEXT_TO_MEDIA, "mirror"], out, None)
     assert model.loaded.plan is not None
 
 
@@ -169,13 +171,13 @@ def test_a_batch_answered_at_once_plans_once(runs_world: RunsWorld, r2_only_worl
     """On a synchronous executor, Retry's batch sets `mirror` inside the reload: one plan is sent, of `mirror`."""
     _adopt_elsewhere(runs_world, r2_only_world)
     out = str(r2_only_world.leg.root / "out")
-    _store_placement(r2_only_world, {"strategy": "next_to_media", "output_folder": out})
+    _store_placement(r2_only_world, {"strategy": NEXT_TO_MEDIA, "output_folder": out})
     model, runner = failing_model(r2_only_world.leg, GET_BATCH, PLAN)
     model.on_open()
     first = (model.form.strategy, model.loaded.error is not None)
     sent = len(runner.actions)
     model.reload()
-    assert (first, runner.actions[sent:], model.form.strategy) == (("next_to_media", True), [GET_BATCH, PLAN], "mirror")
+    assert (first, runner.actions[sent:], model.form.strategy) == ((NEXT_TO_MEDIA, True), [GET_BATCH, PLAN], "mirror")
     assert (model.loaded.plan is not None, model.loaded.error) == (True, None)
 
 

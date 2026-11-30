@@ -197,8 +197,8 @@ class CredentialStore:
         self._make_keyring = keyring
         self._environ = environ
         self._lock = threading.Lock()
-        # Held for a whole store and for every keyring read, taken after `_lock` and never the other
-        # way round. Stores never interleave, and no read sees a credential between delete and write.
+        # Held for a whole store and for every keyring read, never together with `_lock`. Stores
+        # never interleave, and no read sees a credential between its delete and its write.
         self._write_lock = threading.Lock()
         self._backend: SecretBackend | None = None
 
@@ -311,8 +311,9 @@ def _replace(backend: SecretBackend, name: CredentialName, secret: str) -> None:
     The value in use is read first (best effort: a backend that cannot read may still write),
     then every entry is deleted and the new value written. If a delete or the write fails and the
     old value is no longer what the keyring answers, it is written again so the credential is not
-    lost (when nothing was deleted, writing it again would only add a duplicate); if that fails
-    too, it stays unset (logged), and the store's error says what was written.
+    lost (when the keyring still answers the old value, writing it again would only add a
+    duplicate); if that fails too, it stays unset (logged), and the store's error says what was
+    written.
 
     Raises:
         Exception: The backend's error of a delete or the write (keyring backends raise their

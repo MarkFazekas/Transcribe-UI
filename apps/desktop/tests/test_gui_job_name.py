@@ -2,8 +2,8 @@
 
 The window runs offscreen over the seeded scenarios. The field shows the backend's name (the
 default `YYYYMMDD_<folder>`); Rename sends `rename_batch`, and the page and the list show the new
-name; an empty name gives the default back. A reload keeps a name being typed, and a name the
-request refuses leaves Rename disabled.
+name; an empty name gives the default back. A reload keeps a name being typed (also one typed
+while another was sent), and a name the request refuses leaves Rename disabled.
 """
 
 from collections.abc import Callable, Iterator
@@ -188,6 +188,16 @@ def test_another_jobs_answer_keeps_the_typed_name(qtbot: QtBot) -> None:
     stored[0]()
     line.show_name(OLD_NAME, OTHER_ID)
     assert line.field.text() == OTHER_NAME
+
+
+def test_a_name_typed_while_one_is_sent_stays(qtbot: QtBot) -> None:
+    """Another name typed before the sent one is stored stays in the field (the reload keeps it), Rename on."""
+    stored: list[Callable[[], object]] = []
+    line = _sent_line(qtbot, stored)
+    _type(line.field, OTHER_NAME)
+    stored[0]()
+    line.show_name(GIVEN, BATCH_ID)
+    assert (line.field.text(), line.rename_button.isEnabled()) == (OTHER_NAME, True)
 
 
 def test_a_failed_load_keeps_the_typed_name(qtbot: QtBot) -> None:

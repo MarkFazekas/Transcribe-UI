@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -202,8 +203,9 @@ def _collect(target: Target, shard: Split | None) -> subprocess.Popen[str]:
     # The xdist workers of a CI leg, which checks this one target.
     xdist = xdist_args([target.name], serial=False)
     step = build_steps(target, fix=False, parts=frozenset((Part.TEST,)), split=shard, xdist=xdist)[0]
+    # Without the warnings summary, whose lines name tests too (each would count again).
     return subprocess.Popen(
-        [*step.argv, "--collect-only"],
+        [*step.argv, "--collect-only", "-p", "no:warnings"],
         cwd=REPO_ROOT,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -212,11 +214,12 @@ def _collect(target: Target, shard: Split | None) -> subprocess.Popen[str]:
     )
 
 
-def _collected(process: subprocess.Popen[str]) -> Collection:
+def _collected(target: Target, process: subprocess.Popen[str]) -> Collection:
     """Return the test ids a collection selected (after `-m "not integration"` and the shard)."""
     output, _ = process.communicate(timeout=COLLECT_TIMEOUT_S)
     assert process.returncode == 0, output
-    return [line for line in output.splitlines() if "::" in line]
+    # A test id starts with the suite's folder; any other line (a summary) is no test.
+    return [line for line in output.splitlines() if line.startswith(f"{target.test_path}/") and "::" in line]
 
 
 def _stop(process: subprocess.Popen[str]) -> None:
@@ -236,7 +239,7 @@ def collect_all(target: Target, shards: list[Split]) -> tuple[Collection, list[C
             started = _collect(target, shard)
             running.callback(_stop, started)
             processes.append(started)
-        whole, *parts = [_collected(process) for process in processes]
+        whole, *parts = [_collected(target, process) for process in processes]
     return whole, parts
 
 
@@ -332,6 +335,7 @@ def _installed_groups(script: str, target: str, tmp_path: Path) -> str:
     return completed.stdout.strip()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="runs the install script with bash and a `#!/bin/sh` stand-in")
 def test_only_the_tooling_lint_installs_lint_ci(tmp_path: Path) -> None:
     """The lint job's install takes `lint-ci` for the tooling target and leaves it out for the others."""
     steps = jobs_of(CI)["lint"]["steps"]

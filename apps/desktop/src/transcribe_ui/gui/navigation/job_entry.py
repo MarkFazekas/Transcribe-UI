@@ -3,9 +3,11 @@
 The Jobs page shows its list, a job's page or a job's review and upload. While it shows a job
 (its page or its review), the navigation has the job's name as an entry below Jobs (the backend's
 `BatchSummary.name`; its id while the job loads; "Job <name>" for screen readers, the name and
-the id as tooltip), selected while the Jobs page is shown; choosing Jobs itself (a click or Enter)
-goes back to the list (as All jobs does), which removes the entry. It decides nothing: the job
-and its name are the ones the pages loaded.
+the id as tooltip, the id alone while it loads), selected while the Jobs page is shown; choosing
+Jobs itself (a click or Enter) goes back to the list (as All jobs does), which removes the entry.
+It decides nothing: the job and its name are the ones the pages loaded, the job page's first:
+only that page renames a job, and it loads the job again after a rename, while the review may
+still hold the job as it loaded it before.
 """
 
 from functools import partial
@@ -32,16 +34,15 @@ def shown_job(jobs: "JobsPage", review: "ReviewPage") -> str | None:
 
 
 def shown_name(jobs: "JobsPage", review: "ReviewPage", batch_id: str) -> str:
-    """Return the name of the job the Jobs page shows, once its page or review loaded it; else its id."""
-    names = {batch_id: batch_id}
+    """Return the name of the job the Jobs page shows, as its page loaded it, else as its review did; else its id."""
     header = jobs.page_view.model.header
-    if jobs.currentWidget() is jobs.page_view and header is not None:
-        names[header.batch_id] = header.name
+    if header is not None and header.batch_id == batch_id:
+        return header.name
     detail = review.model.loader.loaded.detail
-    if jobs.currentWidget() is review and detail is not None:
-        summary = detail.summary
-        names[summary.batch_id] = summary.name
-    return names[batch_id]
+    if jobs.currentWidget() is not review or detail is None:
+        return batch_id
+    summary = detail.summary
+    return summary.name if summary.batch_id == batch_id else batch_id
 
 
 def _refresh(window: "MainWindow", jobs: "JobsPage", review: "ReviewPage", *_ignored: object) -> None:
@@ -51,9 +52,10 @@ def _refresh(window: "MainWindow", jobs: "JobsPage", review: "ReviewPage", *_ign
         navigation.show_sub_entry(PAGE_JOBS, None)
         return
     name = shown_name(jobs, review, batch_id)
-    # Screen readers say what the entry is, not only the name; the tooltip adds the id.
+    # Screen readers say what the entry is, not only the name; the tooltip adds the id (once named).
     spoken = tr("Job {name}").format(name=name)
-    entry = SubEntry(name, spoken, f"{name} ({batch_id})")
+    tooltip = batch_id if name == batch_id else f"{name} ({batch_id})"
+    entry = SubEntry(name, spoken, tooltip)
     navigation.show_sub_entry(PAGE_JOBS, entry)
 
 

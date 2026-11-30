@@ -234,7 +234,7 @@
     "apps/desktop/tests/test_cloud_setup.py::test_status_of_an_empty_account": 0.011945699996431358,
     "apps/desktop/tests/test_cloud_setup.py::test_stored_credentials_reach_runpod": 0.02562876000229153,
     "apps/desktop/tests/test_cloud_setup.py::test_up_to_date_template_is_kept": 0.009590130004653474,
-    "apps/desktop/tests/test_conftest_without_qt.py::test_conftest_imports_no_qt": 1.8841839300002903,
+    "apps/desktop/tests/test_conftest_without_qt.py::test_the_release_tests_import_no_qt": 1.8841839300002903,
     "apps/desktop/tests/test_credentials.py::test_a_failed_keyring_may_hold_the_runpod_key": 0.011859930000355234,
     "apps/desktop/tests/test_credentials.py::test_check_falls_back_to_stored_values": 1.2277745999999752,
     "apps/desktop/tests/test_credentials.py::test_check_reports_unknown_bucket": 0.4726823400014837,

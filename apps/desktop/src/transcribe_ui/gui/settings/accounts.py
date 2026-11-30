@@ -245,7 +245,7 @@ class AccountsViewModel(ViewModel):
             self._typed = _not_sent(self._typed, sent)
             self.shown.typed = frozenset(self._typed)
             self.shown.errors = {}
-            self.shown.message = self.key_check.saved_message()
+            self.shown.message = self.key_check.saved_message(sent.get(OPTIONAL_CREDENTIAL))
             if OPTIONAL_CREDENTIAL in sent:
                 # The Cloud page and the cloud setup follow the new key: not known until probed.
                 self.access.recheck()
@@ -254,7 +254,6 @@ class AccountsViewModel(ViewModel):
             self.changed()
             return
         self.shown.saving = False
-        # A refused store: no warning of its key's probe may reach a later store's message.
         self.key_check.drop()
         self.changed()
         if isinstance(response, ErrorResponse):
