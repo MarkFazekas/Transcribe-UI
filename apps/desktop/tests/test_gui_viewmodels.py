@@ -33,13 +33,14 @@ SUBPROCESS_TIMEOUT_S = 60
 FINGERPRINT = "0123456789abcdef" * 4
 # Sends of the latest-wins channel test.
 SENDS = 3
-# Modules a view-model test imports; none of them may load Qt.
+# Modules a view-model test imports, and the navigation's constants; none of them may load Qt.
 QT_FREE_MODULES = (
     "transcribe_ui.gui.activity",
     "transcribe_ui.gui.display",
     "transcribe_ui.gui.executor",
     "transcribe_ui.gui.feedback",
     "transcribe_ui.gui.main",
+    "transcribe_ui.gui.navigation.constants",
     "transcribe_ui.gui.texts",
     "transcribe_ui.gui.viewmodel",
     "transcribe_ui.gui.writer_lock",
@@ -54,7 +55,7 @@ def _error(code: str, details: dict[str, object] | None = None) -> ErrorResponse
 
 
 def test_view_model_modules_do_not_load_qt() -> None:
-    """The view-model modules and the GUI entry module import no Qt (tests run them without a display)."""
+    """The view-model modules, the GUI entry module and the navigation's constants import no Qt (tests run them without a display)."""
     lines = ["import sys", *(f"import {name}" for name in QT_FREE_MODULES)]
     lines.append("assert not [name for name in sys.modules if name.startswith(('PySide6', 'shiboken6'))]")
     script = "\n".join(lines)

@@ -339,7 +339,10 @@ def test_a_title_is_cut_again_for_a_new_font(qtbot: QtBot) -> None:
 
 
 def test_an_ampersand_is_plain_text(qtbot: QtBot) -> None:
-    """An `&` in a (translated) title shows as typed and makes no keyboard shortcut."""
+    """An `&` in a (translated) title shows as typed and makes no keyboard shortcut.
+
+    The button's own text stays empty, so the style draws no mnemonic underline; only the title's painted text shows.
+    """
     holder = QWidget()
     qtbot.addWidget(holder)
     title = StepTitle(holder)
@@ -347,7 +350,7 @@ def test_an_ampersand_is_plain_text(qtbot: QtBot) -> None:
     title.setFixedWidth(title.sizeHint().width())
     holder.show()
     qtbot.waitExposed(holder)
-    assert (title.shown_text(), title.shortcut().isEmpty()) == (AMPERSAND_TITLE, True)
+    assert (title.shown_text(), title.text(), title.shortcut().isEmpty()) == (AMPERSAND_TITLE, "", True)
 
 
 def test_no_steps_share_nothing() -> None:

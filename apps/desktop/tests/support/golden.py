@@ -2,7 +2,9 @@
 
 On a rebase conflict in a golden or snapshot file, regenerate it; never merge it by hand. An
 update rewrites only files whose bytes differ, through a temporary file renamed over the old one,
-so a test reading a file another xdist worker updates never sees it half written.
+so a test reading a file another xdist worker updates never sees it half written. Updates run
+serially (docs/ai/tooling.md): on Windows the rename fails while another process has the file
+open.
 """
 
 import os

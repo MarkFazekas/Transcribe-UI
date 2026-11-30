@@ -33,7 +33,7 @@ from transcribe_ui.gui.application import use_appearance
 from transcribe_ui.gui.constants import FALLBACK_ACCENT, MINIMUM_WINDOW_SIZE, PAGE_CLOUD, PAGE_JOBS
 from transcribe_ui.gui.dialogs import ConfirmationDialog
 from transcribe_ui.gui.jobs.view import JobsPage
-from transcribe_ui.gui.navigation.constants import STEP_LEVEL
+from transcribe_ui.gui.navigation.constants import CHOOSING_KEYS, MS_PER_S, STEP_LEVEL
 from transcribe_ui.gui.navigation.view import NavigationList, SubEntry
 from transcribe_ui.gui.review.view import ReviewPage
 from transcribe_ui.gui.shell import MainWindow
@@ -64,8 +64,6 @@ JOB_ID = "batch_20261130_120000"
 LECTURES = ("Lect a", "Lect b")
 # A keyboard input interval no test run outlasts, in milliseconds.
 LONG_INPUT_INTERVAL_MS = 60_000
-# Milliseconds in a second.
-MS_PER_S = 1000
 # The titles of a job's step entries.
 STEP_TITLES = ("1. Files", "2. Check", "3. Extract audio and upload", "4. Transcription", "5. Download")
 
@@ -353,14 +351,20 @@ def test_a_highlight_on_a_disabled_entry_goes_back(navigation: NavigationList) -
     assert chosen == [(PAGE_JOBS, (JOB_ID, FILES))]
 
 
-def test_space_chooses_the_highlighted_entry(navigation: NavigationList) -> None:
-    """Space chooses the highlighted entry as Enter does; with Ctrl it does not."""
+def test_the_choosing_keys_are_space_and_select() -> None:
+    """The Qt-free constants name Qt's Space and Select keys."""
+    assert {Qt.Key.Key_Space.value, Qt.Key.Key_Select.value} == CHOOSING_KEYS
+
+
+@pytest.mark.parametrize("key", [Qt.Key.Key_Space, Qt.Key.Key_Select])
+def test_space_chooses_the_highlighted_entry(navigation: NavigationList, key: Qt.Key) -> None:
+    """Space (or Select) chooses the highlighted entry as Enter does; with Ctrl it does not."""
     chosen: list[tuple[str, object]] = []
-    navigation.sub_entry_chosen.connect(lambda key, target: chosen.append((key, target)))
+    navigation.sub_entry_chosen.connect(lambda chosen_key, target: chosen.append((chosen_key, target)))
     QTest.keyClick(navigation, Qt.Key.Key_Down)
-    QTest.keyClick(navigation, Qt.Key.Key_Space, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(navigation, key, Qt.KeyboardModifier.ControlModifier)
     assert not chosen
-    QTest.keyClick(navigation, Qt.Key.Key_Space)
+    QTest.keyClick(navigation, key)
     assert chosen == [(PAGE_JOBS, (JOB_ID, CHECK))]
 
 
@@ -377,7 +381,7 @@ class ManualClock:
 
 @pytest.fixture
 def typed_navigation(qtbot: QtBot) -> Iterator[tuple[NavigationList, ManualClock]]:
-    """Return a shown, focused navigation list on a manual clock, with two lectures below Jobs.
+    """Return a shown navigation list on a manual clock, with two lectures below Jobs (the keys go to it directly).
 
     The platform's keyboard input interval is long meanwhile, so Qt's own search goes on whatever the machine's speed.
     """
