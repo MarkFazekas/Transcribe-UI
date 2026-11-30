@@ -128,7 +128,7 @@ def test_a_job_in_review_opens_at_its_check(qtbot: QtBot, window: MainWindow) ->
     row.back_button.click()
     wait_for(qtbot, lambda: view.stack.currentWidget() is view.details)
     files = view.action_bar
-    assert (list(files.secondary.buttons), list(files.destructive.buttons)) == ([], ["delete"])
+    assert (list(files.secondary.buttons), list(files.destructive.buttons)) == (["edit_selection"], ["delete"])
     assert (files.back_button.isVisible(), files.primary_button.text()) == (False, "Next")
     files.primary_button.click()
     wait_for(qtbot, lambda: isinstance(view.stack.currentWidget(), ReviewPage))
