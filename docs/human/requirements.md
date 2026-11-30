@@ -442,6 +442,108 @@ From the first app-flow test on Windows, build 0.1.0+20261128.f58c463 *(architec
 - On these and the other findings of the test run: "When the run has finished, solve what we
   discussed."
 
+## Navigation and the job's steps
+
+From the test of GUI build ee9010c on Windows *(architect, 2026-11-30)*. Each item gives the
+architect's words in Hungarian, then in English.
+
+- T1, New job, the folder picker: "Az új feladat mappánál az utoljára kiválasztott mappa
+  címénél nyíljon meg, hogyha az nem érhető el akkor menjen a mostanira." = "For the new job
+  folder, it should open at the address of the last selected folder; if that is not available,
+  it should go to the current one."
+- T2, the job page at step 1 "Fájlok" (buttons "Kijelölés szerkesztése | Tovább az
+  ellenőrzéshez | Törlés"): "Tovább az ellenőrzéshez gomb jobb oldalt legyen." = "The 'Continue
+  to review' button should be on the right side."
+- T3, the same screen: "Bal oldali sávon is legyen a stepper lépései, tudjak köztük váltogatni."
+  = "The stepper's steps should also be in the left sidebar, so I can switch between them."
+- T4, the same screen: "Egy kicsit nem intuitív az előre vissza mozgás jelenleg." = "Moving
+  forward and back is a bit unintuitive at the moment."
+- T5, step 2 "Ellenőrzés és feltöltés" (buttons "Törlés | Ellenőrzés | Feltöltés", both
+  Ellenőrzés and Feltöltés highlighted): "Itt egy következő lépés gomb legyen szerintem.
+  Szerintem itt az az ellenőrzés." = "I think there should be one next-step button here. I think
+  here that is the check."
+- T6, the check and upload screen of step 2: "Szerintem fixálni kell a flow-t, visszalépés után
+  ellenőrzés, majd a következő képernyőn az ellenőrzés legyen kikényszerítve." = "I think the
+  flow has to be fixed: after stepping back, a check; then on the next screen the check should
+  be enforced."
+- T7, the same screen during the upload: "Szerintem itt a feltöltés és video -> audio
+  konvertálás váltogatása látható kellene, hogy legyen, mivel csak annyit látok, hogy néha
+  megjelenik egy feltöltés csík" = "I think the alternation between uploading and video -> audio
+  conversion should be visible here, because all I see is that an upload bar sometimes
+  appears."
+- T8, after the upload finished, still on the same screen: "Kész lett a feltöltés, de itt
+  hagyott az oldalon. Mintha itt kéne valamit csinálnom." = "The upload finished, but it left
+  me on the page. As if I had to do something here."
+- T9, the same message: "Az audio kinyerés és feltöltésnek legyen egy külön lépése ami külön
+  lépésként jelenik meg bal oldalon is." = "Audio extraction and upload should have a separate
+  step of its own, which also appears as a separate step on the left side."
+- T10: "Majd a menüt és a lépéseket nézd végig alaposan, hogy "make sense" legyen. Odavissza
+  navigálásokkal, stb." = "Later, go through the menu and the steps thoroughly so that it 'makes
+  sense'. With back-and-forth navigation, etc."
+- T11, the Cloud page: "Szerintem ez az oldal is túl sok mindent tartalmaz magában. Régi
+  futások új futás lehetőség lezárt futásokból média letöltés. Ez akár 3 vagy több külön lépés
+  is lehetne." = "I think this page also contains too many things. Old runs, the new-run option,
+  media download from closed runs. This could even be 3 or more separate steps."
+- T12, the "Átírás indítása" dialog: "Ezt talán kicsit nagyobba kellene legalább, nem?" = "This
+  should be at least a bit bigger, shouldn't it?"
+- T13, the Cloud page right after the start (remaining time 13 h 7 min): "Ez a 13 óra honnan
+  jött?" = "Where did these 13 hours come from?"
+- T14: no words of the architect (a measurement of the cloud machine's start-up from the
+  system log the architect saved).
+- T15, the Cloud page's run panel (the job shown by its id): "Nem a jó feladat nevet mutatja." =
+  "It doesn't show the right job name."
+- T16, watching the GPU graph during a run: "Miért látom, hogy leesik a GPU kihasználás? Biztos,
+  hogy nem töltődik ki/be a model két leiratozás között?" = "Why do I see the GPU utilisation
+  drop? Are you sure the model isn't unloaded/loaded between two transcriptions?"
+
+On how to build it *(architect, 2026-11-30)*:
+
+- "Lehet, hogy nem várom meg a végét. Hogyha van olyan része amit a jóváhagyásom nélkül meg
+  lehet csinálni, akkor azt majd csináld meg." = "I may not wait for the end. If there is a part
+  that can be done without my approval, do it."
+- "Amúgy, úgy csináld meg, hogy 2 PR: Ami biztosan kell. És ami lehet, hogy másképp jobb lenne.
+  A navigációs modelt csináld meg úgy, hogy intuitív user friendly érthető legyen, stb. Aztán
+  hogyha nem tetszik akkor visszatérünk rá." = "By the way, do it as 2 PRs: what is surely
+  needed, and what might be better done differently. Make the navigation model intuitive, user
+  friendly, understandable, etc. Then, if I don't like it, we come back to it."
+- On extracting the audio in a step before the upload or together with it: "Jobb az egyből
+  feltöltés" = "Uploading right away is better." (Extraction and upload stay one step, per
+  file.)
+- "A többi menjen default-tal, nézzük meg mit hozol ki belőle, legyen végig kattintgatva." =
+  "The rest go with the defaults; let's see what you make of it; it must be clicked through end
+  to end."
+
+The answers to the navigation questions:
+
+- Jobs in the sidebar *(Q37, architect: "Q37 b")*: every unfinished job (any phase before
+  downloaded or cleaned, not hidden) is listed under Jobs by its name; the open job is expanded
+  with its five steps, the others are collapsed; clicking a job opens it at its current step.
+  Finished jobs stay reachable through the jobs list.
+- Back to the files after the check started *(Q38, accepted default)*: editing the selection
+  stays possible until the upload starts; the job goes back to step 1 and the check runs
+  again; the choices of files still selected are kept.
+- After "Create job" *(Q39, accepted default)*: the job opens at step 2 and the check starts.
+- Step 2's next button *(Q40, accepted default)*: "Start upload" starts the upload and shows
+  step 3 (one click); step 3 still offers Start or Resume when opened directly.
+- Moving on by itself after the upload *(Q41, accepted default)*: only while the user is still
+  on that job's step 3; the user is never pulled away from another page.
+- Extraction progress *(Q42, accepted default)*: phase names and a busy bar now; the progress
+  measured from ffmpeg in a separate backend change.
+- Splitting the Cloud page *(Q43, accepted default)*: Cloud is the current run (Start…,
+  Download…, Stop), with the children Earlier runs, Other computers' jobs and Cloud machines;
+  starting a transcription stays a dialog.
+- Back and Next *(Q44, accepted default)*: each step page's own action row has Back on the left
+  and one primary on the right; the step bar has clickable step titles only.
+- Download as a page *(Q45, accepted default)*: step 5 is a page inside the job; the download
+  dialog goes.
+- Duplicate progress *(Q46, accepted default)*: the step page shows the progress; the activity
+  panel hides that job's row while the page is visible; the status bar drops the activity links.
+- The remaining time and the cost *(Q47, accepted default)*: before the first result, 0.03 ×
+  the audio (careful × 3) + 5 s per job + 7 min start-up, shown as "about … (estimate)"; the
+  cost range tightened from 0.05–0.2 to 0.03–0.1.
+- Maintenance actions *(Q48, accepted default)*: Retry, the cleanups and Hide/Show on step 5;
+  Delete on steps 1–2, on the left, apart from the rest.
+
 ## Credentials and the set-up wizard
 
 After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
