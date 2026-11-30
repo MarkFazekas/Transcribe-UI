@@ -179,7 +179,7 @@ def _assert_launches_refused(world: RunsWorld, wire: Tripwire) -> None:
     """A cleanup killed after it was recorded keeps its marker: no plan (and no launch) until it is repeated."""
     assert cleanup_pending(world) == EVERYTHING, wire
     # The batch is named as it is shown (its default name: no rename in this world).
-    refusal = ("cleanup_pending", {"batch_ids": [FIRST_BATCH_ID], "batch_names": ["20261127_media"]})
+    refusal = ("cleanup_pending", {"batches": [{"batch_id": FIRST_BATCH_ID, "name": "20261127_media"}]})
     assert error_of(send(world, document(PLAN))) == refusal, wire
 
 

@@ -90,7 +90,7 @@ def test_interrupted_cleanup_blocks_launches(world: RunsWorld, monkeypatch: pyte
     summary = run_ok(world.leg, batch_request("get_batch"))["batch"]["summary"]
     assert (summary["phase"], summary["cleanup_pending"]) == ("cleaned", EVERYTHING)
     # The batch is named as it is shown too (its default name: no rename in this world).
-    refusal = ("cleanup_pending", {"batch_ids": [FIRST_BATCH_ID], "batch_names": ["20261127_media"]})
+    refusal = ("cleanup_pending", {"batches": [{"batch_id": FIRST_BATCH_ID, "name": "20261127_media"}]})
     for request in (document(PLAN), document(LAUNCH, confirm_fingerprint=ANY_FINGERPRINT)):
         assert error_of(send(world, request)) == refusal
     assert send(world, confirmed(EVERYTHING)).status == "ok"

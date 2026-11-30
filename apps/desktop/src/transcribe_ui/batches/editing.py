@@ -23,7 +23,7 @@ def _store(request: EditBatchRequest, context: RequestContext, composition: Comp
     """Store the edited selection in one transaction, the batch moving (back) to `composing` by compare-and-set.
 
     Raises:
-        WrongPhaseError: If the batch left `composing` and `reviewing` (nothing is changed).
+        WrongPhaseError: If the batch left `composing` and `reviewing` (defence in depth; nothing is changed).
     """
     ports = context.ports
     batch_id = request.batch_id
@@ -42,10 +42,12 @@ def edit_batch(request: EditBatchRequest, context: RequestContext) -> EditBatchR
     """Replace the selection of a batch in `composing` or `reviewing`; the batch is (back) in `composing`.
 
     The items of files still selected keep their ids, probes and choices (`batches/kept_items.py`),
-    so the next review keeps what the user decided. The scan runs under the batch lock but outside
-    any transaction; the phase is then checked again in the write transaction and changed by
-    compare-and-set together with the selection, so a batch that moved on (to `uploading`) is
-    refused with `wrong_phase` and nothing changes.
+    so the next review keeps what the user decided. The batch lock, held from the first phase
+    check to the write, is what protects the edit: every request that moves the batch on (the
+    review, the upload) holds the same lock, so they get `batch_busy` instead of racing it, and
+    the writer lock keeps other processes out. The scan runs outside any transaction; the write
+    transaction checks the phase again (`wrong_phase`, nothing changed) and moves it by
+    compare-and-set only as defence in depth: its conflict branch cannot fire under the lock.
     """
     state = context.ports.state
     batch_id = request.batch_id

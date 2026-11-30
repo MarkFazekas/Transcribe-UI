@@ -178,13 +178,15 @@ class CleanupPendingError(DomainError):
     """A cloud cleanup was interrupted: its batch's data is half deleted, so no worker may start."""
 
     def __init__(self, names: Mapping[str, str]) -> None:
-        """Name the batches whose cleanup must be repeated: batch id -> the name it is shown with, in order."""
+        """Name the batches whose cleanup must be repeated: batch id -> the name it is shown with, in order.
+
+        The details list them as `batches`, each `{batch_id, name}`.
+        """
         pending: list[JsonValue] = []
-        pending.extend(names)
-        shown: list[JsonValue] = []
-        shown.extend(names.values())
+        for batch_id, name in names.items():
+            pending.append({"batch_id": batch_id, "name": name})
         super().__init__(
             ERROR_CLEANUP_PENDING,
             "A cloud cleanup was interrupted; repeat the cleanup of these batches before starting a worker.",
-            {"batch_ids": pending, "batch_names": shown},
+            {"batches": pending},
         )

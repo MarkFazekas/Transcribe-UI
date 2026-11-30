@@ -103,7 +103,7 @@ def test_the_error_dialog_fix_opens_the_named_batch(window: MainWindow) -> None:
     """`cleanup_pending`'s fix opens the job page of the batch named in the details."""
     opened: list[str] = []
     window.context.signals.open_job.connect(opened.append)
-    dialog = window.show_error(error_view(_error("cleanup_pending", {"batch_ids": [BATCH]})))
+    dialog = window.show_error(error_view(_error("cleanup_pending", {"batches": [{"batch_id": BATCH, "name": BATCH}]})))
     assert dialog.fix_button is not None
     dialog.fix_button.click()
     assert opened == [BATCH]

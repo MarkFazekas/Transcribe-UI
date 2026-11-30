@@ -36,7 +36,7 @@ msgstr ""
 #, python-brace-format
 msgid ""
 "A cloud cleanup was interrupted; repeat the cleanup of these jobs before "
-"starting a cloud machine: {batch_names}."
+"starting a cloud machine: {names}."
 msgstr ""
 
 #: src/transcribe_ui/gui/cloud/view.py

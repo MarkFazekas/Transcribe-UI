@@ -1076,7 +1076,11 @@ probe and, for each target language it still has, its choice (transcribe or extr
 or stream), in the mode the request now asks for (`careful`, `careful_paths`); a new language of
 such a file is pre-selected from its probe, a dropped language loses its job, files no longer
 selected are removed and newly selected files are added. A kept file that probes the same in the
-next check keeps its choices; one that changed is pre-selected again.
+next check keeps its choices; one that changed is pre-selected again. Files excluded in the
+check (`exclude_items`) are still in the stored `composition`, so sending it back unchanged
+selects them again: they come back as new items, checked and pre-selected afresh. While another
+request works on the batch (the check, the upload), the edit gets `batch_busy` and nothing
+changes.
 
 - Request fields: `batch_id` (required), and the [batch selection](#batch-selection): `scan`,
   `scan_id`, `operations`, `languages`, `item_languages`, `careful`, `careful_paths`,
@@ -1084,7 +1088,7 @@ next check keeps its choices; one that changed is pre-selected again.
 - Response: the same as [`create_batch`](#create_batch).
 - Confirmations: `existing_languages`, as in `create_batch`.
 - Notable errors: `batch_not_found`, `wrong_phase` (the batch is no longer `composing` or
-  `reviewing`; nothing was changed), `nothing_selected`, `path_not_selected`.
+  `reviewing`; nothing was changed), `batch_busy`, `nothing_selected`, `path_not_selected`.
 
 ```json
 {
@@ -1402,7 +1406,7 @@ changes nothing. Needs the database, R2 and the Runpod key.
   in seconds (`default_s`, `min_s`, `max_s`); and `fingerprint`, the value to give as
   `confirm_fingerprint` to [`launch_worker`](#launch_worker).
 - Notable errors: `credentials_missing`, `cleanup_pending` (an interrupted cleanup must be
-  repeated first; `details.batch_ids` and `details.batch_names` name the batches), `cloud_unreachable`.
+  repeated first; `details.batches` lists them, each `{batch_id, name}`), `cloud_unreachable`.
 
 ```json
 {"action": "plan_launch", "test_mode": false}

@@ -6,7 +6,6 @@ responses do not show: which files were probed, the probe cache, and concurrent 
 
 import dataclasses
 import json
-import threading
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from functools import partial
@@ -24,22 +23,19 @@ from support.batches import (
     PODCAST,
     SECOND_BATCH_ID,
     SILENT,
-    batch_ports,
     batch_request,
     build_batch_tree,
     composition,
     create_request,
-    fake_media,
     transcribe,
     windows_batch_ports,
 )
+from support.blocking_media import blocking_leg, review_running
 from support.fakes import seeded_ports
 from support.parity import Leg
-from transcribe_ui.api.classes import ProgressEvent, Response
-from transcribe_ui.api.ports import CancelFlag, CancelToken, Ports
+from transcribe_ui.api.classes import ProgressEvent
+from transcribe_ui.api.ports import CancelFlag, Ports
 from transcribe_ui.batches.phases import touch_batch
-from transcribe_ui.media.classes import ProbeResult
-from transcribe_ui.media.fake import FakeMediaTools
 from transcribe_ui.state.errors import PhaseConflictError
 from transcribe_ui.state.models import BatchRow, ProbeCacheRow
 
@@ -47,8 +43,6 @@ from transcribe_ui.state.models import BatchRow, ProbeCacheRow
 HU = "hu"
 # The second target language of the suggestions' test.
 EN = "en"
-# Longest a test waits for a thread to reach its blocking point or to finish.
-THREAD_TIMEOUT_S = 10
 # Content written over the film to change its size and mtime.
 CHANGED = b"changed"
 # The film alone, as a selection path.
@@ -230,41 +224,19 @@ def test_touch_batch_loser_changes_nothing(batch_leg: Leg) -> None:
     assert (cached, hidden) == (None, False)
 
 
-@dataclasses.dataclass
-class BlockingMedia(FakeMediaTools):
-    """Fake media tools whose probe waits until released, to hold a request inside its batch lock."""
-
-    entered: threading.Event = dataclasses.field(default_factory=threading.Event)
-    release: threading.Event = dataclasses.field(default_factory=threading.Event)
-
-    def probe(self, source: Path, cancel: CancelToken) -> ProbeResult:
-        """Signal, wait for the release, then probe."""
-        self.entered.set()
-        assert self.release.wait(THREAD_TIMEOUT_S)
-        return super().probe(source, cancel)
-
-
-def _blocking_ports(media: BlockingMedia, root: Path) -> Ports:
-    return dataclasses.replace(batch_ports(root), media=media)
-
-
 def test_concurrent_requests_on_a_batch_get_batch_busy(tmp_path: Path) -> None:
     """While review_batch holds the batch lock, resolve_review, edit_batch and exclude_items get batch_busy."""
-    media = BlockingMedia(probes=fake_media().probes)
-    leg = Leg.create(tmp_path / "leg", None, build_batch_tree, partial(_blocking_ports, media))
-    outcome: list[Response] = []
-    with closing(leg):
+    with blocking_leg(tmp_path / "leg") as (leg, media):
         start(leg, HU)
         film = ids_of(leg)[FILM]
-        worker = threading.Thread(target=lambda: outcome.append(run(leg, REVIEW)))
-        worker.start()
-        assert media.entered.wait(THREAD_TIMEOUT_S)
-        busy = {
-            error_code(run(leg, batch_request("resolve_review", choices=[transcribe(film, HU, 0)]))),
-            error_code(run(leg, json.dumps({"action": "edit_batch", "batch_id": FIRST_BATCH_ID, **composition(HU)}))),
-            error_code(run(leg, batch_request("exclude_items", confirm=True, item_ids=[film]))),
-        }
-        media.release.set()
-        worker.join(THREAD_TIMEOUT_S)
+        with review_running(leg, media) as finished:
+            busy = {
+                error_code(run(leg, batch_request("resolve_review", choices=[transcribe(film, HU, 0)]))),
+                error_code(
+                    run(leg, json.dumps({"action": "edit_batch", "batch_id": FIRST_BATCH_ID, **composition(HU)}))
+                ),
+                error_code(run(leg, batch_request("exclude_items", confirm=True, item_ids=[film]))),
+            }
+            outcome = finished()
     assert busy == {"batch_busy"}
     assert [response.status for response in outcome] == ["ok"]

@@ -109,13 +109,15 @@
       "run_id": "01JDQ0000000000000000000R1"
     },
     "cleanup_pending": {
-      "batch_ids": [
-        "batch_20261127_120000",
-        "batch_20261127_130000"
-      ],
-      "batch_names": [
-        "20261127_Videos",
-        "Interviews"
+      "batches": [
+        {
+          "batch_id": "batch_20261127_120000",
+          "name": "20261127_Videos"
+        },
+        {
+          "batch_id": "batch_20261127_130000",
+          "name": "Interviews"
+        }
       ]
     },
     "custom_plan_unreadable": {

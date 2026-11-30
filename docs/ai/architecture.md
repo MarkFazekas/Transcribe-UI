@@ -1574,10 +1574,14 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     selected files become new items. Every item ends in `composing`. Since the review keeps the
     choices of a file that probes the same as before (Probing below), a kept file that did not
     change keeps every choice through the next check; one that changed is pre-selected again.
-    The scan runs under the batch lock outside any transaction; the phase is checked again in the
-    write transaction and moved by compare-and-set with the selection, the item and job changes
-    in the same transaction, so a batch that moved on is refused with `wrong_phase` and nothing
-    changes. `existing_languages` is asked as for a composing batch.
+    Files excluded in the check are still in the stored composition, so re-sending it (Edit
+    selection shows them ticked again) brings them back as new items. The batch lock, held from
+    the first phase check to the write, is what protects the edit: the check and the upload hold
+    the same lock, so an edit while they run gets `batch_busy` and nothing changes (the GUI stops
+    a running check before it saves). The scan runs outside any transaction; the write
+    transaction checks the phase again and moves it by compare-and-set with the selection and the
+    item and job changes, as defence in depth (`wrong_phase`, nothing changed).
+    `existing_languages` is asked as for a composing batch.
   - **Ids and locks.** The batch id comes from the injected clock in `Ports.local_zone` (None:
     this computer's zone, read at each use, so DST applies); the free id is picked inside the
     transaction that inserts the batch (`BEGIN IMMEDIATE` serialises two creations in one
@@ -1920,8 +1924,8 @@ follows one job through the areas, as the GUI end-to-end flow (§7) does.
     (nothing publishes the batch again). A last transaction after the last delete clears
     `cleanup_pending`. While any batch has it (a kill or an R2 failure in between: its manifest
     or audio may still be in R2), `plan_launch` and `launch_worker` refuse with
-    `cleanup_pending` (details: the batch ids, and the names they are shown with, `batch_names`,
-    which the message lists), so nothing half deleted is transcribed;
+    `cleanup_pending` (details: `batches`, each `{batch_id, name}`, whose names the message
+    lists), so nothing half deleted is transcribed;
     repeating the cleanup clears it. The rows stay (history; extracted subtitles stay
     downloadable).
   - **Deletes** (`stages.py`; each object checked before its delete, so what is gone is not
@@ -4028,7 +4032,7 @@ next step are in `docs/ai/status.md`.
   upload, apart), their single job flow, the navigation's unfinished jobs and steps, one primary
   on the right of every step page, the upload's per-file phases, the last folder, dialogs sized
   to their content and the remaining time's estimate (§3.1 "Job flow", §3.3).
-- **M8.15** (part of M8, `plans/m8.md`; **(built)**): the Cloud page's sections below Cloud,
+- **M8.15** (part of M8, `plans/m8.md`): the Cloud page's sections below Cloud,
   the download as step 5's page, one progress per view, editing the selection until the upload,
   Create job going on to the check, Delete and the maintenance where they belong, display names
   everywhere and the cost range (§3.1 "Job flow", "Cloud", "Download"; §3.3).
