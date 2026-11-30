@@ -72,7 +72,8 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 
 ## Next
 
-1. After the A24 acceptance: a status PR marks M8 **(built)** in architecture §10. Windows is the focus platform; macOS work stays minimal (architect).
+1. After the A24 acceptance: a status PR marks M8 **(built)** in architecture §10.
+   Windows is the focus platform; macOS work stays minimal (architect).
 2. Every database schema change, including any change of a stored payload's shape (an added
    field too), is a new Alembic revision (architecture §3.8); the initial revision is not
    edited.
