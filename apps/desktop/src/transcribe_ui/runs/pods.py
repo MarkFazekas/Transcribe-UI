@@ -22,6 +22,7 @@ from transcribe_ui.runpod.pods import PodsApi
 from transcribe_ui.runpod.wire import Pod, QueuedPod
 from transcribe_ui.runs.classes import ActivityKind, ActivitySource
 from transcribe_ui.runs.constants import DEPLOY_SETTLE_S, IGNORED_QUEUED_POD_STATUSES
+from transcribe_ui.runs.settling import Listed
 
 # Every listed pod (app pods or not), by id.
 type PodsById = Mapping[str, Pod]
@@ -33,11 +34,20 @@ def pod_sources(pods: PodsApi, now: datetime) -> list[ActivitySource]:
     Raises:
         RunpodApiError: A list or a pod could not be read.
     """
-    every_pod = pods.list_pods()
+    return listed_sources(Listed.read(pods), pods, now)
+
+
+def listed_sources(listed: Listed, pods: PodsApi, now: datetime) -> list[ActivitySource]:
+    """Return the live app pods and queued pods of lists already read (`pod_sources`), by kind and name.
+
+    Raises:
+        RunpodApiError: A deployed queued pod's pod could not be looked up.
+    """
+    every_pod = listed.pods
     by_id = {pod.pod_id: pod for pod in every_pod}
     app_pods = [pod for pod in every_pod if is_app_pod_name(pod.name)]
     live = [pod for pod in app_pods if _is_live(pod)]
-    queued = [entry for entry in pods.list_queued_pods() if is_app_pod_name(entry.name)]
+    queued = [entry for entry in listed.queued if is_app_pod_name(entry.name)]
     still_active = partial(queued_pod_active, listed=by_id, pods=pods, now=now)
     waiting = [entry for entry in queued if still_active(entry)]
     sources = [_source("pod", pod.name, pod.status) for pod in live]

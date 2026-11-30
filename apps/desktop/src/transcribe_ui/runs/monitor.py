@@ -16,12 +16,15 @@ no database transaction is open across a Runpod or R2 call. In order:
    records `credentials_missing` as its `stop_error`.
 2. With `recheck` (start-up, Refresh now), this computer's interrupted cleanups of other
    computers' jobs are finished or undone (`cleanup/pending.py`). Every `ready` batch gets its job results and, with `_done.json`, moves to `transcribed`
-   (`runs/results.py`), and the live run leases are kept in memory with the refresh time
-   (`waits_for_current_run`); then each followed run's progress and remaining time are computed
-   from the jobs done and stored (`runs/remaining.py`).
+   (`runs/results.py`), and the live run leases whose run may still be live are stored
+   (`runs/known_leases.py`, `waits_for_current_run`; judged by the Runpod lists as the launch
+   judges them, every lease counted without a key or when the lists cannot be read); then each
+   followed run's progress and remaining time are computed from the jobs done and stored
+   (`runs/remaining.py`).
 3. With a key, the objects of final runs are kept locally and deleted (`runs/collect.py`), except
    while a live straggler carries a run's name (`runs/lingering.py`). The Runpod lists are read
-   once, when a run is open or a final run waits for collection.
+   once, when a run is open or a final run waits for collection; otherwise, while a live lease is
+   in R2, once for the leases.
 """
 
 from contextlib import ExitStack
@@ -30,8 +33,8 @@ from transcribe_ui.api.ports import RequestContext
 from transcribe_ui.runpod.client import RunpodClient
 from transcribe_ui.runs.classes import RefreshStatusRequest
 from transcribe_ui.runs.cloud import CloudAccess, LazyStore, open_runpod, runpod_key_set
+from transcribe_ui.runs.known_leases import remember_leases
 from transcribe_ui.runs.lease_release import releasing_leases
-from transcribe_ui.runs.leases import remember_leases
 from transcribe_ui.runs.lingering import collect_settled, read_lists
 from transcribe_ui.runs.progress import runs_progress
 from transcribe_ui.runs.records import note_key_missing, open_runs
@@ -58,7 +61,7 @@ def refresh_status(request: RefreshStatusRequest, context: RequestContext) -> Re
         open_ids = [run.run_id for run in open_runs(state)]
         refreshed, listed = _follow_runs(context, client, store)
         checked = check_ready_batches(context, store.get(), recheck=request.recheck)
-        remember_leases(state, store.get(), context.ports.clock.now())
+        remember_leases(context, store.get(), client, listed)
         record_progress(context, refreshed, store.get())
         if client is not None:
             cloud = CloudAccess(store.get(), client.pods)

@@ -1,13 +1,16 @@
 """The labels of several installations on one bucket (architecture §3.9): `waits_for_current_run`, `removed_from_cloud`.
 
 A `ready` batch that no live run lists waits for the current run: known from the local open run,
-or from another computer's lease that the last refresh read. A `ready` batch whose manifest and
+or from another computer's lease that the last refresh read and judged as the launch does (past
+its settle time, only while a live Runpod entry of its run is listed). A `ready` batch whose manifest and
 `_done.json` another computer deleted is marked removed from the cloud, no longer polled, and kept
 in the history.
 """
 
 from contextlib import closing
 from datetime import timedelta
+
+import pytest
 
 from support.batches import FIRST_BATCH_ID, SECOND_BATCH_ID
 from support.buckets import create_bucket
@@ -17,10 +20,12 @@ from support.credentials import TEST_BUCKET, store_request
 from support.launch import launch, ok_as, pods_of, send, set_up_cloud
 from support.launch_seed import seed_audio_batch
 from support.monitor import end_pod, write_status
-from support.runs import JSON_TYPE, RunsWorld, seed_ready
+from support.runs import JSON_TYPE, OTHER_RUN_ID, OUTAGE, RunsWorld, app_pod_name, seed_ready
 from transcribe_contracts.layout import manifest_key
 from transcribe_ui.batches.responses import BatchSummary, ListBatchesResponse
 from transcribe_ui.batches.run_scope import run_scope
+from transcribe_ui.runs.constants import HEARTBEAT_MARGIN_S, LAUNCH_SETTLE_S
+from transcribe_ui.runs.leases import write_lease
 from transcribe_ui.runs.responses import RefreshStatusResponse
 from transcribe_ui.state.store import LocalState
 
@@ -31,6 +36,12 @@ WAITS = "waits_for_current_run"
 # A bucket name nobody created (a typo), and another bucket of the same account.
 MISSING_BUCKET = "no-such-bucket"
 OTHER_BUCKET = "another-bucket"
+# The batch an orphan lease of another computer lists (its pod request never created a pod).
+LEASED_BATCH = "batch_20261130_131410"
+# Past the launch settle time and the clock margin: a lease's run should be in the Runpod lists by then.
+SETTLED = timedelta(seconds=LAUNCH_SETTLE_S + HEARTBEAT_MARGIN_S + 60)
+# The pod list the refresh reads for the leases.
+PODS_LIST = "/v2/pods"
 
 
 def _summaries(world: RunsWorld) -> dict[str, BatchSummary]:
@@ -168,3 +179,58 @@ def test_a_stored_lease_past_its_end_does_not_count(runs_world: RunsWorld, r2_on
     during = _waiting(r2_only_world)
     runs_world.cloud.clock.advance(timedelta(days=3))
     assert (during, _waiting(r2_only_world)) == ([SECOND_BATCH_ID], [])
+
+
+def _other_lease(world: RunsWorld) -> None:
+    """Another computer's lease of a run that lists only `LEASED_BATCH`, its deadline hours away."""
+    write_lease(world.store, OTHER_RUN_ID, (LEASED_BATCH,), world.now() + timedelta(hours=3))
+
+
+@pytest.fixture
+def leased(runs_world: RunsWorld) -> RunsWorld:
+    """The seeded batch `ready` on a computer with a Runpod key and no run; another computer's lease lists another batch."""
+    return _with_other_lease(runs_world)
+
+
+def _with_other_lease(world: RunsWorld) -> RunsWorld:
+    seed_ready(world)
+    _other_lease(world)
+    return world
+
+
+def _waiting_after_refresh(world: RunsWorld) -> list[str]:
+    _refresh(world)
+    return _waiting(world)
+
+
+def test_an_orphan_lease_makes_no_batch_wait(leased: RunsWorld) -> None:
+    """Past its settle time with no pod of its run listed, a lease counts neither for the label nor for the launch."""
+    leased.cloud.clock.advance(SETTLED)
+    waiting = _waiting_after_refresh(leased)
+    assert (waiting, _labels(leased), leased.activity().sources) == ([], (), ())
+
+
+def test_a_lease_with_a_listed_pod_counts(leased: RunsWorld) -> None:
+    """Past its settle time, a lease whose run has a live pod in the Runpod lists still makes the batch wait."""
+    leased.cloud.api.pods.add(app_pod_name(OTHER_RUN_ID, leased.now()))
+    leased.cloud.clock.advance(SETTLED)
+    assert _waiting_after_refresh(leased) == [FIRST_BATCH_ID]
+
+
+def test_a_fresh_lease_counts_until_its_settle_time(leased: RunsWorld) -> None:
+    """A lease whose pod is not listed yet counts; once its settle time passes it stops, even before the next refresh."""
+    fresh = _waiting_after_refresh(leased)
+    leased.cloud.clock.advance(SETTLED)
+    settled = _waiting(leased)
+    assert (fresh, settled, _waiting_after_refresh(leased)) == ([FIRST_BATCH_ID], [], [])
+
+
+def test_unread_runpod_lists_keep_every_lease(leased: RunsWorld, r2_only_world: RunsWorld) -> None:
+    """Runpod lists that cannot be read, or no Runpod key: every live lease counts (fail closed), and the refresh succeeds."""
+    leased.cloud.clock.advance(SETTLED)
+    leased.cloud.api.fail("GET", PODS_LIST, *OUTAGE)
+    refreshed = send(leased, "refresh_status").status
+    _refresh(r2_only_world)
+    with r2_only_world.ports.state.session() as session:
+        r2_only = run_scope(session, r2_only_world.now()).waits(FIRST_BATCH_ID)
+    assert (refreshed, _waiting(leased), r2_only) == ("ok", [FIRST_BATCH_ID], True)
