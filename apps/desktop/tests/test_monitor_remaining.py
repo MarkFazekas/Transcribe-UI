@@ -32,12 +32,12 @@ from transcribe_contracts.classes import JobRef, JobResult, RunState, RunStatus
 from transcribe_contracts.classes import JobStatus as ResultStatus
 from transcribe_contracts.layout import result_json_key, run_status_key
 from transcribe_ui.media.constants import FAKE_DEFAULT_DURATION_S
+from transcribe_ui.runs import constants as typical
 from transcribe_ui.runs.constants import (
     CAREFUL_WEIGHT,
     PROGRESS_FRACTION_DECIMALS,
     RUNTIME_JOB_OVERHEAD_S,
     RUNTIME_REAL_TIME_FACTOR,
-    STARTUP_ALLOWANCE_S,
 )
 from transcribe_ui.runs.remaining import done_share
 from transcribe_ui.runs.responses import CancelWorkerResponse, ListRunsResponse, RunProgress
@@ -49,6 +49,8 @@ PODCAST_SECONDS = FAKE_DEFAULT_DURATION_S
 NO_MOVE = timedelta(0)
 # How long the clock moves on between refreshes.
 STEP = timedelta(minutes=5)
+# A shorter move, while the typical pace (`typical.EXPECTED_REAL_TIME_FACTOR`) leaves only seconds of work.
+SHORT_STEP = timedelta(seconds=2)
 # The worker's processing time per second of audio in the simulated runs.
 WORKER_FACTOR = 0.25
 # A bucket that does not exist (the R2 credentials point nowhere).
@@ -135,11 +137,16 @@ class Worker:
 
 
 def _job_runtime_s(duration_s: float, weight: int = 1) -> float:
-    """Return a job's runtime by the launch estimate's factors (without the margin)."""
-    return (duration_s * RUNTIME_REAL_TIME_FACTOR + RUNTIME_JOB_OVERHEAD_S) * weight
+    """Return a job's runtime by the typical pace (before the first result, T13)."""
+    return (duration_s * typical.EXPECTED_REAL_TIME_FACTOR + typical.EXPECTED_JOB_OVERHEAD_S) * weight
 
 
-# The launch-factor runtime of the seeded batch.
+def _launch_runtime_s(duration_s: float) -> float:
+    """Return a job's runtime by the launch estimate's factors (without the margin), as kept at the launch."""
+    return duration_s * RUNTIME_REAL_TIME_FACTOR + RUNTIME_JOB_OVERHEAD_S
+
+
+# The typical runtime of the seeded batch.
 SEEDED_RUNTIME_S = _job_runtime_s(FILM_SECONDS) + _job_runtime_s(PODCAST_SECONDS)
 
 
@@ -189,29 +196,29 @@ def _listed(world: RunsWorld) -> RunProgress:
 
 @pytest.mark.parametrize("offset", OFFSETS)
 def test_before_the_first_file(world: RunsWorld, run_id: str, offset: timedelta) -> None:
-    """Until a job starts: the launch factors and the start-up left, then the time since the first job began.
+    """Until a job starts: the typical pace and start-up left (an estimate), then the time since the first job began.
 
     A worker that reports `transcribing` before naming a job is still loading its model. The finish
     stays put across refreshes in both phases, whatever the worker's clock says.
     """
     worker = Worker(world, run_id, offset)
     assert run_row(world, run_id)[1].weighted_known_duration_s == FILM_SECONDS + PODCAST_SECONDS
-    remaining = round(STARTUP_ALLOWANCE_S + SEEDED_RUNTIME_S)
+    remaining = round(typical.EXPECTED_STARTUP_S + SEEDED_RUNTIME_S)
     first = refreshed_run(world, run_id)
     finish = _later(world, remaining)
-    assert (first.stage, _progress(first)) == ("starting", (0, remaining, finish))
-    world.cloud.clock.advance(STEP)
+    assert (first.stage, _progress(first), first.remaining_measured) == ("starting", (0, remaining, finish), False)
+    world.cloud.clock.advance(SHORT_STEP)
     starting = _estimate(world, run_id)
-    loading = _progress(_reported(worker, STEP, working=False))
+    loading = _progress(_reported(worker, SHORT_STEP, working=False))
     assert (starting, loading) == (
-        (0, remaining - STEP.total_seconds(), finish),
-        (0, remaining - 2 * STEP.total_seconds(), finish),
+        (0, remaining - SHORT_STEP.total_seconds(), finish),
+        (0, remaining - 2 * SHORT_STEP.total_seconds(), finish),
     )
-    transcribing = _reported(worker, STEP)
+    transcribing = _reported(worker, SHORT_STEP)
     finish = _later(world, round(SEEDED_RUNTIME_S))
     assert (transcribing.stage, _progress(transcribing)) == (TRANSCRIBING, (0, round(SEEDED_RUNTIME_S), finish))
-    expected = (0, round(SEEDED_RUNTIME_S - STEP.total_seconds()), finish)
-    assert _progress(_reported(worker, STEP)) == expected
+    expected = (0, round(SEEDED_RUNTIME_S - SHORT_STEP.total_seconds()), finish)
+    assert _progress(_reported(worker, SHORT_STEP)) == expected
 
 
 @pytest.mark.parametrize("offset", OFFSETS)
@@ -236,7 +243,7 @@ def test_a_long_file_after_a_short_one(world: RunsWorld, run_id: str, offset: ti
 
 
 def test_a_failed_job_is_done_but_sets_no_pace(world: RunsWorld, worker: Worker) -> None:
-    """A failed job counts as done; its time does not measure the pace, so the launch factors stay."""
+    """A failed job counts as done; its time does not measure the pace, so the typical pace stays."""
     worker.report()
     world.cloud.clock.advance(STEP)
     worker.done(FILM, 1, status="failed")
@@ -248,9 +255,9 @@ def test_a_failed_job_is_done_but_sets_no_pace(world: RunsWorld, worker: Worker)
 def test_another_runs_result(world: RunsWorld, worker: Worker) -> None:
     """A job another run finished long ago counts as done, but neither sets the pace nor starts the file in progress."""
     _reported(worker)
-    world.cloud.clock.advance(timedelta(seconds=WORKER_FACTOR * PODCAST_SECONDS))
+    world.cloud.clock.advance(SHORT_STEP)
     worker.write_result(FILM, FILM_SECONDS * 2, "ok", OTHER_RUN_ID)
-    remaining = round(_job_runtime_s(PODCAST_SECONDS) - WORKER_FACTOR * PODCAST_SECONDS)
+    remaining = round(_job_runtime_s(PODCAST_SECONDS) - SHORT_STEP.total_seconds())
     expected = (_fraction(FILM_SECONDS, FILM_SECONDS + PODCAST_SECONDS), remaining, _later(world, remaining))
     assert _progress(_reported(worker)) == expected
 
@@ -272,12 +279,14 @@ def test_careful_jobs_are_weighted(world: RunsWorld) -> None:
 
 
 def test_another_computers_batch(world: RunsWorld) -> None:
-    """Another computer's covered batch adds its launch-factor runtime until the pace is measured."""
+    """Another computer's covered batch adds its runtime kept at the launch, scaled to the typical pace, until the pace is measured."""
     write_foreign(world.store)
     run_id = launch_run(world).run_id
-    foreign_s = _job_runtime_s(FOREIGN_SECONDS)
+    foreign_s = _launch_runtime_s(FOREIGN_SECONDS)
     assert run_row(world, run_id)[1].unknown_runtime_s == foreign_s
-    assert _reported(Worker(world, run_id)).remaining_estimate_s == round(SEEDED_RUNTIME_S + foreign_s)
+    typical_s = foreign_s * typical.EXPECTED_REAL_TIME_FACTOR / RUNTIME_REAL_TIME_FACTOR
+    reported = _reported(Worker(world, run_id))
+    assert (reported.remaining_estimate_s, reported.remaining_measured) == (round(SEEDED_RUNTIME_S + typical_s), False)
 
 
 def test_another_computers_batch_after_the_pace(world: RunsWorld) -> None:
@@ -289,7 +298,8 @@ def test_another_computers_batch_after_the_pace(world: RunsWorld) -> None:
     worker.done(FILM, FILM_SECONDS * WORKER_FACTOR)
     worker.report()
     remaining = round(WORKER_FACTOR * (PODCAST_SECONDS + FOREIGN_SECONDS))
-    assert refreshed_run(world, worker.run_id).remaining_estimate_s == remaining
+    refreshed = refreshed_run(world, worker.run_id)
+    assert (refreshed.remaining_estimate_s, refreshed.remaining_measured) == (remaining, True)
 
 
 def test_all_done(world: RunsWorld, run_id: str, worker: Worker) -> None:

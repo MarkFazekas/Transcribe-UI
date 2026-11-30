@@ -27,6 +27,8 @@ FOLDER_MARKS: Final[Mapping[FolderState, CheckMark]] = MappingProxyType({"all": 
 
 # Channel key of the folder scans (a new folder replaces the scan in flight).
 SCAN_KEY: Final = "new_job_scan"
+# Channel key of the question for the folder last chosen (`get_recent_folder`, T1).
+RECENT_KEY: Final = "new_job_recent_folder"
 # Channel key of the selection previews, sent on every tick (the latest wins).
 PREVIEW_KEY: Final = "new_job_selection"
 # Channel key of the previews of what the active filters match.

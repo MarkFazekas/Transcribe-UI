@@ -176,7 +176,9 @@ def _transcribe(world: CloudWorld, area: CloudArea, run_id: str) -> None:
         "0/2",
     )
     remaining, elapsed, cost = clock_texts(area.models.runs.current, world.now())
-    assert (remaining.endswith(" left"), elapsed, cost, area.outlet.alerts) == (
+    # No result yet: the remaining time is the typical pace's, an estimate (T13).
+    estimate = remaining.startswith("about ") and remaining.endswith(" left (estimate)")
+    assert (estimate, elapsed, cost, area.outlet.alerts) == (
         True,
         "20 min 0 s",
         "0.09 USD",

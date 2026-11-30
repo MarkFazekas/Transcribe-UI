@@ -11,19 +11,30 @@ from functools import partial
 
 from transcribe_ui.api.classes import ErrorResponse, ProgressEvent, Response
 from transcribe_ui.api.constants import ERROR_CANCELLED
-from transcribe_ui.discovery.classes import ScanSpec, ScanTreeRequest, ScanTreeResponse
+from transcribe_ui.discovery.classes import (
+    GetRecentFolderRequest,
+    GetRecentFolderResponse,
+    ScanSpec,
+    ScanTreeRequest,
+    ScanTreeResponse,
+)
 from transcribe_ui.gui.executor import CallHandle, Executor, LatestChannel
 from transcribe_ui.gui.feedback import ErrorView, error_view
-from transcribe_ui.gui.selection.constants import SCAN_KEY, ScanStatus
+from transcribe_ui.gui.selection.constants import RECENT_KEY, SCAN_KEY, ScanStatus
 from transcribe_ui.gui.selection.tree import ScanIndex, Scanned
 
 # Told about a scan that answered.
 type OnScanned = Callable[[Scanned], None]
 
 
-def scan_request(spec: ScanSpec) -> ScanTreeRequest:
-    """Return the `scan_tree` request of a scan."""
-    return ScanTreeRequest(action="scan_tree", **spec.model_dump())
+def scan_request(spec: ScanSpec, *, remember: bool = False) -> ScanTreeRequest:
+    """Return the `scan_tree` request of a scan (`remember`: keep its folder as the one last chosen, T1)."""
+    return ScanTreeRequest(action="scan_tree", remember=remember, **spec.model_dump())
+
+
+def _recent_answer(then: Callable[[str], object], response: Response) -> None:
+    folder = response.folder if isinstance(response, GetRecentFolderResponse) else None
+    then(folder or "")
 
 
 class ScanModel:
@@ -45,8 +56,11 @@ class ScanModel:
         self.version = 0
         self._call: CallHandle | None = None
 
-    def start(self, spec: ScanSpec) -> None:
-        """Scan a folder (a scan in flight is cancelled); the tree on screen goes until it answers."""
+    def start(self, spec: ScanSpec, *, remember: bool = False) -> None:
+        """Scan a folder (a scan in flight is cancelled); the tree on screen goes until it answers.
+
+        `remember`: the user chose the folder; the backend keeps it for the next Choose folder (T1).
+        """
         self.spec = spec
         self.status = "scanning"
         self.found = 0
@@ -56,7 +70,13 @@ class ScanModel:
         self._notify()
         progress = partial(self._progress, spec)
         done = partial(self._done, spec)
-        self._call = self._channel.send(SCAN_KEY, scan_request(spec), done, progress)
+        request = scan_request(spec, remember=remember)
+        self._call = self._channel.send(SCAN_KEY, request, done, progress)
+
+    def recent_folder(self, then: Callable[[str], object]) -> None:
+        """Ask for the folder last chosen (T1); `then` gets it, or "" when there is none or it is gone."""
+        request = GetRecentFolderRequest(action="get_recent_folder")
+        self._channel.send(RECENT_KEY, request, partial(_recent_answer, then))
 
     def cancel(self) -> None:
         """Stop the running scan between two folders."""

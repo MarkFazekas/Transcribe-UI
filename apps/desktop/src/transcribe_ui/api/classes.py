@@ -25,6 +25,8 @@ from transcribe_ui.credentials.classes import (
 )
 from transcribe_ui.discovery.classes import (
     FileExtension,
+    GetRecentFolderRequest,
+    GetRecentFolderResponse,
     PreviewSelectionRequest,
     PreviewSelectionResponse,
     ScanTreeRequest,
@@ -165,6 +167,7 @@ type Request = Annotated[
     | GetSettingsRequest
     | UpdateSettingsRequest
     | ResetSettingsRequest
+    | GetRecentFolderRequest
     | StoreCredentialsRequest
     | CredentialsStatusRequest
     | CheckCredentialsRequest
@@ -299,6 +302,7 @@ type SuccessResponse = Annotated[
     | GetSettingsResponse
     | UpdateSettingsResponse
     | ResetSettingsResponse
+    | GetRecentFolderResponse
     | StoreCredentialsResponse
     | CredentialsStatusResponse
     | CheckCredentialsResponse

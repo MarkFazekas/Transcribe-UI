@@ -50,7 +50,7 @@ class NewJobModel(ViewModel):
         if reset:
             self.ticks.start(None, ())
             self.targets.reset(self.targets.languages)
-        self.scan.start(self.settings.spec(root))
+        self.scan.start(self.settings.spec(root), remember=True)
 
     def tick(self, path: str, *, folder: bool) -> None:
         """Tick or untick a row: include it, or exclude it when it is selected (`includes`).

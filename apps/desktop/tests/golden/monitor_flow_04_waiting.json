@@ -39,6 +39,7 @@
         "progress_fraction": 0.0,
         "remaining_estimate_s": null,
         "estimated_finish_at": null,
+        "remaining_measured": false,
         "downloadable_batches": []
       }
     ],

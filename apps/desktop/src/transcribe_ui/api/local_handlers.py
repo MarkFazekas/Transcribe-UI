@@ -17,6 +17,7 @@ from transcribe_ui.discovery.services import preview_selection, scan_tree
 from transcribe_ui.runpod.check import check_runpod_key
 from transcribe_ui.runpod.setup import cloud_setup_status, setup_cloud
 from transcribe_ui.runpod.write_access import RefusingReadOnly
+from transcribe_ui.state.recent import get_recent_folder
 from transcribe_ui.state.requests import get_settings, reset_settings, update_settings
 
 # A request handler: the request and its context in, the response out.
@@ -34,6 +35,7 @@ def local_handlers() -> Mapping[str, RequestRunner]:
             "get_settings": get_settings,
             "update_settings": update_settings,
             "reset_settings": reset_settings,
+            "get_recent_folder": get_recent_folder,
             "store_credentials": store_credentials,
             "credentials_status": credentials_status,
             "check_credentials": check_credentials,

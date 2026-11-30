@@ -45,6 +45,7 @@
         "progress_fraction": 1.0,
         "remaining_estimate_s": null,
         "estimated_finish_at": null,
+        "remaining_measured": true,
         "downloadable_batches": [
           {
             "batch_id": "batch_20261127_130000",
