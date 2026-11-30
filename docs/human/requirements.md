@@ -245,6 +245,12 @@ Naming and conflicts:
   and publishes it only after the run. Whatever is not in the run's JSON must not be
   processed."
 - Trial run on Runpod (architect): "We'll leave the trial run until everything else works."
+- Parallel machines (A29, architect, 2026-11-30; asked whether several Runpod machines can run
+  in parallel). Original: "Írjuk fel későbbre, én úgy gondoltam egyébként, hogy egyszerre egy
+  gépet indít el a rendszer és 1 batch csak 1 géphez tartozhat. Tehát ha új batchet rakok
+  össze akkor új gép indulhatna". Translation: "Let's note it down for later; I had actually
+  thought that the system starts one machine at a time and 1 batch can belong to only 1
+  machine. So if I put together a new batch, a new machine could start."
 
 ## Deployed app (worker)
 
