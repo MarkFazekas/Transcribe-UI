@@ -4554,12 +4554,13 @@ next step are in `docs/ai/status.md`.
   RTX PRO 4500 Blackwell, RTX 4090; speed factors from `docs/gpus.md`), all selectable at once,
   chosen with checkboxes in the start dialog (cheapest per 100 h of audio first and always
   checked), a confirmation when a checked GPU costs more than 30% above the cheapest per 100 h,
-  one create per checked candidate and then a queued create on each, the first pod to start
-  claiming the run, per-GPU estimates, and a pricing log in the worker and the desktop (first).
-  Parts A1 (worker pricing log), A2 (desktop pricing log), A3 (the candidates, the launch
-  sequence and the cost question, backend and CLI) and A3b (queue on every checked GPU, the
-  claim, the release and the GPU report; worker, backend and CLI) are built; A4 (the start
-  dialog's GPU section, the release lines and the GPU report button) is next.
+  one create per checked candidate and then a queued create on each, the first pod whose GPU
+  passes its self-test claiming the run, per-GPU estimates, and a pricing log in the worker
+  and the desktop (first). Parts A1 (worker pricing log), A2 (desktop pricing log), A3 (the
+  candidates, the launch sequence and the cost question, backend and CLI) and A3b (queue on
+  every checked GPU, the claim after the self-test, the failed pods' reports and the GPU
+  report; worker, backend and CLI) are built; A4 (the start dialog's GPU section, the failed
+  GPU lines and the GPU report button) is next.
 - **GPUs from the catalog** (future, after the above; `plans/secure-gpus.md` §11): every Secure
   GPU type read from Runpod's catalog and listed in the start dialog with its availability,
   instead of the seven fixed candidates.
