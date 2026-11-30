@@ -23,15 +23,23 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 
 ## In progress
 
-- Navigation PR 1 (M8.14 job flow): 5 steps, action row, clickable step bar, sidebar with
-  unfinished jobs, auto-check, step-3 per-file progress, and the T1/T12/T13/T15 fixes. PR 2
-  follows after PR 1 merges: Cloud split, step-5 download, Q38 edit-until-upload and the rest.
+- Navigation PR 2 (M8.15, `plans/m8.md`): the Cloud split (Felhő with Korábbi futások, Más gépek
+  feladatai and Felhőgépek), download as the step-5 page, duplicate progress removed, Q38 edit
+  selection until the upload, Q39 open at step 2 after create, Q48 maintenance on step 5, the
+  removal of "Összes feladat" and "Vissza a feladathoz", Q47 cost range 0.03-0.1 and T15
+  display names everywhere (moved from PR 1).
+- Navigation PR 1 (M8.14, #93) is merged: 5-step job flow, clickable step bar, sidebar with the
+  unfinished jobs and the open job's steps, action rows, auto-check on step 2, step-3 per-file
+  upload page, auto-advance after the upload, T1 last folder, T12 dialogs fit their content and
+  T13 typical remaining time. M8.14 and M8.15 get **(built)** in architecture §10 once the architect
+  confirms the navigation model.
+- The desktop pre-release 0.1.0+20261130.ea36a70 contains PR 1; it is the build for the
+  architect to click through next (the architect tested 0.1.0+20261130.ee9010c before).
 - The worker logs the per-phase times of each job (aligner, load, asr, align, wait, build,
-  upload, plus a run total; #90, release-worker for c6811e8 green). The next Runpod run's
-  worker log shows these lines (T16 W1). Next step for T16 is W2 (batched alignment /
-  prefetch), decided from those numbers.
-- The desktop build the architect tested (0.1.0+20261130.ee9010c) is older than main's latest
-  pre-release.
+  upload, plus a run total; #90, #94). The phases use a monotonic clock and are kept on upload
+  and build failures; release-worker for 81f758c is green. The next Runpod run's worker log
+  shows these lines (T16 W1). Next step for T16 is W2 (batched alignment / prefetch), decided
+  from those numbers.
 - Last real Runpod run (2026-11-30, run 01M8MZ1W39R6QPHYE35ZAG6E8P): 56 jobs, 59.5 h of audio,
   all 81 results across 2 batches ok and aligned (en), about 33.8x real time in normal mode,
   transcription 1 h 49 min, start-up about 4 min (extracting the image's venv layer, about
@@ -39,7 +47,8 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 
 ## Waiting on the architect
 
-- Confirmation of the GUI navigation model, after PR 1 and PR 2 are clicked through.
+- Confirmation of the GUI navigation model, after clicking through ea36a70 (PR 1) and later
+  PR 2.
 - The go for the next approved Runpod run from the desktop app (the architect present; one
   run at a time). It verifies the worker image of M8.9 and M8.11: careful mode only by the
   user's choice and the clearer worker log (M8.9), the zstd image pull (a shorter extraction
