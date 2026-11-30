@@ -32,28 +32,39 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
   display names everywhere. M8.14 and M8.15 get **(built)** in architecture §10 once the
   architect confirms the navigation model.
 - Desktop releases are normal releases marked latest (#101): version
-  `0.1.0+YYYYMMDD.HHMMSS.<sha>`, tag `desktop-YYYYMMDD-HHMMSS-<sha>`. The architect is testing
-  builds up to 0.1.0+20261130.173959.1ec2588, the latest desktop release (it includes A3).
-- Merged since the navigation PRs (#113-#120, `plans/secure-gpus.md`): the worker's GPU facts,
-  memory peaks, self-test and pricing log (#112-#114); the pod's GPU recorded and a pricing
-  summary logged (#113); leases judged by the Runpod lists (#117); A3 (#115): launch over the
-  checked Secure GPUs, then a queued create, default A4500; the A3b design (§5a, #116, #119;
-  A39 and Q49 answered, in `requirements.md`); retry hooks, refused launches and a hardened
-  engine host (#120).
-- A3b worker part, PR #121 (claim, release, owner cancel of losing queued pods, GPU
-  diagnostic, `schema-<major>-claim` image tag): in review.
+  `0.1.0+YYYYMMDD.HHMMSS.<sha>`, tag `desktop-YYYYMMDD-HHMMSS-<sha>`. A release is published
+  without unfinished macOS legs (Windows and Linux required; re-running the failed jobs adds
+  the missing macOS files; #127). The latest is 0.1.0+20261130.215724.04db77d (A3b); #131's
+  release was still building at this update.
+- Secure GPUs (`plans/secure-gpus.md`): A1, A2, A3 and A3b are built. A worker claims the run
+  only after its engine start and GPU self-test pass; a pod that fails them writes only its
+  own `failed-<pod_id>.json` and `.log` and exits; the claimant cancels the run's other queued
+  pods (#121, #123, #125, #128). The desktop queues on every checked GPU in round 2, follows
+  the claimant, writes a GPU report per failed pod and stops leftovers (#124).
+- Open PRs:
+  - #132 A4 GUI: GPU checkboxes, the cost question, the run panel's GPU rows, the GPU report
+    button, the wait spinbox in whole hours 1-24 (default 1 h) and F50 page sizing; review
+    fixes in progress.
+  - #133 lows from the #124, #125 and #128 reviews: in review.
+- Windows paths: a short temp name so MAX_PATH targets fit (#129); placement uses long paths
+  when Windows has them on, and the download page offers an "Enable long paths" button (F51,
+  #131; not yet tried on Windows).
 - On the uploading computer, a download made on another computer is not visible (R2 holds no
   record of downloads; by design, architecture §3.9). A possible product question was raised in
   chat; awaiting the architect.
-- The worker logs the per-phase times of each job (aligner, load, asr, align, wait, build,
-  upload, plus a run total; #90, #94). The phases use a monotonic clock and are kept on upload
-  and build failures; release-worker for 81f758c is green. The next Runpod run's worker log
-  shows these lines (T16 W1). Next step for T16 is W2 (batched alignment / prefetch), decided
-  from those numbers.
-- Last real Runpod run (2026-11-30, run 01M8MZ1W39R6QPHYE35ZAG6E8P): 56 jobs, 59.5 h of audio,
-  all 81 results across 2 batches ok and aligned (en), about 33.8x real time in normal mode,
-  transcription 1 h 49 min, start-up about 4 min (extracting the image's venv layer, about
-  2 min, is the main cost; T14 research note pending). The pod deleted itself after the run.
+- Last real Runpod run (2026-11-30, run 01M8PMP7G5GB0YK8YT5JDDMPPS; the earlier long run is in
+  `research/runpod-run-2026-11-30.md`):
+  - 153 jobs in 2 batches, 551 575 s (153.2 h) of audio, all ok (en, aligned, normal mode), on
+    an RTX A5000 Secure in CA-MTL-1 at 0.27 USD/h.
+  - Queued 16:30 UTC, deployed 17:55 UTC (about 1 h 25 min in Runpod's queue). The worker
+    entry came about 4.5 min after the pod was created, the engine was ready 15.3 s later, and
+    the self-test took 0.6 s.
+  - The worker ran 17 430 s, the desktop saw the pod for 17 905 s; 1.34 USD, which is 0.88 USD
+    per 100 h of audio (the plan said 0.84). 33.5x real time on the GPU, 31.0x over the wall
+    clock; gpu_share 0.96.
+  - Phase totals: asr 11 188 s, align 5 087 s (31% of busy time), load 199 s, upload 367 s,
+    build 112 s, wait 51 s; gaps between jobs about 332 s in all. Peak GPU memory 13.1 GB of
+    24.5 GB at batch_size 16. The pod ended by itself.
 
 ## Waiting on the architect
 
@@ -67,24 +78,25 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
   checks (architecture §10) stay deferred until everything else works (architect) and are not
   part of it. This approved run is also M7's end-to-end run (architecture §10), which
   completes M7.
-- The batch-size measurement: listed among the first app-flow test's findings (`plans/m8.md`
-  M8.8); raised in chat; details with the architect.
+- T16 W2 and the batch size: W1's phase times are in (the run above). Alignment is about 31% of
+  GPU busy time, so W2 (batched alignment / prefetch) is the architect's call; the GPU memory
+  headroom (13.1 of 24.5 GB at batch_size 16) suggests a larger batch size, to be measured
+  only in an approved run (the batch size is among the first app-flow test's findings,
+  `plans/m8.md` M8.8).
 - The Windows acceptance (A24, `plans/m8.md` §1 "Manual acceptance") of the latest
   release's files. Every planned M8 part (M8.1-M8.13) is built; M8 itself is marked
   **(built)** in architecture §10 only after this acceptance, by the status PR that records it.
 - On the architect's machine: compacting the WSL vhdx and pruning the uv cache (the local disk
   is nearly full).
-- Open questions: only the deferred A29 (parallel machines; after the GPU chooser) in
-  `questions-for-architect.md` (next ID A40); none in `questions-for-product.md` (next ID
-  Q50).
+- Open questions: only the deferred A29 (parallel machines; after the GPU chooser) and A30-A34
+  (M9) in `questions-for-architect.md` (next ID A40); none in `questions-for-product.md` (next
+  ID Q50).
 
 ## Next
 
-0. Secure GPUs (`plans/secure-gpus.md` §10), in order: the A3b desktop part (round-2 queues
-   per GPU, claim reading, cancelling losing queues, the desktop-side release, GPU report
-   rendering, the `-claim` template); then A4 GUI (GPU checkboxes, costs, the wait-time
-   spinbox in whole hours 1-24, default 4 h, and the GPU report button next to Worker log);
-   then A5 (measured pace per GPU); later the dynamic GPU catalog (§11), then A29.
+0. Secure GPUs (`plans/secure-gpus.md` §10): A4 (the GUI) is in #132; then A5 (measured pace
+   per GPU), which needs approved runs on each GPU (the architect present, one at a time);
+   later the dynamic GPU catalog (§11), then A29.
    Optimisation idea, not planned: the GPU idles during each job's CPU decode and VAD;
    overlapping the next job's decode and VAD with the current GPU work could save time.
 1. After the A24 acceptance: a status PR marks M8 **(built)** in architecture §10.
