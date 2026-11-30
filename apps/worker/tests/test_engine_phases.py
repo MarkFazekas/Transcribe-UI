@@ -1,4 +1,4 @@
-"""PhaseClock: laps measured on an injected clock."""
+"""PhaseClock (laps measured on an injected clock) and finish_transcript (its phase times and aligned count)."""
 
 from itertools import repeat
 

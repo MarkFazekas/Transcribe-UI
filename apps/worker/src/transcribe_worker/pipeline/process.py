@@ -46,6 +46,15 @@ class OutsidePhases:
     build_s: float = 0
     upload_s: float = 0
 
+    @contextmanager
+    def uploading(self, monotonic: Callable[[], float]) -> Iterator[None]:
+        """Time the upload in the block; its seconds are kept also when it raises."""
+        started = monotonic()
+        try:
+            yield
+        finally:
+            self.upload_s = monotonic() - started
+
 
 @dataclass
 class PhaseTotals:

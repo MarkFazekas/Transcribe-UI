@@ -170,7 +170,5 @@ def _take_and_store(run: _Run, planned: PlannedJob, taken: PreparedAudio, phases
             return False
         output = transcribe_job(run.job_context(), planned, prepared.wav, prepared.problem)
     phases.build_s = output.build_s
-    stored_from = run.ports.monotonic()
-    stored = store_output(run.ports.store, run.backup, planned, output)
-    phases.upload_s = run.ports.monotonic() - stored_from
-    return stored
+    with phases.uploading(run.ports.monotonic):
+        return store_output(run.ports.store, run.backup, planned, output)

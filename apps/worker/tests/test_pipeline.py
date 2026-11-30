@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
 from pathlib import Path
+from types import MappingProxyType
 
 import boto3
 import pytest
@@ -443,6 +444,91 @@ def test_phase_times_are_logged(store: S3ObjectStore, config: WorkerConfig, capl
         "phases of 3 jobs in total (engine step returned for 2): wait 3.0 s, aligner 0.5 s, load 3.0 s, asr 5.0 s, "
         "align 1.0 s (1 segments), build 2.0 s, upload 3.0 s"
     )
+    assert [message for message in messages if message.startswith("phases of")] == [totals]
+
+
+ZERO = "0.0"
+ONE_JOB_TOTALS = (
+    "phases of 1 jobs in total (engine step returned for {engine}): wait 1.0 s, aligner {aligner} s, load {load} s, "
+    "asr {asr} s, align {align} s ({segments} segments), build {build} s, upload {upload} s"
+)
+ENGINE_SUMS = MappingProxyType(
+    {"engine": 1, "aligner": "0.5", "load": "1.5", "asr": "2.5", "align": "1.0", "segments": 1}
+)
+NO_ENGINE_SUMS = MappingProxyType(
+    {"engine": 0, "aligner": ZERO, "load": ZERO, "asr": ZERO, "align": ZERO, "segments": 0},
+)
+
+
+def _phase_messages(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """Return the messages the process module logged."""
+    return [record.getMessage() for record in caplog.records if record.name == PROCESS_LOGGER]
+
+
+def _failing_store_output(*_arguments: object) -> bool:
+    msg = "the backup disk failed"
+    raise OSError(msg)
+
+
+def _failing_build_cues(*_arguments: object) -> None:
+    msg = "cue bug"
+    raise ValueError(msg)
+
+
+def test_phases_are_logged_when_the_upload_raises(
+    store: S3ObjectStore,
+    config: WorkerConfig,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression (#90 lows): a `store_output` that raises still logs the job's phases and counts it in the sums."""
+    monkeypatch.setattr("transcribe_worker.pipeline.runner.store_output", _failing_store_output)
+    job_id = put_batch(store, BATCH_A, list(ONE_SPEECH))[0]
+
+    with caplog.at_level(logging.INFO, logger=PROCESS_LOGGER):
+        assert run(store, config) == EXIT_FAILED
+
+    messages = _phase_messages(caplog)
+    key = layout.result_json_key(BATCH_A, job_id, ENGLISH)
+    assert phase_lines(messages, "other phases") == {key: "wait 1.0 s, build 1.0 s, upload 1.0 s"}
+    totals = ONE_JOB_TOTALS.format(build="1.0", upload="1.0", **ENGINE_SUMS)
+    assert [message for message in messages if message.startswith("phases of")] == [totals]
+
+
+def test_a_job_left_for_the_next_run_logs_its_wait(
+    store: S3ObjectStore, config: WorkerConfig, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Regression (#90 lows): a `retry_later` job counts its prefetch wait; it has no build, upload or engine time."""
+    job_id = put_batch(store, BATCH_A, list(ONE_SPEECH))[0]
+
+    with caplog.at_level(logging.INFO, logger=PROCESS_LOGGER):
+        assert run(store, config, decode=full_disk_decode) == EXIT_FAILED
+
+    messages = _phase_messages(caplog)
+    key = layout.result_json_key(BATCH_A, job_id, ENGLISH)
+    assert phase_lines(messages, "other phases") == {key: "wait 1.0 s, build 0.0 s, upload 0.0 s"}
+    totals = ONE_JOB_TOTALS.format(build=ZERO, upload=ZERO, **NO_ENGINE_SUMS)
+    assert [message for message in messages if message.startswith("phases of")] == [totals]
+
+
+def test_a_failing_build_logs_the_time_it_spent(
+    store: S3ObjectStore,
+    config: WorkerConfig,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression (#90 lows): a job failing inside the subtitle build logs its elapsed build time, not 0.0 s."""
+    monkeypatch.setattr("transcribe_worker.pipeline.process.build_cues", _failing_build_cues)
+    job_id = put_batch(store, BATCH_A, list(ONE_SPEECH))[0]
+
+    with caplog.at_level(logging.INFO, logger=PROCESS_LOGGER):
+        assert run(store, config) == EXIT_OK
+
+    assert read_result(store, BATCH_A, job_id).status == "failed"
+    messages = _phase_messages(caplog)
+    key = layout.result_json_key(BATCH_A, job_id, ENGLISH)
+    assert phase_lines(messages, "other phases") == {key: "wait 1.0 s, build 1.0 s, upload 1.0 s"}
+    totals = ONE_JOB_TOTALS.format(build="1.0", upload="1.0", **ENGINE_SUMS)
     assert [message for message in messages if message.startswith("phases of")] == [totals]
 
 
