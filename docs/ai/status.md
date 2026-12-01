@@ -64,9 +64,11 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
   `research/runpod-run-2026-11-30b.md`) suggests a larger batch size, to be measured only in an
   approved run (among the first app-flow test's findings, `plans/m8.md` M8.8).
 - The Windows acceptance (A24, `plans/m8.md` §1 "Manual acceptance") of the files of the
-  latest release in `gh release list`. M8.1-M8.13 are built; M8 itself is marked **(built)**
-  in architecture §10 only after this acceptance and the navigation confirmation, by the
-  status PR that records them.
+  latest release in `gh release list` (now 0.1.0+20261130.234707.672b394). Testable there
+  without Runpod: the GPU choice in the start dialog (#115, #132), the short temp name
+  (#129) and the long-paths button on the download page (#131). M8.1-M8.13 are built; M8
+  itself is marked **(built)** in architecture §10 only after this acceptance and the
+  navigation confirmation, by the status PR that records them.
 - On the architect's machine: compacting the WSL vhdx and pruning the uv cache (the local disk
   is nearly full).
 - Open questions: the deferred A29 (parallel machines; after the GPU chooser) and A30-A34
