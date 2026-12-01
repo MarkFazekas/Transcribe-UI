@@ -31,17 +31,17 @@ then places the subtitles locally.
 - Keep interim reports short. If compacting would not hurt quality, end the report with the
   line `Compactable: True`; otherwise omit the line.
 - Keep `docs/ai/status.md` current, but not in feature PRs (parallel PRs would conflict on
-  it). After merges, the main session updates it in a small docs-only PR (`docs: update
-  status`). Before an orderly stop, put the current status into such a PR and push it, so a
-  new session can continue from "continue" without a handoff note.
+  it). After merges, a sub-agent writes a small docs-only PR (`docs: update status`) that the
+  main session reviews, pushes and merges. Before an orderly stop, get the current status into
+  such a PR and push it, so a new session can continue from "continue" without a handoff note.
 - Work until a real blocker; a merged PR is not a stopping point (start the next planned item
   while `main`'s runs are checked). Record small decisions instead of asking. Never trade
   quality for quota; stop in an orderly way (finish or save the current step, start nothing
   new).
-- Use sub-agents only where they give real speed-up; Sonnet/Haiku where quality allows.
 - The main session only orchestrates: all file writing (rebase conflicts and small doc edits
-  included) goes to sub-agents. At most 2-3 developer sub-agents at once (temporarily 2; see
-  working-agreements); reviewers do not count.
+  included) always goes to sub-agents. How many run in parallel depends on the real speed-up,
+  within the cap of 2-3 developer sub-agents (current cap in working-agreements; reviewers do
+  not count). Sonnet/Haiku where quality allows.
 - Effort: the main session runs at medium. `code-reviewer` sub-agents and any agent writing
   concurrency or failure-handling logic (threads, processes, restarts, timeouts, retries) run
   at high effort (pass `effort: "high"` when the agent definition does not set it).
@@ -55,11 +55,12 @@ then places the subtitles locally.
   with Claude Code" line in PR descriptions. Signed commits (configured).
 - Local rebase is fine; **never force push**. Pushing a feature branch is not a blocker: the
   main session pushes without asking; sub-agents do not push.
-- Merge (squash) once every check is green (`gh pr checks`), even with only lows open; fix
-  those later with a fresh agent. After a merge, re-check all of `main`'s runs a few minutes
-  later without blocking other work (`gh run watch --interval 60`).
-- `.env` keys: `R2_*` only for listing and reading; `RUNPOD_API_KEY_POD_STOP` only to
-  terminate a test pod still alive ~10 min after its run (working-agreements).
+- Merge (squash) once every check is green (`gh pr checks`) and no high (or
+  behaviour-breaking medium) finding is open, even with lows open; fix those later with a
+  fresh agent. After a merge, re-check all of `main`'s runs a few minutes later without
+  blocking other work (`gh run watch --interval 60`; see tooling).
+- The `.env` keys have limits on their use: see working-agreements (secrets, real
+  infrastructure) and tooling (environment).
 - Never commit credentials. Local secrets live in `.env` (git-ignored); CI uses GitHub secrets.
 
 ## Code
@@ -75,7 +76,11 @@ then places the subtitles locally.
   `models.py` for SQLAlchemy models, Alembic migrations in `migrations/`.
 - Never start anything on Runpod (pods, tests, checks) unless the architect is present and said
   go; one at a time. Exception: the read-only key (`RUNPOD_API_KEY_READONLY`, created with
-  "Read Only" permission) may be used at any time; no other key falls under the exception.
+  "Read Only" permission) may be used at any time. The only other standing exception:
+  `RUNPOD_API_KEY_POD_STOP` may terminate the current architect-started test pod, nothing
+  else (see tooling).
+- The local disk (C:) is currently nearly full: no local work above about 200 MB; measure in
+  GitHub Actions (see tooling, environment).
 - Strict quality bar: ruff (`ALL`) + flake8 with wemake and other plugins + mypy strict. Fix
   findings rather than suppressing them; any `noqa` names the code and gives a reason.
 - Tests: few unit tests; mostly regression and flow tests (see architecture §7).

@@ -9,13 +9,15 @@
   mode 600); CI uses GitHub repository/environment secrets. Local names:
   `RUNPOD_API_KEY_READONLY` (a Runpod key created with "Read Only" permission; usable without
   the architect, e.g. to list pods or read the GPU catalog). Anything that creates, changes or
-  deletes on Runpod (including starting pods) needs the architect present, and no other key
-  falls under the exception. Pod responses can contain `env` values (R2 secrets): never print
-  or log them. `R2_*` is the app's own read-write key and `RUNPOD_API_KEY_POD_STOP` may only
-  terminate a test pod; their limits are in `docs/human/working-agreements.md` (secrets, real
-  infrastructure).
-- The development machine is WSL, whose disk image lives on a nearly full C: drive (WSL's
-  `df -h /` overstates the free space; check `df -h /mnt/c`). A full disk crashes WSL and
+  deletes on Runpod (including starting pods) needs the architect present. The only other
+  standing exception is `RUNPOD_API_KEY_POD_STOP` (the app's own Runpod key): it may only
+  terminate the pod of the current architect-started test run, and only when that pod is still
+  alive about 10 minutes after the run finished (all results in R2, the worker idle); it never
+  creates, starts, resumes or changes anything. Pod responses can contain `env` values (R2
+  secrets): never print or log them. `R2_*` is the app's own read-write key: Claude only lists
+  and reads objects with it (see `docs/human/working-agreements.md`, secrets).
+- The development machine is WSL, whose disk image lives on the C: drive, which is currently
+  nearly full (WSL's `df -h /` overstates the free space; check `df -h /mnt/c`). A full disk crashes WSL and
   every session with it, and can leave zero-length files in `.git` and the worktrees. No local
   work above about 200 MB (image layers, large downloads or extractions): run such
   measurements in GitHub Actions. After a crash, look for zero-length files (`find -size 0`)
@@ -375,6 +377,8 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
   `ci-ok`: `release-worker` and `release-desktop` also run on pull requests and are not
   required checks. After a merge, watch every run of `main` for the merge commit (`ci`, and
   `release-worker` or `release-desktop` when their paths match), not only one.
+- Sub-agents commit on their branch but never push; the main session pushes a feature branch
+  (never force) after its review, without asking.
 - `gh run watch` polls every 3 s by default: always pass `--interval 60` and keep at most
   about three watches at once. Several default-interval watches used up GitHub's REST limit
   (5000 requests an hour), after which every `gh` call failed with HTTP 403 for about 25
