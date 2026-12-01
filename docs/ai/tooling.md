@@ -368,19 +368,23 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
 - Baselines are kept per repository root (worktree top-level) of the hook's `cwd`, so
   moving between worktrees never compares one against another's HEAD. `UserPromptSubmit`
   stores HEAD and a content digest of every uncommitted/untracked file for the current root
-  and for every root stored earlier in the session (roots that no longer exist are dropped).
+  and for every root stored earlier in the session (only here are roots that no longer exist
+  dropped).
 - `Stop` takes the paths changed between the baseline HEAD and HEAD plus the uncommitted and
   untracked ones, and keeps those whose content differs from the baseline digest (this turn
   changed it) and from `origin/main` (a path missing both now and on `origin/main` matches
   too). So a pull, a checked-out squash-merged branch or a worktree switch adds nothing that
-  is already on `origin/main`. A root without a baseline gets one and no request. If paths
+  is already on `origin/main`. A root without a baseline gets one and no request; known gap:
+  a worktree created or entered during a turn and edited in that same turn is therefore not
+  reviewed. If paths
   remain and that change-set was not reviewed yet, it returns `additionalContext` that makes
   Claude run the `code-reviewer` sub-agent (`.claude/agents/code-reviewer.md`, read-only
   tools) and address high/medium findings.
 - `stop_hook_active` and the stored "reviewed" fingerprint (the counted paths and their
   digests) prevent loops. State is kept under the OS temp dir, keyed by session id, never in
-  the repo. Any hook failure lets Claude stop normally. `scripts/tests/test_review_gate.py`
-  runs the hook on temporary repositories with a bare origin.
+  the repo. Any hook failure lets Claude stop normally (with `REVIEW_GATE_DEBUG` set it is
+  raised instead). `scripts/tests/test_review_gate.py` runs the hook on temporary
+  repositories with a bare origin, with `REVIEW_GATE_DEBUG` set.
 - New agent definitions are loaded at session start; after editing `.claude/agents/`, restart
   the session.
 

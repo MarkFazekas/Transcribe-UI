@@ -14,10 +14,13 @@ baseline HEAD and HEAD, uncommitted or untracked) counts only when its content d
 the baseline digest and from `origin/main` (a path missing both now and on `origin/main`
 matches too), so a pull, a squash-merged branch or a worktree switch adds nothing already on
 `origin/main`. A root without a baseline at `stop` gets one and no request, since what this
-turn changed there is unknown. The counted paths and their digests form the fingerprint that
-keeps one change-set from being asked about twice. State lives in a private directory under
-the OS temp dir keyed by session id, so the repo is never dirtied. Stdlib only, so it runs
-without the project environment. Any unexpected failure lets Claude stop normally.
+turn changed there is unknown. Known gap: a worktree created or entered during a turn and
+edited in that same turn is therefore not reviewed. The counted paths and their digests form
+the fingerprint that keeps one change-set from being asked about twice. State lives in a
+private directory under the OS temp dir keyed by session id, so the repo is never dirtied.
+Stdlib only, so it runs without the project environment. Any unexpected failure lets Claude
+stop normally; with the environment variable `REVIEW_GATE_DEBUG` set (the tests set it), the
+failure is raised instead.
 """
 
 from __future__ import annotations
@@ -44,6 +47,8 @@ MAIN_REF = "origin/main"
 MISSING_DIGEST = "<missing>"
 # Object id of an existing path git cannot hash (a symlink, a folder); equals no real id.
 NON_FILE_ID = "<not a file>"
+# Environment variable that makes the hook raise its failures instead of swallowing them.
+DEBUG_ENV = "REVIEW_GATE_DEBUG"
 
 
 def _git(cwd: str, *args: str, stdin: str | None = None) -> str:
@@ -72,7 +77,7 @@ class _Repo:
 
     def dirty_paths(self) -> set[str]:
         """List uncommitted and untracked paths (relative to the root)."""
-        working = self._git("diff", "--name-only", "-z", "HEAD")
+        working = self._git("diff", "--name-only", "--no-renames", "-z", "HEAD")
         untracked = self._git("ls-files", "--others", "--exclude-standard", "-z")
         names = set(working.split("\0"))
         names.update(untracked.split("\0"))
@@ -81,7 +86,7 @@ class _Repo:
 
     def changed_paths(self, base_head: str) -> set[str]:
         """List paths changed since `base_head` plus uncommitted and untracked ones."""
-        committed = self._git("diff", "--name-only", "-z", base_head, "HEAD")
+        committed = self._git("diff", "--name-only", "--no-renames", "-z", base_head, "HEAD")
         names = self.dirty_paths()
         names.update(committed.split("\0"))
         names.discard("")
@@ -101,11 +106,18 @@ class _Repo:
         return blobs
 
     def blob_ids(self, paths: list[str]) -> list[str]:
-        """Return the object id git would store for each file (filters applied)."""
+        """Return the object id git would store for each file (filters applied).
+
+        When git cannot hash them (e.g. a file vanished meanwhile), every file gets `NON_FILE_ID`,
+        so they all count instead of the review being skipped.
+        """
         if not paths:
             return []
         lines = "".join(f"{path}\n" for path in paths)
-        return self._git("hash-object", "--stdin-paths", stdin=lines).split()
+        try:
+            return self._git("hash-object", "--stdin-paths", stdin=lines).split()
+        except subprocess.CalledProcessError:
+            return [NON_FILE_ID for _ in paths]
 
     def _git(self, *args: str, stdin: str | None = None) -> str:
         return _git(self.key, *args, stdin=stdin)
@@ -128,9 +140,13 @@ def _digest(repo: _Repo, path: str) -> str:
 
 
 def _is_hashable(repo: _Repo, path: str) -> bool:
-    """Tell whether `git hash-object --stdin-paths` can take the path: a plain file, one line."""
+    """Tell whether `git hash-object --stdin-paths` takes the path as is: a plain file, one line.
+
+    A path starting with a double quote would be unquoted as a C string, so it is left out.
+    """
     file_path = repo.root / path
-    return "\n" not in path and file_path.is_file() and not file_path.is_symlink()
+    plain_name = "\n" not in path and not path.startswith('"')
+    return plain_name and file_path.is_file() and not file_path.is_symlink()
 
 
 def _non_file_id(file_path: Path) -> str | None:
@@ -242,6 +258,8 @@ def _turn_digests(repo: _Repo, baseline: dict[str, Any]) -> dict[str, str]:
     for candidate, candidate_digest in digests.items():
         if candidate_digest != base_digests.get(candidate):
             changed.append(candidate)
+    if not changed:
+        return {}
     return {path: digests[path] for path in _without_main_content(repo, changed)}
 
 
@@ -283,6 +301,8 @@ def main() -> int:
     try:
         instruction = _run(mode, _read_hook_input())
     except (OSError, ValueError, subprocess.CalledProcessError):
+        if os.environ.get(DEBUG_ENV):
+            raise
         return 0
     if instruction:
         context = {"hookEventName": "Stop", "additionalContext": instruction}

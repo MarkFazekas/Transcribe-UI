@@ -20,6 +20,8 @@ HOOK = Path(__file__).resolve().parents[2] / ".claude" / "hooks" / "review_gate.
 RUN_TIMEOUT_S = 30
 # The session the hook keys its state by.
 SESSION_ID = "test-session"
+# The file every test repository starts with.
+KEPT = "kept.py"
 # The end of a request listing only the given file.
 LISTED_ONLY = "Changed files since the turn started:\n- {}"
 
@@ -40,6 +42,8 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(git_config))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("TMPDIR", str(state_dir))
+    # The hook raises its failures, so a missing request is never a swallowed error.
+    monkeypatch.setenv("REVIEW_GATE_DEBUG", "1")
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -56,13 +60,17 @@ def _git(cwd: Path, *args: str) -> str:
     return completed.stdout
 
 
+def _write(file_path: Path, text: str) -> None:
+    file_path.write_text(text, encoding="utf-8")
+
+
 def _commit(repo: Path, message: str, files: dict[str, str | None]) -> None:
     """Write (or, for None, delete) the files and commit them."""
     for name, text in files.items():
         if text is None:
             _git(repo, "rm", name)
         else:
-            (repo / name).write_text(text, encoding="utf-8")
+            _write(repo / name, text)
             _git(repo, "add", name)
     _git(repo, "commit", "-m", message)
 
@@ -91,6 +99,13 @@ def _stop(cwd: Path, *, stop_hook_active: bool = False) -> str | None:
     return _hook("stop", cwd, stop_hook_active=stop_hook_active)
 
 
+def _asked(cwd: Path) -> str:
+    """Stop, which must make a review request, and return it."""
+    request = _stop(cwd)
+    assert request is not None
+    return request
+
+
 @pytest.fixture
 def clone(tmp_path: Path) -> Path:
     """A clone of a bare origin whose `main` holds `kept.py` and `gone.py`."""
@@ -98,7 +113,7 @@ def clone(tmp_path: Path) -> Path:
     _git(tmp_path, "init", "--bare", "--initial-branch=main", str(origin))
     work = tmp_path / "work"
     _git(tmp_path, "clone", str(origin), str(work))
-    _commit(work, "initial", {"kept.py": "kept\n", "gone.py": "gone\n"})
+    _commit(work, "initial", {KEPT: "kept\n", "gone.py": "gone\n"})
     _git(work, "push", "origin", "main")
     return work
 
@@ -123,9 +138,8 @@ def test_squash_merged_content_is_not_asked(clone: Path) -> None:
     _git(clone, "switch", "feature")
     assert _stop(clone) is None
 
-    (clone / "new.py").write_text("new\n", encoding="utf-8")
-    request = _stop(clone)
-    assert request is not None
+    _write(clone / "new.py", "new\n")
+    request = _asked(clone)
     assert request.endswith(LISTED_ONLY.format("new.py"))
     assert _stop(clone) is None, "the same change-set is asked once"
 
@@ -140,18 +154,46 @@ def test_each_worktree_has_its_own_baseline(clone: Path, tmp_path: Path) -> None
     assert _stop(clone) is None
 
     _start(clone)
-    (worktree / "kept.py").write_text("changed\n", encoding="utf-8")
-    request = _stop(worktree)
-    assert request is not None
-    assert request.endswith(LISTED_ONLY.format("kept.py"))
+    _write(worktree / KEPT, "changed\n")
+    request = _asked(worktree)
+    assert request.endswith(LISTED_ONLY.format(KEPT))
     assert _stop(clone) is None
 
 
-def test_a_change_of_this_turn_is_asked_once_per_loop(clone: Path) -> None:
-    """A committed change of the turn is asked about; the stop after the review is not."""
+def test_a_committed_change_is_asked_once(clone: Path) -> None:
+    """A change committed this turn is asked about once; the stop after the review is not."""
     _start(clone)
-    _commit(clone, "change", {"kept.py": "changed\n"})
+    _commit(clone, "change", {KEPT: "changed\n"})
     assert _stop(clone, stop_hook_active=True) is None
-    request = _stop(clone)
-    assert request is not None
-    assert "- kept.py" in request
+    request = _asked(clone)
+    assert request.endswith(LISTED_ONLY.format(KEPT))
+    assert _stop(clone) is None
+
+
+def test_a_rename_lists_the_deleted_path_too(clone: Path) -> None:
+    """The old path of a rename is deleted while `origin/main` still has it, so it counts."""
+    _start(clone)
+    _git(clone, "mv", KEPT, "moved.py")
+    request = _asked(clone)
+    assert request.endswith("\n- kept.py\n- moved.py")
+
+
+def test_a_repository_without_origin_is_asked(tmp_path: Path) -> None:
+    """Without `origin/main` every change of the turn counts."""
+    repo = tmp_path / "local"
+    _git(tmp_path, "init", "--initial-branch=main", str(repo))
+    _commit(repo, "initial", {KEPT: "kept\n"})
+    _start(repo)
+    _write(repo / KEPT, "changed\n")
+    request = _asked(repo)
+    assert request.endswith(LISTED_ONLY.format(KEPT))
+
+
+def test_unusual_paths_are_listed_as_they_are(clone: Path) -> None:
+    """A space, non-ASCII letters or a leading double quote (git would unquote it) are kept."""
+    names = sorted(("új fájl.py", '"quoted.py'))
+    _start(clone)
+    for name in names:
+        _write(clone / name, "new\n")
+    request = _asked(clone)
+    assert request.endswith("".join(f"\n- {name}" for name in names))
