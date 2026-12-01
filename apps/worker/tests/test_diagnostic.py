@@ -1,6 +1,12 @@
 """The GPU diagnostic the run builds from a failed engine start (plans/secure-gpus.md §5a "The GPU report")."""
 
+import logging
 from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
+
+import pytest
 
 from transcribe_contracts.constants import (
     DIAGNOSTIC_NAME_MAX,
@@ -14,8 +20,13 @@ from transcribe_contracts.diagnostic import DiagnosticFrame
 from transcribe_worker.engine.classes import GpuFacts, StartFailure
 from transcribe_worker.engine.constants import REDACTED
 from transcribe_worker.engine.host import EngineStartError
-from transcribe_worker.pipeline.diagnostic import DiagnosticContext, gpu_diagnostic
+from transcribe_worker.pipeline import diagnostic as diagnostic_module
+from transcribe_worker.pipeline.config import WorkerConfig
+from transcribe_worker.pipeline.diagnostic import DiagnosticContext, diagnose, gpu_diagnostic
 from transcribe_worker.pipeline.pod import HostFacts
+
+if TYPE_CHECKING:
+    from transcribe_worker.pipeline.ports import WorkerPorts
 
 NOW = datetime.fromisoformat("2026-11-30T12:00:00+00:00")
 POD_ID = "abc123"
@@ -110,3 +121,38 @@ def test_the_runtime_versions_are_sanitized() -> None:
     reported = gpu_diagnostic(EngineStartError("engine did not start", failure), FACTS, CONTEXT)
 
     assert (parent_side.runtime, reported.runtime) == (expected, expected)
+
+
+def _failing_diagnostic(_error: EngineStartError, _gpu: GpuFacts | None, _context: DiagnosticContext) -> None:
+    msg = f"bad input {SECRET}"
+    raise ValueError(msg)
+
+
+def test_a_failed_diagnostic_is_logged_sanitized(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Building the diagnostic fails: None, and one log line of its sanitized text; no secret, no traceback."""
+    env = {
+        "TRANSCRIBE_RUN_ID": "01JDA4B7C8D9E0F1G2H3J4K5M6",
+        "R2_ENDPOINT_URL": "https://account.r2.cloudflarestorage.com",
+        "R2_BUCKET": "bucket",
+        "R2_ACCESS_KEY_ID": "r2-key-id-0123456789abcdef",
+        "R2_SECRET_ACCESS_KEY": SECRET,
+        "RUNPOD_POD_ID": POD_ID,
+        "TRANSCRIBE_WORK_DIR": str(tmp_path),
+    }
+    config = WorkerConfig.from_env(env, NOW)
+    # Only the fields `diagnose` reads: the host, the clock and the engine's GPU facts.
+    ports = cast("WorkerPorts", SimpleNamespace(host=HOST, now=lambda: NOW, engine=SimpleNamespace(gpu=FACTS)))
+    monkeypatch.setattr(diagnostic_module, "gpu_diagnostic", _failing_diagnostic)
+
+    with caplog.at_level(logging.ERROR, logger=diagnostic_module.__name__):
+        diagnostic = diagnose(config, ports, EngineStartError("engine did not start"))
+
+    messages = [record.getMessage() for record in caplog.records]
+    assert (diagnostic, messages) == (None, [f"could not build the GPU diagnostic: ValueError: bad input {REDACTED}"])
+    assert [record.exc_info for record in caplog.records] == [None]
+    assert SECRET not in caplog.text
+    assert "Traceback" not in caplog.text
