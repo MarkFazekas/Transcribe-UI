@@ -39,6 +39,9 @@ then places the subtitles locally.
   quality for quota; stop in an orderly way (finish or save the current step, start nothing
   new).
 - Use sub-agents only where they give real speed-up; Sonnet/Haiku where quality allows.
+- The main session only orchestrates: all file writing (rebase conflicts and small doc edits
+  included) goes to sub-agents. At most 2-3 developer sub-agents at once (temporarily 2; see
+  working-agreements); reviewers do not count.
 - Effort: the main session runs at medium. `code-reviewer` sub-agents and any agent writing
   concurrency or failure-handling logic (threads, processes, restarts, timeouts, retries) run
   at high effort (pass `effort: "high"` when the agent definition does not set it).
@@ -50,8 +53,13 @@ then places the subtitles locally.
 - Never commit on `main`. Branch → PR → `code-reviewer` sub-agent review → merge.
 - Conventional Commits; no co-author or attribution trailers in commits and no "Generated
   with Claude Code" line in PR descriptions. Signed commits (configured).
-- Local rebase is fine; **never force push**.
-- After a merge, re-check the CI runs a few minutes later without blocking other work.
+- Local rebase is fine; **never force push**. Pushing a feature branch is not a blocker: the
+  main session pushes without asking; sub-agents do not push.
+- Merge (squash) once every check is green (`gh pr checks`), even with only lows open; fix
+  those later with a fresh agent. After a merge, re-check all of `main`'s runs a few minutes
+  later without blocking other work (`gh run watch --interval 60`).
+- `.env` keys: `R2_*` only for listing and reading; `RUNPOD_API_KEY_POD_STOP` only to
+  terminate a test pod still alive ~10 min after its run (working-agreements).
 - Never commit credentials. Local secrets live in `.env` (git-ignored); CI uses GitHub secrets.
 
 ## Code
