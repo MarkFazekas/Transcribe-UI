@@ -54,8 +54,11 @@ then places the subtitles locally.
 - Never commit on `main`. Branch → PR → `code-reviewer` sub-agent review → merge.
 - Conventional Commits; no co-author or attribution trailers in commits and no "Generated
   with Claude Code" line in PR descriptions. Signed commits (configured).
-- Local rebase is fine; **never force push**. Pushing a feature branch is not a blocker: the
-  main session pushes without asking; sub-agents do not push.
+- Local rebase is fine; **never force push**. Pushing a feature branch is not a blocker: a
+  developer sub-agent pushes its own branch (normal push, never `main`) and opens the PR when
+  its work is committed, gitlint and checks pass, then reports the PR number and head SHA; the
+  main session reviews that exact commit and merges. Fixes are new commits pushed by the fixing
+  sub-agent; conflicts are resolved by merging `origin/main`.
 - Merge (squash) once every check is green (`gh pr checks`) and no high (or
   behaviour-breaking medium) finding is open, even with lows open; fix those later with a
   fresh agent. After a merge, re-check all of `main`'s runs a few minutes later without

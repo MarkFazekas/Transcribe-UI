@@ -377,8 +377,13 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
   `ci-ok`: `release-worker` and `release-desktop` also run on pull requests and are not
   required checks. After a merge, watch every run of `main` for the merge commit (`ci`, and
   `release-worker` or `release-desktop` when their paths match), not only one.
-- Sub-agents commit on their branch but never push; the main session pushes a feature branch
-  (never force) after its review, without asking.
+- A developer sub-agent, once its work is committed and its checks pass, runs gitlint on its
+  commits, pushes its feature branch (never force, never `main`) and opens the PR
+  (`gh pr create`; squash-merge title of at most 65 characters, Conventional Commits, no
+  attribution lines), then reports the PR number and the pushed head SHA, without asking. The
+  main session runs the `code-reviewer` on that head, decides on the findings and merges.
+  Follow-up fixes are new commits on the same branch, pushed by the fixing sub-agent; a
+  conflict is resolved by merging `origin/main`.
 - `gh run watch` polls every 3 s by default: always pass `--interval 60` and keep at most
   about three watches at once. Several default-interval watches used up GitHub's REST limit
   (5000 requests an hour), after which every `gh` call failed with HTTP 403 for about 25

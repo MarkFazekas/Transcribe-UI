@@ -17,9 +17,10 @@ translated to English.
 ## Autonomy and blockers
 
 - Work continues until a real blocker. Do not stop for a question that can be written down.
-- A normal (never force) `git push` of a feature branch is not a blocker: the main session
-  pushes without asking (architect, 2026-11-27: "Isn't it written somewhere that you work
-  until there is a blocker, and that git push is not a blocker?").
+- A normal (never force) `git push` of a feature branch is not a blocker: it is done without
+  asking (architect, 2026-11-27: "Isn't it written somewhere that you work until there is a
+  blocker, and that git push is not a blocker?"). The sub-agent pushes (architect, 2026-12-01:
+  "The sub-agent should push.").
 - Open product questions go to `docs/ai/questions-for-product.md` with numbered IDs (Q1, Q2,
   ...), each with a proposed default, so answering "default" is enough. Surface them early,
   especially before a product meeting.
@@ -68,7 +69,7 @@ translated to English.
   governs parallelism only; file writing is always delegated, see below.)
 - Use Sonnet (or Haiku where adequate) where it does not hurt quality.
 - The main session only orchestrates (inspecting diffs, checks and CI watches, starting
-  reviews, pushing, opening and merging PRs, deciding on findings). All file writing goes to
+  reviews, merging PRs, deciding on findings). All file writing goes to
   sub-agents, including rebase conflict resolution and small doc edits (architect,
   2026-11-27, after the main session had resolved rebase conflicts itself: "Why are you
   working on the main thread?").
