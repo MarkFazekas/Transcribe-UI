@@ -194,6 +194,10 @@ Naming and conflicts:
 - Long paths on Windows *(architect, 2026-11-30)*: "On my Windows machine 'enable very long
   paths' is switched on. On Windows machines where it is not on, there should be a button for
   it."
+- Correcting misheard words ("Qi Men" transcribed as "Chiman") *(architect, 2026-11-29)*:
+  "Szerintem postprocessing jobb mint a whispert masszírozni" = "I think post-processing is
+  better than massaging Whisper." Then, on a user-editable "wrong → right" list: "Nem kell,
+  hagyjuk." = "Not needed, let's drop it."
 
 ## Runpod control
 
@@ -481,6 +485,18 @@ From the test of build 0.1.0+20261130.153405.af7243d on Windows *(architect, 202
   lévő rész kiférjen." = "Let's note this: the scrolling part there is unjustified, because the
   list should be as tall as fits so that the part below it fits."
 
+From the same build *(architect, 2026-12-01)*:
+
+- F53, the "Átírás indítása" dialog's GPU list (rows of a checkbox with the GPU's name, its
+  VRAM, "0,25 USD/óra", "100 óra hanganyag ≈ 0,84 USD (durva)" and "Ezek a feladatok: 0,02
+  USD–0,08 USD", laid out as loose columns, with the `*` and "(durva)" footnotes below): "Ezt
+  akár lehetne egy rendes táblázatba is rakni, nem? $/100óra legyen odarakva. Írjuk fel ezt
+  is." = "This could be put in a proper table, couldn't it? Put $/100 hours there. Let's write
+  this down too."
+- F54, the same GPU list: "Runpod api-n látható, hogyha valamelyik éppen elérhető? A
+  táblázatba szerepeljen az is, csak írjuk fel" = "Can you see on the Runpod API whether one is
+  currently available? It should be in the table too; just write it down."
+
 ## Navigation and the job's steps
 
 From the test of GUI build ee9010c on Windows *(architect, 2026-11-30)*. Each item gives the
@@ -532,6 +548,9 @@ architect's words in Hungarian, then in English.
 - T16, watching the GPU graph during a run: "Miért látom, hogy leesik a GPU kihasználás? Biztos,
   hogy nem töltődik ki/be a model két leiratozás között?" = "Why do I see the GPU utilisation
   drop? Are you sure the model isn't unloaded/loaded between two transcriptions?"
+  - On batched alignment and prefetching the next file's preparation (W2) *(architect,
+    2026-12-01)*: "Írjuk fel a feladatok közé, most ne kezdjük el." = "Put it on the task
+    list, don't start it now."
 
 On how to build it *(architect, 2026-11-30)*:
 
@@ -580,6 +599,12 @@ The answers to the navigation questions:
 - Maintenance actions *(Q48, accepted default)*: Retry, the cleanups and Hide/Show on step 5;
   Delete on steps 1–2, on the left, apart from the rest.
 
+From the test of build 0.1.0+20261130.153405.af7243d on Windows *(architect, 2026-12-01)*:
+
+- F52, the job's step 5 page (buttons "Vissza", "Elrejtés", "Minden törlése a felhőből",
+  "Letöltés"): "6. lépésként a felhő takarítása legyen kint." = "The cloud cleanup should be
+  shown as step 6."
+
 ## Credentials and the set-up wizard
 
 After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
@@ -613,6 +638,8 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
   it is refused while a cloud machine uses the volume; it needs the key's volume write
   permission; the CLI does the same through the same request, with a confirmation as for its
   other deletes.
+- Several volumes with the app's name at the delete *(accepted default, 2026-11-29)*: every
+  listed volume is deleted after one confirmation.
 - Read-only Runpod key: "At Runpod there should be an option that someone who only uploads the
   files to R2/S3 enters a Read only key. So that they can watch the state." (Hungarian:
   "Runpodnál legyen olyan lehetőség, hogy Read only kulcsot ad meg az aki csak feltölti az
@@ -744,6 +771,12 @@ After trying the set-up wizard on Windows *(architect, 2026-11-29)*:
     with a **GPU report** button in the Cloud page's run history row, next to the existing
     **Worker log** button, shown only when the run has such a report. It opens the report as a
     text file in the computer's usual viewer, where it can be copied or saved.
+
+*(architect, 2026-12-01, on the first Runpod run with the `-claim` image, which checks the
+claim (A39) and gives the first measured pace per GPU)*
+
+- "Ezt majd teljes flow tesztben csináljuk meg, hogyha olyan a helyzet, hogy kell." = "We'll
+  do this in a full flow test, when the situation calls for it."
 
 ## Name
 
