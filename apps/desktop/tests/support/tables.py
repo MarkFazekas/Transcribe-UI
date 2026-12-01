@@ -47,8 +47,8 @@ class PaddedStyle(QProxyStyle):
         widget: QWidget | None = None,
     ) -> QSize:
         """Return the base size, wider for a cell or a header section."""
-        # Qt passes no widget at times; the stub of QProxyStyle (unlike QStyle's) does not say so.
-        grown = super().sizeFromContents(kind, option, size, widget)  # type: ignore[arg-type]
+        # The stub of QProxyStyle (unlike QStyle's) does not allow None, which Qt passes at times.
+        grown = super().sizeFromContents(kind, option, size, widget)  # type: ignore[arg-type]  # widget may be None
         if kind in PADDED_KINDS:
             return QSize(grown.width() + self._padding, grown.height())
         return grown

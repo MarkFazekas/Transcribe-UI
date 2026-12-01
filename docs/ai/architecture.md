@@ -4599,8 +4599,8 @@ next step are in `docs/ai/status.md`.
   are smoke-tested (CLI `--version`, GUI offscreen start and quit, and on Linux the CLI's
   `--help` with `LANGUAGE=hu` showing an app help text in Hungarian) and bundle the `.mo`
   catalogs (§3.1 "Language of the texts"), the macOS GUI shaped per A23 (M8.4 **(built)**). M8
-  is marked **(built)** only after the architect's Windows acceptance (A24) of its files,
-  which follows its parts.
+  is marked **(built)** only after its parts are (M8.14 and M8.15 once the architect has
+  confirmed their navigation) and after the architect's Windows acceptance (A24) of its files.
 - **M8.7** (part of M8, `plans/m8.md`; **(built)**): appearance from the architect's Windows
   trial: the accent colour on primary buttons and the selected navigation item, accent-tinted
   backgrounds, the `appearance` setting applied live (§3.1 "GUI", "Appearance").

@@ -212,10 +212,7 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
   leg: the shipped static LGPL build, restored (never saved) from `release-desktop.yml`'s cache
   with the same path (`build/ffmpeg/dist`), key (`build_ffmpeg.py pins --platform windows-x64`)
   and `enableCrossOsArchive`, put first on `PATH` and checked with
-  `build_ffmpeg.py verify --first-on-path`. The Windows desktop leg also sets
-  `LongPathsEnabled` to 1 before pytest (the runner is ephemeral; HKLM needs the administrator a
-  GitHub-hosted runner is) and exports `REQUIRE_LONG_PATHS=1`, so `test_long_paths_windows.py`
-  must find long paths `enabled` and write past MAX_PATH instead of skipping. A pull request can restore entries of its own ref,
+  `build_ffmpeg.py verify --first-on-path`. A pull request can restore entries of its own ref,
   of its base branch and of the default branch (`main`), and only `release-desktop` saves this
   entry (on a miss, on every run that builds), so the entry normally comes from `main`'s runs;
   ci's restores keep it from the week-unused eviction. On a miss (an evicted entry, or changed
@@ -235,6 +232,10 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
   timeout through the media adapter are tested on every OS with a Python child standing in for
   ffmpeg (directly and behind a shim-like parent, `test_media_kill.py`); the same tests on the
   real ffmpeg read a named pipe and run on POSIX only.
+- The Windows desktop leg sets `LongPathsEnabled` to 1 before pytest (the runner is
+  ephemeral; HKLM needs the administrator a GitHub-hosted runner is) and exports
+  `REQUIRE_LONG_PATHS=1`, so `test_long_paths_windows.py` must find long paths `enabled` and
+  write past MAX_PATH instead of skipping.
 - The desktop's runtime dependencies for all of M5 (pydantic, sqlalchemy, alembic,
   platformdirs, keyring, httpx, boto3) were added at once by M5.1, so parallel parts do not
   conflict on `uv.lock`. `keyring` and `platformdirs` ship their own types.

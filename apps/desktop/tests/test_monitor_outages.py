@@ -87,6 +87,7 @@ def test_runpod_failure_during_the_deadline_stop(world: RunsWorld, method: str) 
 def test_failed_lookup_of_one_run_stops_another(world: RunsWorld) -> None:
     """One run's pod lookup fails; the other, past its deadline, is still stopped; then that one error."""
     late_run = _launched_until_deadline(world)
+    assert late_run > RUN_ID, "the run seeded below is followed first"
     late_pod = pods_of(world)[0][0]
     other_pod = _seed_second_run(world, late_run)
     records = world.cloud.api.pods.records
@@ -100,7 +101,8 @@ def test_failed_lookup_of_one_run_stops_another(world: RunsWorld) -> None:
         "deadline",
         "running",
     )
-    assert (world.cloud.api.pods.find(late_pod), other_pod in records) == (None, True)
+    fake_pods = world.cloud.api.pods
+    assert (fake_pods.find(late_pod), fake_pods.find(other_pod) is not None) == (None, True)
 
 
 def _seed_second_run(world: RunsWorld, like: str) -> str:

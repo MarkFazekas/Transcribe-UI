@@ -137,3 +137,5 @@ def test_a_deploy_without_resolved_at_is_timed(run: MultiQueueRun) -> None:
     run.later()
     entry = run.payload().queued_pods[0]
     assert (entry.pod_id is not None, entry.deployed_at) == (True, run.world.now())
+    run.later()
+    assert run.payload().queued_pods[0].deployed_at == entry.deployed_at
