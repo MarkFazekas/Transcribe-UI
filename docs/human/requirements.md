@@ -194,12 +194,10 @@ Naming and conflicts:
 - Long paths on Windows *(architect, 2026-11-30)*: "On my Windows machine 'enable very long
   paths' is switched on. On Windows machines where it is not on, there should be a button for
   it."
-- Correcting misheard words *(architect, 2026-11-29)*, after "Qi Men" came out as "Chiman" and
-  Claude compared steering Whisper (initial prompt, hotwords) with a replacement list applied
-  to the subtitles afterwards: "Szerintem postprocessing jobb mint a whispert masszírozni" = "I
-  think post-processing is better than massaging Whisper." Then, on a user-editable "wrong →
-  right" list applied when the subtitles are placed: "Nem kell, hagyjuk." = "Not needed, let's
-  drop it."
+- Correcting misheard words ("Qi Men" transcribed as "Chiman") *(architect, 2026-11-29)*:
+  "Szerintem postprocessing jobb mint a whispert masszírozni" = "I think post-processing is
+  better than massaging Whisper." Then, on a user-editable "wrong → right" list: "Nem kell,
+  hagyjuk." = "Not needed, let's drop it."
 
 ## Runpod control
 
