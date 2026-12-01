@@ -10,6 +10,7 @@ collection keeps nothing twice.
 import logging
 from datetime import timedelta
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -31,6 +32,7 @@ from support.runpod_api import Failure
 from support.runs import JSON_TYPE, RunsWorld, seed_ready
 from transcribe_contracts.claim_layout import failed_pods_prefix, pod_failure_log_key
 from transcribe_contracts.layout import run_status_key
+from transcribe_ui.runpod.pods import PodsApi
 from transcribe_ui.runpod.wire import QueuedPod
 from transcribe_ui.runs import gpu_reports as reports_module
 from transcribe_ui.runs.constants import DEPLOY_SETTLE_S, GPU_REPORT_POINTER, PRICING_PREFIX
@@ -244,17 +246,22 @@ def test_render_strips_control_and_bidi_characters() -> None:
     assert render(RENDERED_RUN, report) == text
 
 
+def _no_lookup() -> PodsApi:
+    """Return no pods API, typed as one: no entry deployed a pod, so nothing looks a pod up."""
+    return cast("PodsApi", None)
+
+
 def test_only_ended_queued_pods_are_no_stragglers(run: MultiQueueRun) -> None:
     """`straggler_listed` leaves out the recorded queued pods read ended; one still waiting is a straggler."""
     fake = run.world.cloud.api
     entries = [QueuedPod.model_validate(entry) for entry in fake.queued_pods.listed()]
     pod_name = entries[0].name
     listed = Listed((), tuple(entries))
-    pods_api = None
-    assert straggler_listed(pod_name, run.payload(), listed, pods_api, run.world.now())  # type: ignore[arg-type]  # no lookup: no entry deployed a pod
+    pods_api = _no_lookup()
+    assert straggler_listed(pod_name, run.payload(), listed, pods_api, run.world.now())
     records = tuple(entry.model_copy(update={"ended": True}) for entry in run.payload().queued_pods)
     ended = run.payload().model_copy(update={"queued_pods": records})
-    assert not straggler_listed(pod_name, ended, listed, pods_api, run.world.now())  # type: ignore[arg-type]  # no lookup: no entry deployed a pod
+    assert not straggler_listed(pod_name, ended, listed, pods_api, run.world.now())
 
 
 def test_a_deployed_pod_not_listed_yet_is_a_straggler(run: MultiQueueRun) -> None:
@@ -263,14 +270,14 @@ def test_a_deployed_pod_not_listed_yet_is_a_straggler(run: MultiQueueRun) -> Non
     payload = run.payload()
     deployed = payload.queued_pods[0].model_copy(update={"pod_id": OTHER_POD, "deployed_at": now})
     lagging = payload.model_copy(update={"queued_pods": (deployed,)})
-    pods_api = None
+    pods_api = _no_lookup()
     # Empty lists: nothing carries the name, so only the recorded queued pod can count.
     nothing = Listed((), ())
-    assert straggler_listed(ANY_NAME, lagging, nothing, pods_api, now)  # type: ignore[arg-type]  # no lookup: no entry deployed a pod
+    assert straggler_listed(ANY_NAME, lagging, nothing, pods_api, now)
     settled = now + timedelta(seconds=DEPLOY_SETTLE_S)
-    assert not straggler_listed(ANY_NAME, lagging, nothing, pods_api, settled)  # type: ignore[arg-type]  # no lookup: no entry deployed a pod
+    assert not straggler_listed(ANY_NAME, lagging, nothing, pods_api, settled)
     own = lagging.model_copy(update={"pod_id": OTHER_POD})
-    assert not straggler_listed(ANY_NAME, own, nothing, pods_api, now)  # type: ignore[arg-type]  # no lookup: no entry deployed a pod
+    assert not straggler_listed(ANY_NAME, own, nothing, pods_api, now)
 
 
 def test_collection_waits_for_a_queued_pod_left(run: MultiQueueRun) -> None:

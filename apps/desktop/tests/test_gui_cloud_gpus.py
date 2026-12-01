@@ -416,13 +416,13 @@ def test_escape_or_closing_the_dialog_starts_nothing(qtbot: QtBot, dialog: Start
     QTest.keyClick(_asked(qtbot, dialog), Qt.Key.Key_Escape)
     qtbot.waitUntil(lambda: dialog.cost_question is None)
     launches = len(_sent(area, LAUNCH))
-    form = area.models.start.form
-    assert (dialog.isVisible(), area.models.start.phase, form.cost_question) == (True, "ready", None)
+    start = area.models.start
+    assert (dialog.isVisible(), start.phase, start.form.cost_question) == (True, "ready", None)
     dialog.start_button.click()
     _question(qtbot, dialog)
     dialog.reject()
     QApplication.processEvents()
-    closed = (len(_sent(area, LAUNCH)), area.models.start.phase, dialog.cost_question, form.cost_question)
+    closed = (len(_sent(area, LAUNCH)), start.phase, dialog.cost_question, start.form.cost_question)
     assert closed == (launches + 1, "closed", None, None)
 
 

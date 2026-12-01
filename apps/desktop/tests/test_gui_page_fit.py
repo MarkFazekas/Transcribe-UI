@@ -93,3 +93,5 @@ def test_a_hidden_page_s_height_is_not_asked(qtbot: QtBot) -> None:
     qtbot.waitExposed(area)
     QApplication.processEvents()
     assert area.verticalScrollBar().maximum() == 0
+    stack.setCurrentIndex(1)
+    qtbot.waitUntil(lambda: area.verticalScrollBar().maximum() > 0)
