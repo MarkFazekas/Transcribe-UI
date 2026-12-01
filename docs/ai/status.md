@@ -81,16 +81,23 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
 1. After the navigation confirmation: a status PR marks M8.14 and M8.15 **(built)**; after
    that and the A24 acceptance, M8 **(built)** in architecture §10. Windows is the focus
    platform; macOS work stays minimal (architect).
-2. One GUI PR for F52 and F53 (requirements, test of build af7243d, 2026-12-01):
+2. One GUI PR for F52, F53 and F54 (requirements, test of build af7243d, 2026-12-01), not
+   started:
    - F52 (with Q51's answer): a sixth job step "6. Felhő takarítása" (Cloud cleanup) that
      carries "Minden törlése a felhőből", moved off step 5; a downloaded job that is not
      cleaned stays in the sidebar until it is cleaned or hidden. Today the sidebar drops a job
      once it is downloaded (`gui/steps/constants.py` `FINISHED_PHASES` holds `downloaded`
      and `cleaned`, Q37 b), so this is a change, not a check.
-   - F53: the start dialog's GPU list becomes a real table with column headers (GPU, VRAM,
-     USD per hour, USD per 100 hours of audio, these jobs); the cells hold only the values (no
-     "100 óra hanganyag ≈" repeated per row), the `*` and "(durva)" markers stay as cell
-     suffixes with their footnotes below, the checkbox in the first column.
+   - F53 and F54, one task: the start dialog's GPU list becomes a real table with column
+     headers (GPU, VRAM, USD per hour, USD per 100 hours of audio, these jobs, availability);
+     the cells hold only the values (no "100 óra hanganyag ≈" repeated per row), the `*` and
+     "(durva)" markers stay as cell suffixes with their footnotes below, the checkbox in the
+     first column.
+   - F54's availability column ("Elérhetőség"): the Secure level (`NONE`/`LOW`/`MEDIUM`/`HIGH`)
+     per GPU from `GET /v2/catalog/gpus?include=AVAILABILITY&product=POD`, already read for the
+     prices (`research/runpod.md` §8). It changes by the minute, so it is a sample taken when
+     the dialog opens (and on a refresh), shown as information only, never used for the order
+     or the queue (`plans/secure-gpus.md` §11).
    - Q50's answer (the default wait for a machine), if it changes `WAIT_DEFAULT_S`.
 3. T16 W2, planned, not started (architect: "Put it on the task list, don't start it now."):
    - Batched wav2vec2 alignment: align the segments of a job in batches with padding and an

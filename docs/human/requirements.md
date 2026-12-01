@@ -495,6 +495,9 @@ From the same build *(architect, 2026-12-01)*:
   akár lehetne egy rendes táblázatba is rakni, nem? $/100óra legyen odarakva. Írjuk fel ezt
   is." = "This could be put in a proper table, couldn't it? Put $/100 hours there. Let's write
   this down too."
+- F54, the same GPU list: "Runpod api-n látható, hogyha valamelyik éppen elérhető? A
+  táblázatba szerepeljen az is, csak írjuk fel" = "Can you see on the Runpod API whether one is
+  currently available? It should be in the table too; just write it down."
 
 ## Navigation and the job's steps
 
