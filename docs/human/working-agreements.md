@@ -1,6 +1,6 @@
 # Working agreements (human input)
 
-Source: the architect's initial brief (2026-11-26) and later chat input (2026-11-27),
+Source: the architect's initial brief (2026-11-26) and later chat input (from 2026-11-27),
 translated to English.
 
 ## Roles and communication
@@ -17,6 +17,9 @@ translated to English.
 ## Autonomy and blockers
 
 - Work continues until a real blocker. Do not stop for a question that can be written down.
+- A normal (never force) `git push` of a feature branch is not a blocker: the main session
+  pushes without asking (architect, 2026-11-27: "Isn't it written somewhere that you work
+  until there is a blocker, and that git push is not a blocker?").
 - Open product questions go to `docs/ai/questions-for-product.md` with numbered IDs (Q1, Q2,
   ...), each with a proposed default, so answering "default" is enough. Surface them early,
   especially before a product meeting.
@@ -60,12 +63,31 @@ translated to English.
 
 ## Sub-agents and models
 
-- Run as many sub-agents as give a real speed-up without hurting quality. Do not parallelise
-  when coordination, conflicts or merges cost more than parallelism gains.
-- Use Sonnet (or Haiku where adequate) where it does not hurt quality; sub-agents may start
-  cheaper sub-agents under the same condition.
+- Run as many sub-agents in parallel as give a real speed-up without hurting quality. Do not
+  parallelise when coordination, conflicts or merges cost more than parallelism gains. (This
+  governs parallelism only; file writing is always delegated, see below.)
+- Use Sonnet (or Haiku where adequate) where it does not hurt quality.
+- The main session only orchestrates (inspecting diffs, checks and CI watches, starting
+  reviews, pushing, opening and merging PRs, deciding on findings). All file writing goes to
+  sub-agents, including rebase conflict resolution and small doc edits (architect,
+  2026-11-27, after the main session had resolved rebase conflicts itself: "Why are you
+  working on the main thread?").
+- The one exception: the main session writes `docs/ai/status.md` itself (architect,
+  2026-12-01: "Writing status.md [by sub-agents] is not good because the sub-agents
+  collide").
 - At most 2-3 developer (code-writing) sub-agents run at the same time; `code-reviewer`
-  sub-agents do not count toward this limit (architect, 2026-11-28).
+  sub-agents do not count toward this limit (architect, 2026-11-28: "max 2-3 developer
+  sub-agents at once").
+- Temporarily at most 2 developer sub-agents, from 2026-11-30 until the architect lifts it.
+  Running agents are not stopped; the new cap applies as they finish (architect, 2026-11-30:
+  "Temporarily lower sub-agent parallelism to 2 as the current ones finish").
+- Developer sub-agents may start their own sub-agents (cheaper models under the same
+  condition), but must close them: every helper is finished or stopped before the agent
+  reports, and running helpers count toward the cap (architect, 2026-11-28: "They may start
+  their own sub-agents, they just have to close them").
+- New architect feedback can be collected and handed to a running developer agent later,
+  together, instead of interrupting it for each item (architect, 2026-11-29: "Feedback can
+  be collected for a later point, so we don't disturb the running agent again and again.").
 - The main session can run at medium effort; code reviews and concurrency or
   failure-handling work stay at high effort.
 - The code review is started by the main session, not by the sub-agent that wrote the code.
@@ -83,8 +105,15 @@ translated to English.
   the repo settings (architect, 2026-11-28).
 - A few minutes after a merge, re-check the CI runs. Waiting for CI must not block other work,
   but the result must be checked.
+- A PR whose CI is green and that has no high (or behaviour-breaking medium) finding open is
+  merged even when low review findings or a missing test are still open; a new agent with a
+  fresh context fixes them afterwards (architect, 2026-11-30: "Merge it because it's green,
+  then a new agent with clean memory does the test.").
+- Every check of a PR counts before merging, not only `ci`, and after a merge every run of
+  `main` for the merge commit is checked (architect, 2026-11-30, after a PR was merged with a
+  failed `release-worker` run: "Did you see that release-worker died?").
 - CI is scoped sensibly: release builds only when relevant code (UI app, deployed app) changed;
-  no release on PRs. The only uploaded artifacts are the runnable single-file executables,
+  no publishing on PRs. The only uploaded artifacts are the runnable single-file executables,
   two per platform (GUI and CLI; architect decision A20), with no extra zip or other files.
   Exception: the two macOS GUI files are disk images (`.dmg`, one per architecture, each
   holding `Transcribe-UI.app`) instead of executables (architect, A23: "default", 2026-11-28).
@@ -116,12 +145,22 @@ translated to English.
   committing.
 - During development, credentials live in an uncommitted local `.env` file; in CI in GitHub
   repository or environment secrets.
+- Claude's R2 access uses the app's own read-write key (architect, 2026-11-29: "The same key
+  as the thing uses"), in `.env` as `R2_ENDPOINT_URL`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and
+  `R2_SECRET_ACCESS_KEY`. Claude only lists and reads objects with it; it never puts, copies,
+  deletes or changes anything in the bucket unless the architect explicitly asks at that
+  moment.
 
 ## Real infrastructure
 
 - Tests or checks that start anything on Runpod run only while the architect is present and
   after an explicit go, one at a time. Nothing is started on Runpod autonomously.
 - The read-only Runpod token may be used without the architect.
+- `RUNPOD_API_KEY_POD_STOP` in `.env` is the app's own Runpod key, entered by the architect
+  for stopping the test pod (architect, 2026-11-29: "Give me an interactive command with
+  which I give you write permission so you can stop the worker if needed", then, on hearing
+  that the reaper stops a pod only 10 minutes after its name's deadline: "Oh, then stop it
+  within 10 minutes").
 
 ## Process gate
 

@@ -9,9 +9,19 @@
   mode 600); CI uses GitHub repository/environment secrets. Local names:
   `RUNPOD_API_KEY_READONLY` (a Runpod key created with "Read Only" permission; usable without
   the architect, e.g. to list pods or read the GPU catalog). Anything that creates, changes or
-  deletes on Runpod (including starting pods) needs the architect present, and no other key
-  falls under the exception. Pod responses can contain `env` values (R2 secrets): never print
-  or log them.
+  deletes on Runpod (including starting pods) needs the architect present. The only other
+  standing exception is `RUNPOD_API_KEY_POD_STOP` (the app's own Runpod key): it may only
+  terminate the pod of the current architect-started test run, and only when that pod is still
+  alive about 10 minutes after the run finished (all results in R2, the worker idle); it never
+  creates, starts, resumes or changes anything. Pod responses can contain `env` values (R2
+  secrets): never print or log them. `R2_*` is the app's own read-write key: Claude only lists
+  and reads objects with it (see `docs/human/working-agreements.md`, secrets).
+- The development machine is WSL, whose disk image lives on the C: drive, which is currently
+  nearly full (WSL's `df -h /` overstates the free space; check `df -h /mnt/c`). A full disk crashes WSL and
+  every session with it, and can leave zero-length files in `.git` and the worktrees. No local
+  work above about 200 MB (image layers, large downloads or extractions): run such
+  measurements in GitHub Actions. After a crash, look for zero-length files (`find -size 0`)
+  and run `git fsck`.
 
 ## Lint and typecheck
 
@@ -351,14 +361,29 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
 ## Commits and branches
 
 - Conventional Commits, enforced by gitlint (`.gitlint`, `contrib-title-conventional-commits`)
-  in CI on PR commits; body lines at most 80 characters (wrap at 72). No co-author or
-  attribution trailers, no "Generated with" line in PR descriptions. A pushed commit that
-  fails gitlint cannot be fixed by force push: recreate the branch under a new name.
+  in CI on PR commits, intermediate commits included; titles at most 72 characters, body lines
+  at most 80 (wrap at 72). No co-author or attribution trailers, no "Generated with" line in
+  PR descriptions. A pushed commit that fails gitlint cannot be fixed by force push: recreate
+  the branch under a new name. So run `uv run gitlint --commits origin/main..HEAD` before a
+  branch's first push.
 - `main` is protected: PR required, signed commits required, no force push, required status
   checks (added once `ci.yml` exists). Work happens on branches; each PR is reviewed by a
   `code-reviewer` sub-agent before merge.
 - PRs are squash-merged only. PR titles stay at most 65 characters so GitHub's " (#N)"
-  suffix keeps the squash title within 72.
+  suffix keeps the squash title within 72. Merge with `gh pr merge <N> --squash
+  --delete-branch`; the local branch then needs `git branch -D` (`-d` sees it as unmerged),
+  and a branch based on the merged one is rebased onto `main`.
+- Before merging, `gh pr checks <N>` and look at every line that did not pass, not only
+  `ci-ok`: `release-worker` and `release-desktop` also run on pull requests and are not
+  required checks. After a merge, watch every run of `main` for the merge commit (`ci`, and
+  `release-worker` or `release-desktop` when their paths match), not only one.
+- Sub-agents commit on their branch but never push; the main session pushes a feature branch
+  (never force) after its review, without asking.
+- `gh run watch` polls every 3 s by default: always pass `--interval 60` and keep at most
+  about three watches at once. Several default-interval watches used up GitHub's REST limit
+  (5000 requests an hour), after which every `gh` call failed with HTTP 403 for about 25
+  minutes, and a failed watch looks like a failed run. On a 403, check `gh api rate_limit`
+  (not counted against the limit) and wait for the reset instead of retrying.
 
 ## Claude Code hook
 

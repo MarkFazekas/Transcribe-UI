@@ -38,7 +38,11 @@ then places the subtitles locally.
   while `main`'s runs are checked). Record small decisions instead of asking. Never trade
   quality for quota; stop in an orderly way (finish or save the current step, start nothing
   new).
-- Use sub-agents only where they give real speed-up; Sonnet/Haiku where quality allows.
+- The main session only orchestrates: all file writing (rebase conflicts and small doc edits
+  included) always goes to sub-agents. The one exception is `docs/ai/status.md`, which the
+  main session writes itself (sub-agents writing it collide). How many run in parallel
+  depends on the real speed-up, within the cap of 2-3 developer sub-agents (current cap in
+  working-agreements; reviewers do not count). Sonnet/Haiku where quality allows.
 - Effort: the main session runs at medium. `code-reviewer` sub-agents and any agent writing
   concurrency or failure-handling logic (threads, processes, restarts, timeouts, retries) run
   at high effort (pass `effort: "high"` when the agent definition does not set it).
@@ -50,8 +54,14 @@ then places the subtitles locally.
 - Never commit on `main`. Branch → PR → `code-reviewer` sub-agent review → merge.
 - Conventional Commits; no co-author or attribution trailers in commits and no "Generated
   with Claude Code" line in PR descriptions. Signed commits (configured).
-- Local rebase is fine; **never force push**.
-- After a merge, re-check the CI runs a few minutes later without blocking other work.
+- Local rebase is fine; **never force push**. Pushing a feature branch is not a blocker: the
+  main session pushes without asking; sub-agents do not push.
+- Merge (squash) once every check is green (`gh pr checks`) and no high (or
+  behaviour-breaking medium) finding is open, even with lows open; fix those later with a
+  fresh agent. After a merge, re-check all of `main`'s runs a few minutes later without
+  blocking other work (`gh run watch --interval 60`; see tooling).
+- The `.env` keys have limits on their use: see working-agreements (secrets, real
+  infrastructure) and tooling (environment).
 - Never commit credentials. Local secrets live in `.env` (git-ignored); CI uses GitHub secrets.
 
 ## Code
@@ -67,7 +77,11 @@ then places the subtitles locally.
   `models.py` for SQLAlchemy models, Alembic migrations in `migrations/`.
 - Never start anything on Runpod (pods, tests, checks) unless the architect is present and said
   go; one at a time. Exception: the read-only key (`RUNPOD_API_KEY_READONLY`, created with
-  "Read Only" permission) may be used at any time; no other key falls under the exception.
+  "Read Only" permission) may be used at any time. The only other standing exception:
+  `RUNPOD_API_KEY_POD_STOP` may terminate the current architect-started test pod, nothing
+  else (see tooling).
+- The local disk (C:) is currently nearly full: no local work above about 200 MB; measure in
+  GitHub Actions (see tooling, environment).
 - Strict quality bar: ruff (`ALL`) + flake8 with wemake and other plugins + mypy strict. Fix
   findings rather than suppressing them; any `noqa` names the code and gives a reason.
 - Tests: few unit tests; mostly regression and flow tests (see architecture §7).
