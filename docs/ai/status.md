@@ -41,7 +41,8 @@ file, re-derive it from `gh pr list` and architecture §10 rather than merging l
   record of downloads; by design, architecture §3.9).
 - Last real Runpod run: 01M8PMP7G5GB0YK8YT5JDDMPPS (2026-11-30, 153 jobs, all ok; image
   `schema-1`, so A3b has not run on Runpod yet), in `research/runpod-run-2026-11-30b.md`.
-- The review-gate hook fix (no false review requests from worktrees) is PR #137, open.
+- Known flaky GUI test: `test_gui_download_view.py::test_failures_are_said_after_leaving_the_step`
+  timed out once on Ubuntu (waitUntil 10 s, PR #137, passed on re-run); fix if it recurs.
 
 ## Waiting on the architect
 
