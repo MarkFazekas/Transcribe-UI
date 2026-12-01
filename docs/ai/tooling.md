@@ -364,21 +364,28 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
   in CI on PR commits, intermediate commits included; titles at most 72 characters, body lines
   at most 80 (wrap at 72). No co-author or attribution trailers, no "Generated with" line in
   PR descriptions. A pushed commit that fails gitlint cannot be fixed by force push: recreate
-  the branch under a new name. So run `uv run gitlint --commits origin/main..HEAD` before a
-  branch's first push.
+  the branch under a new name. So run `uv run gitlint --commits origin/main..HEAD` before every
+  push.
 - `main` is protected: PR required, signed commits required, no force push, required status
   checks (added once `ci.yml` exists). Work happens on branches; each PR is reviewed by a
   `code-reviewer` sub-agent before merge.
 - PRs are squash-merged only. PR titles stay at most 65 characters so GitHub's " (#N)"
   suffix keeps the squash title within 72. Merge with `gh pr merge <N> --squash
-  --delete-branch`; the local branch then needs `git branch -D` (`-d` sees it as unmerged),
-  and a branch based on the merged one is rebased onto `main`.
+  --match-head-commit <reviewed sha> --delete-branch` (an unreviewed push makes the merge
+  fail); the local branch then needs `git branch -D` (`-d` sees it as unmerged), and a pushed
+  branch based on the merged one gets `origin/main` merged in (rebase only before a branch's
+  first push; otherwise cherry-pick its commits onto a fresh branch).
 - Before merging, `gh pr checks <N>` and look at every line that did not pass, not only
   `ci-ok`: `release-worker` and `release-desktop` also run on pull requests and are not
   required checks. After a merge, watch every run of `main` for the merge commit (`ci`, and
   `release-worker` or `release-desktop` when their paths match), not only one.
-- Sub-agents commit on their branch but never push; the main session pushes a feature branch
-  (never force) after its review, without asking.
+- A developer sub-agent, once its work is committed and its checks pass, runs gitlint on its
+  commits (before every push), pushes its feature branch (never force, never `main`) and
+  opens the PR (`gh pr create`; squash-merge title of at most 65 characters, Conventional
+  Commits, no attribution lines), then reports the PR number and the pushed head SHA, without asking. The
+  main session runs the `code-reviewer` on that head, decides on the findings and merges.
+  Follow-up fixes are new commits on the same branch, pushed by the fixing sub-agent; a
+  conflict is resolved by merging `origin/main`.
 - `gh run watch` polls every 3 s by default: always pass `--interval 60` and keep at most
   about three watches at once. Several default-interval watches used up GitHub's REST limit
   (5000 requests an hour), after which every `gh` call failed with HTTP 403 for about 25
