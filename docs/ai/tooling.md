@@ -365,15 +365,22 @@ lengths (`WPS226`, `WPS432`) instead of app constants.
 `.claude/settings.json` registers `.claude/hooks/review_gate.py` (stdlib only, run via
 `uv run --no-project`):
 
-- `UserPromptSubmit` stores a fingerprint of HEAD and all changed/untracked files. A HEAD
-  that is already an ancestor of `origin/main` (e.g. after
-  `git pull --ff-only`) is replaced by a fixed placeholder in the fingerprint and its commits
-  are not listed; local or pushed-feature-branch commits and uncommitted changes still count.
-- `Stop` compares (no request when the changed-file list is empty); if anything changed this turn and that change-set was not reviewed yet, it
-  returns `additionalContext` that makes Claude run the `code-reviewer` sub-agent
-  (`.claude/agents/code-reviewer.md`, read-only tools) and address high/medium findings.
-- `stop_hook_active` and the stored "reviewed" fingerprint prevent loops. State is kept under
-  the OS temp dir, never in the repo. Any hook failure lets Claude stop normally.
+- Baselines are kept per repository root (worktree top-level) of the hook's `cwd`, so
+  moving between worktrees never compares one against another's HEAD. `UserPromptSubmit`
+  stores HEAD and a content digest of every uncommitted/untracked file for the current root
+  and for every root stored earlier in the session (roots that no longer exist are dropped).
+- `Stop` takes the paths changed between the baseline HEAD and HEAD plus the uncommitted and
+  untracked ones, and keeps those whose content differs from the baseline digest (this turn
+  changed it) and from `origin/main` (a path missing both now and on `origin/main` matches
+  too). So a pull, a checked-out squash-merged branch or a worktree switch adds nothing that
+  is already on `origin/main`. A root without a baseline gets one and no request. If paths
+  remain and that change-set was not reviewed yet, it returns `additionalContext` that makes
+  Claude run the `code-reviewer` sub-agent (`.claude/agents/code-reviewer.md`, read-only
+  tools) and address high/medium findings.
+- `stop_hook_active` and the stored "reviewed" fingerprint (the counted paths and their
+  digests) prevent loops. State is kept under the OS temp dir, keyed by session id, never in
+  the repo. Any hook failure lets Claude stop normally. `scripts/tests/test_review_gate.py`
+  runs the hook on temporary repositories with a bare origin.
 - New agent definitions are loaded at session start; after editing `.claude/agents/`, restart
   the session.
 

@@ -573,3 +573,5 @@ handoff
 bidi
 handoffs
 unfollow
+worktree
+worktrees

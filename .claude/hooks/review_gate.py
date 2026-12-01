@@ -2,22 +2,27 @@
 """Claude Code hook: require a sub-agent code review before a turn that changed files ends.
 
 Modes:
-    start  - UserPromptSubmit: record a fingerprint of the repository as the turn baseline.
-    stop   - Stop: if the repository differs from the baseline and this change-set was not
-             reviewed yet, ask Claude to run the `code-reviewer` sub-agent before finishing.
+    start  - UserPromptSubmit: record a baseline of every repository the session has visited.
+    stop   - Stop: if the repository at the session's cwd has content this turn changed and
+             that change-set was not reviewed yet, ask Claude to run the `code-reviewer`
+             sub-agent before finishing.
 
-The fingerprint covers HEAD (so commits made during the turn count as changes), the status
-and the contents of every changed file. A HEAD that is already an
-ancestor of `origin/main` (e.g. after `git pull --ff-only`) is not this turn's work: it is
-replaced by a fixed placeholder in the fingerprint and the committed diff since the turn start
-is not listed, so only uncommitted and untracked files count. No request is made for an empty
-file list. State lives in a private directory under the OS temp dir keyed by session id, so
-the repo is never dirtied. Stdlib only, so it runs without the
-project environment. Any unexpected failure lets Claude stop normally instead of erroring.
+A baseline is kept per repository root (the worktree top-level), so moving the cwd between
+worktrees never compares one worktree against another's HEAD. It holds HEAD and a content
+digest of every uncommitted or untracked file. At `stop`, a candidate path (changed between the
+baseline HEAD and HEAD, uncommitted or untracked) counts only when its content differs from
+the baseline digest and from `origin/main` (a path missing both now and on `origin/main`
+matches too), so a pull, a squash-merged branch or a worktree switch adds nothing already on
+`origin/main`. A root without a baseline at `stop` gets one and no request, since what this
+turn changed there is unknown. The counted paths and their digests form the fingerprint that
+keeps one change-set from being asked about twice. State lives in a private directory under
+the OS temp dir keyed by session id, so the repo is never dirtied. Stdlib only, so it runs
+without the project environment. Any unexpected failure lets Claude stop normally.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -33,51 +38,77 @@ MAX_LISTED_PATHS = 50
 MAX_HASHED_FILE_BYTES = 5 * 1024 * 1024
 UNSAFE_ID_CHARS = re.compile(r"[^A-Za-z0-9_-]")
 STATE_DIR_MODE = 0o700
-# Stands in for HEAD in the fingerprint while HEAD is already merged into origin/main.
-PUSHED_HEAD = "<merged>"
-# Remote default branch whose history counts as already merged and reviewed.
+# Remote default branch whose content counts as already merged and reviewed.
 MAIN_REF = "origin/main"
+# Digest of a path that does not exist in the working tree.
+MISSING_DIGEST = "<missing>"
+# Object id of an existing path git cannot hash (a symlink, a folder); equals no real id.
+NON_FILE_ID = "<not a file>"
+
+
+def _git(cwd: str, *args: str, stdin: str | None = None) -> str:
+    completed = subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        input=stdin,
+        capture_output=True,
+        check=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    return completed.stdout
 
 
 class _Repo:
-    """Minimal read-only view of the git repository containing `cwd`."""
+    """Minimal read-only view of the git worktree containing `cwd`; git runs at its root."""
 
     def __init__(self, cwd: str) -> None:
-        self._cwd = cwd
-        self.root = Path(self._git("rev-parse", "--show-toplevel").strip())
+        self.root = Path(_git(cwd, "rev-parse", "--show-toplevel").strip())
+        self.key = str(self.root)
 
     def head(self) -> str:
         return self._git("rev-parse", "--verify", "--quiet", "HEAD").strip()
 
-    def is_merged(self, head: str) -> bool:
-        """Tell whether `head` is already an ancestor of `origin/main`."""
-        completed = subprocess.run(
-            ["git", "merge-base", "--is-ancestor", head, MAIN_REF],
-            cwd=self._cwd,
-            capture_output=True,
-            check=False,
-        )
-        return completed.returncode == 0
-
-    def changed_paths(self, base_head: str | None) -> list[str]:
-        """List paths changed since `base_head` (or HEAD) plus uncommitted and untracked ones."""
-        tracked = self._git("diff", "--name-only", "-z", base_head, "HEAD") if base_head else ""
+    def dirty_paths(self) -> set[str]:
+        """List uncommitted and untracked paths (relative to the root)."""
         working = self._git("diff", "--name-only", "-z", "HEAD")
         untracked = self._git("ls-files", "--others", "--exclude-standard", "-z")
-        names = f"{tracked}\0{working}\0{untracked}".split("\0")
-        return sorted({name for name in names if name})
+        names = set(working.split("\0"))
+        names.update(untracked.split("\0"))
+        names.discard("")
+        return names
 
-    def _git(self, *args: str) -> str:
-        completed = subprocess.run(
-            ["git", *args],
-            cwd=self._cwd,
-            capture_output=True,
-            check=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
-        return completed.stdout
+    def changed_paths(self, base_head: str) -> set[str]:
+        """List paths changed since `base_head` plus uncommitted and untracked ones."""
+        committed = self._git("diff", "--name-only", "-z", base_head, "HEAD")
+        names = self.dirty_paths()
+        names.update(committed.split("\0"))
+        names.discard("")
+        return names
+
+    def main_blobs(self) -> dict[str, str] | None:
+        """Map every file path on `origin/main` to its object id; None without `origin/main`."""
+        try:
+            listing = self._git("ls-tree", "-r", "-z", "--full-tree", MAIN_REF)
+        except subprocess.CalledProcessError:
+            return None
+        blobs: dict[str, str] = {}
+        for entry in listing.split("\0"):
+            meta, separator, name = entry.partition("\t")
+            if separator:
+                blobs[name] = meta.split()[-1]
+        return blobs
+
+    def blob_ids(self, paths: list[str]) -> list[str]:
+        """Return the object id git would store for each file (filters applied)."""
+        if not paths:
+            return []
+        lines = "".join(f"{path}\n" for path in paths)
+        return self._git("hash-object", "--stdin-paths", stdin=lines).split()
+
+    def _git(self, *args: str, stdin: str | None = None) -> str:
+        return _git(self.key, *args, stdin=stdin)
 
 
 def _file_token(file_path: Path) -> bytes:
@@ -88,15 +119,50 @@ def _file_token(file_path: Path) -> bytes:
     return file_path.read_bytes()
 
 
-def _fingerprint(repo: _Repo, head: str, paths: list[str]) -> str:
-    digest = hashlib.sha256(head.encode())
-    for path in paths:
-        digest.update(path.encode())
-        file_path = repo.root / path
-        try:
-            digest.update(_file_token(file_path))
-        except OSError:
-            digest.update(b"<missing>")
+def _digest(repo: _Repo, path: str) -> str:
+    try:
+        token = _file_token(repo.root / path)
+    except OSError:
+        return MISSING_DIGEST
+    return hashlib.sha256(token).hexdigest()
+
+
+def _is_hashable(repo: _Repo, path: str) -> bool:
+    """Tell whether `git hash-object --stdin-paths` can take the path: a plain file, one line."""
+    file_path = repo.root / path
+    return "\n" not in path and file_path.is_file() and not file_path.is_symlink()
+
+
+def _non_file_id(file_path: Path) -> str | None:
+    """Stand in for the object id of a path git cannot hash: None when it does not exist."""
+    if file_path.exists() or file_path.is_symlink():
+        return NON_FILE_ID
+    return None
+
+
+def _without_main_content(repo: _Repo, paths: list[str]) -> list[str]:
+    """Drop the paths whose working-tree content equals their `origin/main` version."""
+    blobs = repo.main_blobs()
+    if blobs is None:
+        return paths
+    files = [path for path in paths if _is_hashable(repo, path)]
+    current: dict[str, str | None] = dict(zip(files, repo.blob_ids(files), strict=True))
+    for other in set(paths).difference(files):
+        current[other] = _non_file_id(repo.root / other)
+    return [path for path in paths if blobs.get(path) != current[path]]
+
+
+def _baseline(repo: _Repo) -> dict[str, Any]:
+    """Return HEAD and the digests of the uncommitted and untracked files."""
+    dirty = sorted(repo.dirty_paths())
+    digests = {path: _digest(repo, path) for path in dirty}
+    return {"base_head": repo.head(), "digests": digests}
+
+
+def _fingerprint(digests: dict[str, str]) -> str:
+    digest = hashlib.sha256()
+    for path, path_digest in sorted(digests.items()):
+        digest.update(f"{path}\0{path_digest}\0".encode())
     return digest.hexdigest()
 
 
@@ -107,17 +173,19 @@ def _state_file(session_id: str) -> Path:
     return directory / f"{safe_id}.json"
 
 
-def _load_state(state_file: Path) -> dict[str, Any]:
+def _load_roots(state_file: Path) -> dict[str, Any]:
+    """Return the stored baselines keyed by repository root."""
     try:
         loaded = json.loads(state_file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return loaded if isinstance(loaded, dict) else {}
+    roots = loaded.get("roots") if isinstance(loaded, dict) else None
+    return roots if isinstance(roots, dict) else {}
 
 
-def _save_state(state_file: Path, state: dict[str, Any]) -> None:
+def _save_roots(state_file: Path, roots: dict[str, Any]) -> None:
     temp_file = state_file.with_suffix(".tmp")
-    temp_file.write_text(json.dumps(state), encoding="utf-8")
+    temp_file.write_text(json.dumps({"roots": roots}), encoding="utf-8")
     temp_file.replace(state_file)
 
 
@@ -140,43 +208,66 @@ def _review_instruction(paths: list[str]) -> str:
     )
 
 
-def _fingerprint_head(repo: _Repo, head: str) -> str:
-    """Return HEAD, or a placeholder when it is already merged into `origin/main`."""
-    if repo.is_merged(head):
-        return PUSHED_HEAD
-    return head
-
-
 def _cwd(hook_input: dict[str, Any]) -> str:
     default = os.environ.get("CLAUDE_PROJECT_DIR", ".")
     return str(hook_input.get("cwd") or default)
 
 
+def _refreshed(roots: dict[str, Any], repo: _Repo) -> dict[str, Any]:
+    """Return new baselines for the current root and every stored one that still exists."""
+    fresh = {repo.key: _baseline(repo)}
+    for root in roots.keys() - {repo.key}:
+        # A stored root that is no repository any more (a removed worktree) is dropped.
+        with contextlib.suppress(OSError, subprocess.CalledProcessError):
+            fresh[root] = _baseline(_Repo(root))
+    return fresh
+
+
+def _stored_baseline(roots: dict[str, Any], repo: _Repo) -> dict[str, Any]:
+    """Return the stored baseline of the repository, or an empty one when there is none."""
+    baseline = roots.get(repo.key)
+    if isinstance(baseline, dict) and isinstance(baseline.get("base_head"), str):
+        return baseline
+    return {}
+
+
+def _turn_digests(repo: _Repo, baseline: dict[str, Any]) -> dict[str, str]:
+    """Return the digests of the paths this turn changed whose content `origin/main` lacks."""
+    base_digests = baseline.get("digests")
+    if not isinstance(base_digests, dict):
+        base_digests = {}
+    candidates = sorted(repo.changed_paths(baseline["base_head"]))
+    digests = {path: _digest(repo, path) for path in candidates}
+    changed: list[str] = []
+    for candidate, candidate_digest in digests.items():
+        if candidate_digest != base_digests.get(candidate):
+            changed.append(candidate)
+    return {path: digests[path] for path in _without_main_content(repo, changed)}
+
+
 def _run(mode: str, hook_input: dict[str, Any]) -> str | None:
     """Update the session state and return the review instruction when one is due."""
+    if mode != "start" and hook_input.get("stop_hook_active"):
+        return None
     repo = _Repo(_cwd(hook_input))
     state_file = _state_file(str(hook_input.get("session_id", "")))
-    state = _load_state(state_file)
-    head = repo.head()
-    base_head = state.get("base_head")
-    fingerprint_head = _fingerprint_head(repo, head)
-    dirty = repo.changed_paths(None)
+    roots = _load_roots(state_file)
     if mode == "start":
-        state["base_head"] = head
-        state["baseline"] = _fingerprint(repo, fingerprint_head, dirty)
-        _save_state(state_file, state)
+        _save_roots(state_file, _refreshed(roots, repo))
         return None
 
-    paths = repo.changed_paths(base_head) if fingerprint_head == head else dirty
-    fingerprint = _fingerprint(repo, fingerprint_head, dirty)
-    if hook_input.get("stop_hook_active"):
+    baseline = _stored_baseline(roots, repo)
+    if not baseline:
+        roots[repo.key] = _baseline(repo)
+        _save_roots(state_file, roots)
         return None
-    seen = {state.get("baseline"), state.get("reviewed")}
-    if not paths or fingerprint in seen:
+    digests = _turn_digests(repo, baseline)
+    fingerprint = _fingerprint(digests)
+    if not digests or fingerprint == baseline.get("reviewed"):
         return None
-    state["reviewed"] = fingerprint
-    _save_state(state_file, state)
-    return _review_instruction(paths)
+    baseline["reviewed"] = fingerprint
+    _save_roots(state_file, roots)
+    return _review_instruction(list(digests))
 
 
 def _read_hook_input() -> dict[str, Any]:
