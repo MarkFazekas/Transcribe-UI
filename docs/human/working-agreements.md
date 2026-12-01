@@ -72,6 +72,9 @@ translated to English.
   sub-agents, including rebase conflict resolution and small doc edits (architect,
   2026-11-27, after the main session had resolved rebase conflicts itself: "Why are you
   working on the main thread?").
+- The one exception: the main session writes `docs/ai/status.md` itself (architect,
+  2026-12-01: "Writing status.md [by sub-agents] is not good because the sub-agents
+  collide").
 - At most 2-3 developer (code-writing) sub-agents run at the same time; `code-reviewer`
   sub-agents do not count toward this limit (architect, 2026-11-28: "max 2-3 developer
   sub-agents at once").

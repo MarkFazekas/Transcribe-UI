@@ -31,17 +31,18 @@ then places the subtitles locally.
 - Keep interim reports short. If compacting would not hurt quality, end the report with the
   line `Compactable: True`; otherwise omit the line.
 - Keep `docs/ai/status.md` current, but not in feature PRs (parallel PRs would conflict on
-  it). After merges, a sub-agent writes a small docs-only PR (`docs: update status`) that the
-  main session reviews, pushes and merges. Before an orderly stop, get the current status into
-  such a PR and push it, so a new session can continue from "continue" without a handoff note.
+  it). After merges, the main session updates it in a small docs-only PR (`docs: update
+  status`). Before an orderly stop, put the current status into such a PR and push it, so a
+  new session can continue from "continue" without a handoff note.
 - Work until a real blocker; a merged PR is not a stopping point (start the next planned item
   while `main`'s runs are checked). Record small decisions instead of asking. Never trade
   quality for quota; stop in an orderly way (finish or save the current step, start nothing
   new).
 - The main session only orchestrates: all file writing (rebase conflicts and small doc edits
-  included) always goes to sub-agents. How many run in parallel depends on the real speed-up,
-  within the cap of 2-3 developer sub-agents (current cap in working-agreements; reviewers do
-  not count). Sonnet/Haiku where quality allows.
+  included) always goes to sub-agents. The one exception is `docs/ai/status.md`, which the
+  main session writes itself (sub-agents writing it collide). How many run in parallel
+  depends on the real speed-up, within the cap of 2-3 developer sub-agents (current cap in
+  working-agreements; reviewers do not count). Sonnet/Haiku where quality allows.
 - Effort: the main session runs at medium. `code-reviewer` sub-agents and any agent writing
   concurrency or failure-handling logic (threads, processes, restarts, timeouts, retries) run
   at high effort (pass `effort: "high"` when the agent definition does not set it).
