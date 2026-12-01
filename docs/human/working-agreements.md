@@ -19,8 +19,8 @@ translated to English.
 - Work continues until a real blocker. Do not stop for a question that can be written down.
 - A normal (never force) `git push` of a feature branch is not a blocker: it is done without
   asking (architect, 2026-11-27: "Isn't it written somewhere that you work until there is a
-  blocker, and that git push is not a blocker?"). The sub-agent pushes (architect, 2026-12-01:
-  "The sub-agent should push.").
+  blocker, and that git push is not a blocker?").
+- Who pushes (architect, 2026-12-01): "The sub-agent should push."
 - Open product questions go to `docs/ai/questions-for-product.md` with numbered IDs (Q1, Q2,
   ...), each with a proposed default, so answering "default" is enough. Surface them early,
   especially before a product meeting.
@@ -99,7 +99,7 @@ translated to English.
 
 - Conventional commits. No Claude co-author or other attribution lines in commits, and no
   "Generated with Claude Code" or similar line in PR descriptions.
-- Local rebase is fine. Never force push.
+- Rebase only before a branch's first push; afterwards merge `origin/main`. Never force push.
 - Never work directly on `main`: branch + PR; a sub-agent reviews each PR before merge.
 - `main` is protected: PR required, signed commits required, status checks must pass.
 - PRs are merged by squash merge only; merge commits and rebase merges are disabled in

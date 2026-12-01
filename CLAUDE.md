@@ -38,7 +38,7 @@ then places the subtitles locally.
   while `main`'s runs are checked). Record small decisions instead of asking. Never trade
   quality for quota; stop in an orderly way (finish or save the current step, start nothing
   new).
-- The main session only orchestrates: all file writing (rebase conflicts and small doc edits
+- The main session only orchestrates: all file writing (merge conflicts and small doc edits
   included) always goes to sub-agents. The one exception is `docs/ai/status.md`, which the
   main session writes itself (sub-agents writing it collide). How many run in parallel
   depends on the real speed-up, within the cap of 2-3 developer sub-agents (current cap in
@@ -54,14 +54,17 @@ then places the subtitles locally.
 - Never commit on `main`. Branch → PR → `code-reviewer` sub-agent review → merge.
 - Conventional Commits; no co-author or attribution trailers in commits and no "Generated
   with Claude Code" line in PR descriptions. Signed commits (configured).
-- Local rebase is fine; **never force push**. Pushing a feature branch is not a blocker: a
+- Rebase only before a branch's first push; afterwards merge `origin/main` or cherry-pick the
+  commits onto a fresh branch. **Never force push**. Pushing a feature branch is not a blocker: a
   developer sub-agent pushes its own branch (normal push, never `main`) and opens the PR when
   its work is committed, gitlint and checks pass, then reports the PR number and head SHA; the
   main session reviews that exact commit and merges. Fixes are new commits pushed by the fixing
-  sub-agent; conflicts are resolved by merging `origin/main`.
+  sub-agent; conflicts are resolved by merging `origin/main`. The status PR is the exception:
+  the main session writes, pushes and opens it.
 - Merge (squash) once every check is green (`gh pr checks`) and no high (or
   behaviour-breaking medium) finding is open, even with lows open; fix those later with a
-  fresh agent. After a merge, re-check all of `main`'s runs a few minutes later without
+  fresh agent. Merge with `--match-head-commit <reviewed sha>`, so an unreviewed push cannot
+  slip in. After a merge, re-check all of `main`'s runs a few minutes later without
   blocking other work (`gh run watch --interval 60`; see tooling).
 - The `.env` keys have limits on their use: see working-agreements (secrets, real
   infrastructure) and tooling (environment).
