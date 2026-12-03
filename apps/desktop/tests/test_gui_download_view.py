@@ -193,7 +193,11 @@ def test_mirror_downloads_with_one_progress(
     wait_for(qtbot, lambda: step.view.run_panel.outcome.text().startswith("Last download: 2 written"))
     assert (out / "Movies" / "Film.en.srt").read_bytes() == SUBTITLE
     panel = window.activity_panel
-    wait_for(qtbot, lambda: [row.entry.status for row in panel.rows] == ["Finished"] and not panel.isVisible())
+    wait_for(
+        qtbot,
+        lambda: [row.entry.status for row in panel.rows] == ["Finished"] and not panel.isVisible(),
+        "the panel's single Finished row, hidden",
+    )
     _back(qtbot, step)
     wait_for(qtbot, lambda: panel.isVisible() and panel.rows[0].isVisible())
 

@@ -131,7 +131,9 @@ def _stop_between_parts(qtbot: QtBot, window: MainWindow, page: ReviewPage, runn
     # One progress and one Stop: the activity panel hides the row of the upload while step 3 shows it (Q46).
     panel = window.activity_panel
     wait_for(
-        qtbot, lambda: [row.entry.request.action for row in panel.rows] == ["run_upload"] and not panel.isVisible()
+        qtbot,
+        lambda: [row.entry.request.action for row in panel.rows] == ["run_upload"] and not panel.isVisible(),
+        "the panel's single upload row, hidden",
     )
     stop = upload.action_bar.secondary.buttons["stop"]
     stop.click()

@@ -154,8 +154,14 @@ def upload(qtbot: QtBot, window: MainWindow, review: ReviewPage) -> None:
     finished_after(qtbot, window, before, "run_upload")
     panel = window.findChild(ActivityPanel)
     assert isinstance(panel, ActivityPanel)
-    next(button for button in panel.findChildren(QPushButton) if button.text() == DISMISS).click()
+    # The panel adds the row on its own repaint timer, which may not have run yet.
+    wait(qtbot, lambda: _dismiss_buttons(panel))
+    _dismiss_buttons(panel)[0].click()
     settle(qtbot, window, lambda: not entries(window))
+
+
+def _dismiss_buttons(panel: ActivityPanel) -> list[QPushButton]:
+    return [button for button in panel.findChildren(QPushButton) if button.text() == DISMISS]
 
 
 def start(qtbot: QtBot, window: MainWindow, dialog: StartDialog) -> None:
