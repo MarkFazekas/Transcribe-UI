@@ -95,14 +95,14 @@ The links below download the files of the
 [latest release](https://github.com/MarkFazekas/Transcribe-UI/releases/latest); older ones are
 on the [releases page](https://github.com/MarkFazekas/Transcribe-UI/releases). Each release has
 two files per system, the app with its window and the command line; they run as they are, with
-no installer. A release may lack the macOS files when their build did not finish or failed (its
-notes say so), so take those from the newest release on the releases page that lists them:
+no installer. If a macOS link does not work, the latest release lacks that file (its notes say
+so); take it from the newest release on the releases page that lists it:
 
 | System | App (GUI) | Command line (CLI) |
 |---|---|---|
 | Windows x64 | [`transcribe-ui-windows-x64-gui.exe`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-windows-x64-gui.exe) | [`transcribe-ui-windows-x64-cli.exe`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-windows-x64-cli.exe) |
-| macOS, Apple silicon | `transcribe-ui-macos-arm64-gui.dmg` | `transcribe-ui-macos-arm64-cli` |
-| macOS, Intel | `transcribe-ui-macos-x64-gui.dmg` | `transcribe-ui-macos-x64-cli` |
+| macOS, Apple silicon | [`transcribe-ui-macos-arm64-gui.dmg`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-macos-arm64-gui.dmg) | [`transcribe-ui-macos-arm64-cli`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-macos-arm64-cli) |
+| macOS, Intel | [`transcribe-ui-macos-x64-gui.dmg`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-macos-x64-gui.dmg) | [`transcribe-ui-macos-x64-cli`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-macos-x64-cli) |
 | Linux x64 | [`transcribe-ui-linux-x64-gui`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-linux-x64-gui) | [`transcribe-ui-linux-x64-cli`](https://github.com/MarkFazekas/Transcribe-UI/releases/latest/download/transcribe-ui-linux-x64-cli) |
 
 The release notes list the SHA-256 of each file. You need Windows 10 version 1809 or later,
