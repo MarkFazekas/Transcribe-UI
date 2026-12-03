@@ -139,6 +139,7 @@ translated to English.
 - macOS tests (architect, 2026-11-29): "macOS tests are not needed."
 - Dependabot (architect, 2026-11-29): "Dependabot can go."
 - Finished fixes are not thrown away even if the experiment they belonged to is dropped.
+- Repo visibility (architect, 2026-12-03): "I want it private for a longer time."
 
 ## Secrets and data
 
