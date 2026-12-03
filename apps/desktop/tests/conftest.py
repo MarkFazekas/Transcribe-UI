@@ -113,18 +113,3 @@ def keyed_world(runs_world: RunsWorld, tmp_path: Path) -> Iterator[RunsWorld]:
     """Return another installation over the same bucket and fake Runpod account, with every credential."""
     with installation(runs_world.cloud, tmp_path / "keyed", runpod_key=True) as world:
         yield world
-
-
-# TEMPORARY stress run of the racy GUI tests (removed before merge).
-STRESS = frozenset({
-    "test_mirror_downloads_with_one_progress",
-    "test_failures_are_said_after_leaving_the_step",
-    "test_upload_cancelled_between_parts_resumes",
-})
-
-
-def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
-    """TEMPORARY: repeat the racy GUI tests."""
-    if metafunc.function.__name__ in STRESS:
-        metafunc.fixturenames.append("stress_round")
-        metafunc.parametrize("stress_round", range(40))
