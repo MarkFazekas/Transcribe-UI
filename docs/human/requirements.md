@@ -430,6 +430,8 @@ After the first long run (run `01M8JAJHZPJ0EQJKZT9C1CCH30`, 2026-11-29) *(archit
   question: the `build (macos-arm64)` leg on `macos-15` repeatedly ended cancelled after 15
   minutes without a runner, and since every build leg was required, no desktop release was
   published.)
+- macOS download links *(architect, 2026-12-03)*: "Restore the macOS release link in
+  README.md."
 - A Claude hook runs a code review in a sub-agent before the session returns with code or any
   other change.
 

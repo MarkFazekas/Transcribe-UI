@@ -746,8 +746,8 @@ Desktop release (`scripts/release_desktop.py`, `release_desktop_notes.py`,
   template) is one message, not a traceback.
 - `publish` uploads the files (nine for a full release: the eight and the tarball) with
   `gh release create --target <commit> --notes-file ... --latest` (a normal release, marked as
-  the latest, so the README's `/releases/latest/download/` links of Windows and Linux serve it;
-  the macOS rows point to the releases page, since the latest release may lack them). It
+  the latest, so the README's `/releases/latest/download/` links serve it; the macOS rows
+  carry a note for a latest release that lacks them). It
   converges on a re-run: each round reads the releases with the tag (drafts included) and the
   tag. A published release on a tag of the commit with every Windows, Linux and source file,
   nothing else but macOS files, all uploaded, where GitHub's SHA-256 of every file equals the
