@@ -4525,7 +4525,8 @@ Few unit tests; mostly regression and flow tests:
   the minimum OS versions, the first start per OS, the Linux system libraries, the known
   limits, the licences with the FFmpeg configure lines). Each release is a normal one, marked
   as the latest (the README links to `/releases/latest/download/<file>` for every system, with
-  a note on the macOS rows for a release that lacks them). A re-run converges (`tooling.md` "Desktop release"): a
+  a note on the macOS rows for a release that lacks them). A re-run converges (`tooling.md`
+  "Desktop release"): a
   published release with the expected files, each with GitHub's SHA-256 equal to the one its
   notes state, is left as it is (also when it lacks macOS files a re-run built: a published
   release is never changed, the log warns), drafts with its
