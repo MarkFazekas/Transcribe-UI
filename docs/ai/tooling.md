@@ -754,7 +754,10 @@ Desktop release (`scripts/release_desktop.py`, `release_desktop_notes.py`,
   one the notes' table states, ends the job unchanged (drafts with the tag are deleted). That
   holds also when it lacks files this run built (a re-run whose macOS leg now finished): a
   published release is never changed, the log gets a `::warning::` "This run built <files>;
-  the published release is left unchanged", and the next commit's release is complete. Re-running only the failed jobs reuses the earlier legs' artifacts, so it works within 1 day; later, re-run the whole workflow on the same commit (a published release then stays unchanged, with a warning). No
+  the published release is left unchanged", and the next commit's release is complete.
+  Re-running only the failed jobs reuses the earlier legs' artifacts, so it works within 1 day;
+  later, re-run the whole workflow on the same commit (a published release then stays
+  unchanged, with a warning). No
   published release means every draft with the tag is deleted and the release created (a tag
   of the commit left without a release is reused). A published release without a Windows,
   Linux or source file, with another file, an unfinished upload, a SHA-256 that differs from

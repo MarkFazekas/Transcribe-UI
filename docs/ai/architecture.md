@@ -4506,7 +4506,8 @@ Few unit tests; mostly regression and flow tests:
   container) reviews a WAV with only the OS's folders on `PATH`, so it passes only through the
   bundled ffprobe, and the bundle checks require both programs and the notices (in the app too;
   in the GUI only, the window icon). Each leg
-  uploads only its two files (`actions/upload-artifact` with `archive: false`, 1 day: the repository is private and the Free plan has 0.5 GB of Actions storage; names
+  uploads only its two files (`actions/upload-artifact` with `archive: false`, 1 day: the repository is private and the Free plan has
+  0.5 GB of Actions storage; names
   `transcribe-ui-<os>-<arch>-<variant>[.exe]`, the macOS GUI
   `transcribe-ui-macos-<arch>-gui.dmg`). Pull requests that change packaging-relevant files (or
   carry the `release-build` label) build and smoke-test the eight files and publish nothing.
