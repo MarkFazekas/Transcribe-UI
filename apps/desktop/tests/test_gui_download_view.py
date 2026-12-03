@@ -192,11 +192,14 @@ def test_mirror_downloads_with_one_progress(
     step.download_button.click()
     wait_for(qtbot, lambda: step.view.run_panel.outcome.text().startswith("Last download: 2 written"))
     assert (out / "Movies" / "Film.en.srt").read_bytes() == SUBTITLE
-    rows = window.activity_panel.rows
-    assert [row.entry.status for row in rows] == ["Finished"]
-    wait_for(qtbot, lambda: not window.activity_panel.isVisible())
+    panel = window.activity_panel
+    wait_for(
+        qtbot,
+        lambda: [row.entry.status for row in panel.rows] == ["Finished"] and not panel.isVisible(),
+        "the panel's single Finished row, hidden",
+    )
     _back(qtbot, step)
-    wait_for(qtbot, lambda: window.activity_panel.isVisible() and rows[0].isVisible())
+    wait_for(qtbot, lambda: panel.isVisible() and panel.rows[0].isVisible())
 
 
 def test_overwrite_asks_first(qtbot: QtBot, window: MainWindow, world: RunsWorld, step: StepFive) -> None:
@@ -269,8 +272,8 @@ def test_failures_are_said_after_leaving_the_step(
     step.download_button.click()
     _back(qtbot, step)
     wait_for(qtbot, lambda: "were not placed" in window.statusBar().currentMessage())
-    rows = window.activity_panel.rows
-    wait_for(qtbot, lambda: [row.status.text() for row in rows if row.isVisible()] == [UNPLACED])
+    panel = window.activity_panel
+    wait_for(qtbot, lambda: [row.status.text() for row in panel.rows if row.isVisible()] == [UNPLACED])
     window.context.signals.open_step.emit(FIRST_BATCH_ID, "download")
     run_panel = step.view.run_panel
     wait_for(qtbot, lambda: step.page.isVisible() and run_panel.failures.rowCount() == 1)
