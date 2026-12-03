@@ -139,9 +139,7 @@ translated to English.
 - macOS tests (architect, 2026-11-29): "macOS tests are not needed."
 - Dependabot (architect, 2026-11-29): "Dependabot can go."
 - Finished fixes are not thrown away even if the experiment they belonged to is dropped.
-- The repo will be private for a longer time (architect, 2026-12-03: "I want it private for a
-  longer time."). The Free plan's Actions storage (0.5 GB) and minutes then apply: workflow
-  artifacts are kept 1 day.
+- Repo visibility (architect, 2026-12-03): "I want it private for a longer time."
 
 ## Secrets and data
 

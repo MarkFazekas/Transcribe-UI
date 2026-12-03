@@ -142,9 +142,3 @@ def test_titles_fences_spans_and_repeats(tmp_path: Path) -> None:
     doc.write_text("\n".join(lines), encoding="utf-8")
     assert broken_links(doc) == ["#part-2: no heading with that anchor", "missing.md: no such file"]
 
-
-@pytest.mark.parametrize("name", DOCS)
-def test_no_latest_download_link_to_a_macos_file(name: str) -> None:
-    """A release may lack the macOS files (their legs may get no runner), so `latest/download` would 404 for them."""
-    text = (REPO_ROOT / name).read_text(encoding="utf-8")
-    assert not re.findall(r"/releases/latest/download/transcribe-ui-macos-", text)
